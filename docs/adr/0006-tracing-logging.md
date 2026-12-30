@@ -2,7 +2,7 @@
 
 - 状态：已接受（已吸收原 ADR-0009）
 - 日期：2026-08-23（合并收敛：2026-12-07）
-- 关联：ADR-0017（`app_settings` 持久化配置）、ADR-0047（主命令注册）、ADR-0112（基础设施 `tracing-subscriber` 常规依赖）
+- 关联：ADR-0017（`app_settings` 持久化配置）、ADR-0112（基础设施 `tracing-subscriber` 常规依赖）
 
 ## 现行决策
 

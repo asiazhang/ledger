@@ -15,7 +15,7 @@
 - **AI 导入 / HTTP 端点**：仅 AI 导入改动读 `docs/contexts/CONTEXT-ai-import.md` 与 `backend/prompts/ledger-api.md`；一般 HTTP 端点以实际路由、OpenAPI 契约和 API 集成测试为准。
 - **Issue、PR、triage 或依赖关系**：`docs/agents/issue-tracker.md`、`docs/agents/triage-labels.md`。
 - **依赖升级、工具链 bump 或发布**：升级读 `docs/agents/dependency-upgrades.md`；发布走 `/run-release`。
-- **测试规范与守门清单**：测试与守门相关 `docs/adr/`（ADR-0087 / ADR-0143 / ADR-0145）、守门挂载登记 `scripts/gate-mounts.ts`（规则以脚本当前行为为准）。
+- **测试规范与守门清单**：测试与守门相关 `docs/adr/`（ADR-0087 / ADR-0145）、守门挂载登记 `scripts/gate-mounts.ts`（规则以脚本当前行为为准）。
 
 代码行为与词汇表不一致时，按可验证行为修正词汇表；与 ADR 冲突时，先显式报告并确认决策，再修改 ADR 或实现。
 

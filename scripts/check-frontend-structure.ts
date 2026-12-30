@@ -575,7 +575,7 @@ function checkDeepModuleBoundaries(repoRoot: string, problems: string[]): void {
             `✗ 深模块边界：${f.rel}:${hit.line} 消费 ${entry.module}\n` +
               `    ${hit.text}\n` +
               `    ${entry.module} 为深模块，消费方限于白名单（${entry.allowedConsumers.join(" ")}）；` +
-              `新消费方先评估扩白名单或改接缝（issue #1323 规则⑦ / ADR-0118 决策 7）`,
+              `新消费方先评估扩白名单或改接缝（issue #1323 规则⑦）`,
           );
         }
       }

@@ -89,7 +89,7 @@
 | **macOS** | Apple Silicon · `.dmg` / `.tar.gz` | 配置签名证书时经 Developer ID 签名与 Apple 公证；否则回退 ad-hoc 签名 |
 | **Windows** | x64 · `.zip` / `.exe`（Inno Setup） | 安装包暂未签名；SmartScreen 提示时点「更多信息 → 仍要运行」 |
 | **Linux** | x64 · `.AppImage` / `.deb` / `.tar.gz` | `.deb` 可用 `sudo dpkg -i` 安装；`.AppImage` 赋权后直接运行 |
-| **Android** | 迁移中（[#2696](https://github.com/asiazhang/ledger/issues/2696)） | 旧版 Tauri APK 停发（见历史 Releases），待 NSH Android 发布后恢复覆盖升级（[ADR-0074](docs/adr/0074-android-release.md)） |
+| **Android** | 迁移中（[#2696](https://github.com/asiazhang/ledger/issues/2696)） | 旧版 Tauri APK 停发（见历史 Releases），待 NSH Android 发布后恢复覆盖升级（[ADR-0157](docs/adr/0157-retire-tauri-full-migration.md)） |
 
 桌面端（macOS / Windows / Linux）基于 NSH 分发并通过 `nsh-latest.json` 支持应用内检查更新与验签升级；旧版 Tauri 桌面客户端仅识别 `latest.json`，需前往 Releases 手动下载并安装 NSH 版本。如遇问题欢迎到 [Issues](https://github.com/asiazhang/ledger/issues) 反馈。
 

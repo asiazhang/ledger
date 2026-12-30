@@ -68,7 +68,7 @@
 
 ### 否决路线 A：单文件 `manifest.json` + S3 `If-Match` 条件写 CAS
 
-OpenLedger 内置 5 家国内预设 S3 厂商（阿里云 OSS、腾讯云 COS、华为云 OBS、火山引擎 TOS、七牛云 Kodo，见 `packages/utils` 的 `s3-vendors` 预设表，当前均 `verified: false`）。路线 A 在目标厂商面上无解：
+OpenLedger 内置 5 家国内预设 S3 厂商（阿里云 OSS、腾讯云 COS、华为云 OBS、火山引擎 TOS、七牛云 Kodo，当前均 `verified: false`）。路线 A 在目标厂商面上无解：
 
 | 厂商 | `PutObject` 条件写 `If-Match` 支持情况 | 一手/官方依据 |
 |---|---|---|

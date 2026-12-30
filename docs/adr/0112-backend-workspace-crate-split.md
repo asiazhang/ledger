@@ -1,11 +1,11 @@
 # ADR-0112: 后端 Workspace Crate 拆分与内部边界
 
 - 状态：已采纳（合并原 ADR-0056 / ADR-0059 / ADR-0060 / ADR-0071 / ADR-0111 / ADR-0113）
-- 关联：`ADR-0087`、`ADR-0145`、`scripts/check-structure.ts`、`scripts/check-infra-dml.ts`、`scripts/check-panic-gate.ts`
+- 关联：`ADR-0087`、`ADR-0145`、`scripts/check-structure.ts`、`scripts/check-infra-dml.ts`
 
 ## 背景与架构边界
 
-后端拆分为 Cargo workspace（`crates/*`），强制执行单向依赖分层 **Shell（`src-tauri`）→ Domain（业务域 crate）→ Infra（`ledger-infra`）→ Protocol（`sync-protocol`）**。`CRATES` 策略内核与 root `mod` 投影由 `scripts/check-structure.ts` 守门，任何违例在静态检查阶段即报错。
+后端拆分为 Cargo workspace（`backend/crates/*`），强制执行单向依赖分层 **Shell（`ledger-app-core` / `ledger-native`）→ Domain（业务域 crate）→ Infra（`ledger-infra`）→ Protocol（`sync-protocol`）**。`CRATES` 策略内核与 root `mod` 投影由 `scripts/check-structure.ts` 守门，任何违例在静态检查阶段即报错。
 
 ## 关键决策
 
@@ -27,8 +27,8 @@
 
 ### 4. Panic 构造守门与编译器怪癖
 
-- `[workspace.lints.clippy]` 启用 6 条 restriction lint 禁绝生产路径 panic / unwrap（`scripts/check-panic-gate.ts`）。
-- 两处不可消解的编译器限制按局部收口处理：① 集成测试链接 `lib` 时不带 `cfg(test)`，测试夹具文件需显式文件级 `allow`；② 上游 `tauri-macros` 在 async command 展开生成的 `unreachable!()` 不透传条目级 `allow`。
+- `[workspace.lints.clippy]` 启用 6 条 restriction lint 禁绝生产路径 panic / unwrap。
+- 集成测试链接 `lib` 时不带 `cfg(test)`，测试夹具文件需显式文件级 `allow`。（原 `tauri-macros` 限制已随 Tauri 全量退役移除，见 ADR-0157。）
 
 ### 5. 决策 5：写路径副作用反转与编译期防线
 

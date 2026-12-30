@@ -1,6 +1,6 @@
 # ADR-0156: Rust 按需测试、执行调度增强与 Tauri 依赖彻底解耦
 
-- 状态：已接受（2026-12-26 定案；spec #2665 六票 #2666–#2671 已实施合入）
+- 状态：部分替代（2026-12-26 定案并实施；其中 `ledger-tauri-adapter` 与 `tauri-app` 解耦过渡层已随 [ADR-0157](0157-retire-tauri-full-migration.md) 全量退役 Tauri 移除，原 `src-tauri/` 目录已更名为 `backend/`；按需测试映射、调度增强、`ledger-test-support` 双层拆分与慢测试减重决策继续有效）
 - 日期：2026-12-26
 - 关联：ADR-0083（守门脚本 Bun 运行时）、ADR-0087（测试三层权威与共享测试支持）、ADR-0112（后端分层与 crate 边界）、ADR-0125（异步运行时与锁预算）、ADR-0155（NSH TSX 桌面端并行重写与 `nshm` 进程内后端）、#2438（夜间全量定时兜底）、#2446（`affected-packages.ts`）、#2645（`nsh-ui` 后端接缝盘点）
 
@@ -31,8 +31,8 @@
    - 优先在单 job 内通过并发、按需与减重压低耗时，实测后仍确有必要时再评估拆多 job。
 
 2. **PR 按需测试改为「分层 + 声明式域映射」**：
-   - 新增单一声明式映射表 `scripts/backend-test-scope.ts` 供 CI 与本地 `./scripts/test.sh` 共用，并配 bun 完整性守门测试：每个 workspace crate、`src-tauri/tests/*` target、`tests/e2e/features/*.feature` 必须有显式归属（或标为 `full-only`），新增未登记即红。
-   - PR 改动单域 crate 时，按映射运行该域及直接业务依赖者单测、对应 `.feature` 与对应 `commands`/`api_server` 子集；命中共享底座（`ledger-infra`、`migrations/`、`sync-protocol`、`tauri-app/src/`、`ledger-test-support`、`Cargo.toml`/`Cargo.lock`）、未登记路径或多域大改时自动回退全量。
+   - 新增单一声明式映射表 `scripts/backend-test-scope.ts` 供 CI 与本地 `./scripts/test.sh` 共用，并配 bun 完整性守门测试：每个 workspace crate、`backend/tests/*` target、`tests/e2e/features/*.feature` 必须有显式归属（或标为 `full-only`），新增未登记即红。
+   - PR 改动单域 crate 时，按映射运行该域及直接业务依赖者单测、对应 `.feature` 与对应 `api_server` 子集；命中共享底座（`ledger-infra`、`migrations/`、`sync-protocol`、`backend/crates/app-core/`、`ledger-test-support`、`Cargo.toml`/`Cargo.lock`）、未登记路径或多域大改时自动回退全量。
    - `main` push 与每日夜间 `schedule` 保持全量运行。
 
 3. **继续复用并增强 `scripts/test-exec.ts`（不引入 `cargo-nextest`）**：
@@ -42,13 +42,13 @@
 
 4. **`test_support` 双层拆分，解开 20 个域 crate 的反向 `[dev-dependencies]` 环**：
    - 新建基础测试支持 crate **`ledger-test-support`**（仅依赖 `ledger-infra`，严禁进入产品依赖），收编 `FIXED_NOW`、`ScratchDir`/`ScratchFile`、`seed_*`、`isolate_home`、`snapshot_probe`、`scan`、`zip_meta`、`op_write_failure` 与无跨层钩子的 `open_bare()`。
-   - 含跨层依赖的 `s3.rs`、`channel.rs`、`assert.rs` 与全接线 `install_test_wiring()` 留在上层（`tauri-app` 或同步测试辅助）。
-   - 20 个域 crate 移除对 `tauri-app` 的 `[dev-dependencies]`，按需注册自身测试真实需要的 hook，并清理 120 处 `tauri_app_lib::ledger_*` 绕道引用。
+   - 含跨层依赖的 `s3.rs`、`channel.rs`、`assert.rs` 与全接线 `install_test_wiring()` 留在上层（现已收口 `backend/crates/integration-test-support/`）。
+   - 20 个域 crate 移除对旧根包的 `[dev-dependencies]`，按需注册自身测试真实需要的 hook，并清理绕道重导出引用。
 
 5. **从域与基础设施 crate 彻底清零 `tauri` 依赖，收口至独立 `ledger-tauri-adapter`**：
    - 从 `ledger-infra`、`ledger-backup`、`ledger-market-sync`、`ledger-sync-engine` 的 `Cargo.toml` 中彻底移除 `tauri` 依赖（**不保留** optional feature）。
    - `run_db`（原 `tauri::async_runtime::spawn_blocking`）、`start_daily_lane`（原 `tauri::async_runtime::spawn`）迁至 `tokio` 运行时。
-   - 新建壳层 crate **`ledger-tauri-adapter`**（归 `LAYER.SHELL`，登记 `scripts/check-structure.ts`），以 newtype（如 `TauriEmitter(AppHandle<R>)`）集中承载 `SignalEmitter`、`EventSink`、行情/回填/汇率进度 emitter、`post_emit_with` 及各运行时上下文的 `AppHandle` 包装，仅供 `tauri-app`（桌面与 ADR-0074 Android 轨）消费；未来 `ledger-app-core`（#2648）、`nshm` 与全部 21 个域/基础设施 crate 均零 `tauri` 依赖。
+   - 新建壳层 crate **`ledger-tauri-adapter`**（归 `LAYER.SHELL`，登记 `scripts/check-structure.ts`），以 newtype（如 `TauriEmitter(AppHandle<R>)`）集中承载 `SignalEmitter`、`EventSink`、行情/回填/汇率进度 emitter、`post_emit_with` 及各运行时上下文的 `AppHandle` 包装，仅供 `tauri-app`（过渡期桌面与原 Android 轨）消费；后续 `ledger-tauri-adapter` 与 `tauri-app` 均已随 ADR-0157 全量退役移除，`ledger-app-core`、`nshm` 与全部域/基础设施 crate 均为零 `tauri` 依赖。
    - `ledger_test_support::block_on` 改用轻量 `tokio::runtime::Builder::new_current_thread()`，将 `ledger-market-sync`（141 处）与 `ledger-infra`（46 处）测试中直调的 `tauri::async_runtime::block_on` 统一迁移。
 
 6. **慢测试画像与安全减重**：
@@ -58,14 +58,14 @@
 7. **CI 基建与局部守门收敛**：
    - `.github/docker/backend-ci.Dockerfile` 仅预装与 `build.yml` 同版本的 **`bun`**（不预装 `cargo-nextest`），供 `backend` job 直接运行与本地同源的选择与调度脚本。
    - `backend-lint` 复用 `affected-packages.ts` 的 `clippyArgvForPaths` 做 PR 定向 clippy。
-   - 收缩 `FULL_ONLY_PATHS`：`scripts/change-scope.ts` 与 `scripts/gate-mounts.ts` 改动触发全量静态门（`gates` + `frontend`），仅当同时触及 `src-tauri/`、`apps/nsh-ui/ext/` 或 `.github/workflows/build.yml` 时才拉起 Rust `backend`。
+   - 收缩 `FULL_ONLY_PATHS`：`scripts/change-scope.ts` 与 `scripts/gate-mounts.ts` 改动触发全量静态门（`gates` + `frontend`），仅当同时触及 `backend/`、`apps/nsh-ui/ext/` 或 `.github/workflows/build.yml` 时才拉起 Rust `backend`。
    - 专项排查 `backend` 的 `rust-cache` ~2.1 GB 体积构成后再决定缓存分层调整（避免盲改 key 触发无效冷编），并同步刷新 `build.yml` 过期基线与 `debug = false` 注释。
 
 ## 备选与否决
 
 - **引入 `cargo-nextest` 作为默认执行器**：否决。`nextest` 每用例起独立 OS 进程，会使 `open_in_memory_initialized()` 的进程内 `OnceLock<TemplateBlob>` 失效 ~2,000 次（被迫重跑 43 条 SQLite 迁移 ~2,000 遍），并放大进程启动与 `isolate_home()` 临时目录开销；CI 现行 `cargo test` 本身已开启多线程 `libtest`，在 2C/4C 上对 CPU 密集型测试无显著额外核收益。
 - **在 4 个 crate 内保留 optional `tauri-runtime = ["dep:tauri"]` feature（原 #2645 §4.1 草案）**：否决。保留 optional feature 仍会使域 crate 的 `Cargo.toml`/`Cargo.lock` 悬挂 `tauri` 并在 `clippy --all-features` 中触发编译，不如独立 `ledger-tauri-adapter` 彻底清零干净。
-- **将 `src-tauri/src/test_support/` 整包迁入单个 `ledger-test-support` crate**：否决。`s3.rs`、`channel.rs` 与 `install_test_wiring()` 依赖 `ledger-sync-engine` 等上层域 crate，整包迁移无法打破依赖环。
+- **将旧 `test_support/` 整包迁入单个 `ledger-test-support` crate**：否决。`s3.rs`、`channel.rs` 与 `install_test_wiring()` 依赖 `ledger-sync-engine` 等上层域 crate，整包迁移无法打破依赖环。
 - **将 `seed.rs` 下沉进 `ledger-infra` `test-utils`**：否决。违反 ADR-0112 对 `ledger-infra` 禁含账本数据表 DML 的分层约束（`check-infra-dml`）。
 - **严格维持传递反向依赖闭包作为 PR 按需算法**：否决。因 `ledger-sync-engine` 与 `tauri-app` 汇聚依赖全量域 crate，严格反向闭包对任意域改动均退化为几乎全量测试。
 
