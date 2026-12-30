@@ -67,14 +67,11 @@ mod tests {
         let _ = child.wait();
 
         let mut dead = false;
+        let mut last_detail = String::new();
         for _ in 0..50 {
-            let status = Command::new("kill")
-                .args(["-0", &grandchild_pid.to_string()])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .unwrap();
-            if !status.success() {
+            let (terminated, detail) = is_process_terminated(grandchild_pid);
+            last_detail = detail;
+            if terminated {
                 dead = true;
                 break;
             }
@@ -87,7 +84,37 @@ mod tests {
         }
         assert!(
             dead,
-            "grandchild process {grandchild_pid} should be killed with process group"
+            "grandchild process {grandchild_pid} should be killed with process group ({last_detail})"
         );
+    }
+
+    #[cfg(unix)]
+    fn is_process_terminated(pid: u32) -> (bool, String) {
+        #[cfg(target_os = "linux")]
+        {
+            match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => (true, "gone".into()),
+                Err(err) => (false, format!("stat-err:{err}")),
+                Ok(stat) => {
+                    let state = stat
+                        .rfind(')')
+                        .and_then(|idx| stat[idx + 1..].split_whitespace().next())
+                        .unwrap_or("?");
+                    (matches!(state, "Z" | "X" | "x"), format!("state={state}"))
+                }
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            use std::process::Stdio;
+            let alive = Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            (!alive, if alive { "alive" } else { "gone" }.into())
+        }
     }
 }
