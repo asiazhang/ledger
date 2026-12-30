@@ -9,6 +9,7 @@ pub mod env;
 pub mod manager;
 pub mod pi;
 pub mod probe;
+mod process_group;
 pub mod sandbox;
 pub mod session_store;
 pub mod transcript_store;

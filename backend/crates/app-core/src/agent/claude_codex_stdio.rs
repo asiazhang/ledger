@@ -83,6 +83,7 @@ pub(crate) enum WriterCmd {
 
 pub(crate) struct StdioProcess {
     child: Mutex<Option<Child>>,
+    pid: u32,
     writer_tx: mpsc::Sender<WriterCmd>,
     alive: Arc<AtomicBool>,
     shutting_down: Arc<AtomicBool>,
@@ -110,6 +111,7 @@ impl StdioProcess {
         for (key, value) in &req.env {
             cmd.env(key, value);
         }
+        crate::agent::process_group::configure_process_group(&mut cmd);
 
         let mut child = cmd.spawn().map_err(|err| {
             let binary = req.executable_path.display().to_string();
@@ -132,6 +134,7 @@ impl StdioProcess {
             .stdin
             .take()
             .ok_or_else(|| AppError::coded("agent.spawn-failed", "无法获取子进程 stdin 管道"))?;
+        let pid = child.id();
         let stdout = child
             .stdout
             .take()
@@ -201,6 +204,7 @@ impl StdioProcess {
         let reader_done = Arc::new((Mutex::new(false), Condvar::new()));
         let process = Arc::new(Self {
             child: Mutex::new(Some(child)),
+            pid,
             writer_tx,
             alive: Arc::clone(&alive),
             shutting_down: Arc::clone(&shutting_down),
@@ -289,6 +293,17 @@ impl StdioProcess {
     pub(crate) async fn shutdown(&self, grace_timeout: Duration) -> Result<()> {
         self.shutting_down.store(true, Ordering::SeqCst);
         let _ = self.writer_tx.send(WriterCmd::Close);
+        {
+            let mut guard = self.child.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(child) = guard.as_mut() {
+                if child.try_wait().ok().flatten().is_none() {
+                    crate::agent::process_group::send_sigterm_group_if_unix(self.pid);
+                } else {
+                    let _ = guard.take();
+                    self.alive.store(false, Ordering::SeqCst);
+                }
+            }
+        }
 
         let deadline = Instant::now() + grace_timeout;
         let poll = Duration::from_millis(15);
@@ -330,7 +345,10 @@ impl StdioProcess {
         self.shutting_down.store(true, Ordering::SeqCst);
         let _ = self.writer_tx.send(WriterCmd::Close);
         let mut guard = self.child.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(mut child) = guard.take() {
+        if let Some(mut child) = guard.take()
+            && child.try_wait().ok().flatten().is_none()
+        {
+            crate::agent::process_group::send_sigkill_group_if_unix(self.pid);
             let _ = child.kill();
             let _ = child.wait();
         }

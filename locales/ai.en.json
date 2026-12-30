@@ -173,14 +173,6 @@
       "content": "There are %{sessions} active session(s). Switching to “%{name}” will safely terminate them. Continue?",
       "confirm": "Stop & switch",
       "cancel": "Stay"
-    },
-    "confirmClose": {
-      "title": "Active AI Work — Close Window?",
-      "content": "There are %{sessions} active session(s). Closing the window will safely terminate them.",
-      "bothTitle": "Unsaved Changes & Active AI Work",
-      "bothContent": "You have unsaved changes, plus %{sessions} active AI session(s). Closing will discard changes and terminate sessions.",
-      "confirm": "Stop & close",
-      "cancel": "Cancel"
     }
   }
 }

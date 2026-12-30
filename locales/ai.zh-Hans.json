@@ -173,14 +173,6 @@
       "content": "当前有 %{sessions} 个活跃会话。切换到「%{name}」将安全终止会话，是否继续？",
       "confirm": "终止并切换",
       "cancel": "留在当前账本"
-    },
-    "confirmClose": {
-      "title": "存在活跃 AI 任务，确定退出？",
-      "content": "当前有 %{sessions} 个活跃会话。关闭窗口将安全终止会话。",
-      "bothTitle": "存在未保存修改与活跃 AI 任务",
-      "bothContent": "当前有未保存的修改，且有 %{sessions} 个活跃 AI 会话。关闭窗口将丢弃修改并终止会话。",
-      "confirm": "终止并关闭",
-      "cancel": "取消"
     }
   }
 }

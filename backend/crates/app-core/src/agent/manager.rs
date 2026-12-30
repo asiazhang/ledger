@@ -439,10 +439,29 @@ impl AgentManager {
                 .unwrap_or_else(|e| e.into_inner());
             std::mem::take(&mut *active).into_iter().collect()
         };
-        let mut errors = Vec::new();
+        let mut tasks = tokio::task::JoinSet::new();
         for (session_id, handle) in drained {
-            if let Err(err) = handle.shutdown(grace_timeout).await {
-                errors.push((session_id, err));
+            tasks.spawn(async move {
+                let result = handle.shutdown(grace_timeout).await;
+                (session_id, result)
+            });
+        }
+        let mut errors = Vec::new();
+        while let Some(joined) = tasks.join_next().await {
+            match joined {
+                Ok((session_id, Err(err))) => errors.push((session_id, err)),
+                Ok((_, Ok(()))) => {}
+                Err(join_err) => {
+                    let msg = join_err.to_string();
+                    errors.push((
+                        String::new(),
+                        AppError::codedp(
+                            "agent.shutdown-failed",
+                            format!("等待 Agent 会话终止任务失败: {msg}"),
+                            &[msg.as_str()],
+                        ),
+                    ));
+                }
             }
         }
         errors
@@ -869,6 +888,86 @@ mod tests {
             .err()
             .unwrap();
         assert!(dup_err.is_code("agent.session-already-active"));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn stop_all_sessions_runs_in_parallel() {
+        struct BarrierHandle {
+            id: String,
+            barrier: Arc<tokio::sync::Barrier>,
+            alive: AtomicBool,
+            shutdown_called: AtomicBool,
+        }
+
+        impl AgentSessionHandle for BarrierHandle {
+            fn session_id(&self) -> &str {
+                &self.id
+            }
+
+            fn provider(&self) -> AgentProvider {
+                AgentProvider::Dsh
+            }
+
+            fn native_session_id(&self) -> Option<String> {
+                None
+            }
+
+            fn send_turn(&self, _req: SendTurnRequest) -> BoxFuture<'_, Result<()>> {
+                Box::pin(async { Ok(()) })
+            }
+
+            fn cancel_turn(&self) -> BoxFuture<'_, Result<()>> {
+                Box::pin(async { Ok(()) })
+            }
+
+            fn shutdown(&self, _grace_timeout: Duration) -> BoxFuture<'_, Result<()>> {
+                let barrier = Arc::clone(&self.barrier);
+                Box::pin(async move {
+                    barrier.wait().await;
+                    self.shutdown_called.store(true, Ordering::SeqCst);
+                    self.alive.store(false, Ordering::SeqCst);
+                    Ok(())
+                })
+            }
+
+            fn is_alive(&self) -> bool {
+                self.alive.load(Ordering::SeqCst)
+            }
+        }
+
+        let (root, _db_dir, store, sandbox) = setup("parallel-stop");
+        let manager = AgentManager::new(store, sandbox);
+        let barrier = Arc::new(tokio::sync::Barrier::new(2));
+        let h1 = Arc::new(BarrierHandle {
+            id: "s1".into(),
+            barrier: Arc::clone(&barrier),
+            alive: AtomicBool::new(true),
+            shutdown_called: AtomicBool::new(false),
+        });
+        let h2 = Arc::new(BarrierHandle {
+            id: "s2".into(),
+            barrier,
+            alive: AtomicBool::new(true),
+            shutdown_called: AtomicBool::new(false),
+        });
+        {
+            let mut active = manager.active_sessions.write().unwrap();
+            active.insert("s1".into(), Arc::clone(&h1) as Arc<dyn AgentSessionHandle>);
+            active.insert("s2".into(), Arc::clone(&h2) as Arc<dyn AgentSessionHandle>);
+        }
+
+        let errors = tokio::time::timeout(
+            Duration::from_secs(2),
+            manager.stop_all_sessions(Duration::from_millis(200)),
+        )
+        .await
+        .expect("stop_all_sessions must run shutdown handles concurrently");
+        assert!(errors.is_empty());
+        assert!(h1.shutdown_called.load(Ordering::SeqCst));
+        assert!(h2.shutdown_called.load(Ordering::SeqCst));
+        assert!(!manager.has_active_sessions());
 
         let _ = fs::remove_dir_all(&root);
     }
