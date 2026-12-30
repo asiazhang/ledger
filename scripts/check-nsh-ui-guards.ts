@@ -17,8 +17,11 @@ const MAIN_AXIS_TOKEN = /^justify-(?:center|start|end|between|around|evenly)$/;
 const FIXED_WIDTH_PX_TOKEN = /^w-\[\d+(?:\.\d+)?px\]$/;
 const MIN_WIDTH_PX_TOKEN = /^min-w-\[(\d+(?:\.\d+)?)px\]$/;
 const MOBILE_CONTENT_MAX_WIDTH_PX = 336;
+const TABLET_PORTRAIT_CONTENT_MAX_WIDTH_PX = 568;
 const NARROW_TIER_HELPERS = new Set(["isPhoneTier", "isMobileTier"]);
 const WIDE_TIER_HELPERS = new Set(["isTabletPortraitTier", "showShortcutHints"]);
+const DESKTOP_WIDE_TIER_HELPERS = new Set(["showShortcutHints"]);
+const TRANSPARENT_DIALOG_WRAPPERS = new Set(["If", "Show", "Fragment"]);
 const DESKTOP_ONLY_WIDTH_EXEMPT_FILES = new Set([
   "app/shell/WindowCloseModal.tsx",
   "app/shell/ActiveAgentBookSwitchModal.tsx",
@@ -259,42 +262,54 @@ function isZeroArgCall(expr: ts.Expression, names: ReadonlySet<string>): boolean
   );
 }
 
-function exprGuaranteesPhone(expr: ts.Expression): boolean {
+function exprGuaranteesPhone(expr: ts.Expression, wideHelpers: ReadonlySet<string>): boolean {
   const unwrapped = unwrapParens(expr);
   if (
     ts.isPrefixUnaryExpression(unwrapped) &&
     unwrapped.operator === ts.SyntaxKind.ExclamationToken
   ) {
-    return exprGuaranteesNonPhone(unwrapped.operand);
+    return exprGuaranteesNonPhone(unwrapped.operand, wideHelpers);
   }
   if (ts.isBinaryExpression(unwrapped)) {
     if (unwrapped.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
-      return exprGuaranteesPhone(unwrapped.left) || exprGuaranteesPhone(unwrapped.right);
+      return (
+        exprGuaranteesPhone(unwrapped.left, wideHelpers) ||
+        exprGuaranteesPhone(unwrapped.right, wideHelpers)
+      );
     }
     if (unwrapped.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
-      return exprGuaranteesPhone(unwrapped.left) && exprGuaranteesPhone(unwrapped.right);
+      return (
+        exprGuaranteesPhone(unwrapped.left, wideHelpers) &&
+        exprGuaranteesPhone(unwrapped.right, wideHelpers)
+      );
     }
   }
   return isZeroArgCall(unwrapped, NARROW_TIER_HELPERS);
 }
 
-function exprGuaranteesNonPhone(expr: ts.Expression): boolean {
+function exprGuaranteesNonPhone(expr: ts.Expression, wideHelpers: ReadonlySet<string>): boolean {
   const unwrapped = unwrapParens(expr);
   if (
     ts.isPrefixUnaryExpression(unwrapped) &&
     unwrapped.operator === ts.SyntaxKind.ExclamationToken
   ) {
-    return exprGuaranteesPhone(unwrapped.operand);
+    return exprGuaranteesPhone(unwrapped.operand, wideHelpers);
   }
   if (ts.isBinaryExpression(unwrapped)) {
     if (unwrapped.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
-      return exprGuaranteesNonPhone(unwrapped.left) || exprGuaranteesNonPhone(unwrapped.right);
+      return (
+        exprGuaranteesNonPhone(unwrapped.left, wideHelpers) ||
+        exprGuaranteesNonPhone(unwrapped.right, wideHelpers)
+      );
     }
     if (unwrapped.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
-      return exprGuaranteesNonPhone(unwrapped.left) && exprGuaranteesNonPhone(unwrapped.right);
+      return (
+        exprGuaranteesNonPhone(unwrapped.left, wideHelpers) &&
+        exprGuaranteesNonPhone(unwrapped.right, wideHelpers)
+      );
     }
   }
-  return isZeroArgCall(unwrapped, WIDE_TIER_HELPERS);
+  return isZeroArgCall(unwrapped, wideHelpers);
 }
 
 function getIfWhenExpression(opening: ts.JsxOpeningLikeElement): ts.Expression | null {
@@ -307,29 +322,44 @@ function getIfWhenExpression(opening: ts.JsxOpeningLikeElement): ts.Expression |
   return whenAttr.initializer.expression ?? null;
 }
 
-function isGuardedFromPhone(node: ts.Node): boolean {
+function isGuardedFromPhone(
+  node: ts.Node,
+  wideHelpers: ReadonlySet<string> = WIDE_TIER_HELPERS,
+): boolean {
   let cur: ts.Node = node;
   let parent: ts.Node | undefined = cur.parent;
   while (parent) {
     if (ts.isConditionalExpression(parent)) {
-      if (parent.whenTrue === cur && exprGuaranteesNonPhone(parent.condition)) return true;
-      if (parent.whenFalse === cur && exprGuaranteesPhone(parent.condition)) return true;
+      if (parent.whenTrue === cur && exprGuaranteesNonPhone(parent.condition, wideHelpers)) {
+        return true;
+      }
+      if (parent.whenFalse === cur && exprGuaranteesPhone(parent.condition, wideHelpers)) {
+        return true;
+      }
     }
     if (
       ts.isBinaryExpression(parent) &&
       parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
       parent.right === cur &&
-      exprGuaranteesNonPhone(parent.left)
+      exprGuaranteesNonPhone(parent.left, wideHelpers)
     ) {
       return true;
     }
     if (ts.isIfStatement(parent)) {
-      if (parent.thenStatement === cur && exprGuaranteesNonPhone(parent.expression)) return true;
-      if (parent.elseStatement === cur && exprGuaranteesPhone(parent.expression)) return true;
+      if (parent.thenStatement === cur && exprGuaranteesNonPhone(parent.expression, wideHelpers)) {
+        return true;
+      }
+      if (parent.elseStatement === cur && exprGuaranteesPhone(parent.expression, wideHelpers)) {
+        return true;
+      }
     }
     if (ts.isJsxElement(parent)) {
       const whenExpr = getIfWhenExpression(parent.openingElement);
-      if (whenExpr && cur !== parent.openingElement && exprGuaranteesNonPhone(whenExpr)) {
+      if (
+        whenExpr &&
+        cur !== parent.openingElement &&
+        exprGuaranteesNonPhone(whenExpr, wideHelpers)
+      ) {
         return true;
       }
     }
@@ -344,7 +374,7 @@ function isGuardedFromPhone(node: ts.Node): boolean {
         ts.isJsxSelfClosingElement(parent.parent.parent))
     ) {
       const whenExpr = getIfWhenExpression(parent.parent.parent);
-      if (whenExpr && exprGuaranteesPhone(whenExpr)) return true;
+      if (whenExpr && exprGuaranteesPhone(whenExpr, wideHelpers)) return true;
     }
     cur = parent;
     parent = parent.parent;
@@ -352,14 +382,27 @@ function isGuardedFromPhone(node: ts.Node): boolean {
   return false;
 }
 
-function findOverwideMinWidthToken(value: string): string | null {
+function findOverwideMinWidthToken(value: string): { token: string; width: number } | null {
   for (const token of tokenizeClassString(value)) {
     const match = MIN_WIDTH_PX_TOKEN.exec(token);
-    if (match && Number(match[1]) > MOBILE_CONTENT_MAX_WIDTH_PX) {
-      return token;
+    if (match) {
+      const width = Number(match[1]);
+      if (width > MOBILE_CONTENT_MAX_WIDTH_PX) {
+        return { token, width };
+      }
     }
   }
   return null;
+}
+
+function isTransparentDialogWrapper(opening: ts.JsxOpeningLikeElement): boolean {
+  if (ts.isIdentifier(opening.tagName)) {
+    return TRANSPARENT_DIALOG_WRAPPERS.has(opening.tagName.text);
+  }
+  if (ts.isPropertyAccessExpression(opening.tagName)) {
+    return opening.tagName.name.text === "Fragment";
+  }
+  return false;
 }
 
 function isComponentsModule(modulePath: string): boolean {
@@ -405,17 +448,11 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
         ? node.openingElement.tagName.text
         : "";
       if (appDialogNames.has(parentTag)) {
-        for (const child of node.children) {
-          const childOpening = ts.isJsxElement(child)
-            ? child.openingElement
-            : ts.isJsxSelfClosingElement(child)
-              ? child
-              : null;
-          if (!childOpening) continue;
+        const checkDialogOpening = (childOpening: ts.JsxOpeningLikeElement): void => {
           const childTag = ts.isIdentifier(childOpening.tagName) ? childOpening.tagName.text : "";
-          if (modalCardNames.has(childTag)) continue;
+          if (modalCardNames.has(childTag)) return;
           const classAttr = getClassAttribute(childOpening.attributes);
-          if (!classAttr) continue;
+          if (!classAttr) return;
           const fixedWidthToken = findRawFixedWidthPx(classAttr);
           if (fixedWidthToken) {
             const { line, character } = sourceFile.getLineAndCharacterOfPosition(
@@ -429,6 +466,48 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
               detail: `<${parentTag}> 子节点 <${childTag}> 绕过统一弹窗接缝（ModalCard / modalCardClass）写了裸固定宽 ${fixedWidthToken}`,
             });
           }
+        };
+
+        const checkDialogWrapperAttrs = (opening: ts.JsxOpeningLikeElement): void => {
+          for (const prop of opening.attributes.properties) {
+            if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue;
+            if (prop.name.text !== "else" && prop.name.text !== "fallback") continue;
+            if (
+              prop.initializer &&
+              ts.isJsxExpression(prop.initializer) &&
+              prop.initializer.expression
+            ) {
+              checkDialogNode(prop.initializer.expression);
+            }
+          }
+        };
+
+        const checkDialogNode = (target: ts.Node): void => {
+          const cur = ts.isExpression(target) ? unwrapParens(target) : target;
+          if (ts.isJsxFragment(cur)) {
+            for (const nested of cur.children) checkDialogNode(nested);
+            return;
+          }
+          if (ts.isJsxElement(cur)) {
+            if (isTransparentDialogWrapper(cur.openingElement)) {
+              checkDialogWrapperAttrs(cur.openingElement);
+              for (const nested of cur.children) checkDialogNode(nested);
+              return;
+            }
+            checkDialogOpening(cur.openingElement);
+            return;
+          }
+          if (ts.isJsxSelfClosingElement(cur)) {
+            if (isTransparentDialogWrapper(cur)) {
+              checkDialogWrapperAttrs(cur);
+              return;
+            }
+            checkDialogOpening(cur);
+          }
+        };
+
+        for (const child of node.children) {
+          checkDialogNode(child);
         }
       }
     }
@@ -472,18 +551,35 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
           ts.isTemplateMiddle(target) ||
           ts.isTemplateTail(target)
         ) {
-          const token = findOverwideMinWidthToken(target.text);
-          if (token && !isGuardedFromPhone(target)) {
-            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-              target.getStart(sourceFile),
-            );
-            violations.push({
-              file: relPath,
-              line: line + 1,
-              column: character + 1,
-              rule: "unguarded-min-width",
-              detail: `${token} 超过手机内容可用宽度 ${MOBILE_CONTENT_MAX_WIDTH_PX}px，且未受响应条件保护（如 !isPhoneTier() / isTabletPortraitTier() / !isMobileTier()）`,
-            });
+          const match = findOverwideMinWidthToken(target.text);
+          if (match) {
+            const guardedFromPhone = isGuardedFromPhone(target, WIDE_TIER_HELPERS);
+            const guardedBeyondTablet =
+              match.width <= TABLET_PORTRAIT_CONTENT_MAX_WIDTH_PX ||
+              isGuardedFromPhone(target, DESKTOP_WIDE_TIER_HELPERS);
+            if (!guardedFromPhone) {
+              const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+                target.getStart(sourceFile),
+              );
+              violations.push({
+                file: relPath,
+                line: line + 1,
+                column: character + 1,
+                rule: "unguarded-min-width",
+                detail: `${match.token} 超过手机内容可用宽度 ${MOBILE_CONTENT_MAX_WIDTH_PX}px，且未受响应条件保护（如 !isPhoneTier() / isTabletPortraitTier() / !isMobileTier()）`,
+              });
+            } else if (!guardedBeyondTablet) {
+              const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+                target.getStart(sourceFile),
+              );
+              violations.push({
+                file: relPath,
+                line: line + 1,
+                column: character + 1,
+                rule: "unguarded-min-width",
+                detail: `${match.token} 超过平板竖屏可用宽度 ${TABLET_PORTRAIT_CONTENT_MAX_WIDTH_PX}px，仅受 isTabletPortraitTier() 保护时仍会在 600px 视口溢出`,
+              });
+            }
           }
           return;
         }

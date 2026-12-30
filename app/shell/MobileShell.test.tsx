@@ -512,8 +512,14 @@ test("toolbars, tabs, pagination bars, and InfoTip stay within 360x780 and 600x9
   await app.waitFor("id:mobile-shell");
   await app.waitFor("id:net-worth-info");
   await app.press("id:net-worth-info");
-  await app.waitFor("id:infotip-content-net-worth");
-  assertFitsViewport("infotip-content-net-worth", 360);
+  await app.waitFor("id:infotip-body-net-worth");
+  assertFitsViewport("infotip-body-net-worth", 360);
+  await app.keyboard.press("escape");
+
+  await app.waitFor("id:financial-freedom-info");
+  await app.press("id:financial-freedom-info");
+  await app.waitFor("id:infotip-body-financial-freedom");
+  assertFitsViewport("infotip-body-financial-freedom", 360);
   await app.keyboard.press("escape");
 
   await app.press("id:mobile-menu-btn");

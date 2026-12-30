@@ -25,30 +25,29 @@ export function ScrollableDataTable<T = any>(props: ScrollableDataTableProps<T>)
   const scrollTestID = () =>
     props.scrollTestID ?? (props.testID ? `${props.testID}-scroll` : undefined);
 
+  const renderDataTable = (horizontalScrollbar: DataTableProps<T>["horizontalScrollbar"]) => (
+    <DataTable
+      ref={props.ref}
+      testID={props.testID}
+      columns={props.columns}
+      data={props.data}
+      rowHeight={props.rowHeight}
+      headerHeight={props.headerHeight}
+      stripe={props.stripe}
+      loading={props.loading}
+      accessibilityLabel={props.accessibilityLabel}
+      class={props.class}
+      style={props.style}
+      classes={props.classes}
+      empty={props.empty}
+      onRowActivate={props.onRowActivate}
+      onDoublePress={props.onDoublePress}
+      horizontalScrollbar={horizontalScrollbar}
+    />
+  );
+
   return (
-    <If
-      when={isMobileTier()}
-      else={
-        <DataTable
-          ref={props.ref}
-          testID={props.testID}
-          columns={props.columns}
-          data={props.data}
-          rowHeight={props.rowHeight}
-          headerHeight={props.headerHeight}
-          stripe={props.stripe}
-          loading={props.loading}
-          accessibilityLabel={props.accessibilityLabel}
-          class={props.class}
-          style={props.style}
-          classes={props.classes}
-          empty={props.empty}
-          onRowActivate={props.onRowActivate}
-          onDoublePress={props.onDoublePress}
-          horizontalScrollbar={props.horizontalScrollbar}
-        />
-      }
-    >
+    <If when={isMobileTier()} else={renderDataTable(props.horizontalScrollbar)}>
       <Scroll
         horizontal
         testID={scrollTestID()}
@@ -58,24 +57,7 @@ export function ScrollableDataTable<T = any>(props: ScrollableDataTableProps<T>)
           class={isFlexFill() ? "h-full" : undefined}
           style={{ width: minWidth(), minWidth: "100%" }}
         >
-          <DataTable
-            ref={props.ref}
-            testID={props.testID}
-            columns={props.columns}
-            data={props.data}
-            rowHeight={props.rowHeight}
-            headerHeight={props.headerHeight}
-            stripe={props.stripe}
-            loading={props.loading}
-            accessibilityLabel={props.accessibilityLabel}
-            class={props.class}
-            style={props.style}
-            classes={props.classes}
-            empty={props.empty}
-            onRowActivate={props.onRowActivate}
-            onDoublePress={props.onDoublePress}
-            horizontalScrollbar={false}
-          />
+          {renderDataTable(false)}
         </View>
       </Scroll>
     </If>

@@ -41,44 +41,30 @@ function nodeLabelText(node: SankeyNode): string {
   }
 }
 
-function nodeFillClass(node: SankeyDatum): string {
-  switch (node.nodeType) {
-    case "dividend":
-      return "fill-emerald-500";
-    case "surplus":
-      return "fill-emerald-500";
-    case "deficit":
-      return "fill-rose-500";
-    case "net_refund":
-      return "fill-sky-500";
-    case "uncategorized":
-      return "fill-zinc-400";
-    case "other":
-      return "fill-slate-400";
-    case "pool":
-      return "fill-amber-500";
-    case "category":
-      return node.side === "inflow" ? "fill-emerald-600" : "fill-rose-400";
-  }
+interface SankeyNodeVisual {
+  fillClass: string;
+  barColor: (pal: ReturnType<typeof chartPalette>) => string;
 }
 
-function nodeBarColor(node: SankeyNode): string {
-  const pal = chartPalette();
-  switch (node.node_type) {
+function nodeVisual(nodeType: SankeyNode["node_type"], side: SankeyNode["side"]): SankeyNodeVisual {
+  switch (nodeType) {
     case "dividend":
     case "surplus":
-      return pal.income;
+      return { fillClass: "fill-emerald-500", barColor: (pal) => pal.income };
     case "deficit":
-      return pal.expense;
+      return { fillClass: "fill-rose-500", barColor: (pal) => pal.expense };
     case "net_refund":
-      return pal.refund;
+      return { fillClass: "fill-sky-500", barColor: (pal) => pal.refund };
     case "uncategorized":
+      return { fillClass: "fill-zinc-400", barColor: (pal) => pal.muted };
     case "other":
-      return pal.muted;
+      return { fillClass: "fill-slate-400", barColor: (pal) => pal.muted };
     case "pool":
-      return pal.warning;
+      return { fillClass: "fill-amber-500", barColor: (pal) => pal.warning };
     case "category":
-      return node.side === "inflow" ? pal.income : pal.expense;
+      return side === "inflow"
+        ? { fillClass: "fill-emerald-600", barColor: (pal) => pal.income }
+        : { fillClass: "fill-rose-400", barColor: (pal) => pal.expense };
   }
 }
 
@@ -225,7 +211,7 @@ export function CashFlowSankeyPanel(props: {
         <Each of={nodes()} key={(n) => n.id}>
           {(node) => {
             const drillable = () => isSankeyNodeDrillable(node());
-            const color = () => nodeBarColor(node());
+            const color = () => nodeVisual(node().node_type, node().side).barColor(chartPalette());
             return (
               <Button
                 testID={`sankey-node-${node().id}`}
@@ -343,7 +329,7 @@ export function CashFlowSankeyPanel(props: {
                     nodeCornerRadius={3}
                     minLinkWidth={2}
                     hoverDim={0.72}
-                    nodeClass={(d: SankeyDatum) => nodeFillClass(d)}
+                    nodeClass={(d: SankeyDatum) => nodeVisual(d.nodeType, d.side).fillClass}
                     linkClass="fill-foreground/15"
                     nodeLabel={(d: SankeyDatum) => d.label}
                     valueLabel={makeValueLabel(amountPrivacyEnabled(), symbol())}
