@@ -48,14 +48,15 @@ export function keyboardBottomOffset(extra = 0): number {
   return effectiveBottomInset() + extra;
 }
 
-export function modalCardClass(desktopWidthClass: string): string {
+export function modalCardClass(desktopWidthClass = ""): string {
   if (isPhoneTier()) {
     return "w-full rounded-none border-0 bg-card shadow-none overflow-hidden";
   }
   if (isTabletPortraitTier()) {
     return "w-full rounded-[12px] border border-border bg-card shadow-2xl overflow-hidden";
   }
-  return `${desktopWidthClass} rounded-[12px] border border-border bg-card shadow-2xl overflow-hidden`;
+  const widthPart = desktopWidthClass ? `${desktopWidthClass} ` : "";
+  return `${widthPart}rounded-[12px] border border-border bg-card shadow-2xl overflow-hidden`;
 }
 
 export function modalCardStyle(desktopMaxWidth: number, desktopMaxHeight?: number): ViewStyle {
@@ -76,8 +77,9 @@ export function modalCardStyle(desktopMaxWidth: number, desktopMaxHeight?: numbe
     const maxHeight = Math.max(240, size.height - bottom - 48);
     return { width: maxWidth, maxHeight };
   }
+  const style: ViewStyle = { width: desktopMaxWidth };
   if (desktopMaxHeight !== undefined) {
-    return { maxHeight: desktopMaxHeight };
+    style.maxHeight = desktopMaxHeight;
   }
-  return {};
+  return style;
 }

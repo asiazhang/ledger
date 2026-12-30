@@ -11,7 +11,14 @@ import {
   type BudgetProgress,
   type ReportDateRange,
 } from "../../types";
-import { ActionIcon, AppDialog, Field, MoneyInput, PinyinCombobox } from "../../components";
+import {
+  ActionIcon,
+  AppDialog,
+  Field,
+  ModalCard,
+  MoneyInput,
+  PinyinCombobox,
+} from "../../components";
 import { DashboardCard, InfoTip, SlotAlert } from "../dashboard/DashboardParts";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
@@ -735,7 +742,7 @@ export function BudgetView() {
             if (!next && !savingEdit()) editTarget.set(null);
           }}
         >
-          <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+          <ModalCard testID="budget-edit-dialog-card" width={420} contentClass="p-5 gap-3">
             <Text class="text-[15px] font-semibold text-card-foreground">
               {t("budget.edit.title")}
             </Text>
@@ -835,7 +842,7 @@ export function BudgetView() {
                 </Text>
               </Button>
             </View>
-          </View>
+          </ModalCard>
         </AppDialog>
 
         <AppDialog
@@ -846,7 +853,7 @@ export function BudgetView() {
             if (!next && !deleting()) deleteTarget.set(null);
           }}
         >
-          <View class="w-[380px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+          <ModalCard testID="budget-delete-dialog-card" width={380} contentClass="p-5 gap-3">
             <Text class="text-[15px] font-semibold text-card-foreground">
               {t("budget.actions.delete")}
             </Text>
@@ -874,7 +881,7 @@ export function BudgetView() {
                 </Text>
               </Button>
             </View>
-          </View>
+          </ModalCard>
         </AppDialog>
       </View>
     </Scroll>

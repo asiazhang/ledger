@@ -2,7 +2,7 @@ import { signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerAccounts, LedgerDataLocation } from "../../api";
 import type { BalanceCacheAudit, DataLocationChangeOutcome, DataLocationInfo } from "../../types";
-import { AppDialog, Field } from "../../components";
+import { AppDialog, Field, ModalCard } from "../../components";
 import { formatAmount } from "../../money";
 import { pickFolder, reportAppError } from "../../state/desktop";
 import { accountById, baseCurrency, currencyByCode } from "../../state/referenceStore";
@@ -218,7 +218,11 @@ export function SettingsLocationSection() {
         }}
         closeOnEscape={!locationSubmitting()}
       >
-        <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+        <ModalCard
+          testID="settings-location-adopt-modal-card"
+          width={440}
+          contentClass="p-5 gap-3.5"
+        >
           <Text class="text-[16px] font-semibold text-card-foreground">
             {t("settings.data.location.adoptTitle")}
           </Text>
@@ -255,7 +259,7 @@ export function SettingsLocationSection() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );

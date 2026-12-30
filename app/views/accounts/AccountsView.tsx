@@ -5,6 +5,7 @@ import {
   ActionIcon,
   AppDialog,
   Field,
+  ModalCard,
   MoneyInput,
   SingleSelect,
   UnifiedPeriodPicker,
@@ -742,7 +743,7 @@ export function AccountsView() {
           if (!next) editingRow.set(null);
         }}
       >
-        <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="account-edit-dialog-card" width={440} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">编辑账户</Text>
           <Field label={t("accounts.create.name")} required>
             <Input
@@ -822,7 +823,7 @@ export function AccountsView() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -833,7 +834,7 @@ export function AccountsView() {
           if (!next) adjustRow.set(null);
         }}
       >
-        <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="account-adjust-dialog-card" width={440} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             调整账户余额（黑洞转账）
           </Text>
@@ -908,7 +909,7 @@ export function AccountsView() {
               <Text class="text-[12px] font-medium text-primary-foreground">确认调整</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -919,7 +920,7 @@ export function AccountsView() {
           if (!next) profileRow.set(null);
         }}
       >
-        <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="account-profile-dialog-card" width={420} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             信用卡档案 · {profileRow()?.account.name ?? ""}
           </Text>
@@ -964,7 +965,7 @@ export function AccountsView() {
               <Text class="text-[12px] font-medium text-primary-foreground">关闭</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -975,7 +976,7 @@ export function AccountsView() {
           if (!next) archiveTarget.set(null);
         }}
       >
-        <View class="w-[400px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="account-archive-dialog-card" width={400} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("accounts.archiveDialog.title")}
           </Text>
@@ -1004,7 +1005,7 @@ export function AccountsView() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -1015,7 +1016,12 @@ export function AccountsView() {
           if (!next) deleteTarget.set(null);
         }}
       >
-        <View class="w-[400px] rounded-[12px] border border-destructive/40 bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard
+          testID="account-delete-dialog-card"
+          width={400}
+          class="border-destructive/40"
+          contentClass="p-5 gap-3"
+        >
           <Text class="text-[15px] font-semibold text-destructive">
             {t("accounts.deleteDialog.title")}
           </Text>
@@ -1054,7 +1060,7 @@ export function AccountsView() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );

@@ -1,7 +1,14 @@
 import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input, Tab, Tabs } from "nsh/base";
 import { LedgerCategories } from "../../api";
-import { ActionIcon, AppDialog, Field, PinyinCombobox, matchLabel } from "../../components";
+import {
+  ActionIcon,
+  AppDialog,
+  Field,
+  ModalCard,
+  PinyinCombobox,
+  matchLabel,
+} from "../../components";
 import { t } from "nsh/i18n";
 import type { Category, CategoryKind } from "../../types";
 import { buildCategoryTreeNodes, findDuplicateSiblingCategory } from "../../state/coreDomain";
@@ -113,7 +120,7 @@ function CategoryEditDialog(props: {
         }
       }}
     >
-      <View class="w-[400px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="category-edit-dialog-card" width={400} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">
           {t("settings.categories.editModal.title")}
         </Text>
@@ -176,7 +183,7 @@ function CategoryEditDialog(props: {
             </Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }
@@ -457,12 +464,12 @@ export function CategoryManagerPanel() {
         </Button>
       </View>
 
-      <View class="flex-row items-center justify-between gap-2">
+      <View class="flex-row flex-wrap items-center justify-between gap-2">
         <Input
           testID="category-search-input"
           value={searchTerm()}
           placeholder={t("settings.categories.tree.searchPlaceholder")}
-          class="h-8 w-[240px] rounded-[6px] border border-border/80 bg-card px-2.5 text-[13px] text-foreground"
+          class="h-8 flex-1 min-w-[160px] max-w-[240px] rounded-[6px] border border-border/80 bg-card px-2.5 text-[13px] text-foreground"
           onChange={(e: { value?: string; text?: string }) => {
             searchTerm.set(String(e.value ?? e.text ?? ""));
           }}
@@ -520,7 +527,7 @@ export function CategoryManagerPanel() {
           if (!next) deletingTarget.set(null);
         }}
       >
-        <View class="w-[380px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="category-delete-dialog-card" width={380} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("settings.categories.tree.delete")}
           </Text>
@@ -550,7 +557,7 @@ export function CategoryManagerPanel() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );
@@ -567,7 +574,7 @@ export function CategoryManagerDialog(props: {
       open={props.open}
       onOpenChange={props.onOpenChange}
     >
-      <View class="w-[680px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="category-manager-dialog-card" width={680} contentClass="p-5 gap-3">
         <View class="flex-row items-center justify-between gap-2">
           <Text class="text-[16px] font-semibold text-card-foreground">分类管理</Text>
           <Button
@@ -580,7 +587,7 @@ export function CategoryManagerDialog(props: {
           </Button>
         </View>
         <CategoryManagerPanel />
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

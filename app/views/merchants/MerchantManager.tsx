@@ -1,7 +1,7 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
 import { LedgerMerchants } from "../../api";
-import { ActionIcon, AppDialog, Field, matchLabel } from "../../components";
+import { ActionIcon, AppDialog, Field, ModalCard, matchLabel } from "../../components";
 import { t } from "nsh/i18n";
 import { formatCount } from "../../money";
 import type { Merchant, MerchantTransactionCount } from "../../types";
@@ -93,7 +93,7 @@ function MerchantEditDialog(props: {
         }
       }}
     >
-      <View class="w-[400px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="merchant-edit-dialog-card" width={400} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">
           {t("settings.merchants.editModal.title")}
         </Text>
@@ -148,7 +148,7 @@ function MerchantEditDialog(props: {
             </Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }
@@ -496,7 +496,7 @@ export function MerchantManager() {
           if (!next) deleting.set(null);
         }}
       >
-        <View class="w-[380px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="merchant-delete-dialog-card" width={380} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("settings.merchants.rowActions.delete")}
           </Text>
@@ -526,7 +526,7 @@ export function MerchantManager() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );

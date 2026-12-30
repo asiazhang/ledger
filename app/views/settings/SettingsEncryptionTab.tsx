@@ -3,7 +3,7 @@ import { Button, Checkbox, Input, Tooltip } from "nsh/base";
 import { LedgerEncryption } from "../../api";
 import { errorMessage } from "../../errors";
 import type { EncryptionStatus } from "../../types";
-import { AppDialog, Field } from "../../components";
+import { AppDialog, Field, ModalCard } from "../../components";
 import { rememberPassphrase, setRememberPassphrase } from "../../state/appStore";
 import { reportAppError } from "../../state/desktop";
 import {
@@ -148,7 +148,7 @@ function EncryptionConfirmDialog(props: {
       }}
       closeOnEscape={!props.submitting()}
     >
-      <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+      <ModalCard testID={`${props.testID}-card`} width={440} contentClass="p-5 gap-3.5">
         <Text class="text-[16px] font-semibold text-card-foreground">{props.title}</Text>
         <Text class="text-[12px] leading-[1.5] text-muted-foreground">{props.lead}</Text>
         <View
@@ -200,7 +200,7 @@ function EncryptionConfirmDialog(props: {
             </Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }
@@ -685,7 +685,11 @@ export function SettingsEncryptionTab() {
         }}
         closeOnEscape={!encBusy()}
       >
-        <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+        <ModalCard
+          testID="settings-encryption-change-modal-card"
+          width={440}
+          contentClass="p-5 gap-3.5"
+        >
           <Text class="text-[16px] font-semibold text-card-foreground">
             {t("settings.data.encryption.changeConfirmTitle")}
           </Text>
@@ -812,7 +816,7 @@ export function SettingsEncryptionTab() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -824,7 +828,11 @@ export function SettingsEncryptionTab() {
         }}
         closeOnEscape={!encBusy()}
       >
-        <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+        <ModalCard
+          testID="settings-encryption-disable-modal-card"
+          width={440}
+          contentClass="p-5 gap-3.5"
+        >
           <Text class="text-[16px] font-semibold text-card-foreground">
             {t("settings.data.encryption.disableConfirmTitle")}
           </Text>
@@ -890,7 +898,7 @@ export function SettingsEncryptionTab() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -902,7 +910,11 @@ export function SettingsEncryptionTab() {
         }}
         closeOnEscape={!autoUnlockBusy()}
       >
-        <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+        <ModalCard
+          testID="settings-encryption-auto-unlock-modal-card"
+          width={420}
+          contentClass="p-5 gap-3.5"
+        >
           <Text class="text-[16px] font-semibold text-card-foreground">
             {t("settings.data.encryption.rememberEnableModalTitle")}
           </Text>
@@ -955,7 +967,7 @@ export function SettingsEncryptionTab() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );
