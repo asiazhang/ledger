@@ -1,24 +1,34 @@
-import { effect, Scroll, signal, Text, View } from "nsh";
+import { Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { ActionIcon } from "../../components/ActionIcon";
 import { AppPopover } from "../../components/AppPopover";
+import { replaceRoute } from "../../state/router";
+import type { AgentProvider } from "../../types";
 import { vt as t } from "../viewText";
 import {
   activeSessionId,
   applySessionModel,
+  applySessionThinkingLevel,
   availableModelsBySession,
   composerAttachments,
   contextUsageBySession,
   currentSession,
+  draftModel,
+  draftThinkingLevel,
+  enabledProviderStatuses,
+  isProviderEnabled,
   isSessionGenerating,
-  pendingApprovalsForActiveSession,
+  providerStatusFor,
   removeComposerAttachment,
+  requestProviderSelect,
+  selectedProvider,
   sendComposerMessage,
   stageComposerAttachment,
   stopActiveGeneration,
   supportsModelSwitchBySession,
-  updateSessionApprovalMode,
+  thinkingOptionsForProvider,
+  visibleModelsForProvider,
 } from "./agentStore";
 import {
   contextUsagePercent,
@@ -28,7 +38,7 @@ import {
   formatCostUsd,
   resolveModelDisplayLabel,
 } from "./aiTimeline";
-import { formatAttachmentSize, remainingSeconds } from "./aiTypes";
+import { formatAttachmentSize, providerDisplayName } from "./aiTypes";
 
 export interface AiComposerProps {
   composerText: () => string;
@@ -40,19 +50,18 @@ export interface AiComposerProps {
 
 export function AiComposer(props: AiComposerProps) {
   const attachMenuOpen = signal(false);
+  const toolPopoverOpen = signal(false);
   const modelPopoverOpen = signal(false);
+  const thinkingPopoverOpen = signal(false);
   const contextPopoverOpen = signal(false);
   const attachmentPathDraft = signal("");
-  const modelDraft = signal("");
   const modelSearch = signal("");
   const draggingOver = signal(false);
+  const composerWidth = signal(900);
 
-  effect(() => {
-    const session = currentSession();
-    queueMicrotask(() => {
-      modelDraft.set(session?.model ?? "");
-    });
-  });
+  const activeTool = (): AgentProvider => currentSession()?.provider ?? selectedProvider();
+  const activeToolEnabled = () => isProviderEnabled(activeTool());
+  const enabledTools = () => enabledProviderStatuses();
 
   const activeGenerating = () => {
     const id = activeSessionId();
@@ -61,20 +70,32 @@ export function AiComposer(props: AiComposerProps) {
 
   const currentModelSwitchAllowed = () => {
     const id = activeSessionId();
-    if (!id) return false;
+    if (!id) return activeToolEnabled();
     return supportsModelSwitchBySession()[id] !== false;
   };
 
-  const currentApprovalMode = () => currentSession()?.approval_mode ?? "ask";
-  const currentAvailableModels = () => {
+  const currentLiveModels = () => {
     const id = activeSessionId();
     return id ? (availableModelsBySession()[id] ?? []) : [];
   };
+  const currentAvailableModels = () => visibleModelsForProvider(activeTool(), currentLiveModels());
   const filteredModels = () => filterModelOptions(currentAvailableModels(), modelSearch());
+  const currentModelValue = () => currentSession()?.model ?? draftModel() ?? null;
   const currentModelLabel = () => {
-    const label = resolveModelDisplayLabel(currentSession()?.model, currentAvailableModels());
+    const label = resolveModelDisplayLabel(currentModelValue(), currentAvailableModels());
     return label ?? t("ai.workbench.modelDefault");
   };
+
+  const currentThinkingOptions = () => thinkingOptionsForProvider(activeTool(), activeSessionId());
+  const currentThinkingValue = () =>
+    currentSession()?.thinking_level ?? draftThinkingLevel() ?? null;
+  const currentThinkingLabel = () => {
+    const value = currentThinkingValue();
+    if (!value) return t("ai.workbench.thinkingDefault");
+    const matched = currentThinkingOptions().find((opt) => opt.id === value);
+    return matched?.label || value;
+  };
+
   const currentContextUsage = () => {
     const id = activeSessionId();
     return id ? (contextUsageBySession()[id] ?? null) : null;
@@ -111,18 +132,20 @@ export function AiComposer(props: AiComposerProps) {
     return "";
   };
 
-  const canSend = () => props.composerText().trim().length > 0 || composerAttachments().length > 0;
-
-  const pendingList = () => pendingApprovalsForActiveSession();
-  const minPendingSecs = () => {
-    const items = pendingList();
-    if (items.length === 0) return 0;
-    return Math.min(
-      ...items.map((item) =>
-        remainingSeconds(item.receivedAtMs, item.request.timeoutMs, props.nowMs()),
-      ),
-    );
+  const toolDotClass = (provider: AgentProvider) => {
+    const st = providerStatusFor(provider);
+    if (!st || st.availability === "missing") return "bg-destructive";
+    if (st.availability === "not_logged_in") return "bg-warning";
+    if (st.source === "custom") return "bg-info";
+    return "bg-success";
   };
+
+  const canSend = () =>
+    activeToolEnabled() &&
+    enabledTools().length > 0 &&
+    (props.composerText().trim().length > 0 || composerAttachments().length > 0);
+
+  const showSubmitHint = () => composerWidth() >= 760;
 
   const handleSend = async () => {
     if (!canSend()) return;
@@ -158,7 +181,7 @@ export function AiComposer(props: AiComposerProps) {
     } catch {}
   };
 
-  const handleApplyModel = async (targetModel: string = modelDraft()) => {
+  const handleApplyModel = async (targetModel: string) => {
     const ok = await applySessionModel(targetModel);
     if (ok) {
       modelSearch.set("");
@@ -166,34 +189,18 @@ export function AiComposer(props: AiComposerProps) {
     }
   };
 
-  return (
-    <View class="w-full max-w-[780px] self-center px-3 gap-2">
-      <If when={pendingList().length > 0 && !props.nearBottom()}>
-        <View
-          testID="ai-pending-approval-dock"
-          class="rounded-[10px] border border-warning/50 bg-warning/10 px-3 py-2 flex-row items-center justify-between gap-2"
-        >
-          <View class="flex-row items-center gap-2 min-w-0 flex-1">
-            <View class="w-2 h-2 rounded-full bg-warning shrink-0" />
-            <Text class="text-[12px] font-medium text-warning truncate tabular-nums">
-              {t("ai.workbench.pendingDockHint", {
-                count: pendingList().length,
-                seconds: minPendingSecs(),
-              })}
-            </Text>
-          </View>
-          <Button
-            testID="ai-pending-approval-jump"
-            class="h-7 px-2.5 rounded-[6px] bg-warning items-center justify-center shrink-0"
-            onPress={props.onJumpToApprovals}
-          >
-            <Text class="text-[11px] font-medium text-background">
-              {t("ai.workbench.jumpToApproval")}
-            </Text>
-          </Button>
-        </View>
-      </If>
+  const handleSelectThinking = async (level: string | null) => {
+    const ok = await applySessionThinkingLevel(level);
+    if (ok) thinkingPopoverOpen.set(false);
+  };
 
+  return (
+    <View
+      class="w-full max-w-[1200px] self-center px-6 gap-2"
+      onLayout={(e) => {
+        composerWidth.set(e.bounds.size.width);
+      }}
+    >
       <View
         testID="ai-composer"
         class={`rounded-[14px] border bg-card p-2.5 gap-2 ${
@@ -326,6 +333,86 @@ export function AiComposer(props: AiComposerProps) {
             </AppPopover>
 
             <AppPopover
+              name="ai-tool-selector"
+              open={() => toolPopoverOpen()}
+              onOpenChange={(open) => toolPopoverOpen.set(open)}
+              placement="top"
+              align="start"
+              offset={8}
+              popupClass="w-[220px] rounded-[10px] border border-border bg-popover shadow-2xl p-2 gap-1"
+              trigger={
+                <Button
+                  testID="ai-tool-popover-btn"
+                  disabled={enabledTools().length === 0}
+                  class="h-7 px-2.5 rounded-[7px] border border-border/70 bg-background/50 hover:bg-accent flex-row items-center justify-center gap-1.5 disabled:opacity-45"
+                >
+                  <View class={`w-1.5 h-1.5 rounded-full ${toolDotClass(activeTool())} shrink-0`} />
+                  <Text class="text-[11px] text-foreground truncate max-w-[120px]">
+                    {enabledTools().length === 0
+                      ? t("ai.workbench.noEnabledToolsShort")
+                      : providerDisplayName(activeTool())}
+                  </Text>
+                  <Text class="text-[9px] text-muted-foreground">▾</Text>
+                </Button>
+              }
+            >
+              <Text class="text-[11px] font-medium text-foreground px-1">
+                {t("ai.workbench.providerLabel")}
+              </Text>
+              <View testID="ai-tool-list" class="gap-0.5">
+                <Each of={enabledTools()} key={(item) => item.provider}>
+                  {(item) => {
+                    const isSelected = () => activeTool() === item().provider;
+                    return (
+                      <Button
+                        testID={`ai-provider-select-${item().provider}`}
+                        class={`w-full h-8 px-2 rounded-[6px] flex-row items-center justify-between gap-2 ${
+                          isSelected()
+                            ? "bg-primary/15 border border-primary/35"
+                            : "hover:bg-accent border border-transparent"
+                        }`}
+                        onPress={() => {
+                          toolPopoverOpen.set(false);
+                          requestProviderSelect(item().provider);
+                        }}
+                      >
+                        <View class="flex-row items-center gap-2 min-w-0 flex-1">
+                          <View
+                            class={`w-1.5 h-1.5 rounded-full ${toolDotClass(item().provider)} shrink-0`}
+                          />
+                          <Text
+                            class={`text-[12px] truncate ${
+                              isSelected() ? "font-semibold text-foreground" : "text-foreground"
+                            }`}
+                          >
+                            {providerDisplayName(item().provider)}
+                          </Text>
+                        </View>
+                        <If when={isSelected()}>
+                          <Text class="text-[11px] text-primary shrink-0">✓</Text>
+                        </If>
+                      </Button>
+                    );
+                  }}
+                </Each>
+              </View>
+              <View class="h-px bg-border/70 mt-0.5" />
+              <Button
+                testID="ai-tool-manage-btn"
+                class="w-full h-7 px-2 rounded-[6px] flex-row items-center justify-start gap-1.5 hover:bg-accent"
+                onPress={() => {
+                  toolPopoverOpen.set(false);
+                  replaceRoute("settings", { tab: "ai" });
+                }}
+              >
+                <ActionIcon name="settings" tone="muted" size={12} />
+                <Text class="text-[11px] text-muted-foreground">
+                  {t("ai.workbench.manageTools")}
+                </Text>
+              </Button>
+            </AppPopover>
+
+            <AppPopover
               name="ai-model-selector"
               open={() => modelPopoverOpen()}
               onOpenChange={(open) => {
@@ -339,7 +426,7 @@ export function AiComposer(props: AiComposerProps) {
               trigger={
                 <Button
                   testID="ai-model-popover-btn"
-                  disabled={!currentSession() || !currentModelSwitchAllowed()}
+                  disabled={!currentModelSwitchAllowed() || enabledTools().length === 0}
                   class="h-7 px-2.5 rounded-[7px] border border-border/70 bg-background/50 hover:bg-accent flex-row items-center justify-center gap-1.5 disabled:opacity-45"
                 >
                   <Text class="text-[11px] text-foreground truncate max-w-[164px]">
@@ -352,6 +439,12 @@ export function AiComposer(props: AiComposerProps) {
               <Text class="text-[11px] font-medium text-foreground">
                 {t("ai.workbench.modelLabel")}
               </Text>
+
+              <If when={currentAvailableModels().length === 0}>
+                <Text class="text-[11px] text-muted-foreground px-1 py-1.5">
+                  {t("ai.workbench.modelEmpty")}
+                </Text>
+              </If>
 
               <If when={currentAvailableModels().length > 0}>
                 <If when={currentAvailableModels().length >= 6}>
@@ -374,7 +467,7 @@ export function AiComposer(props: AiComposerProps) {
                     </If>
                     <Each of={filteredModels()} key={(opt) => opt.id}>
                       {(opt) => {
-                        const isSelected = () => currentSession()?.model === opt().id;
+                        const isSelected = () => currentModelValue() === opt().id;
                         return (
                           <Button
                             testID={`ai-model-option-${opt().id}`}
@@ -410,65 +503,89 @@ export function AiComposer(props: AiComposerProps) {
                     </Each>
                   </View>
                 </Scroll>
-                <View class="h-px bg-border/70" />
               </If>
-
-              <View class="gap-1">
-                <If when={currentAvailableModels().length > 0}>
-                  <Text class="text-[10px] text-muted-foreground">
-                    {t("ai.workbench.modelCustomLabel")}
-                  </Text>
-                </If>
-                <View class="flex-row items-center gap-1.5">
-                  <View class="flex-1 min-w-0">
-                    <Input
-                      testID="ai-model-input"
-                      value={modelDraft()}
-                      placeholder={t("ai.workbench.modelPlaceholder")}
-                      class="h-7 rounded-[6px] border border-input bg-background px-2 text-[11px] text-foreground"
-                      onChange={(e: { value?: string; text?: string }) => {
-                        modelDraft.set(String(e.value ?? e.text ?? ""));
-                      }}
-                      onSubmit={() => {
-                        void handleApplyModel();
-                      }}
-                    />
-                  </View>
-                  <Button
-                    testID="ai-model-apply-btn"
-                    disabled={!currentSession() || !currentModelSwitchAllowed()}
-                    class="h-7 px-2.5 rounded-[6px] bg-primary items-center justify-center disabled:opacity-45 shrink-0"
-                    onPress={() => {
-                      void handleApplyModel();
-                    }}
-                  >
-                    <Text class="text-[11px] text-primary-foreground">
-                      {t("ai.workbench.modelApply")}
-                    </Text>
-                  </Button>
-                </View>
-              </View>
             </AppPopover>
 
-            <Button
-              testID="ai-approval-mode-toggle"
-              disabled={!currentSession()}
-              class={`h-7 px-2.5 rounded-[7px] border items-center justify-center disabled:opacity-45 ${
-                currentApprovalMode() === "auto_allow_session"
-                  ? "border-warning/60 bg-warning/15"
-                  : "border-border/70 bg-background/50 hover:bg-accent"
-              }`}
-              onPress={() => {
-                const next = currentApprovalMode() === "ask" ? "auto_allow_session" : "ask";
-                void updateSessionApprovalMode(next);
-              }}
-            >
-              <Text class="text-[11px] text-foreground">
-                {currentApprovalMode() === "auto_allow_session"
-                  ? t("ai.workbench.approvalModeAuto")
-                  : t("ai.workbench.approvalModeAsk")}
-              </Text>
-            </Button>
+            <If when={currentThinkingOptions().length > 0 && enabledTools().length > 0}>
+              <AppPopover
+                name="ai-thinking-selector"
+                open={() => thinkingPopoverOpen()}
+                onOpenChange={(open) => thinkingPopoverOpen.set(open)}
+                placement="top"
+                align="start"
+                offset={8}
+                popupClass="w-[200px] rounded-[10px] border border-border bg-popover shadow-2xl p-2 gap-0.5"
+                trigger={
+                  <Button
+                    testID="ai-thinking-popover-btn"
+                    disabled={!activeToolEnabled()}
+                    class="h-7 px-2.5 rounded-[7px] border border-border/70 bg-background/50 hover:bg-accent flex-row items-center justify-center gap-1.5 disabled:opacity-45"
+                  >
+                    <Text class="text-[11px] text-foreground truncate max-w-[110px]">
+                      {t("ai.workbench.thinkingPill", { level: currentThinkingLabel() })}
+                    </Text>
+                    <Text class="text-[9px] text-muted-foreground">▾</Text>
+                  </Button>
+                }
+              >
+                <Text class="text-[11px] font-medium text-foreground px-1 pb-0.5">
+                  {t("ai.workbench.thinkingLevelLabel")}
+                </Text>
+                <Button
+                  testID="ai-thinking-option-default"
+                  class={`w-full h-8 px-2 rounded-[6px] flex-row items-center justify-between gap-2 ${
+                    currentThinkingValue() === null
+                      ? "bg-primary/15 border border-primary/35"
+                      : "hover:bg-accent border border-transparent"
+                  }`}
+                  onPress={() => {
+                    void handleSelectThinking(null);
+                  }}
+                >
+                  <Text
+                    class={`text-[12px] ${
+                      currentThinkingValue() === null
+                        ? "font-semibold text-foreground"
+                        : "text-foreground"
+                    }`}
+                  >
+                    {t("ai.workbench.thinkingDefault")}
+                  </Text>
+                  <If when={currentThinkingValue() === null}>
+                    <Text class="text-[11px] text-primary shrink-0">✓</Text>
+                  </If>
+                </Button>
+                <Each of={currentThinkingOptions()} key={(opt) => opt.id}>
+                  {(opt) => {
+                    const isSelected = () => currentThinkingValue() === opt().id;
+                    return (
+                      <Button
+                        testID={`ai-thinking-option-${opt().id}`}
+                        class={`w-full h-8 px-2 rounded-[6px] flex-row items-center justify-between gap-2 ${
+                          isSelected()
+                            ? "bg-primary/15 border border-primary/35"
+                            : "hover:bg-accent border border-transparent"
+                        }`}
+                        onPress={() => {
+                          void handleSelectThinking(opt().id);
+                        }}
+                      >
+                        <Text
+                          class={`text-[12px] truncate ${
+                            isSelected() ? "font-semibold text-foreground" : "text-foreground"
+                          }`}
+                        >
+                          {opt().label || opt().id}
+                        </Text>
+                        <If when={isSelected()}>
+                          <Text class="text-[11px] text-primary shrink-0">✓</Text>
+                        </If>
+                      </Button>
+                    );
+                  }}
+                </Each>
+              </AppPopover>
+            </If>
 
             <If when={hasContextUsage() && contextPillLabel().length > 0}>
               <AppPopover
@@ -593,7 +710,9 @@ export function AiComposer(props: AiComposerProps) {
           </View>
 
           <View class="flex-row items-center gap-2">
-            <Text class="text-[10px] text-muted-foreground">{t("ai.workbench.submitHint")}</Text>
+            <If when={showSubmitHint()}>
+              <Text class="text-[10px] text-muted-foreground">{t("ai.workbench.submitHint")}</Text>
+            </If>
             <If when={activeGenerating() && !canSend()}>
               <Button
                 testID="ai-stop-btn"

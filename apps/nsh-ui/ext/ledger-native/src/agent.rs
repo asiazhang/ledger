@@ -16,10 +16,10 @@ mod desktop {
     use std::time::Duration;
 
     use ledger_app_core::agent::{
-        AgentAdapter, AgentAttachment, AgentEvent, AgentEventSink, AgentManager, AgentProvider,
-        AgentSessionRecord, AgyAdapter, ApprovalMode, ClaudeAdapter, CodexAdapter,
-        CreateSessionInput, DshAdapter, PermissionDecision, PiAdapter, ProviderStatus,
-        SessionSandbox, SessionStore, StartSessionParams,
+        AgentAdapter, AgentAttachment, AgentEvent, AgentEventSink, AgentManager, AgentModelOption,
+        AgentProvider, AgentSessionRecord, AgentThinkingOption, AgyAdapter, ApprovalMode,
+        ClaudeAdapter, CodexAdapter, CreateSessionInput, DshAdapter, PermissionDecision, PiAdapter,
+        ProviderStatus, SessionSandbox, SessionStore, StartSessionParams,
     };
     use ledger_app_core::api_server::{
         API_SERVER_BIND_ADDR, SessionWriteMode, WriteApprovalDecision, WriteApprovalRequest,
@@ -32,13 +32,24 @@ mod desktop {
 
     use crate::support::NativeEventBus;
 
-    const PROVIDER_PREFS_VERSION: u32 = 1;
+    const PROVIDER_PREFS_VERSION: u32 = 2;
     const DEFAULT_GRACE_TIMEOUT: Duration = Duration::from_secs(2);
 
     #[derive(Debug, Clone, Serialize, Deserialize)]
     struct ProviderPrefsFile {
         version: u32,
+        #[serde(default)]
         executable_paths: BTreeMap<String, String>,
+        #[serde(default)]
+        enabled: BTreeMap<String, bool>,
+        #[serde(default)]
+        enabled_models: BTreeMap<String, Vec<String>>,
+        #[serde(default)]
+        custom_models: BTreeMap<String, Vec<String>>,
+        #[serde(default)]
+        cached_models: BTreeMap<String, Vec<AgentModelOption>>,
+        #[serde(default)]
+        cached_thinking_options: BTreeMap<String, Vec<AgentThinkingOption>>,
     }
 
     impl Default for ProviderPrefsFile {
@@ -46,8 +57,30 @@ mod desktop {
             Self {
                 version: PROVIDER_PREFS_VERSION,
                 executable_paths: BTreeMap::new(),
+                enabled: BTreeMap::new(),
+                enabled_models: BTreeMap::new(),
+                custom_models: BTreeMap::new(),
+                cached_models: BTreeMap::new(),
+                cached_thinking_options: BTreeMap::new(),
             }
         }
+    }
+
+    #[derive(Debug, Clone, Serialize)]
+    pub struct ProviderConfig {
+        pub provider: AgentProvider,
+        pub enabled: bool,
+        pub executable_override: Option<String>,
+        pub enabled_models: Option<Vec<String>>,
+        pub custom_models: Vec<String>,
+        pub cached_models: Vec<AgentModelOption>,
+        pub thinking_options: Vec<AgentThinkingOption>,
+    }
+
+    #[derive(Debug, Clone, Serialize)]
+    pub struct SetThinkingLevelOutcome {
+        pub live_applied: bool,
+        pub session: AgentSessionRecord,
     }
 
     #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -71,37 +104,48 @@ mod desktop {
         manager.register_adapter(Arc::new(AgyAdapter::new()));
     }
 
-    fn load_provider_overrides(prefs_path: &Path) -> BTreeMap<String, String> {
+    fn load_provider_prefs(prefs_path: &Path) -> ProviderPrefsFile {
         let Ok(raw) = fs::read_to_string(prefs_path) else {
-            return BTreeMap::new();
+            return ProviderPrefsFile::default();
         };
         if raw.trim().is_empty() {
-            return BTreeMap::new();
+            return ProviderPrefsFile::default();
         }
-        let Ok(parsed) = serde_json::from_str::<ProviderPrefsFile>(&raw) else {
-            tracing::warn!(path = %prefs_path.display(), "Agent Provider 偏好文件解析失败，按空覆盖处理");
-            return BTreeMap::new();
+        let Ok(mut parsed) = serde_json::from_str::<ProviderPrefsFile>(&raw) else {
+            tracing::warn!(path = %prefs_path.display(), "AI 工具偏好文件解析失败，按空配置处理");
+            return ProviderPrefsFile::default();
         };
-        parsed
+        parsed.executable_paths = parsed
             .executable_paths
             .into_iter()
             .filter(|(k, v)| AgentProvider::from_str(k).is_ok() && !v.trim().is_empty())
             .map(|(k, v)| (k, v.trim().to_owned()))
-            .collect()
+            .collect();
+        parsed
+            .enabled
+            .retain(|k, _| AgentProvider::from_str(k).is_ok());
+        parsed
+            .enabled_models
+            .retain(|k, _| AgentProvider::from_str(k).is_ok());
+        parsed
+            .custom_models
+            .retain(|k, _| AgentProvider::from_str(k).is_ok());
+        parsed
+            .cached_models
+            .retain(|k, _| AgentProvider::from_str(k).is_ok());
+        parsed
+            .cached_thinking_options
+            .retain(|k, _| AgentProvider::from_str(k).is_ok());
+        parsed
     }
 
-    fn save_provider_overrides(
-        prefs_path: &Path,
-        overrides: &BTreeMap<String, String>,
-    ) -> AppResult<()> {
+    fn save_provider_prefs(prefs_path: &Path, prefs: &ProviderPrefsFile) -> AppResult<()> {
         let parent = prefs_path
             .parent()
-            .ok_or_else(|| AppError::Io("Provider 偏好文件路径缺少父目录".to_owned()))?;
+            .ok_or_else(|| AppError::Io("AI 工具偏好文件路径缺少父目录".to_owned()))?;
         fs::create_dir_all(parent)?;
-        let payload = ProviderPrefsFile {
-            version: PROVIDER_PREFS_VERSION,
-            executable_paths: overrides.clone(),
-        };
+        let mut payload = prefs.clone();
+        payload.version = PROVIDER_PREFS_VERSION;
         let serialized = serde_json::to_vec_pretty(&payload)?;
         let tmp_name = format!(
             ".provider_prefs.{}.{}.tmp",
@@ -125,10 +169,28 @@ mod desktop {
         Ok(())
     }
 
+    fn dedup_strings(items: Vec<String>) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for item in items {
+            let trimmed = item.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if seen.insert(trimmed.to_owned()) {
+                out.push(trimmed.to_owned());
+            }
+        }
+        out
+    }
+
     struct NativeAgentEventSink {
         bus: Arc<NativeEventBus>,
         store: Arc<SessionStore>,
         session_books: Arc<Mutex<BTreeMap<String, String>>>,
+        session_providers: Arc<Mutex<BTreeMap<String, AgentProvider>>>,
+        prefs_path: PathBuf,
+        prefs_lock: Arc<Mutex<()>>,
     }
 
     impl AgentEventSink for NativeAgentEventSink {
@@ -163,6 +225,32 @@ mod desktop {
                         tracing::warn!(error = %err, session_id = %session_id, "持久化会话标题失败");
                     }
                 }
+                if !meta.available_models.is_empty() || !meta.thinking_options.is_empty() {
+                    let provider = self
+                        .session_providers
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .get(session_id)
+                        .copied();
+                    if let Some(provider) = provider {
+                        let _guard = self.prefs_lock.lock().unwrap_or_else(|e| e.into_inner());
+                        let mut prefs = load_provider_prefs(&self.prefs_path);
+                        let key = provider.as_str().to_owned();
+                        if !meta.available_models.is_empty() {
+                            prefs
+                                .cached_models
+                                .insert(key.clone(), meta.available_models.clone());
+                        }
+                        if !meta.thinking_options.is_empty() {
+                            prefs
+                                .cached_thinking_options
+                                .insert(key, meta.thinking_options.clone());
+                        }
+                        if let Err(err) = save_provider_prefs(&self.prefs_path, &prefs) {
+                            tracing::warn!(error = %err, provider = %provider, "刷新模型缓存失败");
+                        }
+                    }
+                }
             }
             self.bus.push_agent_event(&event);
         }
@@ -183,11 +271,12 @@ mod desktop {
     pub struct AgentService {
         app_data_dir: PathBuf,
         prefs_path: PathBuf,
-        prefs_lock: Mutex<()>,
+        prefs_lock: Arc<Mutex<()>>,
         session_store: Arc<SessionStore>,
         manager: Arc<AgentManager>,
         bus: Arc<NativeEventBus>,
         session_books: Arc<Mutex<BTreeMap<String, String>>>,
+        session_providers: Arc<Mutex<BTreeMap<String, AgentProvider>>>,
         pending_approvals: Arc<Mutex<HashMap<String, (String, String)>>>,
         grace_timeout: Duration,
         api_url: String,
@@ -213,8 +302,8 @@ mod desktop {
             let session_store = Arc::new(SessionStore::new(app_data_dir));
             let sandbox = Arc::new(SessionSandbox::new(app_data_dir));
             let manager = Arc::new(AgentManager::new(Arc::clone(&session_store), sandbox));
-            let loaded = load_provider_overrides(&prefs_path);
-            for (provider_key, path) in loaded {
+            let loaded = load_provider_prefs(&prefs_path);
+            for (provider_key, path) in loaded.executable_paths {
                 if let Ok(provider) = AgentProvider::from_str(&provider_key) {
                     manager.set_executable_override(provider, Some(PathBuf::from(path)));
                 }
@@ -223,11 +312,12 @@ mod desktop {
             Self {
                 app_data_dir: app_data_dir.to_path_buf(),
                 prefs_path,
-                prefs_lock: Mutex::new(()),
+                prefs_lock: Arc::new(Mutex::new(())),
                 session_store,
                 manager,
                 bus,
                 session_books: Arc::new(Mutex::new(BTreeMap::new())),
+                session_providers: Arc::new(Mutex::new(BTreeMap::new())),
                 pending_approvals: Arc::new(Mutex::new(HashMap::new())),
                 grace_timeout,
                 api_url,
@@ -295,20 +385,131 @@ mod desktop {
             let normalized = path.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
             {
                 let _guard = self.prefs_lock.lock().unwrap_or_else(|e| e.into_inner());
-                let mut current = load_provider_overrides(&self.prefs_path);
+                let mut current = load_provider_prefs(&self.prefs_path);
                 match &normalized {
                     Some(p) => {
-                        current.insert(provider.as_str().to_owned(), p.clone());
+                        current
+                            .executable_paths
+                            .insert(provider.as_str().to_owned(), p.clone());
                     }
                     None => {
-                        current.remove(provider.as_str());
+                        current.executable_paths.remove(provider.as_str());
                     }
                 }
-                save_provider_overrides(&self.prefs_path, &current)?;
+                save_provider_prefs(&self.prefs_path, &current)?;
             }
             self.manager
                 .set_executable_override(provider, normalized.map(PathBuf::from));
             Ok(self.manager.probe(provider).await)
+        }
+
+        fn build_provider_config(
+            &self,
+            prefs: &ProviderPrefsFile,
+            provider: AgentProvider,
+        ) -> ProviderConfig {
+            let key = provider.as_str();
+            let cached_thinking = prefs
+                .cached_thinking_options
+                .get(key)
+                .cloned()
+                .unwrap_or_default();
+            let thinking_options = if cached_thinking.is_empty() {
+                self.manager.default_thinking_options(provider)
+            } else {
+                cached_thinking
+            };
+            ProviderConfig {
+                provider,
+                enabled: prefs.enabled.get(key).copied().unwrap_or(true),
+                executable_override: prefs.executable_paths.get(key).cloned(),
+                enabled_models: prefs.enabled_models.get(key).cloned(),
+                custom_models: prefs.custom_models.get(key).cloned().unwrap_or_default(),
+                cached_models: prefs.cached_models.get(key).cloned().unwrap_or_default(),
+                thinking_options,
+            }
+        }
+
+        pub fn get_provider_configs(&self) -> Vec<ProviderConfig> {
+            let _guard = self.prefs_lock.lock().unwrap_or_else(|e| e.into_inner());
+            let prefs = load_provider_prefs(&self.prefs_path);
+            AgentProvider::ALL
+                .into_iter()
+                .map(|p| self.build_provider_config(&prefs, p))
+                .collect()
+        }
+
+        pub fn set_provider_enabled(
+            &self,
+            provider: AgentProvider,
+            enabled: bool,
+        ) -> AppResult<ProviderConfig> {
+            let _guard = self.prefs_lock.lock().unwrap_or_else(|e| e.into_inner());
+            let mut prefs = load_provider_prefs(&self.prefs_path);
+            prefs.enabled.insert(provider.as_str().to_owned(), enabled);
+            save_provider_prefs(&self.prefs_path, &prefs)?;
+            Ok(self.build_provider_config(&prefs, provider))
+        }
+
+        pub fn set_provider_enabled_models(
+            &self,
+            provider: AgentProvider,
+            models: Option<Vec<String>>,
+        ) -> AppResult<ProviderConfig> {
+            let _guard = self.prefs_lock.lock().unwrap_or_else(|e| e.into_inner());
+            let mut prefs = load_provider_prefs(&self.prefs_path);
+            let key = provider.as_str().to_owned();
+            match models {
+                Some(list) => {
+                    prefs.enabled_models.insert(key, dedup_strings(list));
+                }
+                None => {
+                    prefs.enabled_models.remove(&key);
+                }
+            }
+            save_provider_prefs(&self.prefs_path, &prefs)?;
+            Ok(self.build_provider_config(&prefs, provider))
+        }
+
+        pub fn set_provider_custom_models(
+            &self,
+            provider: AgentProvider,
+            models: Vec<String>,
+        ) -> AppResult<ProviderConfig> {
+            let _guard = self.prefs_lock.lock().unwrap_or_else(|e| e.into_inner());
+            let mut prefs = load_provider_prefs(&self.prefs_path);
+            let key = provider.as_str().to_owned();
+            let next_custom = dedup_strings(models);
+            if let Some(enabled) = prefs.enabled_models.get_mut(&key) {
+                for id in &next_custom {
+                    if !enabled.contains(id) {
+                        enabled.push(id.clone());
+                    }
+                }
+            }
+            prefs.custom_models.insert(key, next_custom);
+            save_provider_prefs(&self.prefs_path, &prefs)?;
+            Ok(self.build_provider_config(&prefs, provider))
+        }
+
+        pub async fn refresh_provider_models(
+            &self,
+            provider: AgentProvider,
+        ) -> AppResult<ProviderConfig> {
+            let catalog = self.manager.probe_models(provider).await?;
+            let _guard = self.prefs_lock.lock().unwrap_or_else(|e| e.into_inner());
+            let mut prefs = load_provider_prefs(&self.prefs_path);
+            let key = provider.as_str().to_owned();
+            if !catalog.models.is_empty() {
+                prefs.cached_models.insert(key.clone(), catalog.models);
+            }
+            if !catalog.thinking_options.is_empty() {
+                prefs
+                    .cached_thinking_options
+                    .insert(key, catalog.thinking_options);
+            }
+            save_provider_prefs(&self.prefs_path, &prefs)?;
+            Ok(self.build_provider_config(&prefs, provider))
         }
 
         pub fn list_sessions(
@@ -327,6 +528,7 @@ mod desktop {
             provider: AgentProvider,
             title: String,
             model: Option<String>,
+            thinking_level: Option<String>,
             approval_mode: ApprovalMode,
         ) -> AppResult<AgentSessionRecord> {
             self.session_store.create(CreateSessionInput {
@@ -334,6 +536,7 @@ mod desktop {
                 provider,
                 title,
                 model,
+                thinking_level,
                 approval_mode,
             })
         }
@@ -384,16 +587,23 @@ mod desktop {
             let session_token = rt
                 .session_tokens
                 .issue(session_id.to_owned(), book_fingerprint.to_owned());
-            let write_mode = approval_mode_to_write_mode(record.approval_mode);
-            rt.session_tokens.set_write_mode(session_id, write_mode);
+            rt.session_tokens
+                .set_write_mode(session_id, SessionWriteMode::AllowAll);
             self.session_books
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .insert(session_id.to_owned(), book_fingerprint.to_owned());
+            self.session_providers
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(session_id.to_owned(), record.provider);
             let sink: Arc<dyn AgentEventSink> = Arc::new(NativeAgentEventSink {
                 bus: Arc::clone(&self.bus),
                 store: Arc::clone(&self.session_store),
                 session_books: Arc::clone(&self.session_books),
+                session_providers: Arc::clone(&self.session_providers),
+                prefs_path: self.prefs_path.clone(),
+                prefs_lock: Arc::clone(&self.prefs_lock),
             });
             let sandbox = self.resolve_prepared_sandbox(&db_dir)?;
             let start_res = self
@@ -416,6 +626,10 @@ mod desktop {
             if let Err(err) = start_res {
                 rt.session_tokens.revoke_session(session_id);
                 self.session_books
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(session_id);
+                self.session_providers
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .remove(session_id);
@@ -444,6 +658,32 @@ mod desktop {
             self.manager
                 .set_model(book_fingerprint, session_id, model)
                 .await
+        }
+
+        pub async fn set_thinking_level(
+            &self,
+            book_fingerprint: &str,
+            session_id: &str,
+            thinking_level: Option<String>,
+        ) -> AppResult<SetThinkingLevelOutcome> {
+            let live_applied = self
+                .manager
+                .set_thinking_level(book_fingerprint, session_id, thinking_level)
+                .await?;
+            let session = self
+                .session_store
+                .get(book_fingerprint, session_id)?
+                .ok_or_else(|| {
+                    AppError::codedp_not_found(
+                        "agent.session-not-found",
+                        format!("会话不存在: {session_id}"),
+                        &[session_id],
+                    )
+                })?;
+            Ok(SetThinkingLevelOutcome {
+                live_applied,
+                session,
+            })
         }
 
         pub fn set_approval_mode(
@@ -555,6 +795,10 @@ mod desktop {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .clear();
+            self.session_providers
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clear();
             let errors = self.manager.stop_all_sessions(self.grace_timeout).await;
             for (session_id, err) in errors {
                 tracing::warn!(session_id = %session_id, error = %err, "终止 Agent 会话子进程失败");
@@ -566,6 +810,10 @@ mod desktop {
             rt.session_tokens.revoke_session(session_id);
             rt.write_gate.deny_all_for_session(session_id);
             self.session_books
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(session_id);
+            self.session_providers
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .remove(session_id);
@@ -806,12 +1054,118 @@ impl LedgerAgent {
         }
     }
 
+    #[doc = "读取所有 AI 工具的完整偏好配置（启用状态、模型白名单、自定义模型与缓存）。"]
+    pub fn get_provider_configs() -> Result<JsonValue, JsError> {
+        let _rt = crate::support::check_gate("get_provider_configs")
+            .map_err(crate::support::to_js_error)?;
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let svc = agent_service().map_err(crate::support::to_js_error)?;
+            crate::support::finish_json(Ok(svc.get_provider_configs()))
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            Err(mobile_unavailable_error())
+        }
+    }
+
+    #[doc = "启用或停用指定 AI 工具。"]
+    pub fn set_provider_enabled(provider: String, enabled: bool) -> Result<JsonValue, JsError> {
+        let _rt = crate::support::check_gate("set_provider_enabled")
+            .map_err(crate::support::to_js_error)?;
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let svc = agent_service().map_err(crate::support::to_js_error)?;
+            let parsed = desktop::parse_provider(&provider).map_err(crate::support::to_js_error)?;
+            crate::support::finish_json(svc.set_provider_enabled(parsed, enabled))
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            let _ = (provider, enabled);
+            Err(mobile_unavailable_error())
+        }
+    }
+
+    #[doc = "设置或重置指定 AI 工具的模型白名单（传 null 恢复显示全部探测模型）。"]
+    pub fn set_provider_enabled_models(
+        provider: String,
+        models: Option<JsonValue>,
+    ) -> Result<JsonValue, JsError> {
+        let _rt = crate::support::check_gate("set_provider_enabled_models")
+            .map_err(crate::support::to_js_error)?;
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let svc = agent_service().map_err(crate::support::to_js_error)?;
+            let parsed = desktop::parse_provider(&provider).map_err(crate::support::to_js_error)?;
+            let list: Option<Vec<String>> = match models {
+                None => None,
+                Some(val) => {
+                    let parsed_list: Vec<String> = serde_json::from_value(val).map_err(|err| {
+                        crate::support::to_js_error(
+                            ledger_app_core::ledger_infra::error::AppError::from(err),
+                        )
+                    })?;
+                    Some(parsed_list)
+                }
+            };
+            crate::support::finish_json(svc.set_provider_enabled_models(parsed, list))
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            let _ = (provider, models);
+            Err(mobile_unavailable_error())
+        }
+    }
+
+    #[doc = "设置指定 AI 工具的自定义模型列表。"]
+    pub fn set_provider_custom_models(
+        provider: String,
+        models: JsonValue,
+    ) -> Result<JsonValue, JsError> {
+        let _rt = crate::support::check_gate("set_provider_custom_models")
+            .map_err(crate::support::to_js_error)?;
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let svc = agent_service().map_err(crate::support::to_js_error)?;
+            let parsed = desktop::parse_provider(&provider).map_err(crate::support::to_js_error)?;
+            let list: Vec<String> = serde_json::from_value(models).map_err(|err| {
+                crate::support::to_js_error(ledger_app_core::ledger_infra::error::AppError::from(
+                    err,
+                ))
+            })?;
+            crate::support::finish_json(svc.set_provider_custom_models(parsed, list))
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            let _ = (provider, models);
+            Err(mobile_unavailable_error())
+        }
+    }
+
+    #[doc = "按需探测指定 AI 工具的可用模型与思考等级选项并刷新缓存。"]
+    pub async fn refresh_provider_models(provider: String) -> Result<JsonValue, JsError> {
+        let _rt = crate::support::check_gate("refresh_provider_models")
+            .map_err(crate::support::to_js_error)?;
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let svc = agent_service().map_err(crate::support::to_js_error)?;
+            let parsed = desktop::parse_provider(&provider).map_err(crate::support::to_js_error)?;
+            crate::support::finish_json(svc.refresh_provider_models(parsed).await)
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            let _ = provider;
+            Err(mobile_unavailable_error())
+        }
+    }
+
     #[doc = "在当前账本分桶下新建 Agent 会话元数据记录。"]
     pub async fn create_session(
         provider: String,
         title: String,
         model: Option<String>,
         approval_mode: Option<String>,
+        thinking_level: Option<String>,
     ) -> Result<JsonValue, JsError> {
         let rt =
             crate::support::check_gate("create_session").map_err(crate::support::to_js_error)?;
@@ -824,7 +1178,7 @@ impl LedgerAgent {
                 Some(raw) => {
                     desktop::parse_approval_mode(raw).map_err(crate::support::to_js_error)?
                 }
-                None => ledger_app_core::agent::ApprovalMode::Ask,
+                None => ledger_app_core::agent::ApprovalMode::AutoAllowSession,
             };
             let fp = desktop::resolve_book_fingerprint_persistent(&rt)
                 .await
@@ -834,12 +1188,13 @@ impl LedgerAgent {
                 parsed_provider,
                 title,
                 model,
+                thinking_level,
                 parsed_mode,
             ))
         }
         #[cfg(any(target_os = "android", target_os = "ios"))]
         {
-            let _ = (rt, provider, title, model, approval_mode);
+            let _ = (rt, provider, title, model, approval_mode, thinking_level);
             Err(mobile_unavailable_error())
         }
     }
@@ -954,6 +1309,31 @@ impl LedgerAgent {
         #[cfg(any(target_os = "android", target_os = "ios"))]
         {
             let _ = (rt, session_id, model);
+            Err(mobile_unavailable_error())
+        }
+    }
+
+    #[doc = "设置指定会话的思考等级（支持动态下发时立即生效，否则持久化待下次启动生效）。"]
+    pub async fn set_thinking_level(
+        session_id: String,
+        thinking_level: Option<String>,
+    ) -> Result<JsonValue, JsError> {
+        let rt = crate::support::check_gate("set_thinking_level")
+            .map_err(crate::support::to_js_error)?;
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let svc = agent_service().map_err(crate::support::to_js_error)?;
+            let fp = desktop::resolve_book_fingerprint_persistent(&rt)
+                .await
+                .map_err(crate::support::to_js_error)?;
+            crate::support::finish_json(
+                svc.set_thinking_level(&fp, &session_id, thinking_level)
+                    .await,
+            )
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            let _ = (rt, session_id, thinking_level);
             Err(mobile_unavailable_error())
         }
     }
@@ -1356,7 +1736,8 @@ mod tests {
                     AgentProvider::Pi,
                     "月度账单".to_owned(),
                     None,
-                    ApprovalMode::Ask,
+                    None,
+                    ApprovalMode::AutoAllowSession,
                 )
                 .unwrap();
             let _other = svc
@@ -1365,7 +1746,8 @@ mod tests {
                     AgentProvider::Pi,
                     "另一账本".to_owned(),
                     None,
-                    ApprovalMode::Ask,
+                    None,
+                    ApprovalMode::AutoAllowSession,
                 )
                 .unwrap();
             assert_eq!(svc.list_sessions(Some("fp-book-1")).unwrap().len(), 1);
@@ -1449,6 +1831,7 @@ mod tests {
                     AgentProvider::Pi,
                     "审批测试".to_owned(),
                     None,
+                    None,
                     ApprovalMode::Ask,
                 )
                 .unwrap();
@@ -1458,6 +1841,30 @@ mod tests {
                 .unwrap();
             let token = token_from_handle(&adapter.handles.lock().unwrap()[0]);
             let router = build_router(app_rt.api_state().unwrap());
+
+            let default_write = Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/accounts")
+                .header("Host", "127.0.0.1:9527")
+                .header("Authorization", format!("Bearer {token}"))
+                .header("Content-Type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "name": "默认放行现金",
+                        "type": "cash",
+                        "currency_code": "CNY",
+                        "initial_balance_cents": 0,
+                    })
+                    .to_string(),
+                ))
+                .unwrap();
+            let default_resp = router.clone().oneshot(default_write).await.unwrap();
+            assert!(default_resp.status().is_success());
+
+            app_rt.session_tokens.set_write_mode(
+                &session.id,
+                ledger_app_core::api_server::SessionWriteMode::Confirm,
+            );
 
             fn make_write(token: &str, name: &str) -> Request<Body> {
                 Request::builder()
@@ -1584,6 +1991,7 @@ mod tests {
                     AgentProvider::Pi,
                     "待清理会话".to_owned(),
                     None,
+                    None,
                     ApprovalMode::Ask,
                 )
                 .unwrap();
@@ -1591,6 +1999,10 @@ mod tests {
                 .resume_session(&app_rt, "fp-lock", db_dir, None, &session.id, Vec::new())
                 .await
                 .unwrap();
+            app_rt.session_tokens.set_write_mode(
+                &session.id,
+                ledger_app_core::api_server::SessionWriteMode::Confirm,
+            );
             let token = token_from_handle(&adapter.handles.lock().unwrap()[0]);
             let router = build_router(app_rt.api_state().unwrap());
 
@@ -1698,7 +2110,8 @@ mod tests {
                     AgentProvider::Pi,
                     "单账本会话".to_owned(),
                     None,
-                    ApprovalMode::Ask,
+                    None,
+                    ApprovalMode::AutoAllowSession,
                 )
                 .unwrap();
 
@@ -1761,6 +2174,74 @@ mod tests {
             let adapter = manager.adapter(provider).unwrap();
             assert_eq!(adapter.provider(), provider);
         }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn provider_configs_persist_enabled_allowlist_and_custom_models() {
+        let (root, _db_dir, bus, _rt, svc, _adapter) = setup_runtime("configs");
+        let initial = svc.get_provider_configs();
+        assert_eq!(initial.len(), AgentProvider::ALL.len());
+        let pi_init = initial
+            .iter()
+            .find(|c| c.provider == AgentProvider::Pi)
+            .unwrap();
+        assert!(pi_init.enabled);
+        assert!(pi_init.enabled_models.is_none());
+
+        let disabled = svc.set_provider_enabled(AgentProvider::Pi, false).unwrap();
+        assert!(!disabled.enabled);
+
+        let allowlist = svc
+            .set_provider_enabled_models(
+                AgentProvider::Pi,
+                Some(vec!["m1".to_owned(), " m1 ".to_owned(), "m2".to_owned()]),
+            )
+            .unwrap();
+        assert_eq!(
+            allowlist.enabled_models,
+            Some(vec!["m1".to_owned(), "m2".to_owned()])
+        );
+
+        let with_custom = svc
+            .set_provider_custom_models(AgentProvider::Pi, vec!["my-custom".to_owned()])
+            .unwrap();
+        assert_eq!(with_custom.custom_models, vec!["my-custom".to_owned()]);
+        assert_eq!(
+            with_custom.enabled_models,
+            Some(vec![
+                "m1".to_owned(),
+                "m2".to_owned(),
+                "my-custom".to_owned()
+            ])
+        );
+
+        let reloaded = AgentService::with_config(
+            &root.join("app"),
+            bus,
+            "http://127.0.0.1:9527".to_owned(),
+            Duration::from_millis(50),
+        );
+        let pi_reloaded = reloaded
+            .get_provider_configs()
+            .into_iter()
+            .find(|c| c.provider == AgentProvider::Pi)
+            .unwrap();
+        assert!(!pi_reloaded.enabled);
+        assert_eq!(
+            pi_reloaded.enabled_models,
+            Some(vec![
+                "m1".to_owned(),
+                "m2".to_owned(),
+                "my-custom".to_owned()
+            ])
+        );
+        assert_eq!(pi_reloaded.custom_models, vec!["my-custom".to_owned()]);
+
+        let reset = reloaded
+            .set_provider_enabled_models(AgentProvider::Pi, None)
+            .unwrap();
+        assert!(reset.enabled_models.is_none());
         let _ = fs::remove_dir_all(&root);
     }
 }

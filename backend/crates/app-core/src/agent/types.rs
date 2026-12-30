@@ -67,8 +67,8 @@ impl FromStr for AgentProvider {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ApprovalMode {
-    #[default]
     Ask,
+    #[default]
     AutoAllowSession,
 }
 
@@ -144,6 +144,23 @@ pub struct AgentModelOption {
     pub provider: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentThinkingOption {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderModelCatalog {
+    #[serde(default)]
+    pub models: Vec<AgentModelOption>,
+    #[serde(default)]
+    pub thinking_options: Vec<AgentThinkingOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_thinking_level: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AgentContextUsage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -166,6 +183,10 @@ pub struct SessionMetaEvent {
     pub supports_model_switch: Option<bool>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub available_models: Vec<AgentModelOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking_level: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub thinking_options: Vec<AgentThinkingOption>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_usage: Option<AgentContextUsage>,
 }
@@ -284,6 +305,8 @@ impl AgentEvent {
                     title: meta.title.as_deref().map(|t| redact_text(t, secrets)),
                     supports_model_switch: meta.supports_model_switch,
                     available_models: meta.available_models.clone(),
+                    thinking_level: meta.thinking_level.clone(),
+                    thinking_options: meta.thinking_options.clone(),
                     context_usage: meta.context_usage.clone(),
                 },
             },
@@ -328,6 +351,7 @@ pub struct LaunchSessionRequest {
     pub env: Vec<(String, String)>,
     pub system_prompt: String,
     pub model: Option<String>,
+    pub thinking_level: Option<String>,
     pub approval_mode: ApprovalMode,
 }
 
@@ -408,6 +432,8 @@ mod tests {
                         label: Some("Model One".into()),
                         provider: Some("test".into()),
                     }],
+                    thinking_level: None,
+                    thinking_options: Vec::new(),
                     context_usage: Some(AgentContextUsage {
                         used_tokens: Some(1200),
                         context_window: Some(100_000),

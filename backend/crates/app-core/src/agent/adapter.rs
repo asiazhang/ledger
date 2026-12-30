@@ -8,8 +8,8 @@ use ledger_infra::error::{AppError, Result};
 
 use crate::agent::probe::probe_provider;
 use crate::agent::types::{
-    AgentEventSink, AgentProvider, LaunchSessionRequest, PermissionDecision, ProviderStatus,
-    SendTurnRequest,
+    AgentEventSink, AgentProvider, AgentThinkingOption, LaunchSessionRequest, PermissionDecision,
+    ProviderStatus, SendTurnRequest,
 };
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -27,7 +27,16 @@ pub trait AgentSessionHandle: Send + Sync {
         Box::pin(async {
             Err(AppError::coded(
                 "agent.model-switch-unsupported",
-                "当前 Provider 不支持切换模型",
+                "当前 AI 工具不支持切换模型",
+            ))
+        })
+    }
+
+    fn set_thinking_level(&self, _level: Option<&str>) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async {
+            Err(AppError::coded(
+                "agent.thinking-switch-unsupported",
+                "当前 AI 工具不支持动态调整思考等级",
             ))
         })
     }
@@ -40,7 +49,7 @@ pub trait AgentSessionHandle: Send + Sync {
         Box::pin(async {
             Err(AppError::coded(
                 "agent.permission-unsupported",
-                "当前 Provider 不支持该审批回调",
+                "当前 AI 工具不支持该审批回调",
             ))
         })
     }
@@ -63,6 +72,10 @@ pub trait AgentAdapter: Send + Sync {
 
     fn supports_model_switch(&self) -> bool {
         false
+    }
+
+    fn default_thinking_options(&self) -> Vec<AgentThinkingOption> {
+        Vec::new()
     }
 
     fn start_session(

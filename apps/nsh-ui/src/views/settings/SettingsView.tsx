@@ -54,6 +54,7 @@ import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { toastSuccess, toastWarning } from "../../state/toast";
 import { CategoryManagerPanel } from "../categories/CategoryManager";
 import { FeatureIcon } from "./FeatureIcon";
+import { SettingsAiTab } from "./SettingsAiTab";
 import { SettingsDataTab } from "./SettingsDataTab";
 
 type SettingsTab =
@@ -63,6 +64,7 @@ type SettingsTab =
   | "data"
   | "scheduled"
   | "features"
+  | "ai"
   | "about";
 
 const ALL_TABS: readonly SettingsTab[] = [
@@ -72,6 +74,7 @@ const ALL_TABS: readonly SettingsTab[] = [
   "data",
   "scheduled",
   "features",
+  "ai",
   "about",
 ];
 
@@ -114,9 +117,15 @@ export function SettingsView() {
   };
 
   const visibleTabs = () =>
-    ALL_TABS.filter(
-      (tab) => !(tab === "scheduled" && isFeatureClosed("scheduled") && isFeatureClosed("loans")),
-    );
+    ALL_TABS.filter((tab) => {
+      if (tab === "scheduled" && isFeatureClosed("scheduled") && isFeatureClosed("loans")) {
+        return false;
+      }
+      if (tab === "ai" && !isDesktopAvailable) {
+        return false;
+      }
+      return true;
+    });
 
   const activeTab = (): SettingsTab => {
     const q = currentRoute().query?.tab;
@@ -523,6 +532,10 @@ export function SettingsView() {
             </View>
           </View>
         </Scroll>
+      </If>
+
+      <If when={activeTab() === "ai" && isDesktopAvailable}>
+        <SettingsAiTab />
       </If>
 
       <If when={activeTab() === "about"}>

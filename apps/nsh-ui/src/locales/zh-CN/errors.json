@@ -584,6 +584,7 @@
     "session-token-empty": "会话临时令牌不能为空",
     "shutdown-failed": "等待 Agent 子进程退出失败: {0}",
     "spawn-failed": "启动 Agent 子进程失败: {0}",
+    "thinking-switch-unsupported": "当前 AI 工具不支持动态调整思考等级",
     "turn-failed": "Agent 对话轮次执行失败: {0}"
   },
   "runtime": {

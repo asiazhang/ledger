@@ -169,6 +169,45 @@ function createWorkbenchMock(opts?: {
   const switchBookCalls: string[] = [];
   const setApprovalModeCalls: { sessionId: string; mode: string }[] = [];
   const setModelCalls: { sessionId: string; model: string }[] = [];
+  const setThinkingCalls: { sessionId: string; level: string | null }[] = [];
+  const refreshModelsCalls: string[] = [];
+  const providerConfigsState = new Map<
+    AgentProvider,
+    {
+      provider: AgentProvider;
+      enabled: boolean;
+      executable_override: string | null;
+      enabled_models: string[] | null;
+      custom_models: string[];
+      cached_models: { id: string; label?: string | null }[];
+      thinking_options: { id: string; label?: string | null }[];
+    }
+  >(
+    defaultProviders.map((p) => [
+      p.provider,
+      {
+        provider: p.provider,
+        enabled: true,
+        executable_override: null,
+        enabled_models: null,
+        custom_models: [],
+        cached_models:
+          p.provider === "dsh"
+            ? [
+                { id: "dsh-fast", label: "DSH Fast" },
+                { id: "dsh-pro", label: "DSH Pro" },
+              ]
+            : [],
+        thinking_options:
+          p.provider === "dsh"
+            ? [
+                { id: "low", label: "low" },
+                { id: "high", label: "high" },
+              ]
+            : [],
+      },
+    ]),
+  );
   let promptCalls = 0;
   let prepareExitCalls = 0;
   let listAccountsCalls = 0;
@@ -211,6 +250,50 @@ function createWorkbenchMock(opts?: {
       "LedgerRuntime.setAutoUpdateEnabled": () => {},
       "LedgerAgent.probeProviders": async () => defaultProviders,
       "LedgerAgent.getProviderExecutableOverrides": () => ({ ...overrides }),
+      "LedgerAgent.getProviderConfigs": () => [...providerConfigsState.values()],
+      "LedgerAgent.setProviderEnabled": (provider: AgentProvider, enabled: boolean) => {
+        const cur = providerConfigsState.get(provider)!;
+        const next = { ...cur, enabled };
+        providerConfigsState.set(provider, next);
+        return next;
+      },
+      "LedgerAgent.setProviderEnabledModels": (
+        provider: AgentProvider,
+        models: string[] | null,
+      ) => {
+        const cur = providerConfigsState.get(provider)!;
+        const next = { ...cur, enabled_models: models };
+        providerConfigsState.set(provider, next);
+        return next;
+      },
+      "LedgerAgent.setProviderCustomModels": (provider: AgentProvider, models: string[]) => {
+        const cur = providerConfigsState.get(provider)!;
+        const nextEnabled =
+          cur.enabled_models === null
+            ? null
+            : Array.from(new Set([...cur.enabled_models, ...models]));
+        const next = { ...cur, custom_models: models, enabled_models: nextEnabled };
+        providerConfigsState.set(provider, next);
+        return next;
+      },
+      "LedgerAgent.refreshProviderModels": async (provider: AgentProvider) => {
+        refreshModelsCalls.push(provider);
+        const cur = providerConfigsState.get(provider)!;
+        const next = {
+          ...cur,
+          cached_models: [
+            { id: `${provider}-m1`, label: `${provider} Model 1` },
+            { id: `${provider}-m2`, label: `${provider} Model 2` },
+          ],
+        };
+        providerConfigsState.set(provider, next);
+        return next;
+      },
+      "LedgerAgent.setThinkingLevel": async (sessionId: string, level: string | null) => {
+        setThinkingCalls.push({ sessionId, level });
+        sessions = sessions.map((s) => (s.id === sessionId ? { ...s, thinking_level: level } : s));
+        return { live_applied: true, session: sessions.find((s) => s.id === sessionId) };
+      },
       "LedgerAgent.setProviderExecutableOverride": async (
         provider: AgentProvider,
         path: string | null,
@@ -237,6 +320,7 @@ function createWorkbenchMock(opts?: {
         title: string,
         model: string | null,
         approvalMode: string | null,
+        thinkingLevel: string | null = null,
       ) => {
         const rec: AgentSessionRecord = {
           id: `s${nextSessionNum++}`,
@@ -245,7 +329,8 @@ function createWorkbenchMock(opts?: {
           native_session_id: null,
           title,
           model,
-          approval_mode: approvalMode === "auto_allow_session" ? "auto_allow_session" : "ask",
+          thinking_level: thinkingLevel ?? null,
+          approval_mode: approvalMode === "ask" ? "ask" : "auto_allow_session",
           created_at: "2026-12-29T10:00:00Z",
           updated_at: "2026-12-29T10:00:00Z",
         };
@@ -371,6 +456,8 @@ function createWorkbenchMock(opts?: {
     switchBookCalls,
     setApprovalModeCalls,
     setModelCalls,
+    setThinkingCalls,
+    refreshModelsCalls,
     getPromptCalls: () => promptCalls,
     getPrepareExitCalls: () => prepareExitCalls,
     getListAccountsCalls: () => listAccountsCalls,
@@ -497,7 +584,7 @@ test("ai session overflow menu renames and deletes sessions", async () => {
   expect(mock.deleteCalls).toContain("s1");
 });
 
-test("ai workbench guides new session on provider switch and updates model and approval mode", async () => {
+test("ai workbench guides new session on tool switch, updates model and thinking level, and removes approval toggle", async () => {
   resetAllState();
   const existing: AgentSessionRecord = {
     id: "s-existing",
@@ -506,7 +593,7 @@ test("ai workbench guides new session on provider switch and updates model and a
     native_session_id: "native-1",
     title: "既有对账会话",
     model: null,
-    approval_mode: "ask",
+    approval_mode: "auto_allow_session",
     created_at: "2026-12-29T09:00:00Z",
     updated_at: "2026-12-29T09:30:00Z",
   };
@@ -524,28 +611,34 @@ test("ai workbench guides new session on provider switch and updates model and a
   await app.waitFor("id:ai-session-select-s-existing");
   await app.press("id:ai-session-select-s-existing");
   await app.waitUntil(() => mock.resumeCalls.includes("s-existing"));
+  expect(app.shows("id:ai-approval-mode-toggle")).toBe(false);
 
+  await app.press("id:ai-tool-popover-btn");
+  await app.waitFor("id:ai-provider-select-claude");
   await app.press("id:ai-provider-select-claude");
   await app.waitFor("id:ai-provider-switch-guide");
   await app.press("id:ai-provider-switch-cancel");
   await app.waitUntil(() => !app.shows("id:ai-provider-switch-guide"));
 
+  await app.press("id:ai-tool-popover-btn");
+  await app.waitFor("id:ai-provider-select-dsh");
   await app.press("id:ai-provider-select-dsh");
   await app.waitFor("id:ai-provider-switch-guide");
   await app.press("id:ai-provider-switch-create");
   await app.waitFor("id:ai-session-row-s1");
 
   await app.press("id:ai-model-popover-btn");
-  await app.waitFor("id:ai-model-input");
-  await app.type("id:ai-model-input", "dsh-pro");
-  await app.press("id:ai-model-apply-btn");
+  await app.waitFor("id:ai-model-option-dsh-pro");
+  await app.press("id:ai-model-option-dsh-pro");
   await app.waitUntil(() => mock.setModelCalls.length === 1);
   expect(mock.setModelCalls[0]).toEqual({ sessionId: "s1", model: "dsh-pro" });
-  await app.waitFor("text:dsh-pro");
+  await app.waitFor("text:DSH Pro");
 
-  await app.press("id:ai-approval-mode-toggle");
-  await app.waitUntil(() => mock.setApprovalModeCalls.length === 1);
-  expect(mock.setApprovalModeCalls[0]).toEqual({ sessionId: "s1", mode: "auto_allow_session" });
+  await app.press("id:ai-thinking-popover-btn");
+  await app.waitFor("id:ai-thinking-option-high");
+  await app.press("id:ai-thinking-option-high");
+  await app.waitUntil(() => mock.setThinkingCalls.length === 1);
+  expect(mock.setThinkingCalls[0]).toEqual({ sessionId: "s1", level: "high" });
 });
 
 test("ai composer stages attachments via popover, removes chips, sends, and stops", async () => {
@@ -798,7 +891,7 @@ test("write approval cards wire allow, deny, allow_all_for_session, timeout stat
   await app.waitUntil(() => mock.getListAccountsCalls() > beforeAccountsCalls);
 });
 
-test("external access defaults off without exposing token, gates prompt behind switch, and configures provider overrides", async () => {
+test("external access modal stays slim without provider settings and gates prompt behind switch", async () => {
   resetAllState();
   const mock = createWorkbenchMock({ externalEnabled: false });
 
@@ -817,16 +910,9 @@ test("external access defaults off without exposing token, gates prompt behind s
 
   expect(app.shows("id:external-access-disabled-hint")).toBe(true);
   expect(app.shows("id:prompt-body")).toBe(false);
+  expect(app.shows("id:ai-provider-settings-card")).toBe(false);
   expect(app.texts().join("\n")).not.toContain("secret-startup-token");
   expect(mock.getPromptCalls()).toBe(0);
-
-  await app.waitFor("id:ai-provider-guide-pi");
-  await app.waitFor("id:ai-provider-guide-claude");
-
-  await app.type("id:ai-provider-path-pi", "/opt/custom/pi");
-  await app.press("id:ai-provider-save-pi");
-  await app.waitUntil(() => mock.overrideCalls.length === 1);
-  expect(mock.overrideCalls[0]).toEqual({ provider: "pi", path: "/opt/custom/pi" });
 
   await app.press("id:external-access-toggle");
   await app.waitFor("id:prompt-body");
@@ -842,6 +928,60 @@ test("external access defaults off without exposing token, gates prompt behind s
 
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:ai-external-access-modal"));
+});
+
+test("settings ai tab manages tool enablement, custom path, refresh models, and allowlist", async () => {
+  resetAllState();
+  const mock = createWorkbenchMock();
+
+  const app = await open("../../../App.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    clock: {},
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-tab-ai");
+  await app.press("id:settings-tab-ai");
+  await app.waitFor("id:settings-ai-tab");
+
+  await app.press("id:settings-ai-tool-item-pi");
+  await app.waitFor("id:ai-provider-guide-pi");
+  await app.type("id:ai-provider-path-pi", "/opt/custom/pi");
+  await app.press("id:ai-provider-save-pi");
+  await app.waitUntil(() => mock.overrideCalls.length === 1);
+  expect(mock.overrideCalls[0]).toEqual({ provider: "pi", path: "/opt/custom/pi" });
+
+  await app.press("id:settings-ai-tool-item-dsh");
+  await app.waitFor("id:settings-ai-model-toggle-dsh-dsh-fast");
+  await app.press("id:settings-ai-refresh-models-dsh");
+  await app.waitUntil(() => mock.refreshModelsCalls.includes("dsh"));
+  await app.waitFor("id:settings-ai-model-toggle-dsh-dsh-m1");
+
+  await app.press("id:settings-ai-model-toggle-dsh-dsh-m2");
+
+  const dshTexts = app.texts("id:settings-ai-model-list-dsh").join("|");
+  expect(dshTexts.indexOf("dsh-m1")).toBeLessThan(dshTexts.indexOf("dsh-m2"));
+
+  await app.press("id:settings-ai-enable-dsh");
+  await app.waitFor("id:settings-ai-tool-item-dsh");
+
+  await app.type("id:settings-ai-model-search-dsh", "dsh-m1");
+  await app.waitUntil(() => !app.shows("id:settings-ai-model-toggle-dsh-dsh-m2"));
+  await app.press("id:settings-ai-tool-item-codex");
+  await app.waitFor("id:settings-ai-model-search-codex");
+  await app.press("id:settings-ai-refresh-models-codex");
+  await app.waitUntil(() => mock.refreshModelsCalls.includes("codex"));
+  await app.waitFor("id:settings-ai-model-toggle-codex-codex-m1");
+  await app.waitFor("id:settings-ai-model-toggle-codex-codex-m2");
+
+  await app.press("id:settings-ai-tool-item-dsh");
+  await app.waitFor("id:settings-ai-model-toggle-dsh-dsh-m1");
+  expect(app.shows("id:settings-ai-model-toggle-dsh-dsh-m2")).toBe(false);
 });
 
 test("active agent work prompts confirmation on both book switch and window close", async () => {

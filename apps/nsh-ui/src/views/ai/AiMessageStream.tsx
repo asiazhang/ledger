@@ -481,7 +481,7 @@ export function AiMessageStream(props: AiMessageStreamProps) {
         class="flex-1 min-h-0"
       >
         <View
-          class="w-full max-w-[780px] self-center px-3 py-4 gap-3.5"
+          class="w-full max-w-[1200px] self-center px-6 py-4 gap-3.5"
           onLayout={(e) => {
             contentHeight = e.bounds.size.height;
             if (props.nearBottom()) {

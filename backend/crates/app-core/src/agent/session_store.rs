@@ -21,6 +21,8 @@ pub struct AgentSessionRecord {
     pub native_session_id: Option<String>,
     pub title: String,
     pub model: Option<String>,
+    #[serde(default)]
+    pub thinking_level: Option<String>,
     pub approval_mode: ApprovalMode,
     pub created_at: String,
     pub updated_at: String,
@@ -32,6 +34,7 @@ pub struct CreateSessionInput {
     pub provider: AgentProvider,
     pub title: String,
     pub model: Option<String>,
+    pub thinking_level: Option<String>,
     pub approval_mode: ApprovalMode,
 }
 
@@ -109,6 +112,7 @@ impl SessionStore {
             native_session_id: None,
             title,
             model: normalize_optional(input.model),
+            thinking_level: normalize_optional(input.thinking_level),
             approval_mode: input.approval_mode,
             created_at: now.clone(),
             updated_at: now,
@@ -153,6 +157,18 @@ impl SessionStore {
         let normalized = normalize_optional(model);
         self.mutate_session(book_fingerprint, session_id, |record| {
             record.model = normalized;
+        })
+    }
+
+    pub fn update_thinking_level(
+        &self,
+        book_fingerprint: &str,
+        session_id: &str,
+        thinking_level: Option<String>,
+    ) -> Result<AgentSessionRecord> {
+        let normalized = normalize_optional(thinking_level);
+        self.mutate_session(book_fingerprint, session_id, |record| {
+            record.thinking_level = normalized;
         })
     }
 
@@ -335,7 +351,8 @@ mod tests {
                 provider: AgentProvider::Pi,
                 title: "账单导入".into(),
                 model: Some("claude-sonnet".into()),
-                approval_mode: ApprovalMode::Ask,
+                thinking_level: Some("high".into()),
+                approval_mode: ApprovalMode::AutoAllowSession,
             })
             .unwrap();
         let s2 = store
@@ -344,7 +361,8 @@ mod tests {
                 provider: AgentProvider::Codex,
                 title: "另一本账本".into(),
                 model: None,
-                approval_mode: ApprovalMode::Ask,
+                thinking_level: None,
+                approval_mode: ApprovalMode::AutoAllowSession,
             })
             .unwrap();
 
@@ -375,6 +393,11 @@ mod tests {
             .unwrap();
         assert_eq!(with_mode.approval_mode, ApprovalMode::AutoAllowSession);
 
+        let with_thinking = store
+            .update_thinking_level("fp-book-a", &s1.id, Some("xhigh".into()))
+            .unwrap();
+        assert_eq!(with_thinking.thinking_level.as_deref(), Some("xhigh"));
+
         assert!(store.delete("fp-book-a", &s1.id).unwrap());
         assert!(!store.delete("fp-book-a", &s1.id).unwrap());
         assert!(store.list("fp-book-a").unwrap().is_empty());
@@ -393,7 +416,8 @@ mod tests {
                 provider: AgentProvider::Claude,
                 title: "轻元数据测试".into(),
                 model: Some("opus".into()),
-                approval_mode: ApprovalMode::Ask,
+                thinking_level: None,
+                approval_mode: ApprovalMode::AutoAllowSession,
             })
             .unwrap();
 
@@ -421,7 +445,8 @@ mod tests {
                 provider: AgentProvider::Dsh,
                 title: "空指纹".into(),
                 model: None,
-                approval_mode: ApprovalMode::Ask,
+                thinking_level: None,
+                approval_mode: ApprovalMode::AutoAllowSession,
             })
             .unwrap_err();
         assert!(err.is_code("agent.book-fingerprint-empty"));
@@ -432,7 +457,8 @@ mod tests {
                 provider: AgentProvider::Dsh,
                 title: "绑定 DSH".into(),
                 model: None,
-                approval_mode: ApprovalMode::Ask,
+                thinking_level: None,
+                approval_mode: ApprovalMode::AutoAllowSession,
             })
             .unwrap();
         assert!(

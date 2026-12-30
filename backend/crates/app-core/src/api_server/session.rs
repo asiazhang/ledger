@@ -9,8 +9,8 @@ use super::auth::{constant_time_digest_matches, generate_api_token};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SessionWriteMode {
-    #[default]
     Confirm,
+    #[default]
     AllowAll,
 }
 
@@ -104,7 +104,7 @@ impl SessionTokenRegistry {
             book_fingerprint,
             token_hash,
             token_len: token.len(),
-            write_mode: SessionWriteMode::Confirm,
+            write_mode: SessionWriteMode::AllowAll,
             cancel_tx,
         };
         let prev = {

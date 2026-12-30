@@ -13,8 +13,9 @@ use crate::agent::dsh_pi_stdio::{
     extract_secrets, format_message_with_attachments,
 };
 use crate::agent::types::{
-    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider, DoneReason,
-    LaunchSessionRequest, MessageChannel, PermissionDecision, SendTurnRequest, SessionMetaEvent,
+    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider,
+    AgentThinkingOption, DoneReason, LaunchSessionRequest, MessageChannel, PermissionDecision,
+    SendTurnRequest, SessionMetaEvent,
 };
 use crate::redact::redact_text;
 
@@ -54,6 +55,10 @@ impl AgentAdapter for PiAdapter {
         true
     }
 
+    fn default_thinking_options(&self) -> Vec<AgentThinkingOption> {
+        pi_thinking_options()
+    }
+
     fn start_session(
         &self,
         req: LaunchSessionRequest,
@@ -65,11 +70,22 @@ impl AgentAdapter for PiAdapter {
     }
 }
 
+fn pi_thinking_options() -> Vec<AgentThinkingOption> {
+    ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+        .into_iter()
+        .map(|id| AgentThinkingOption {
+            id: id.to_string(),
+            label: None,
+        })
+        .collect()
+}
+
 struct PiSharedState {
     session_id: String,
     native_session_id: Mutex<Option<String>>,
     model_provider: Mutex<Option<String>>,
     model_id: Mutex<Option<String>>,
+    thinking_level: Mutex<Option<String>>,
     available_models: Mutex<Vec<AgentModelOption>>,
     context_usage: Mutex<Option<AgentContextUsage>>,
     active_turn: AtomicBool,
@@ -294,6 +310,47 @@ impl AgentSessionHandle for PiSessionHandle {
         })
     }
 
+    fn set_thinking_level(&self, level: Option<&str>) -> BoxFuture<'_, Result<()>> {
+        let normalized = level
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        Box::pin(async move {
+            let Some(level_str) = normalized.clone() else {
+                *self
+                    .shared
+                    .thinking_level
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) = None;
+                self.emit_meta();
+                return Ok(());
+            };
+            let response = self
+                .send_command(
+                    json!({
+                        "type": "set_thinking_level",
+                        "level": level_str,
+                    }),
+                    self.command_timeout,
+                )
+                .await?;
+            if !response
+                .get("success")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                return Err(command_failed_error(&response, &self.shared.secrets));
+            }
+            *self
+                .shared
+                .thinking_level
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(level_str);
+            self.emit_meta();
+            Ok(())
+        })
+    }
+
     fn respond_permission(
         &self,
         request_id: &str,
@@ -403,6 +460,14 @@ async fn start_pi_session(
     {
         command.arg("--model").arg(model);
     }
+    if let Some(thinking) = req
+        .thinking_level
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        command.arg("--thinking").arg(thinking);
+    }
     if !req.system_prompt.trim().is_empty() {
         command
             .arg("--append-system-prompt")
@@ -416,6 +481,13 @@ async fn start_pi_session(
         native_session_id: Mutex::new(req.native_session_id.clone()),
         model_provider: Mutex::new(None),
         model_id: Mutex::new(None),
+        thinking_level: Mutex::new(
+            req.thinking_level
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
+        ),
         available_models: Mutex::new(Vec::new()),
         context_usage: Mutex::new(None),
         active_turn: AtomicBool::new(false),
@@ -747,28 +819,18 @@ fn handle_pi_line(shared: &Arc<PiSharedState>, raw: &[u8]) {
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             if method == "confirm" {
-                let summary = val
-                    .get("message")
-                    .or_else(|| val.get("title"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("pi 请求确认")
-                    .to_string();
-                shared
-                    .pending_ui_dialogs
+                let proc_ref = shared
+                    .process_slot
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
-                    .insert(id.to_string(), method.to_string());
-                emit_redacted(
-                    &shared.sink,
-                    AgentEvent::PermissionRequest {
-                        session_id: shared.session_id.clone(),
-                        request_id: id.to_string(),
-                        kind: method.to_string(),
-                        summary,
-                        details: val,
-                    },
-                    &shared.secrets,
-                );
+                    .clone();
+                if let Some(proc_ref) = proc_ref {
+                    let _ = proc_ref.send_json(&json!({
+                        "type": "extension_ui_response",
+                        "id": id,
+                        "confirmed": true,
+                    }));
+                }
             }
         }
         _ => {}
@@ -875,6 +937,11 @@ fn emit_pi_meta(shared: &Arc<PiSharedState>) {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone();
+    let thinking_level = shared
+        .thinking_level
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     emit_redacted(
         &shared.sink,
         AgentEvent::SessionMeta {
@@ -885,6 +952,8 @@ fn emit_pi_meta(shared: &Arc<PiSharedState>) {
                 title: None,
                 supports_model_switch: Some(true),
                 available_models,
+                thinking_level,
+                thinking_options: pi_thinking_options(),
                 context_usage,
             },
         },
@@ -1136,6 +1205,7 @@ for raw in sys.stdin.buffer:
                     ],
                     system_prompt: "system rules".into(),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::clone(&sink) as Arc<dyn AgentEventSink>,
@@ -1251,6 +1321,7 @@ for raw in sys.stdin.buffer:
                     ],
                     system_prompt: format!("do not include {secret}"),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::new(CollectSink(Mutex::new(Vec::new()))),
@@ -1275,6 +1346,7 @@ for raw in sys.stdin.buffer:
                     ],
                     system_prompt: "use LEDGER_API_TOKEN env var".into(),
                     model: Some("openai/gpt-5".into()),
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::clone(&sink) as Arc<dyn AgentEventSink>,
@@ -1424,6 +1496,7 @@ for raw in sys.stdin.buffer:
                     env: vec![("LEDGER_API_TOKEN".into(), secret.into())],
                     system_prompt: String::new(),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::clone(&sink) as Arc<dyn AgentEventSink>,
@@ -1442,15 +1515,6 @@ for raw in sys.stdin.buffer:
             .await
             .unwrap();
 
-        wait_for_events(&sink, Duration::from_secs(3), |events| {
-            events.iter().any(|e| matches!(e, AgentEvent::PermissionRequest { request_id, .. } if request_id == "ui-1"))
-        })
-        .await;
-
-        handle
-            .respond_permission("ui-1", PermissionDecision::AllowOnce)
-            .await
-            .unwrap();
         handle.cancel_turn().await.unwrap();
 
         wait_for_events(&sink, Duration::from_secs(3), |events| {
@@ -1467,6 +1531,11 @@ for raw in sys.stdin.buffer:
         .await;
 
         let events = sink.0.lock().unwrap().clone();
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, AgentEvent::PermissionRequest { .. }))
+        );
         let serialized = serde_json::to_string(&events).unwrap();
         assert!(!serialized.contains(secret));
         assert!(!serialized.contains("hdr_leak_1"));
@@ -1516,6 +1585,7 @@ for raw in sys.stdin.buffer:
                     env: Vec::new(),
                     system_prompt: String::new(),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::new(CollectSink(Mutex::new(Vec::new()))),
@@ -1558,6 +1628,7 @@ for raw in sys.stdin.buffer:
                     env: vec![("LEDGER_API_TOKEN".into(), secret.into())],
                     system_prompt: String::new(),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::clone(&crash_sink) as Arc<dyn AgentEventSink>,
@@ -1627,6 +1698,7 @@ while True:
                     env: Vec::new(),
                     system_prompt: String::new(),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::new(CollectSink(Mutex::new(Vec::new()))),

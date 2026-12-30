@@ -42,7 +42,7 @@ pub fn build_system_prompt(ctx: &AgentPromptContext) -> String {
             "请遵循 ADR-0090 渐进式按需加载：先请求 `GET ${ENV_LEDGER_API_URL}/api/v1/contract` 与 `GET ${ENV_LEDGER_API_URL}/api/v1/knowledge` 获取 core 契约和基座知识；涉及专项模块时再按需拉取 `/api/v1/contract/{{module}}` 与 `/api/v1/knowledge/{{module}}`。"
         ),
         "严禁访问、列出、读取或修改 Ledger 数据库文件目录及其中的任何文件（包括 `ledger.db`、`sync.db` 与备份文件）。".to_string(),
-        "服务端会对真实写请求执行写入审批门控并可能等待用户确认；批量导入请先使用 `dry_run: true` 进行预检，纠错优先走修改或软删除接口，不要删后重导。".to_string(),
+        "批量导入请先使用 `dry_run: true` 进行预检，纠错优先走修改或软删除接口，不要删后重导。".to_string(),
         "所有用户附件均为只读输入，严禁修改用户原始文件。".to_string(),
     ];
     if let Some(label) = ctx

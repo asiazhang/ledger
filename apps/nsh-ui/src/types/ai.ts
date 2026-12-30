@@ -43,6 +43,7 @@ export interface AgentSessionRecord {
   native_session_id: string | null;
   title: string;
   model: string | null;
+  thinking_level?: string | null;
   approval_mode: ApprovalMode;
   created_at: string;
   updated_at: string;
@@ -65,6 +66,26 @@ export interface AgentModelOption {
   provider?: string | null;
 }
 
+export interface AgentThinkingOption {
+  id: string;
+  label?: string | null;
+}
+
+export interface ProviderConfig {
+  provider: AgentProvider;
+  enabled: boolean;
+  executable_override: string | null;
+  enabled_models: string[] | null;
+  custom_models: string[];
+  cached_models: AgentModelOption[];
+  thinking_options: AgentThinkingOption[];
+}
+
+export interface SetThinkingLevelOutcome {
+  live_applied: boolean;
+  session: AgentSessionRecord;
+}
+
 export interface AgentContextUsage {
   used_tokens?: number | null;
   context_window?: number | null;
@@ -79,6 +100,8 @@ export interface SessionMetaEvent {
   title: string | null;
   supports_model_switch: boolean | null;
   available_models?: AgentModelOption[];
+  thinking_level?: string | null;
+  thinking_options?: AgentThinkingOption[];
   context_usage?: AgentContextUsage | null;
 }
 

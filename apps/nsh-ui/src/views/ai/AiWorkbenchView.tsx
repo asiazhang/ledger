@@ -2,8 +2,9 @@ import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { ActionIcon } from "../../components/ActionIcon";
 import { AppDialog } from "../../components/AppDialog";
+import { replaceRoute } from "../../state/router";
 import { modalCardClass, modalCardStyle } from "../../state/responsive";
-import type { AgentProvider, AgentSessionRecord } from "../../types";
+import type { AgentSessionRecord } from "../../types";
 import { vt as t } from "../viewText";
 import {
   activeSessionId,
@@ -11,18 +12,19 @@ import {
   approvalsForSession,
   attachAgentEventListener,
   createAgentSession,
+  currentSession,
   deleteAgentSession,
+  enabledProviderStatuses,
+  isProviderEnabled,
   isSessionGenerating,
   loadApiStatus,
   loadExternalAccessState,
   markExpiredApprovals,
-  orderedProviderStatuses,
   probeAllProviders,
   providerStatusFor,
   providerSwitchPrompt,
   refreshSessions,
   renameAgentSession,
-  requestProviderSelect,
   selectedProvider,
 } from "./agentStore";
 import { AiComposer } from "./AiComposer";
@@ -96,17 +98,22 @@ export function AiWorkbenchView() {
     return "border-info/40 bg-info/15 text-info";
   };
 
-  const providerDotClass = (provider: AgentProvider) => {
-    const st = providerStatusFor(provider);
-    if (!st || st.availability === "missing") return "bg-destructive";
-    if (st.availability === "not_logged_in") return "bg-warning";
-    if (st.source === "custom") return "bg-info";
-    return "bg-success";
+  const currentToolDisabled = () => {
+    const s = currentSession();
+    const target = s ? s.provider : selectedProvider();
+    return !isProviderEnabled(target);
   };
 
+  const allToolsDisabled = () => enabledProviderStatuses().length === 0;
+
   const selectedProviderMissing = () => {
+    if (currentToolDisabled() || allToolsDisabled()) return false;
     const st = providerStatusFor(selectedProvider());
     return st !== undefined && st.availability !== "available";
+  };
+
+  const openAiSettings = () => {
+    replaceRoute("settings", { tab: "ai" });
   };
 
   const submitRename = async () => {
@@ -155,33 +162,9 @@ export function AiWorkbenchView() {
               </Button>
             </If>
 
-            <View class="flex-row items-center gap-1 rounded-[8px] border border-border/70 bg-background/50 p-0.5">
-              <Each of={orderedProviderStatuses()} key={(p) => p.provider}>
-                {(item) => {
-                  const isActive = () => selectedProvider() === item().provider;
-                  return (
-                    <Button
-                      testID={`ai-provider-select-${item().provider}`}
-                      class={`h-6 px-2.5 rounded-[6px] flex-row items-center justify-center gap-1.5 ${
-                        isActive() ? "bg-card border border-border shadow-xs" : "hover:bg-accent/60"
-                      }`}
-                      onPress={() => requestProviderSelect(item().provider)}
-                    >
-                      <View
-                        class={`w-1.5 h-1.5 rounded-full ${providerDotClass(item().provider)} shrink-0`}
-                      />
-                      <Text
-                        class={`text-[12px] ${
-                          isActive() ? "font-medium text-foreground" : "text-muted-foreground"
-                        }`}
-                      >
-                        {providerDisplayName(item().provider)}
-                      </Text>
-                    </Button>
-                  );
-                }}
-              </Each>
-            </View>
+            <Text class="text-[13px] font-semibold text-foreground px-1">
+              {t("ai.workbench.title")}
+            </Text>
           </View>
 
           <View class="flex-row items-center gap-1.5 shrink-0">
@@ -191,6 +174,16 @@ export function AiWorkbenchView() {
               onPress={() => externalOpen.set(true)}
             >
               <Text class="text-[11px]">{t(`ai.apiStatus.${apiStatusKind()}`)}</Text>
+            </Button>
+
+            <Button
+              testID="ai-open-settings-btn"
+              accessibilityLabel={t("ai.workbench.openSettings")}
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1.5 hover:bg-accent"
+              onPress={openAiSettings}
+            >
+              <ActionIcon name="settings" tone="muted" size={13} />
+              <Text class="text-[11px] text-foreground">{t("ai.workbench.openSettings")}</Text>
             </Button>
 
             <Button
@@ -206,7 +199,7 @@ export function AiWorkbenchView() {
         </View>
 
         <If when={providerSwitchPrompt() !== null}>
-          <View class="w-full max-w-[780px] self-center px-3">
+          <View class="w-full max-w-[1200px] self-center px-6">
             <View
               testID="ai-provider-switch-guide"
               class="rounded-[10px] border border-info/50 bg-info/10 px-3 py-2 flex-row flex-wrap items-center justify-between gap-2"
@@ -255,8 +248,50 @@ export function AiWorkbenchView() {
           </View>
         </If>
 
+        <If when={allToolsDisabled()}>
+          <View class="w-full max-w-[1200px] self-center px-6">
+            <View
+              testID="ai-all-tools-disabled-banner"
+              class="rounded-[10px] border border-warning/40 bg-warning/10 px-3 py-2 flex-row items-center justify-between gap-2"
+            >
+              <Text class="text-[12px] text-warning flex-1">
+                {t("ai.workbench.allToolsDisabled")}
+              </Text>
+              <Button
+                testID="ai-all-tools-disabled-settings"
+                class="h-7 px-2.5 rounded-[6px] border border-warning/50 bg-card items-center justify-center"
+                onPress={openAiSettings}
+              >
+                <Text class="text-[11px] text-warning">{t("ai.workbench.goToAiSettings")}</Text>
+              </Button>
+            </View>
+          </View>
+        </If>
+
+        <If when={!allToolsDisabled() && currentToolDisabled()}>
+          <View class="w-full max-w-[1200px] self-center px-6">
+            <View
+              testID="ai-provider-disabled-banner"
+              class="rounded-[10px] border border-warning/40 bg-warning/10 px-3 py-2 flex-row items-center justify-between gap-2"
+            >
+              <Text class="text-[12px] text-warning flex-1">
+                {t("ai.workbench.providerDisabledWarning", {
+                  provider: providerDisplayName(currentSession()?.provider ?? selectedProvider()),
+                })}
+              </Text>
+              <Button
+                testID="ai-provider-disabled-settings"
+                class="h-7 px-2.5 rounded-[6px] border border-warning/50 bg-card items-center justify-center"
+                onPress={openAiSettings}
+              >
+                <Text class="text-[11px] text-warning">{t("ai.workbench.goToAiSettings")}</Text>
+              </Button>
+            </View>
+          </View>
+        </If>
+
         <If when={selectedProviderMissing()}>
-          <View class="w-full max-w-[780px] self-center px-3">
+          <View class="w-full max-w-[1200px] self-center px-6">
             <View
               testID="ai-provider-missing-banner"
               class="rounded-[10px] border border-warning/40 bg-warning/10 px-3 py-2 flex-row items-center justify-between gap-2"
@@ -267,10 +302,11 @@ export function AiWorkbenchView() {
                 })}
               </Text>
               <Button
+                testID="ai-provider-missing-settings"
                 class="h-7 px-2.5 rounded-[6px] border border-warning/50 bg-card items-center justify-center"
-                onPress={() => externalOpen.set(true)}
+                onPress={openAiSettings}
               >
-                <Text class="text-[11px] text-warning">{t("ai.workbench.externalAccess")}</Text>
+                <Text class="text-[11px] text-warning">{t("ai.workbench.goToAiSettings")}</Text>
               </Button>
             </View>
           </View>

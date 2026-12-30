@@ -12,7 +12,8 @@ use crate::agent::sandbox::SessionSandbox;
 use crate::agent::session_store::SessionStore;
 use crate::agent::types::{
     AgentAttachment, AgentAvailability, AgentEvent, AgentEventSink, AgentProvider,
-    LaunchSessionRequest, PermissionDecision, ProviderStatus, SendTurnRequest,
+    AgentThinkingOption, ApprovalMode, LaunchSessionRequest, PermissionDecision,
+    ProviderModelCatalog, ProviderStatus, SendTurnRequest,
 };
 
 #[derive(Debug, Clone)]
@@ -213,7 +214,8 @@ impl AgentManager {
             env,
             system_prompt,
             model: record.model,
-            approval_mode: record.approval_mode,
+            thinking_level: record.thinking_level,
+            approval_mode: ApprovalMode::AutoAllowSession,
         };
         let handle = adapter.start_session(launch_req, wrapped_sink).await?;
         let mut active = self
@@ -251,6 +253,155 @@ impl AgentManager {
         self.session_store
             .update_model(book_fingerprint, session_id, Some(model))?;
         Ok(())
+    }
+
+    pub async fn set_thinking_level(
+        &self,
+        book_fingerprint: &str,
+        session_id: &str,
+        thinking_level: Option<String>,
+    ) -> Result<bool> {
+        let normalized = thinking_level
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        self.session_store.update_thinking_level(
+            book_fingerprint,
+            session_id,
+            normalized.clone(),
+        )?;
+        let handle = {
+            let mut active = self
+                .active_sessions
+                .write()
+                .unwrap_or_else(|e| e.into_inner());
+            match active.get(session_id) {
+                Some(h) if h.is_alive() => Some(Arc::clone(h)),
+                Some(_) => {
+                    active.remove(session_id);
+                    None
+                }
+                None => None,
+            }
+        };
+        let Some(handle) = handle else {
+            return Ok(false);
+        };
+        match handle.set_thinking_level(normalized.as_deref()).await {
+            Ok(()) => Ok(true),
+            Err(err) if err.is_code("agent.thinking-switch-unsupported") => Ok(false),
+            Err(err) => Err(err),
+        }
+    }
+
+    pub fn default_thinking_options(&self, provider: AgentProvider) -> Vec<AgentThinkingOption> {
+        let guard = self.adapters.read().unwrap_or_else(|e| e.into_inner());
+        guard
+            .get(&provider)
+            .map(|a| a.default_thinking_options())
+            .unwrap_or_default()
+    }
+
+    pub async fn probe_models(&self, provider: AgentProvider) -> Result<ProviderModelCatalog> {
+        let adapter = self.adapter(provider)?;
+        let custom = self.executable_override(provider);
+        let status = adapter.probe(custom.as_deref()).await;
+        let executable_path = match status.availability {
+            AgentAvailability::Available => status.executable_path.ok_or_else(|| {
+                AppError::codedp(
+                    "agent.provider-unavailable",
+                    format!("AI 工具可执行文件路径缺失: {provider}"),
+                    &[provider.as_str()],
+                )
+            })?,
+            AgentAvailability::NotLoggedIn => {
+                return Err(AppError::codedp(
+                    "agent.provider-not-logged-in",
+                    format!("AI 工具尚未登录: {provider}"),
+                    &[provider.as_str()],
+                ));
+            }
+            AgentAvailability::Missing => {
+                return Err(AppError::codedp(
+                    "agent.provider-unavailable",
+                    format!("AI 工具不可用: {provider}"),
+                    &[provider.as_str()],
+                ));
+            }
+        };
+
+        let probe_id = format!("probe-{}", uuid::Uuid::now_v7());
+        let probe_dir = std::env::temp_dir().join(format!("ledger-agent-probe-{probe_id}"));
+        std::fs::create_dir_all(&probe_dir)?;
+
+        let catalog = Arc::new(std::sync::Mutex::new(ProviderModelCatalog::default()));
+        let notify = Arc::new(tokio::sync::Notify::new());
+
+        struct CatalogSink {
+            catalog: Arc<std::sync::Mutex<ProviderModelCatalog>>,
+            notify: Arc<tokio::sync::Notify>,
+        }
+
+        impl AgentEventSink for CatalogSink {
+            fn emit(&self, event: AgentEvent) {
+                if let AgentEvent::SessionMeta { meta, .. } = event {
+                    let mut guard = self.catalog.lock().unwrap_or_else(|e| e.into_inner());
+                    if !meta.available_models.is_empty() {
+                        guard.models = meta.available_models;
+                    }
+                    if !meta.thinking_options.is_empty() {
+                        guard.thinking_options = meta.thinking_options;
+                    }
+                    if meta.thinking_level.is_some() {
+                        guard.default_thinking_level = meta.thinking_level;
+                    }
+                    if !guard.models.is_empty() {
+                        self.notify.notify_waiters();
+                    }
+                }
+            }
+        }
+
+        let sink: Arc<dyn AgentEventSink> = Arc::new(CatalogSink {
+            catalog: Arc::clone(&catalog),
+            notify: Arc::clone(&notify),
+        });
+        let req = LaunchSessionRequest {
+            session_id: probe_id,
+            provider,
+            native_session_id: None,
+            cwd: probe_dir.clone(),
+            executable_path,
+            env: Vec::new(),
+            system_prompt: String::new(),
+            model: None,
+            thinking_level: None,
+            approval_mode: ApprovalMode::AutoAllowSession,
+        };
+        let handle = adapter.start_session(req, sink).await;
+        match handle {
+            Ok(handle) => {
+                let already_has_models = !catalog
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .models
+                    .is_empty();
+                if !already_has_models {
+                    let _ = tokio::time::timeout(Duration::from_secs(3), notify.notified()).await;
+                }
+                let _ = handle.shutdown(Duration::from_millis(500)).await;
+            }
+            Err(err) => {
+                let _ = std::fs::remove_dir_all(&probe_dir);
+                return Err(err);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&probe_dir);
+
+        let mut result = catalog.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if result.thinking_options.is_empty() {
+            result.thinking_options = adapter.default_thinking_options();
+        }
+        Ok(result)
     }
 
     pub async fn respond_permission(
@@ -503,7 +654,8 @@ mod tests {
                 provider: AgentProvider::Pi,
                 title: "测试会话".into(),
                 model: Some("default-model".into()),
-                approval_mode: ApprovalMode::Ask,
+                thinking_level: None,
+                approval_mode: ApprovalMode::AutoAllowSession,
             })
             .unwrap();
 
@@ -628,7 +780,8 @@ mod tests {
                 provider: AgentProvider::Dsh,
                 title: "冲突测试".into(),
                 model: None,
-                approval_mode: ApprovalMode::Ask,
+                thinking_level: None,
+                approval_mode: ApprovalMode::AutoAllowSession,
             })
             .unwrap();
 
@@ -677,7 +830,8 @@ mod tests {
                 provider: AgentProvider::Dsh,
                 title: "重入测试".into(),
                 model: None,
-                approval_mode: ApprovalMode::Ask,
+                thinking_level: None,
+                approval_mode: ApprovalMode::AutoAllowSession,
             })
             .unwrap();
         safe_mgr

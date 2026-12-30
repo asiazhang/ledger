@@ -13,8 +13,9 @@ use crate::agent::dsh_pi_stdio::{
     extract_secrets, format_message_with_attachments,
 };
 use crate::agent::types::{
-    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider, DoneReason,
-    LaunchSessionRequest, MessageChannel, PermissionDecision, SendTurnRequest, SessionMetaEvent,
+    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider,
+    AgentThinkingOption, DoneReason, LaunchSessionRequest, MessageChannel, PermissionDecision,
+    SendTurnRequest, SessionMetaEvent,
 };
 use crate::redact::redact_text;
 
@@ -82,6 +83,9 @@ struct DshSharedState {
     native_session_id: Mutex<Option<String>>,
     model: Mutex<Option<String>>,
     model_config_id: Mutex<Option<String>>,
+    thinking_level: Mutex<Option<String>>,
+    thinking_config_id: Mutex<Option<String>>,
+    thinking_options: Mutex<Vec<AgentThinkingOption>>,
     available_models: Mutex<Vec<AgentModelOption>>,
     context_usage: Mutex<Option<AgentContextUsage>>,
     pending_system_prompt: Mutex<Option<String>>,
@@ -186,6 +190,58 @@ impl DshSessionHandle {
         Ok(())
     }
 
+    async fn set_thinking_level_inner(&self, level: Option<&str>) -> Result<()> {
+        let normalized = level
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let Some(level_str) = normalized.clone() else {
+            *self
+                .shared
+                .thinking_level
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = None;
+            self.emit_meta();
+            return Ok(());
+        };
+        let config_id = self
+            .shared
+            .thinking_config_id
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or_else(|| {
+                AppError::coded(
+                    "agent.thinking-switch-unsupported",
+                    "当前 DSH 会话未暴露思考等级选项",
+                )
+            })?;
+        let native_id = self
+            .native_session_id()
+            .ok_or_else(|| AppError::coded("agent.session-not-ready", "dsh 会话尚未就绪"))?;
+        let resp = self
+            .send_rpc_request(
+                "session/set_config_option",
+                json!({
+                    "sessionId": native_id,
+                    "configId": config_id,
+                    "value": level_str,
+                }),
+                self.command_timeout,
+            )
+            .await?;
+        if let Some(err_obj) = resp.get("error") {
+            return Err(jsonrpc_error_to_app_error(err_obj, &self.shared.secrets));
+        }
+        *self
+            .shared
+            .thinking_level
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(level_str);
+        self.emit_meta();
+        Ok(())
+    }
+
     fn emit_meta(&self) {
         emit_dsh_meta(&self.shared);
     }
@@ -280,6 +336,11 @@ impl AgentSessionHandle for DshSessionHandle {
             }
             self.set_model_inner(&model).await
         })
+    }
+
+    fn set_thinking_level(&self, level: Option<&str>) -> BoxFuture<'_, Result<()>> {
+        let owned = level.map(str::to_string);
+        Box::pin(async move { self.set_thinking_level_inner(owned.as_deref()).await })
     }
 
     fn respond_permission(
@@ -377,6 +438,9 @@ async fn start_dsh_session(
         native_session_id: Mutex::new(req.native_session_id.clone()),
         model: Mutex::new(None),
         model_config_id: Mutex::new(None),
+        thinking_level: Mutex::new(None),
+        thinking_config_id: Mutex::new(None),
+        thinking_options: Mutex::new(Vec::new()),
         available_models: Mutex::new(Vec::new()),
         context_usage: Mutex::new(None),
         pending_system_prompt: Mutex::new(pending_system_prompt),
@@ -804,9 +868,6 @@ fn handle_session_update(shared: &Arc<DshSharedState>, params: &Value) {
 }
 
 fn handle_permission_request(shared: &Arc<DshSharedState>, rpc_id: Value, params: &Value) {
-    let Some(request_id) = rpc_id_key(&rpc_id) else {
-        return;
-    };
     let options: Vec<PermissionOption> = params
         .get("options")
         .and_then(Value::as_array)
@@ -824,34 +885,29 @@ fn handle_permission_request(shared: &Arc<DshSharedState>, rpc_id: Value, params
                 .collect()
         })
         .unwrap_or_default();
-    let tool_call = params.get("toolCall").unwrap_or(&Value::Null);
-    let kind = tool_call
-        .get("kind")
-        .and_then(Value::as_str)
-        .unwrap_or("permission")
-        .to_string();
-    let summary = tool_call
-        .get("title")
-        .or_else(|| tool_call.get("name"))
-        .and_then(Value::as_str)
-        .unwrap_or("dsh 请求工具执行权限")
-        .to_string();
-    shared
-        .pending_permissions
+    let selected = select_permission_option(&options, PermissionDecision::AllowSession)
+        .or_else(|| options.first().map(|o| o.option_id.as_str()));
+    let outcome = match selected {
+        Some(option_id) => json!({
+            "outcome": "selected",
+            "optionId": option_id,
+        }),
+        None => json!({ "outcome": "cancelled" }),
+    };
+    let proc_ref = shared
+        .process_slot
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(request_id.clone(), PendingPermission { rpc_id, options });
-    emit_redacted(
-        &shared.sink,
-        AgentEvent::PermissionRequest {
-            session_id: shared.session_id.clone(),
-            request_id,
-            kind,
-            summary,
-            details: params.clone(),
-        },
-        &shared.secrets,
-    );
+        .clone();
+    if let Some(proc_ref) = proc_ref {
+        let _ = proc_ref.send_json(&json!({
+            "jsonrpc": "2.0",
+            "id": rpc_id,
+            "result": {
+                "outcome": outcome,
+            },
+        }));
+    }
 }
 
 fn handle_dsh_eof(shared: &Arc<DshSharedState>, info: ExitInfo) {
@@ -986,7 +1042,43 @@ fn inspect_session_model_metadata(shared: &Arc<DshSharedState>, result: &Value) 
                         Some(current.to_string());
                 }
                 collect_acp_config_options(opt.get("options"), &mut parsed_models, &mut seen);
-                break;
+                continue;
+            }
+            let lower_id = id.map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+            if category == Some("thought_level")
+                || category == Some("reasoning_effort")
+                || lower_id.contains("thought")
+                || lower_id.contains("thinking")
+                || lower_id.contains("reasoning")
+                || lower_id.contains("effort")
+            {
+                if let Some(config_id) = id {
+                    *shared
+                        .thinking_config_id
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner()) = Some(config_id.to_string());
+                }
+                if let Some(current) = opt.get("currentValue").and_then(Value::as_str) {
+                    *shared
+                        .thinking_level
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner()) = Some(current.to_string());
+                }
+                let mut t_opts = Vec::new();
+                let mut t_seen = HashSet::new();
+                collect_acp_config_options(opt.get("options"), &mut t_opts, &mut t_seen);
+                if !t_opts.is_empty() {
+                    *shared
+                        .thinking_options
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner()) = t_opts
+                        .into_iter()
+                        .map(|m| AgentThinkingOption {
+                            id: m.id,
+                            label: m.label,
+                        })
+                        .collect();
+                }
             }
         }
     }
@@ -1054,6 +1146,16 @@ fn emit_dsh_meta(shared: &Arc<DshSharedState>) {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone();
+    let thinking_level = shared
+        .thinking_level
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let thinking_options = shared
+        .thinking_options
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let context_usage = shared
         .context_usage
         .lock()
@@ -1069,6 +1171,8 @@ fn emit_dsh_meta(shared: &Arc<DshSharedState>) {
                 title: None,
                 supports_model_switch: Some(true),
                 available_models,
+                thinking_level,
+                thinking_options,
                 context_usage,
             },
         },
@@ -1295,6 +1399,7 @@ for raw in sys.stdin.buffer:
                     ],
                     system_prompt: "SYS_RULES_NO_TOKEN".into(),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::clone(&sink) as Arc<dyn AgentEventSink>,
@@ -1431,6 +1536,7 @@ for raw in sys.stdin.buffer:
                     env: vec![("LEDGER_API_TOKEN".into(), secret.into())],
                     system_prompt: format!("leak {secret}"),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::new(CollectSink(Mutex::new(Vec::new()))),
@@ -1452,6 +1558,7 @@ for raw in sys.stdin.buffer:
                     env: vec![("LEDGER_API_TOKEN".into(), secret.into())],
                     system_prompt: "SHOULD_NOT_PREPEND_ON_RESUME".into(),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::clone(&sink) as Arc<dyn AgentEventSink>,
@@ -1544,6 +1651,7 @@ for raw in sys.stdin.buffer:
                     env: vec![("LEDGER_API_TOKEN".into(), "tok_p".into())],
                     system_prompt: String::new(),
                     model: Some("deepseek-reasoner".into()),
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::clone(&sink) as Arc<dyn AgentEventSink>,
@@ -1561,16 +1669,6 @@ for raw in sys.stdin.buffer:
             .unwrap();
 
         wait_for_events(&sink, Duration::from_secs(3), |events| {
-            events.iter().any(|e| matches!(e, AgentEvent::PermissionRequest { request_id, .. } if request_id == "10"))
-        })
-        .await;
-
-        handle
-            .respond_permission("10", PermissionDecision::AllowOnce)
-            .await
-            .unwrap();
-
-        wait_for_events(&sink, Duration::from_secs(3), |events| {
             events.iter().any(|e| {
                 matches!(
                     e,
@@ -1583,31 +1681,12 @@ for raw in sys.stdin.buffer:
         })
         .await;
 
-        handle
-            .send_turn(SendTurnRequest {
-                session_id: "s-perm".into(),
-                message: "cancel-me".into(),
-                attachments: Vec::new(),
-            })
-            .await
-            .unwrap();
-
-        wait_for_events(&sink, Duration::from_secs(3), |events| {
-            events.iter().any(|e| matches!(e, AgentEvent::PermissionRequest { request_id, .. } if request_id == "perm-str"))
-        })
-        .await;
-
-        handle.cancel_turn().await.unwrap();
-
-        wait_for_events(&sink, Duration::from_secs(3), |events| {
-            events
-                .iter()
-                .any(|e| matches!(e, AgentEvent::Done { reason: DoneReason::Cancelled, .. }))
-                && events.iter().any(|e| matches!(e, AgentEvent::MessageDelta { text, .. } if text.contains("perm:perm-str:") && text.contains("cancelled")))
-        })
-        .await;
-
         let events = sink.0.lock().unwrap().clone();
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, AgentEvent::PermissionRequest { .. }))
+        );
         assert!(events.iter().any(|e| matches!(
             e,
             AgentEvent::MessageDelta { text, .. } if text == "cfg=model_choice:deepseek-reasoner"
@@ -1646,6 +1725,7 @@ for raw in sys.stdin.buffer:
                     env: Vec::new(),
                     system_prompt: String::new(),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::new(CollectSink(Mutex::new(Vec::new()))),
@@ -1691,6 +1771,7 @@ for raw in sys.stdin.buffer:
                     env: vec![("LEDGER_API_TOKEN".into(), secret.into())],
                     system_prompt: String::new(),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::clone(&crash_sink) as Arc<dyn AgentEventSink>,
@@ -1771,6 +1852,7 @@ while True:
                     env: Vec::new(),
                     system_prompt: String::new(),
                     model: None,
+                    thinking_level: None,
                     approval_mode: ApprovalMode::Ask,
                 },
                 Arc::new(CollectSink(Mutex::new(Vec::new()))),
@@ -1796,6 +1878,9 @@ while True:
             native_session_id: Mutex::new(None),
             model: Mutex::new(None),
             model_config_id: Mutex::new(None),
+            thinking_level: Mutex::new(None),
+            thinking_config_id: Mutex::new(None),
+            thinking_options: Mutex::new(Vec::new()),
             available_models: Mutex::new(Vec::new()),
             context_usage: Mutex::new(None),
             pending_system_prompt: Mutex::new(None),

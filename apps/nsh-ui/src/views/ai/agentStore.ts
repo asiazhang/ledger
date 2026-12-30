@@ -2,6 +2,7 @@ import { signal } from "nsh";
 import { LedgerAgent, LedgerRuntime } from "../../api";
 import { onLedgerEvent } from "../../state/referenceStore";
 import { reportAppError } from "../../state/desktop";
+import { loadLocal, saveLocal } from "../../state/storage";
 import { toastError, toastSuccess } from "../../state/toast";
 import { vt as t } from "../viewText";
 import {
@@ -14,11 +15,14 @@ import {
   type AgentModelOption,
   type AgentProvider,
   type AgentSessionRecord,
+  type AgentThinkingOption,
   type ApiServerStatus,
   type ApprovalMode,
   type PermissionDecision,
+  type ProviderConfig,
   type ProviderStatus,
   type ResumeSessionOutcome,
+  type SetThinkingLevelOutcome,
   type WriteApprovalDecision,
   type WriteApprovalRequest,
 } from "../../types";
@@ -41,9 +45,35 @@ function nextItemId(prefix: string): string {
 }
 
 export const providers = signal<ProviderStatus[]>([]);
+export const providerConfigs = signal<ProviderConfig[]>([]);
 export const providerOverrides = signal<Record<string, string>>({});
 export const probingProviders = signal(false);
+export const refreshingModelsByProvider = signal<Record<string, boolean>>({});
 export const selectedProvider = signal<AgentProvider>("codex");
+export const draftModel = signal<string | null>(null);
+export const draftThinkingLevel = signal<string | null>(null);
+
+const COMPOSER_PREFS_KEY = "ai_composer_prefs";
+
+interface ComposerPrefs {
+  provider?: AgentProvider;
+  model?: string | null;
+  thinking_level?: string | null;
+}
+
+function loadComposerPrefs(): ComposerPrefs {
+  const raw = loadLocal<ComposerPrefs | null>(COMPOSER_PREFS_KEY, null);
+  if (!raw || typeof raw !== "object") return {};
+  return raw;
+}
+
+function persistComposerPrefs(patch: ComposerPrefs): void {
+  const prev = loadComposerPrefs();
+  saveLocal<ComposerPrefs>(COMPOSER_PREFS_KEY, {
+    ...prev,
+    ...patch,
+  });
+}
 
 export const sessions = signal<AgentSessionRecord[]>([]);
 export const sessionsLoading = signal(false);
@@ -52,6 +82,7 @@ export const activeSessionIds = signal<string[]>([]);
 export const generatingSessionIds = signal<string[]>([]);
 export const supportsModelSwitchBySession = signal<Record<string, boolean>>({});
 export const availableModelsBySession = signal<Record<string, AgentModelOption[]>>({});
+export const thinkingOptionsBySession = signal<Record<string, AgentThinkingOption[]>>({});
 export const contextUsageBySession = signal<Record<string, AgentContextUsage>>({});
 export const turnStartedAtBySession = signal<Record<string, number>>({});
 export const turnEndedBySession = signal<Record<string, TurnEndedMeta>>({});
@@ -301,6 +332,16 @@ export function handleAgentEvent(event: AgentEvent): void {
         ...availableModelsBySession(),
         [sessionId]: meta.available_models,
       });
+      const rec = sessions().find((s) => s.id === sessionId);
+      if (rec) {
+        upsertProviderConfigCache(rec.provider, meta.available_models, meta.thinking_options);
+      }
+    }
+    if (Array.isArray(meta.thinking_options) && meta.thinking_options.length > 0) {
+      thinkingOptionsBySession.set({
+        ...thinkingOptionsBySession(),
+        [sessionId]: meta.thinking_options,
+      });
     }
     if (meta.context_usage && typeof meta.context_usage === "object") {
       const prev = contextUsageBySession()[sessionId] ?? {};
@@ -323,6 +364,8 @@ export function handleAgentEvent(event: AgentEvent): void {
           ...rec,
           native_session_id: meta.native_session_id ?? rec.native_session_id,
           model: meta.model ?? rec.model,
+          thinking_level:
+            meta.thinking_level !== undefined ? meta.thinking_level : rec.thinking_level,
           title: meta.title && meta.title.trim().length > 0 ? meta.title : rec.title,
         };
       }),
@@ -464,6 +507,242 @@ export async function toggleExternalAccess(enabled: boolean): Promise<boolean> {
   }
 }
 
+function upsertProviderConfig(next: ProviderConfig): void {
+  const list = providerConfigs();
+  const exists = list.some((item) => item.provider === next.provider);
+  providerConfigs.set(
+    exists ? list.map((item) => (item.provider === next.provider ? next : item)) : [...list, next],
+  );
+}
+
+function upsertProviderConfigCache(
+  provider: AgentProvider,
+  models: AgentModelOption[],
+  thinkingOptions?: AgentThinkingOption[],
+): void {
+  const cur = providerConfigs().find((item) => item.provider === provider);
+  if (!cur) return;
+  upsertProviderConfig({
+    ...cur,
+    cached_models: models.length > 0 ? models : cur.cached_models,
+    thinking_options:
+      thinkingOptions && thinkingOptions.length > 0 ? thinkingOptions : cur.thinking_options,
+  });
+}
+
+export function providerConfigFor(provider: AgentProvider): ProviderConfig | undefined {
+  return providerConfigs().find((c) => c.provider === provider);
+}
+
+export function isProviderEnabled(provider: AgentProvider): boolean {
+  const cfg = providerConfigFor(provider);
+  return cfg ? cfg.enabled : true;
+}
+
+export function orderedProviderConfigs(): ProviderConfig[] {
+  const byId = new Map(providerConfigs().map((c) => [c.provider, c]));
+  return ALL_AGENT_PROVIDERS.map(
+    (provider) =>
+      byId.get(provider) ?? {
+        provider,
+        enabled: true,
+        executable_override: providerOverrides()[provider] ?? null,
+        enabled_models: null,
+        custom_models: [],
+        cached_models: [],
+        thinking_options: [],
+      },
+  );
+}
+
+export function enabledProviderStatuses(): ProviderStatus[] {
+  return orderedProviderStatuses().filter((st) => isProviderEnabled(st.provider));
+}
+
+export function allCandidateModelsForProvider(
+  provider: AgentProvider,
+  liveModels?: AgentModelOption[],
+): AgentModelOption[] {
+  const cfg = providerConfigFor(provider);
+  const out: AgentModelOption[] = [];
+  const seen = new Set<string>();
+  const push = (opt: AgentModelOption) => {
+    const id = opt.id.trim();
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    out.push({ ...opt, id });
+  };
+  for (const m of liveModels ?? []) push(m);
+  for (const m of cfg?.cached_models ?? []) push(m);
+  for (const id of cfg?.custom_models ?? []) push({ id, label: id, provider: "custom" });
+  return out;
+}
+
+export function visibleModelsForProvider(
+  provider: AgentProvider,
+  liveModels?: AgentModelOption[],
+): AgentModelOption[] {
+  const candidates = allCandidateModelsForProvider(provider, liveModels);
+  const cfg = providerConfigFor(provider);
+  if (!cfg || cfg.enabled_models === null) {
+    return candidates;
+  }
+  const allow = new Set(cfg.enabled_models);
+  const out: AgentModelOption[] = [];
+  const seen = new Set<string>();
+  for (const opt of candidates) {
+    if (allow.has(opt.id) && !seen.has(opt.id)) {
+      seen.add(opt.id);
+      out.push(opt);
+    }
+  }
+  for (const id of cfg.enabled_models) {
+    const trimmed = id.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push({ id: trimmed, label: trimmed });
+    }
+  }
+  return out;
+}
+
+export function thinkingOptionsForProvider(
+  provider: AgentProvider,
+  sessionId?: string | null,
+): AgentThinkingOption[] {
+  if (sessionId) {
+    const live = thinkingOptionsBySession()[sessionId];
+    if (live && live.length > 0) return live;
+  }
+  const cfg = providerConfigFor(provider);
+  return cfg?.thinking_options ?? [];
+}
+
+function reconcileComposerDefaults(): void {
+  if (currentSession()) return;
+  const saved = loadComposerPrefs();
+  const enabled = enabledProviderStatuses();
+  if (enabled.length === 0) return;
+
+  let nextProvider = selectedProvider();
+  if (saved.provider && enabled.some((p) => p.provider === saved.provider)) {
+    nextProvider = saved.provider;
+  } else if (!enabled.some((p) => p.provider === nextProvider)) {
+    const ready = enabled.find((p) => p.availability === "available") ?? enabled[0];
+    nextProvider = ready.provider;
+  }
+  selectedProvider.set(nextProvider);
+
+  const allowedModels = visibleModelsForProvider(nextProvider);
+  const candidateModel = draftModel() ?? saved.model ?? null;
+  if (candidateModel) {
+    const cfg = providerConfigFor(nextProvider);
+    const valid =
+      !cfg || cfg.enabled_models === null || allowedModels.some((m) => m.id === candidateModel);
+    draftModel.set(valid ? candidateModel : null);
+  }
+
+  const thinkingOpts = thinkingOptionsForProvider(nextProvider);
+  const candidateThinking = draftThinkingLevel() ?? saved.thinking_level ?? null;
+  if (candidateThinking) {
+    const valid =
+      thinkingOpts.length === 0 || thinkingOpts.some((opt) => opt.id === candidateThinking);
+    draftThinkingLevel.set(valid ? candidateThinking : null);
+  }
+}
+
+export async function loadProviderConfigs(): Promise<void> {
+  try {
+    const fn = (LedgerAgent as { getProviderConfigs?: () => unknown }).getProviderConfigs;
+    if (typeof fn !== "function") return;
+    const list = (await Promise.resolve(fn())) as ProviderConfig[];
+    if (Array.isArray(list)) {
+      providerConfigs.set(list);
+      const nextOverrides: Record<string, string> = {};
+      for (const cfg of list) {
+        if (cfg.executable_override) nextOverrides[cfg.provider] = cfg.executable_override;
+      }
+      providerOverrides.set(nextOverrides);
+      reconcileComposerDefaults();
+    }
+  } catch (err) {
+    reportAppError(err);
+  }
+}
+
+export async function setProviderEnabled(
+  provider: AgentProvider,
+  enabled: boolean,
+): Promise<boolean> {
+  try {
+    const fn = (LedgerAgent as { setProviderEnabled?: (p: string, e: boolean) => unknown })
+      .setProviderEnabled;
+    if (typeof fn !== "function") return false;
+    const updated = (await Promise.resolve(fn(provider, enabled))) as ProviderConfig;
+    upsertProviderConfig(updated);
+    reconcileComposerDefaults();
+    return true;
+  } catch (err) {
+    reportAppError(err);
+    return false;
+  }
+}
+
+export async function setProviderEnabledModels(
+  provider: AgentProvider,
+  models: string[] | null,
+): Promise<boolean> {
+  try {
+    const fn = (
+      LedgerAgent as { setProviderEnabledModels?: (p: string, m: string[] | null) => unknown }
+    ).setProviderEnabledModels;
+    if (typeof fn !== "function") return false;
+    const updated = (await Promise.resolve(fn(provider, models))) as ProviderConfig;
+    upsertProviderConfig(updated);
+    reconcileComposerDefaults();
+    return true;
+  } catch (err) {
+    reportAppError(err);
+    return false;
+  }
+}
+
+export async function setProviderCustomModels(
+  provider: AgentProvider,
+  models: string[],
+): Promise<boolean> {
+  try {
+    const fn = (LedgerAgent as { setProviderCustomModels?: (p: string, m: string[]) => unknown })
+      .setProviderCustomModels;
+    if (typeof fn !== "function") return false;
+    const updated = (await Promise.resolve(fn(provider, models))) as ProviderConfig;
+    upsertProviderConfig(updated);
+    reconcileComposerDefaults();
+    return true;
+  } catch (err) {
+    reportAppError(err);
+    return false;
+  }
+}
+
+export async function refreshProviderModels(provider: AgentProvider): Promise<boolean> {
+  refreshingModelsByProvider.set({ ...refreshingModelsByProvider(), [provider]: true });
+  try {
+    const fn = (LedgerAgent as { refreshProviderModels?: (p: string) => unknown })
+      .refreshProviderModels;
+    if (typeof fn !== "function") return false;
+    const updated = (await Promise.resolve(fn(provider))) as ProviderConfig;
+    upsertProviderConfig(updated);
+    toastSuccess(t("settings.ai.modelsRefreshed", { provider: providerDisplayName(provider) }));
+    return true;
+  } catch (err) {
+    reportAppError(err);
+    return false;
+  } finally {
+    refreshingModelsByProvider.set({ ...refreshingModelsByProvider(), [provider]: false });
+  }
+}
+
 export async function probeAllProviders(): Promise<void> {
   probingProviders.set(true);
   try {
@@ -477,6 +756,8 @@ export async function probeAllProviders(): Promise<void> {
       const overrides = (await Promise.resolve(overridesFn())) as Record<string, string>;
       providerOverrides.set(overrides && typeof overrides === "object" ? overrides : {});
     }
+    await loadProviderConfigs();
+    reconcileComposerDefaults();
   } catch (err) {
     reportAppError(err);
   } finally {
@@ -500,12 +781,19 @@ export async function saveProviderOverride(
     const trimmed = path?.trim() ?? "";
     if (trimmed) {
       nextOverrides[provider] = trimmed;
-      toastSuccess(t("ai.externalAccess.saved", { provider: providerDisplayName(provider) }));
+      toastSuccess(t("settings.ai.saved", { provider: providerDisplayName(provider) }));
     } else {
       delete nextOverrides[provider];
-      toastSuccess(t("ai.externalAccess.cleared", { provider: providerDisplayName(provider) }));
+      toastSuccess(t("settings.ai.cleared", { provider: providerDisplayName(provider) }));
     }
     providerOverrides.set(nextOverrides);
+    const curCfg = providerConfigFor(provider);
+    if (curCfg) {
+      upsertProviderConfig({
+        ...curCfg,
+        executable_override: trimmed || null,
+      });
+    }
     return true;
   } catch (err) {
     reportAppError(err);
@@ -539,20 +827,38 @@ export async function createAgentSession(
   provider: AgentProvider = selectedProvider(),
   title?: string,
   model?: string | null,
-  approvalMode: ApprovalMode = "ask",
+  approvalMode: ApprovalMode = "auto_allow_session",
+  thinkingLevel?: string | null,
 ): Promise<AgentSessionRecord | null> {
   try {
+    const resolvedModel = model !== undefined ? model : draftModel();
+    const resolvedThinking = thinkingLevel !== undefined ? thinkingLevel : draftThinkingLevel();
+    const createFn = LedgerAgent.createSession as (
+      provider: string,
+      title: string,
+      model: string | null,
+      approvalMode: string,
+      thinkingLevel?: string | null,
+    ) => unknown;
     const created = (await Promise.resolve(
-      LedgerAgent.createSession(
+      createFn(
         provider,
         title?.trim() || t("ai.workbench.sessionDefaultTitle"),
-        model ?? null,
+        resolvedModel ?? null,
         approvalMode,
+        resolvedThinking ?? null,
       ),
     )) as AgentSessionRecord;
     sessions.set([created, ...sessions().filter((s) => s.id !== created.id)]);
     activeSessionId.set(created.id);
     selectedProvider.set(created.provider);
+    draftModel.set(created.model ?? null);
+    draftThinkingLevel.set(created.thinking_level ?? null);
+    persistComposerPrefs({
+      provider: created.provider,
+      model: created.model ?? null,
+      thinking_level: created.thinking_level ?? null,
+    });
     providerSwitchPrompt.set(null);
     return created;
   } catch (err) {
@@ -637,6 +943,25 @@ export function requestProviderSelect(target: AgentProvider): void {
   const session = currentSession();
   if (!session) {
     selectedProvider.set(target);
+    persistComposerPrefs({ provider: target });
+    const allowedModels = visibleModelsForProvider(target);
+    const curModel = draftModel();
+    const cfg = providerConfigFor(target);
+    if (
+      curModel &&
+      cfg &&
+      cfg.enabled_models !== null &&
+      !allowedModels.some((m) => m.id === curModel)
+    ) {
+      draftModel.set(null);
+      persistComposerPrefs({ model: null });
+    }
+    const tOpts = thinkingOptionsForProvider(target);
+    const curThinking = draftThinkingLevel();
+    if (curThinking && tOpts.length > 0 && !tOpts.some((o) => o.id === curThinking)) {
+      draftThinkingLevel.set(null);
+      persistComposerPrefs({ thinking_level: null });
+    }
     providerSwitchPrompt.set(null);
     return;
   }
@@ -652,14 +977,56 @@ export function requestProviderSelect(target: AgentProvider): void {
 }
 
 export async function applySessionModel(model: string): Promise<boolean> {
-  const session = currentSession();
-  if (!session) return false;
   const trimmed = model.trim();
   if (!trimmed) return false;
+  const session = currentSession();
+  if (!session) {
+    draftModel.set(trimmed);
+    persistComposerPrefs({ provider: selectedProvider(), model: trimmed });
+    return true;
+  }
   try {
     await Promise.resolve(LedgerAgent.setModel(session.id, trimmed));
     sessions.set(sessions().map((s) => (s.id === session.id ? { ...s, model: trimmed } : s)));
+    draftModel.set(trimmed);
+    persistComposerPrefs({ provider: session.provider, model: trimmed });
     toastSuccess(t("ai.workbench.modelUpdated"));
+    return true;
+  } catch (err) {
+    reportAppError(err);
+    return false;
+  }
+}
+
+export async function applySessionThinkingLevel(level: string | null): Promise<boolean> {
+  const normalized = level?.trim() || null;
+  const session = currentSession();
+  if (!session) {
+    draftThinkingLevel.set(normalized);
+    persistComposerPrefs({ provider: selectedProvider(), thinking_level: normalized });
+    return true;
+  }
+  try {
+    const fn = (LedgerAgent as { setThinkingLevel?: (id: string, level: string | null) => unknown })
+      .setThinkingLevel;
+    if (typeof fn !== "function") {
+      sessions.set(
+        sessions().map((s) => (s.id === session.id ? { ...s, thinking_level: normalized } : s)),
+      );
+      draftThinkingLevel.set(normalized);
+      persistComposerPrefs({ provider: session.provider, thinking_level: normalized });
+      return true;
+    }
+    const outcome = (await Promise.resolve(fn(session.id, normalized))) as SetThinkingLevelOutcome;
+    const updated = outcome?.session ?? { ...session, thinking_level: normalized };
+    sessions.set(sessions().map((s) => (s.id === session.id ? updated : s)));
+    draftThinkingLevel.set(normalized);
+    persistComposerPrefs({ provider: session.provider, thinking_level: normalized });
+    if (isSessionActive(session.id) && outcome && !outcome.live_applied) {
+      toastSuccess(t("ai.workbench.thinkingNextSession"));
+    } else {
+      toastSuccess(t("ai.workbench.thinkingUpdated"));
+    }
     return true;
   } catch (err) {
     reportAppError(err);
@@ -844,9 +1211,13 @@ export function resetAgentStore(): void {
   apiEventReceived = false;
   itemSeq = 0;
   providers.set([]);
+  providerConfigs.set([]);
   providerOverrides.set({});
   probingProviders.set(false);
+  refreshingModelsByProvider.set({});
   selectedProvider.set("codex");
+  draftModel.set(null);
+  draftThinkingLevel.set(null);
   sessions.set([]);
   sessionsLoading.set(false);
   activeSessionId.set(null);
@@ -854,6 +1225,7 @@ export function resetAgentStore(): void {
   generatingSessionIds.set([]);
   supportsModelSwitchBySession.set({});
   availableModelsBySession.set({});
+  thinkingOptionsBySession.set({});
   contextUsageBySession.set({});
   turnStartedAtBySession.set({});
   turnEndedBySession.set({});

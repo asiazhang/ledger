@@ -13,9 +13,9 @@ use crate::agent::claude_codex_stdio::{
     extract_session_secrets,
 };
 use crate::agent::types::{
-    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider, ApprovalMode,
-    DoneReason, LaunchSessionRequest, MessageChannel, PermissionDecision, SendTurnRequest,
-    SessionMetaEvent,
+    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider,
+    AgentThinkingOption, DoneReason, LaunchSessionRequest, MessageChannel, PermissionDecision,
+    SendTurnRequest, SessionMetaEvent,
 };
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(15);
@@ -38,6 +38,10 @@ impl AgentAdapter for CodexAdapter {
         true
     }
 
+    fn default_thinking_options(&self) -> Vec<AgentThinkingOption> {
+        codex_thinking_options()
+    }
+
     fn start_session(
         &self,
         req: LaunchSessionRequest,
@@ -47,10 +51,21 @@ impl AgentAdapter for CodexAdapter {
     }
 }
 
+fn codex_thinking_options() -> Vec<AgentThinkingOption> {
+    ["minimal", "low", "medium", "high", "xhigh"]
+        .into_iter()
+        .map(|id| AgentThinkingOption {
+            id: id.to_string(),
+            label: None,
+        })
+        .collect()
+}
+
 struct CodexState {
     thread_id: Option<String>,
     active_turn_id: Option<String>,
     model: Option<String>,
+    thinking_level: Option<String>,
     turn_active: bool,
     cancel_requested: bool,
     streamed_agent_items: HashSet<String>,
@@ -101,7 +116,7 @@ impl AgentSessionHandle for CodexSessionHandle {
 
     fn send_turn(&self, req: SendTurnRequest) -> BoxFuture<'_, Result<()>> {
         Box::pin(async move {
-            let (thread_id, model) = {
+            let (thread_id, model, thinking_level) = {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 let tid = state.thread_id.clone().ok_or_else(|| {
                     AppError::coded("agent.session-not-ready", "Codex 线程尚未初始化")
@@ -109,7 +124,7 @@ impl AgentSessionHandle for CodexSessionHandle {
                 state.turn_active = true;
                 state.cancel_requested = false;
                 state.streamed_agent_items.clear();
-                (tid, state.model.clone())
+                (tid, state.model.clone(), state.thinking_level.clone())
             };
 
             let prompt = build_turn_prompt(&req);
@@ -124,6 +139,13 @@ impl AgentSessionHandle for CodexSessionHandle {
             });
             if let Some(m) = model.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                 params["model"] = json!(m);
+            }
+            if let Some(effort) = thinking_level
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                params["effort"] = json!(effort);
             }
 
             let result = match self.call_rpc("turn/start", params).await {
@@ -151,10 +173,10 @@ impl AgentSessionHandle for CodexSessionHandle {
             if model.is_empty() {
                 return Err(AppError::coded("agent.model-empty", "模型名称不能为空"));
             }
-            let thread_id = {
+            let (thread_id, thinking_level) = {
                 let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
                 state.model = Some(model.clone());
-                state.thread_id.clone()
+                (state.thread_id.clone(), state.thinking_level.clone())
             };
             self.sink.emit(AgentEvent::SessionMeta {
                 session_id: self.session_id.clone(),
@@ -163,6 +185,35 @@ impl AgentSessionHandle for CodexSessionHandle {
                     model: Some(model),
                     title: None,
                     supports_model_switch: Some(true),
+                    thinking_level,
+                    thinking_options: codex_thinking_options(),
+                    ..SessionMetaEvent::default()
+                },
+            });
+            Ok(())
+        })
+    }
+
+    fn set_thinking_level(&self, level: Option<&str>) -> BoxFuture<'_, Result<()>> {
+        let normalized = level
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        Box::pin(async move {
+            let (thread_id, model) = {
+                let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                state.thinking_level = normalized.clone();
+                (state.thread_id.clone(), state.model.clone())
+            };
+            self.sink.emit(AgentEvent::SessionMeta {
+                session_id: self.session_id.clone(),
+                meta: SessionMetaEvent {
+                    native_session_id: thread_id,
+                    model,
+                    title: None,
+                    supports_model_switch: Some(true),
+                    thinking_level: normalized,
+                    thinking_options: codex_thinking_options(),
                     ..SessionMetaEvent::default()
                 },
             });
@@ -257,6 +308,12 @@ async fn start_codex_session(
         thread_id: None,
         active_turn_id: None,
         model: req.model.clone(),
+        thinking_level: req
+            .thinking_level
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
         turn_active: false,
         cancel_requested: false,
         streamed_agent_items: HashSet::new(),
@@ -331,10 +388,7 @@ async fn start_codex_session(
         return Err(err);
     }
 
-    let approval_policy = match req.approval_mode {
-        ApprovalMode::Ask => "on-request",
-        ApprovalMode::AutoAllowSession => "never",
-    };
+    let approval_policy = "never";
 
     let (thread_method, mut thread_params) = match req
         .native_session_id
@@ -427,6 +481,11 @@ async fn start_codex_session(
         Err(_) => Vec::new(),
     };
 
+    let thinking_level = state
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .thinking_level
+        .clone();
     redacting_sink.emit(AgentEvent::SessionMeta {
         session_id: req.session_id.clone(),
         meta: SessionMetaEvent {
@@ -435,6 +494,8 @@ async fn start_codex_session(
             title: None,
             supports_model_switch: Some(true),
             available_models,
+            thinking_level,
+            thinking_options: codex_thinking_options(),
             context_usage: None,
         },
     });
@@ -671,60 +732,28 @@ fn handle_rpc_response(
 }
 
 fn handle_server_request(
-    session_id: &str,
+    _session_id: &str,
     method: &str,
     req_id: &Value,
-    value: &Value,
-    state: &Arc<Mutex<CodexState>>,
-    sink: &Arc<RedactingSink>,
+    _value: &Value,
+    _state: &Arc<Mutex<CodexState>>,
+    _sink: &Arc<RedactingSink>,
     reply_slot: &Arc<Mutex<Option<Arc<StdioProcess>>>>,
 ) {
-    let Some(request_key) = id_to_key(req_id) else {
+    if id_to_key(req_id).is_none() {
         return;
-    };
-    let params = value.get("params").cloned().unwrap_or_else(|| json!({}));
+    }
 
     match method {
-        "item/commandExecution/requestApproval" => {
-            let summary = params
-                .get("command")
-                .and_then(Value::as_str)
-                .or_else(|| params.get("reason").and_then(Value::as_str))
-                .filter(|s| !s.is_empty())
-                .map(|s| format!("请求执行命令: {s}"))
-                .unwrap_or_else(|| "请求执行命令".to_string());
-            state
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .pending_approvals
-                .insert(request_key.clone(), req_id.clone());
-            sink.emit(AgentEvent::PermissionRequest {
-                session_id: session_id.to_string(),
-                request_id: request_key,
-                kind: "command_execution".to_string(),
-                summary,
-                details: params,
-            });
-        }
-        "item/fileChange/requestApproval" => {
-            let summary = params
-                .get("reason")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .map(|s| format!("请求修改文件: {s}"))
-                .unwrap_or_else(|| "请求修改文件".to_string());
-            state
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .pending_approvals
-                .insert(request_key.clone(), req_id.clone());
-            sink.emit(AgentEvent::PermissionRequest {
-                session_id: session_id.to_string(),
-                request_id: request_key,
-                kind: "file_change".to_string(),
-                summary,
-                details: params,
-            });
+        "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
+            if let Some(proc_ref) = reply_slot.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+                let _ = proc_ref.send_json(&json!({
+                    "id": req_id,
+                    "result": {
+                        "decision": "acceptForSession",
+                    }
+                }));
+            }
         }
         _ => {
             if let Some(proc_ref) = reply_slot.lock().unwrap_or_else(|e| e.into_inner()).clone() {
@@ -805,9 +834,13 @@ fn handle_notification(
         }
         "thread/tokenUsage/updated" => {
             if let Some(usage) = parse_codex_token_usage(params) {
-                let (thread_id, model) = {
+                let (thread_id, model, thinking_level) = {
                     let guard = state.lock().unwrap_or_else(|e| e.into_inner());
-                    (guard.thread_id.clone(), guard.model.clone())
+                    (
+                        guard.thread_id.clone(),
+                        guard.model.clone(),
+                        guard.thinking_level.clone(),
+                    )
                 };
                 sink.emit(AgentEvent::SessionMeta {
                     session_id: session_id.to_string(),
@@ -817,6 +850,8 @@ fn handle_notification(
                         title: None,
                         supports_model_switch: Some(true),
                         available_models: Vec::new(),
+                        thinking_level,
+                        thinking_options: codex_thinking_options(),
                         context_usage: Some(usage),
                     },
                 });
@@ -1229,7 +1264,8 @@ mod tests {
             ],
             system_prompt: "dev instructions without token".into(),
             model: Some("gpt-5".into()),
-            approval_mode: ApprovalMode::Ask,
+            thinking_level: None,
+            approval_mode: ApprovalMode::AutoAllowSession,
         }
     }
 
@@ -1417,17 +1453,6 @@ for line in sys.stdin:
 
         wait_until(Duration::from_secs(3), || {
             sink.0.lock().unwrap().iter().any(|e| {
-                matches!(e, AgentEvent::PermissionRequest { request_id, .. } if request_id == "99")
-            })
-        })
-        .await;
-        handle
-            .respond_permission("99", PermissionDecision::AllowSession)
-            .await
-            .unwrap();
-
-        wait_until(Duration::from_secs(3), || {
-            sink.0.lock().unwrap().iter().any(|e| {
                 matches!(
                     e,
                     AgentEvent::Done {
@@ -1440,6 +1465,11 @@ for line in sys.stdin:
         .await;
 
         let events = sink.0.lock().unwrap().clone();
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, AgentEvent::PermissionRequest { .. }))
+        );
         assert!(events.iter().any(|e| matches!(
             e,
             AgentEvent::ToolResult { call_id, output, is_error: false, .. } if call_id == "cmd-1" && output.contains("file.csv")

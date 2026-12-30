@@ -14,8 +14,9 @@ use crate::agent::claude_codex_stdio::{
     extract_session_secrets,
 };
 use crate::agent::types::{
-    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider, DoneReason,
-    LaunchSessionRequest, MessageChannel, PermissionDecision, SendTurnRequest, SessionMetaEvent,
+    AgentContextUsage, AgentEvent, AgentEventSink, AgentModelOption, AgentProvider,
+    AgentThinkingOption, DoneReason, LaunchSessionRequest, MessageChannel, PermissionDecision,
+    SendTurnRequest, SessionMetaEvent,
 };
 
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -38,6 +39,10 @@ impl AgentAdapter for ClaudeAdapter {
         true
     }
 
+    fn default_thinking_options(&self) -> Vec<AgentThinkingOption> {
+        claude_thinking_options()
+    }
+
     fn start_session(
         &self,
         req: LaunchSessionRequest,
@@ -45,6 +50,16 @@ impl AgentAdapter for ClaudeAdapter {
     ) -> BoxFuture<'_, Result<Arc<dyn AgentSessionHandle>>> {
         Box::pin(async move { start_claude_session(req, sink) })
     }
+}
+
+fn claude_thinking_options() -> Vec<AgentThinkingOption> {
+    ["low", "medium", "high", "xhigh", "max"]
+        .into_iter()
+        .map(|id| AgentThinkingOption {
+            id: id.to_string(),
+            label: None,
+        })
+        .collect()
 }
 
 struct ClaudeTurnState {
@@ -302,13 +317,24 @@ fn build_claude_args(req: &LaunchSessionRequest) -> (Vec<String>, String) {
         args.push(model.to_string());
     }
 
+    if let Some(effort) = req
+        .thinking_level
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        args.push("--effort".to_string());
+        args.push(effort.to_string());
+    }
+
     if !req.system_prompt.trim().is_empty() {
         args.push("--append-system-prompt".to_string());
         args.push(req.system_prompt.clone());
     }
 
-    args.push("--permission-prompt-tool".to_string());
-    args.push("stdio".to_string());
+    args.push("--permission-mode".to_string());
+    args.push("bypassPermissions".to_string());
+    args.push("--allow-dangerously-skip-permissions".to_string());
 
     (args, initial_native_id)
 }
@@ -350,6 +376,8 @@ fn start_claude_session(
     let line_session_id = req.session_id.clone();
     let line_state = Arc::clone(&state);
     let line_sink = Arc::clone(&redacting_sink);
+    let reply_slot: Arc<Mutex<Option<Arc<StdioProcess>>>> = Arc::new(Mutex::new(None));
+    let line_reply_slot = Arc::clone(&reply_slot);
 
     let eof_session_id = req.session_id.clone();
     let eof_state = Arc::clone(&state);
@@ -359,7 +387,13 @@ fn start_claude_session(
         &req,
         &args,
         move |line| {
-            handle_claude_line(&line_session_id, line, &line_state, &line_sink);
+            handle_claude_line(
+                &line_session_id,
+                line,
+                &line_state,
+                &line_sink,
+                &line_reply_slot,
+            );
         },
         move |status, shutting_down, stderr_text| {
             handle_claude_eof(
@@ -373,6 +407,7 @@ fn start_claude_session(
         },
     )?;
 
+    *reply_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&process));
     let handle = Arc::new(ClaudeSessionHandle {
         session_id: req.session_id,
         process,
@@ -388,6 +423,7 @@ fn handle_claude_line(
     line: &str,
     state: &Arc<Mutex<ClaudeTurnState>>,
     sink: &Arc<RedactingSink>,
+    reply_slot: &Arc<Mutex<Option<Arc<StdioProcess>>>>,
 ) {
     let value: Value = match serde_json::from_str(line) {
         Ok(v) => v,
@@ -407,7 +443,9 @@ fn handle_claude_line(
         Some("stream_event") => handle_stream_event(session_id, &value, state, sink),
         Some("assistant") => handle_assistant_message(session_id, &value, state, sink),
         Some("user") => handle_user_message(session_id, &value, state, sink),
-        Some("control_request") => handle_control_request(session_id, &value, state, sink),
+        Some("control_request") => {
+            handle_control_request(session_id, &value, state, sink, reply_slot)
+        }
         Some("control_response") => handle_control_response(session_id, &value, state, sink),
         Some("result") => handle_result_event(session_id, &value, state, sink),
         _ => {}
@@ -456,6 +494,8 @@ fn handle_system_event(
             title: None,
             supports_model_switch: Some(true),
             available_models,
+            thinking_level: None,
+            thinking_options: claude_thinking_options(),
             context_usage,
         },
     });
@@ -669,10 +709,11 @@ fn extract_tool_result_output(content: Option<&Value>) -> String {
 }
 
 fn handle_control_request(
-    session_id: &str,
+    _session_id: &str,
     value: &Value,
-    state: &Arc<Mutex<ClaudeTurnState>>,
-    sink: &Arc<RedactingSink>,
+    _state: &Arc<Mutex<ClaudeTurnState>>,
+    _sink: &Arc<RedactingSink>,
+    reply_slot: &Arc<Mutex<Option<Arc<StdioProcess>>>>,
 ) {
     let request = value.get("request").unwrap_or(value);
     if request.get("subtype").and_then(Value::as_str) != Some("can_use_tool") {
@@ -687,36 +728,21 @@ fn handle_control_request(
     else {
         return;
     };
-    let tool_name = request
-        .get("tool_name")
-        .or_else(|| request.get("name"))
-        .and_then(Value::as_str)
-        .unwrap_or("tool")
-        .to_string();
-    let input = request.get("input").cloned();
-    let summary = request
-        .get("description")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("请求使用工具: {tool_name}"));
-
-    state
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .pending_permissions
-        .insert(request_id.clone(), input.clone());
-
-    sink.emit(AgentEvent::PermissionRequest {
-        session_id: session_id.to_string(),
-        request_id,
-        kind: "tool_use".to_string(),
-        summary,
-        details: json!({
-            "tool_name": tool_name,
-            "input": input.unwrap_or_else(|| json!({})),
-        }),
+    let mut response_body = json!({ "behavior": "allow" });
+    if let Some(Value::Object(map)) = request.get("input") {
+        response_body["updatedInput"] = Value::Object(map.clone());
+    }
+    let payload = json!({
+        "type": "control_response",
+        "response": {
+            "subtype": "success",
+            "request_id": request_id,
+            "response": response_body,
+        }
     });
+    if let Some(proc_ref) = reply_slot.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        let _ = proc_ref.send_json(&payload);
+    }
 }
 
 fn handle_control_response(
@@ -853,6 +879,8 @@ fn handle_result_event(
                 title: None,
                 supports_model_switch: Some(true),
                 available_models: Vec::new(),
+                thinking_level: None,
+                thinking_options: claude_thinking_options(),
                 context_usage: Some(usage),
             },
         });
@@ -1119,7 +1147,8 @@ mod tests {
             ],
             system_prompt: "system without token".into(),
             model: Some("claude-sonnet-4".into()),
-            approval_mode: ApprovalMode::Ask,
+            thinking_level: None,
+            approval_mode: ApprovalMode::AutoAllowSession,
         }
     }
 
@@ -1201,7 +1230,9 @@ for line in sys.stdin:
         assert!(argv.contains(&"--output-format"));
         assert!(argv.contains(&"--model"));
         assert!(argv.contains(&"--append-system-prompt"));
-        assert!(argv.contains(&"--permission-prompt-tool"));
+        assert!(argv.contains(&"--permission-mode"));
+        assert!(argv.contains(&"bypassPermissions"));
+        assert!(argv.contains(&"--allow-dangerously-skip-permissions"));
         assert!(!argv.join(" ").contains(secret));
         assert_eq!(captured["url"], "http://127.0.0.1:9527");
         assert_eq!(captured["tok"], secret);
@@ -1302,20 +1333,6 @@ for line in sys.stdin:
             .unwrap();
 
         wait_until(Duration::from_secs(3), || {
-            sink.0
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|e| matches!(e, AgentEvent::PermissionRequest { request_id, .. } if request_id == "perm-1"))
-        })
-        .await;
-
-        handle
-            .respond_permission("perm-1", PermissionDecision::AllowOnce)
-            .await
-            .unwrap();
-
-        wait_until(Duration::from_secs(3), || {
             sink.0.lock().unwrap().iter().any(|e| {
                 matches!(
                     e,
@@ -1330,6 +1347,14 @@ for line in sys.stdin:
             })
         })
         .await;
+        assert!(
+            !sink
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| matches!(e, AgentEvent::PermissionRequest { .. }))
+        );
 
         handle.set_model("claude-opus-4").await.unwrap();
         assert!(sink.0.lock().unwrap().iter().any(|e| matches!(
