@@ -442,7 +442,15 @@ jobs:
   # 避免依赖与 first-party crate 双份编译及 DWARF 体积膨胀。
   # key 组成：rustc 指纹（浮动 stable 升级时自动换代）+ ext lock/manifests、nsh.json/lock
   # 与 .cargo/config.toml 哈希 + env/profile 口径段（opt0-dev0-mold-inc0：改下方 env 或
-  # config.toml 覆写须同步 bump）；nsh CLI 版本写死在段名 v3 中，升级 nsh 时同步 bump。
+  # config.toml 覆写须同步 bump）；nsh CLI 版本写死在段名中，升级 nsh 时同步 bump。
+  # 段名 v4（issue #2758）：保存前修剪历代 stale 单元。恢复-追加-保存循环从不删除旧
+  # 变体，实测 target 累积 19G（新鲜构建仅 7.9G），3.89G 压缩缓存恢复的 2m07s 中解压
+  # 占 102s。机制：恢复后把全部单元 atime 归零（relatime 下被 cargo 读取过的指纹文件
+  # atime 随之更新；新鲜检查不更新 mtime，只有 atime 可读），保存前用六条 warm cargo
+  # 命令强制读遍当前图（clippy/check/test/测试工程/describe 双 profile——作业步骤对
+  # 未变更图会短路跳过指纹检查，故须显式强制），文件 atime 仍为零的单元即不在当前图。
+  # 探针测不到 atime 更新（noatime）、强制读失败或 stale 占比 ≥75% 时跳过修剪原样保存；
+  # 旧 v3 缓存仅作 restore-keys 一次性回退，首次保存 v4 后切换至约 1.6G 压缩量级。
   nsh-ui:
     name: NSH UI 测试（nsh check + nsh test）
     needs: select
@@ -507,9 +515,32 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: nsh-ui-target-v3-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-${{ hashFiles('apps/nsh-ui/ext/ledger-native/Cargo.lock', 'apps/nsh-ui/ext/ledger-native/Cargo.toml', 'backend/crates/app-core/Cargo.toml', 'apps/nsh-ui/nsh.json', 'apps/nsh-ui/nsh.lock', '.cargo/config.toml') }}
+          key: nsh-ui-target-v4-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-${{ hashFiles('apps/nsh-ui/ext/ledger-native/Cargo.lock', 'apps/nsh-ui/ext/ledger-native/Cargo.toml', 'backend/crates/app-core/Cargo.toml', 'apps/nsh-ui/nsh.json', 'apps/nsh-ui/nsh.lock', '.cargo/config.toml') }}
           restore-keys: |
+            nsh-ui-target-v4-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-
             nsh-ui-target-v3-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-
+
+      - name: 标记缓存访问时间（保存前修剪 stale 单元用，issue #2758）
+        id: nsh-cache-atime
+        if: "steps.nsh-ui-cache.outputs.cache-hit != 'true'"
+        run: |
+          marker="${RUNNER_TEMP:-/tmp}/nsh-cache-atime-marker"
+          touch "$marker"
+          probe=".atime-probe-$$"
+          touch "$probe"
+          touch -a -d @0 "$probe"
+          cat "$probe" >/dev/null
+          atime_after=$(stat -c %X "$probe")
+          rm -f "$probe"
+          if [ "$atime_after" -gt 0 ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            for root in apps/nsh-ui/ext/ledger-native/target/debug/build apps/nsh-ui/ext/ledger-native/target/describe/build; do
+              if [ -d "$root" ]; then find "$root" -exec touch -a -d @0 {} + 2>/dev/null || true; fi
+            done
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::工作区 atime 未随读取更新（noatime？），跳过保存前 stale 修剪"
+          fi
 
       - name: 缓存 nsh CLI（v0.11.1）
         uses: actions/cache@v6
@@ -541,9 +572,43 @@ jobs:
         run: |
           nsh test
 
-      - name: 清理可丢弃产物并打印缓存体积（仅 main，精确未命中时）
+      - name: 修剪 stale 缓存单元并打印缓存体积（仅 main，精确未命中时）
         if: "github.ref == 'refs/heads/main' && steps.nsh-ui-cache.outputs.cache-hit != 'true'"
+        env:
+          NSH_CACHE_PRUNE_ENABLED: ${{ steps.nsh-cache-atime.outputs.enabled }}
         run: |
+          if [ "${NSH_CACHE_PRUNE_ENABLED:-false}" = "true" ]; then
+            du -sh apps/nsh-ui/ext/ledger-native/target 2>/dev/null || true
+            prune_ok=true
+            cargo clippy --manifest-path apps/nsh-ui/ext/ledger-native/Cargo.toml --workspace --all-targets -- -D warnings || prune_ok=false
+            cargo check --manifest-path apps/nsh-ui/ext/ledger-native/Cargo.toml --workspace --all-targets || prune_ok=false
+            cargo test --manifest-path apps/nsh-ui/ext/ledger-native/Cargo.toml --workspace --no-run || prune_ok=false
+            cargo build --manifest-path apps/nsh-ui/.nsh/rust/Cargo.toml -p nsh-app-ledger-native-test || prune_ok=false
+            cargo build --profile describe --manifest-path apps/nsh-ui/.nsh/rust-describe/Cargo.toml -p nsh-app-ledger-native-describe || prune_ok=false
+            cargo build --manifest-path apps/nsh-ui/.nsh/rust/Cargo.toml -p nsh-app-ledger-native-describe || prune_ok=false
+            marker="${RUNNER_TEMP:-/tmp}/nsh-cache-atime-marker"
+            if [ "$prune_ok" = "true" ]; then
+              total=0; stale_list=$(mktemp)
+              for root in apps/nsh-ui/ext/ledger-native/target/debug/build apps/nsh-ui/ext/ledger-native/target/describe/build; do
+                [ -d "$root" ] || continue
+                while IFS= read -r -d '' unit; do
+                  total=$((total + 1))
+                  if ! find "$unit" -type f -anewer "$marker" -print -quit | grep -q .; then echo "$unit" >> "$stale_list"; fi
+                done < <(find "$root" -mindepth 2 -maxdepth 2 -type d -print0)
+              done
+              stale_count=$(wc -l < "$stale_list")
+              echo "缓存单元 stale 修剪：共 $total，stale $stale_count"
+              if [ "$total" -gt 0 ] && [ "$stale_count" -lt $((total * 3 / 4)) ]; then
+                while IFS= read -r unit; do rm -rf "$unit"; done < "$stale_list"
+                find apps/nsh-ui/ext/ledger-native/target/debug/build apps/nsh-ui/ext/ledger-native/target/describe/build -mindepth 1 -maxdepth 1 -type d -empty -delete 2>/dev/null || true
+              else
+                echo "::warning::stale 占比异常（$stale_count/$total），跳过修剪并原样保存"
+              fi
+              rm -f "$stale_list"
+            else
+              echo "::warning::强制读失败，跳过修剪并原样保存"
+            fi
+          fi
           rm -rf \
             apps/nsh-ui/ext/ledger-native/target/debug/incremental \
             apps/nsh-ui/ext/ledger-native/target/tmp \
