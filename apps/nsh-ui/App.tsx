@@ -11,12 +11,7 @@ import { WindowCloseModal } from "./src/shell/WindowCloseModal";
 import { hydrateAppStore } from "./src/state/appStore";
 import { refreshBooks } from "./src/state/bookStore";
 import { hydrateTransactionPrefs } from "./src/state/coreDomain";
-import {
-  handleMainWindowClose,
-  hydrateDesktopPreferences,
-  setupDesktopLifecycle,
-  syncDesktopTray,
-} from "./src/state/desktop";
+import { handleMainWindowClose, setupDesktopLifecycle } from "./src/state/desktop";
 import { bootstrapAndProbe, gatePhase } from "./src/state/encryptionGate";
 import { hydrateFeatureToggles } from "./src/state/featureToggles";
 import { setupMobileBackHandler } from "./src/state/mobile";
@@ -44,12 +39,6 @@ export function LedgerAppRoot() {
   });
 
   effect(() => {
-    if (isDesktopAvailable && gatePhase() === "ready") {
-      syncDesktopTray();
-    }
-  });
-
-  effect(() => {
     if (gatePhase() !== "ready") {
       queueMicrotask(() => {
         stopReferencePushSync();
@@ -66,7 +55,6 @@ export function LedgerAppRoot() {
   void (async () => {
     await hydrateStorage();
     hydrateAppStore();
-    hydrateDesktopPreferences();
     hydrateFeatureToggles();
     hydrateSidebarOrder();
     hydrateTransactionPrefs();

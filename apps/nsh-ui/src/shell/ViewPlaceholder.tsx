@@ -4,7 +4,6 @@ import { currentLocale, t } from "../i18n";
 import { formatAmount } from "../money";
 import { activeBook, books } from "../state/bookStore";
 import { CLOSABLE_FEATURES, isFeatureClosed, setFeatureClosed } from "../state/featureToggles";
-import { setWindowClosePolicy, windowClosePolicy } from "../state/desktop";
 import {
   accounts,
   baseCurrency,
@@ -139,17 +138,6 @@ export function ViewPlaceholder(props: { routeName: RouteName; embedded?: boolea
                   <Text class="text-[13px] font-semibold text-card-foreground">
                     {t("common.nav.settings")}
                   </Text>
-                  <Button
-                    testID="close-policy-toggle-btn"
-                    class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
-                    onPress={() => {
-                      setWindowClosePolicy(windowClosePolicy() === "quit" ? "tray" : "quit");
-                    }}
-                  >
-                    <Text class="text-[11px] text-secondary-foreground">
-                      close: {windowClosePolicy()}
-                    </Text>
-                  </Button>
                 </View>
                 <View class="flex-row flex-wrap gap-2">
                   <Each of={CLOSABLE_FEATURES} key={(id) => id}>

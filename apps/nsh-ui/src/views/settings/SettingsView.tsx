@@ -35,12 +35,7 @@ import {
   updateVersion,
 } from "../../state/appUpdate";
 import { activeBookId, books, createBook, refreshBooks, switchBook } from "../../state/bookStore";
-import {
-  reportAppError,
-  setWindowClosePolicy,
-  windowClosePolicy,
-  type WindowClosePolicy,
-} from "../../state/desktop";
+import { reportAppError } from "../../state/desktop";
 import { CLOSABLE_FEATURES, isFeatureClosed, setFeatureClosed } from "../../state/featureToggles";
 import {
   baseCurrency,
@@ -168,11 +163,6 @@ export function SettingsView() {
     { value: "zh-CN", title: t("common.language.zh") },
     { value: "en-US", title: t("common.language.en") },
     { value: "system", title: t("common.language.followSystem") },
-  ];
-
-  const closePolicyItems = () => [
-    { value: "quit", title: "退出应用" },
-    { value: "tray", title: "最小化到托盘" },
   ];
 
   const logLevelItems = () => [
@@ -358,18 +348,6 @@ export function SettingsView() {
                   />
                 </Field>
               </View>
-              <If when={isDesktopAvailable}>
-                <View class="w-[180px]">
-                  <Field label="关闭窗口">
-                    <SingleSelect
-                      name="settings-close-policy"
-                      value={windowClosePolicy}
-                      items={closePolicyItems()}
-                      onChange={(v) => setWindowClosePolicy(v as WindowClosePolicy)}
-                    />
-                  </Field>
-                </View>
-              </If>
               <View class="w-[140px]">
                 <Field label={t("settings.logs.label")}>
                   <SingleSelect

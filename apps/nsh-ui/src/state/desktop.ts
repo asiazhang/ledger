@@ -1,38 +1,17 @@
 import { signal } from "nsh";
-import { Application, FileDialog, Tray, Window, isAvailable } from "nsh/desktop";
+import { Application, FileDialog, Window, isAvailable } from "nsh/desktop";
 import { LedgerRuntime } from "../api";
 import { errorMessage } from "../errors";
-import { currentLocale, t } from "../i18n";
-import { amountPrivacyEnabled } from "../money";
-import { isDarkColorScheme } from "../theme";
+import { t } from "../i18n";
 import type { ActiveAgentWork } from "../types";
 import { EMPTY_AGENT_WORK, checkActiveAgentWorkRaw } from "./activeAgentGuard";
-import { toggleAmountPrivacy, toggleTheme } from "./appStore";
-import { navigate } from "./router";
-import { loadLocal, saveLocal } from "./storage";
 import { toastError } from "./toast";
 
-export type WindowClosePolicy = "quit" | "tray";
 export type WindowCloseConfirmReason = "unsaved" | "agent" | "both";
 
-const WINDOW_CLOSE_POLICY_KEY = "window_close_policy";
-
-export const windowClosePolicy = signal<WindowClosePolicy>("quit");
 export const windowCloseConfirmOpen = signal(false);
 export const windowCloseConfirmReason = signal<WindowCloseConfirmReason>("unsaved");
 export const windowCloseAgentWork = signal<ActiveAgentWork>(EMPTY_AGENT_WORK);
-
-export function hydrateDesktopPreferences(): void {
-  const saved = loadLocal<WindowClosePolicy | null>(WINDOW_CLOSE_POLICY_KEY, null);
-  if (saved === "quit" || saved === "tray") {
-    windowClosePolicy.set(saved);
-  }
-}
-
-export function setWindowClosePolicy(next: WindowClosePolicy): void {
-  windowClosePolicy.set(next);
-  saveLocal(WINDOW_CLOSE_POLICY_KEY, next);
-}
 
 let closeConfirmResolver: ((accepted: boolean) => void) | null = null;
 const dirtyCheckers = new Set<() => boolean>();
@@ -96,15 +75,9 @@ export function requestWindowCloseConfirmation(): Promise<boolean> {
   return openWith(workRaw);
 }
 
-export async function handleMainWindowClose(
-  policy: WindowClosePolicy = windowClosePolicy(),
-): Promise<void> {
+export async function handleMainWindowClose(): Promise<void> {
   const accepted = await requestWindowCloseConfirmation();
   if (!accepted) return;
-  if (policy === "tray") {
-    Window.get("main")?.hide();
-    return;
-  }
   await prepareExitSafe();
   Application.quit();
 }
@@ -130,74 +103,6 @@ export function showMainWindow(): void {
   if (!win) return;
   win.show();
   win.focus();
-}
-
-export function syncDesktopTray(): void {
-  if (!isAvailable) return;
-  try {
-    Tray.set({
-      tooltip: t("common.app.name"),
-      onClick: () => {
-        showMainWindow();
-      },
-      menu: [
-        {
-          label: t("common.nav.dashboard"),
-          onSelect: () => {
-            showMainWindow();
-            navigate("dashboard");
-          },
-        },
-        {
-          label: t("common.nav.transactions"),
-          onSelect: () => {
-            showMainWindow();
-            navigate("transactions");
-          },
-        },
-        { type: "separator" },
-        {
-          label: amountPrivacyEnabled()
-            ? t("common.amountPrivacy.show")
-            : t("common.amountPrivacy.hide"),
-          onSelect: () => {
-            toggleAmountPrivacy();
-          },
-        },
-        {
-          label: isDarkColorScheme()
-            ? currentLocale() === "en-US"
-              ? "Switch to Light Mode"
-              : "切换到浅色模式"
-            : currentLocale() === "en-US"
-              ? "Switch to Dark Mode"
-              : "切换到深色模式",
-          onSelect: () => {
-            toggleTheme();
-          },
-        },
-        {
-          label: t("common.nav.settings"),
-          onSelect: () => {
-            showMainWindow();
-            navigate("settings");
-          },
-        },
-        { type: "separator" },
-        {
-          label: t("common.systemBack.exitConfirm"),
-          onSelect: () => {
-            void (async () => {
-              const ok = await requestWindowCloseConfirmation();
-              if (!ok) return;
-              await prepareExitSafe();
-              Application.quit();
-            })();
-          },
-        },
-      ],
-    });
-  } catch {}
 }
 
 export function setupDesktopLifecycle(): () => void {
@@ -230,9 +135,6 @@ export function setupDesktopLifecycle(): () => void {
     offQuitRequest();
     offQuit();
     offReopen();
-    try {
-      Tray.set(null);
-    } catch {}
   };
 }
 
@@ -264,7 +166,6 @@ export async function pickSaveBackupFile(
 }
 
 export function resetDesktopState(): void {
-  windowClosePolicy.set("quit");
   windowCloseConfirmOpen.set(false);
   windowCloseConfirmReason.set("unsaved");
   windowCloseAgentWork.set(EMPTY_AGENT_WORK);
