@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="book-cover" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#383940" />
+      <stop offset="48%" stop-color="#232429" />
+      <stop offset="100%" stop-color="#151619" />
+    </linearGradient>
+    <linearGradient id="spine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4e5058" />
+      <stop offset="38%" stop-color="#2e3036" />
+      <stop offset="80%" stop-color="#17181b" />
+      <stop offset="100%" stop-color="#32343a" />
+    </linearGradient>
+    <linearGradient id="cover-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef3c7" stop-opacity="0.30" />
+      <stop offset="42%" stop-color="#ffffff" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.18" />
+    </linearGradient>
+    <linearGradient id="pages-edge" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fffdf8" />
+      <stop offset="56%" stop-color="#f1e7d7" />
+      <stop offset="100%" stop-color="#d5c5ae" />
+    </linearGradient>
+    <linearGradient id="strap" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="42%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#b45309" />
+    </linearGradient>
+    <linearGradient id="clasp" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fffbeb" />
+      <stop offset="48%" stop-color="#fcd34d" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+    <linearGradient id="ribbon" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b" />
+      <stop offset="55%" stop-color="#d97706" />
+      <stop offset="100%" stop-color="#b45309" />
+    </linearGradient>
+    <filter id="shadow-book" x="-20%" y="-12%" width="140%" height="132%">
+      <feDropShadow dx="0" dy="20" stdDeviation="22" flood-color="#090705" flood-opacity="0.28" />
+    </filter>
+    <filter id="shadow-strap" x="-15%" y="-25%" width="130%" height="160%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000000" flood-opacity="0.40" />
+    </filter>
+    <filter id="shadow-ribbon" x="-30%" y="-10%" width="160%" height="145%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000000" flood-opacity="0.24" />
+    </filter>
+  </defs>
+
+  <g transform="translate(512 500) scale(1.13) translate(-520 -520)">
+    <g filter="url(#shadow-ribbon)">
+      <path d="M 382 786 L 444 786 L 444 904 L 413 876 L 382 904 Z" fill="url(#ribbon)" />
+      <path d="M 382 786 L 444 786 L 444 824 L 382 824 Z" fill="#78350f" fill-opacity="0.22" />
+    </g>
+
+    <g filter="url(#shadow-book)">
+      <rect x="268" y="198" width="514" height="642" rx="48" fill="#17181c" stroke="#f59e0b" stroke-opacity="0.16" stroke-width="2" />
+
+      <rect x="276" y="180" width="498" height="642" rx="34" fill="url(#pages-edge)" stroke="#c8b69d" stroke-opacity="0.55" stroke-width="2" />
+      <g stroke="#c6b49c" stroke-width="2.5" stroke-opacity="0.72">
+        <line x1="752" y1="224" x2="752" y2="780" />
+        <line x1="763" y1="224" x2="763" y2="780" />
+      </g>
+
+      <rect x="242" y="158" width="498" height="646" rx="44" fill="url(#book-cover)" />
+      <rect x="244" y="160" width="494" height="642" rx="42" fill="none" stroke="url(#cover-rim)" stroke-width="3.5" />
+
+      <path d="M 286 158 L 328 158 L 328 804 L 286 804 C 261.7 804 242 784.3 242 760 L 242 202 C 242 177.7 261.7 158 286 158 Z"
+            fill="url(#spine)" />
+      <line x1="328" y1="160" x2="328" y2="802" stroke="#09090b" stroke-width="5" stroke-opacity="0.78" />
+      <line x1="333" y1="160" x2="333" y2="802" stroke="#fef3c7" stroke-width="2" stroke-opacity="0.14" />
+
+      <rect x="386" y="254" width="154" height="26" rx="13" fill="#f59e0b" />
+      <rect x="386" y="304" width="222" height="16" rx="8" fill="#ffffff" fill-opacity="0.22" />
+      <rect x="386" y="340" width="176" height="16" rx="8" fill="#ffffff" fill-opacity="0.14" />
+
+      <g filter="url(#shadow-strap)">
+        <path d="M 554 504 L 770 504 C 787 504 800 517 800 534 L 800 612 C 800 629 787 642 770 642 L 554 642 C 516 642 486 611 486 573 C 486 535 516 504 554 504 Z"
+              fill="url(#strap)" />
+        <path d="M 554 506 L 770 506 C 786 506 798 518 798 534 L 798 612 C 798 628 786 640 770 640 L 554 640 C 517 640 488 610 488 573 C 488 536 517 506 554 506 Z"
+              fill="none" stroke="#fef3c7" stroke-opacity="0.45" stroke-width="2.5" />
+        <line x1="740" y1="506" x2="740" y2="640" stroke="#78350f" stroke-opacity="0.38" stroke-width="4" />
+        <line x1="744" y1="506" x2="744" y2="640" stroke="#fef3c7" stroke-opacity="0.32" stroke-width="2" />
+        <circle cx="554" cy="573" r="35" fill="#1c1917" />
+        <circle cx="554" cy="573" r="22.5" fill="url(#clasp)" />
+        <circle cx="554" cy="573" r="7.5" fill="#78350f" fill-opacity="0.62" />
+      </g>
+
+      <path d="M 386 668 L 386 724 L 448 724" fill="none" stroke="#f5efe6" stroke-opacity="0.28" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+  </g>
+</svg>
