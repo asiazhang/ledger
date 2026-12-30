@@ -87,13 +87,6 @@ const SHELL_FIXTURE = [
 
 const CARGO_TOML_FIXTURE = ["[package]", "# Cargo 配置注释形态", 'name = "demo"', ""].join("\n");
 
-const KACHE_TOML_FIXTURE = [
-  "# kache 配置注释形态",
-  "[cache]",
-  "preserve_incremental = true",
-  "",
-].join("\n");
-
 const PACKAGE_JSON_FIXTURE = [
   "{",
   '  "name": "demo",',
@@ -103,7 +96,7 @@ const PACKAGE_JSON_FIXTURE = [
   "",
 ].join("\n");
 
-const OTHER_TOML_FIXTURE = ["# 非 Cargo/kache 命名的 toml 不入辖域", "", ""].join("\n");
+const OTHER_TOML_FIXTURE = ["# 非 Cargo 命名的 toml 不入辖域", "", ""].join("\n");
 
 const LANGUAGE_FIXTURE_FILES: FixtureFile[] = [
   { rel: "backend/crates/demo/src/lib.rs", content: RUST_FIXTURE },
@@ -111,7 +104,6 @@ const LANGUAGE_FIXTURE_FILES: FixtureFile[] = [
   { rel: "app/App.vue", content: VUE_FIXTURE },
   { rel: "scripts/tool.sh", content: SHELL_FIXTURE },
   { rel: "backend/Cargo.toml", content: CARGO_TOML_FIXTURE },
-  { rel: ".kache.toml", content: KACHE_TOML_FIXTURE },
   { rel: "package.json", content: PACKAGE_JSON_FIXTURE },
   { rel: "scripts/other.toml", content: OTHER_TOML_FIXTURE },
 ];
@@ -144,7 +136,7 @@ describe("check-comment-gate", () => {
     const r = run([]);
     expect(r.status).toBe(0);
     expect(r.output).toContain("注释零容忍通过");
-    expect(r.output).toContain("33 键、0 行注释");
+    expect(r.output).toContain("32 键、0 行注释");
     expect(r.output).toContain("SAFETY 豁免 4 行");
     expect(r.output).toContain("shebang 豁免 12 行");
     expect(r.output).toContain("compile_fail 载体豁免 12 行");
@@ -180,7 +172,6 @@ describe("check-comment-gate", () => {
     expect(r.output).toContain("App.vue:2");
     expect(r.output).toContain("tool.sh:2");
     expect(r.output).toContain("Cargo.toml:2");
-    expect(r.output).toContain(".kache.toml:1");
     expect(r.output).toContain("package.json:3");
     expect(r.output).toContain("❌ 注释禁令失败");
     expect(r.output).toContain("ADR-0145");

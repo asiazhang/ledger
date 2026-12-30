@@ -19,14 +19,14 @@ const WALK_EXTENSIONS = new Set([".rs", ".ts", ".vue", ".js", ".sh", ".toml", ".
 const RUST_EXTENSIONS = new Set([".rs"]);
 const SCRIPT_EXTENSIONS = new Set([".ts", ".vue", ".js"]);
 const SHELL_EXTENSIONS = new Set([".sh"]);
-const TOML_BASENAMES = new Set(["Cargo.toml", ".kache.toml"]);
+const TOML_BASENAMES = new Set(["Cargo.toml"]);
 const SAFETY_FORM = /^\/\/[!/]?\s*SAFETY[:：（(]/;
 const COMPILE_FAIL_FENCE_OPEN = /^\/\/[!/]\s*(`{3,}|~{3,}).*compile_fail/;
 const FENCE_CLOSE = /^\/\/[!/]\s*(`{3,}|~{3,})\s*$/;
 const SHEBANG = /^#!/;
 const LINE_LEADING_HASH = /^\s*#/;
 const PACKAGE_JSON_COMMENT_KEY = /^\s*"\/\/"\s*:/;
-const FILE_KEYS = [".kache.toml", "package.json"];
+const FILE_KEYS = ["package.json"];
 const DIR_KEYS = ["scripts", "backend", "backend/tests", "app", "ext"];
 
 type Face = "rust" | "script" | "shell" | "toml" | "packageJson";
