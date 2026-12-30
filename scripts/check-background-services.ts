@@ -7,6 +7,8 @@ import { maskNonCode, RUST_EXTENSIONS, walkTextFiles, type WalkedFile } from "./
 
 export const ORCHESTRATOR_FILE = "crates/app-core/src/runtime.rs";
 export const ORCHESTRATOR_FN = "start_core_background_services";
+export const DEMO_BOOK_GUARD_TOKEN = "self.active_book_is_demo()";
+export const DEMO_GUARDED_CALLS = ["start_scheduler_with", "start_triggers_with"] as const;
 
 const PAIRED_NAMES = [
   "start_scheduler_with",
@@ -177,10 +179,63 @@ function scanGuardedNames(rawLines: string[], maskedLines: string[]): NameHit[] 
   return hits;
 }
 
+export function checkDemoBookGuard(scanRoot: string): string[] {
+  const problems: string[] = [];
+  let source: string;
+  try {
+    source = readFileSync(join(scanRoot, ORCHESTRATOR_FILE), "utf8");
+  } catch {
+    return [`✗ 演示账本后台排除守门：${ORCHESTRATOR_FILE} 不存在`];
+  }
+  const lines = maskNonCode(source).split("\n");
+  const guardLine = lines.findIndex((line) => line.includes(`if !${DEMO_BOOK_GUARD_TOKEN}`));
+  if (guardLine === -1) {
+    return [
+      `✗ 演示账本后台排除接线缺失：${ORCHESTRATOR_FILE} 缺少 \`if !${DEMO_BOOK_GUARD_TOKEN}\`` +
+        `（ADR-0162：删掉即让演示本产生自动备份与同步噪声，源码扫描守门）`,
+    ];
+  }
+  let depth = 0;
+  let entered = false;
+  let guardEnd = -1;
+  for (let i = guardLine; i < lines.length; i++) {
+    for (const ch of lines[i]) {
+      if (ch === "{") {
+        depth++;
+        entered = true;
+      } else if (ch === "}") {
+        depth--;
+        if (entered && depth === 0) {
+          guardEnd = i + 1;
+          break;
+        }
+      }
+    }
+    if (guardEnd !== -1) break;
+  }
+  if (guardEnd === -1) return [`✗ 演示账本后台排除守门：${ORCHESTRATOR_FILE} 守卫块未闭合`];
+  for (const name of DEMO_GUARDED_CALLS) {
+    const hits: number[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].includes(name)) hits.push(i + 1);
+    }
+    if (hits.length !== 1 || hits[0] <= guardLine || hits[0] > guardEnd) {
+      problems.push(
+        `✗ 演示账本后台排除接线漂移：${ORCHESTRATOR_FILE} 的 \`${name}\` 必须且只能位于 ` +
+          `\`if !${DEMO_BOOK_GUARD_TOKEN}\` 守卫块内（ADR-0162）`,
+      );
+    }
+  }
+  return problems;
+}
+
 function main(): void {
   const repoRoot = fileURLToPath(new URL("..", import.meta.url));
   const scanRoot = process.argv[2] ?? join(repoRoot, "backend");
   const problems: string[] = [];
+  if (scanRoot === join(repoRoot, "backend")) {
+    problems.push(...checkDemoBookGuard(scanRoot));
+  }
 
   for (const guarded of GUARDED_NAMES) {
     for (const relPath of guarded.wholeFile) {

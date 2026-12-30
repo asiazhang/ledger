@@ -280,3 +280,55 @@ async fn cross_book_summary_command_surface_journey() {
     assert_eq!(summary.cumulative_pnl_cents, 20_000);
     assert_eq!(summary.investable_assets_cents, 190_000);
 }
+
+#[tokio::test]
+async fn demo_book_excluded_from_cross_book_summary() {
+    isolate_home();
+    let (boot, db, dir) = device_db("demo-exclusion");
+    let default_dir = ScratchDir::new("crossbook-it-demo");
+    let default_dir = default_dir.path();
+
+    {
+        let conn = open_connection_in(&dir).unwrap();
+        seed_account(&conn, "acc-inv", "投资账户", "investment", "CNY", 100_000);
+        seed_instrument(&conn, "inst-a", "IA", "标的A", "CNY", "sh");
+        seed_exchange_rate(&conn, "CNY", "CNY", 1.0);
+        create_transaction_internal(&conn, buy_input("acc-inv", "inst-a")).unwrap();
+        seed_market_price(&conn, "inst-a", 1_200_000, "CNY");
+        refresh_balances(&conn);
+    }
+
+    let demo = {
+        let default_dir = default_dir.to_path_buf();
+        let boot = boot.clone();
+        run_db("create_demo_book", move || {
+            data_location::mutable_registry(Some(&boot))?;
+            book_registry::create_book_entry_with_kind(
+                &default_dir,
+                "演示账本",
+                Some(book_registry::DEMO_BOOK_KIND),
+            )
+        })
+        .await
+        .unwrap()
+    };
+    {
+        let conn = open_connection_in(&demo.dir).unwrap();
+        seed_account(&conn, "acc-demo", "演示投资", "investment", "CNY", 50_000);
+        seed_instrument(&conn, "inst-demo", "ID", "演示标的", "CNY", "sh");
+        seed_exchange_rate(&conn, "CNY", "CNY", 1.0);
+        create_transaction_internal(&conn, buy_input("acc-demo", "inst-demo")).unwrap();
+        seed_market_price(&conn, "inst-demo", 2_000_000, "CNY");
+        refresh_balances(&conn);
+    }
+
+    let summary = cross_book_investment_summary(default_dir, &db)
+        .await
+        .unwrap();
+    assert_eq!(summary.books.len(), 1);
+    assert!(!summary.books.iter().any(|b| b.name == "演示账本"));
+    assert_eq!(summary.market_value_cents, 120_000);
+    assert_eq!(summary.unrealized_pnl_cents, 20_000);
+    assert_eq!(summary.cumulative_pnl_cents, 20_000);
+    assert_eq!(summary.investable_assets_cents, 120_000);
+}

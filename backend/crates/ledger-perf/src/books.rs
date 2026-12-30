@@ -84,6 +84,7 @@ pub(crate) fn discover_attached_books(
             id: attached_book_dir_name(i),
             name: attached_book_dir_name(i),
             dir,
+            kind: None,
         });
     }
     Ok(books)

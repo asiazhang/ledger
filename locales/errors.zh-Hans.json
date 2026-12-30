@@ -136,7 +136,12 @@
       "dir-not-directory": "所选路径不是目录: %{0}",
       "dir-outside-data-root": "所选目录不在当前数据目录内，拒绝登记: %{0}",
       "dir-empty": "所选目录为空，不是账本目录: %{0}",
-      "not-ledger-dir": "所选目录不是账本目录：未找到 ledger.db（%{0}）"
+      "not-ledger-dir": "所选目录不是账本目录：未找到 ledger.db（%{0}）",
+      "demo-already-exists": "演示账本已存在，请先移除或重置现有演示账本",
+      "demo-active": "请先切换到其他账本，再重置演示账本",
+      "demo-not-found": "演示账本不存在，请先创建演示账本",
+      "demo-snapshot-corrupt": "演示账本快照不可用：%{0}",
+      "demo-snapshot-version": "演示账本快照版本与当前应用不一致：%{0}"
     },
     "sync": {
       "fund-not-found": "查无基金代码 %{0}，请核对后重试",

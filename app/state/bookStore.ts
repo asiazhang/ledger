@@ -15,11 +15,16 @@ export const booksFallbackReason = signal<string | null>(null);
 export const booksLoading = signal(false);
 export const booksLoadFailed = signal(false);
 export const booksError = signal<string | null>(null);
+export const demoBusy = signal(false);
 
 export function activeBook(): Book | null {
   const id = activeBookId();
   if (!id) return null;
   return books().find((b) => b.id === id) ?? null;
+}
+
+export function demoBook(): Book | null {
+  return books().find((b) => b.kind === "demo") ?? null;
 }
 
 export async function refreshBooks(): Promise<void> {
@@ -76,6 +81,38 @@ export async function renameBook(id: string, name: string): Promise<boolean> {
   }
 }
 
+export async function createDemoBook(): Promise<boolean> {
+  if (demoBusy()) return false;
+  demoBusy.set(true);
+  try {
+    const book = (await LedgerBook.createDemoBook()) as Book;
+    toastSuccess(t("books.toasts.demoCreated", { name: book.name }));
+    await refreshBooks();
+    return true;
+  } catch (err) {
+    toastError(errorMessage(err));
+    return false;
+  } finally {
+    demoBusy.set(false);
+  }
+}
+
+export async function resetDemoBook(): Promise<boolean> {
+  if (demoBusy()) return false;
+  demoBusy.set(true);
+  try {
+    await LedgerBook.resetDemoBook();
+    toastSuccess(t("books.toasts.demoReset"));
+    await refreshBooks();
+    return true;
+  } catch (err) {
+    toastError(errorMessage(err));
+    return false;
+  } finally {
+    demoBusy.set(false);
+  }
+}
+
 export async function removeBook(book: Book): Promise<boolean> {
   try {
     await LedgerBook.removeBook(book.id);
@@ -115,6 +152,7 @@ export async function switchBook(
 }
 
 export function resetBookStore(): void {
+  demoBusy.set(false);
   books.set([]);
   activeBookId.set(null);
   booksMutable.set(true);

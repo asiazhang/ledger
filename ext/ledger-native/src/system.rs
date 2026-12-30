@@ -357,6 +357,53 @@ impl LedgerBook {
         )
     }
 
+    #[doc = "创建并登记演示账本。"]
+    pub async fn create_demo_book() -> Result<JsonValue, JsError> {
+        let rt = check_gate("create_demo_book").map_err(to_js_error)?;
+        let default_dir = rt.default_data_dir().to_path_buf();
+        let boot = rt.current_boot();
+        finish_json(
+            run_db("create_demo_book", move || {
+                data_location::mutable_registry(boot.as_ref())?;
+                let book = book_registry::create_book_entry_with_kind(
+                    &default_dir,
+                    crate::demo::DEMO_BOOK_NAME,
+                    Some(book_registry::DEMO_BOOK_KIND),
+                )?;
+                if let Err(err) = crate::demo::install_demo_snapshot(&book.dir) {
+                    let _ = book_registry::remove_book_entry(&default_dir, &book.id);
+                    return Err(err);
+                }
+                Ok(book)
+            })
+            .await,
+        )
+    }
+
+    #[doc = "将演示账本恢复为内置快照数据。"]
+    pub async fn reset_demo_book() -> Result<JsonValue, JsError> {
+        let rt = check_gate("reset_demo_book").map_err(to_js_error)?;
+        let boot = rt.current_boot();
+        finish_json(
+            run_db("reset_demo_book", move || {
+                let registry = data_location::mutable_registry(boot.as_ref())?;
+                let active_id = registry.active_id.clone();
+                let book = registry.demo_book().cloned().ok_or_else(|| {
+                    AppError::coded("book.demo-not-found", "演示账本不存在，请先创建演示账本")
+                })?;
+                if book.id == active_id {
+                    return Err(AppError::coded(
+                        "book.demo-active",
+                        "请先切换到其他账本，再重置演示账本",
+                    ));
+                }
+                crate::demo::install_demo_snapshot(&book.dir)?;
+                Ok(book)
+            })
+            .await,
+        )
+    }
+
     #[doc = "登记已有账本目录。"]
     pub async fn register_existing_book(dir: String) -> Result<JsonValue, JsError> {
         let rt = check_gate("register_existing_book").map_err(to_js_error)?;

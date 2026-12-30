@@ -15,6 +15,8 @@ pub const REGISTRY_FORMAT_VERSION: u32 = 1;
 
 pub const DEFAULT_BOOK_NAME: &str = "默认账本";
 
+pub const DEMO_BOOK_KIND: &str = "demo";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BookRegistry {
     pub books: Vec<Book>,
@@ -32,11 +34,16 @@ impl BookRegistry {
         self.active().map(|book| book.dir.as_path())
     }
 
+    pub fn demo_book(&self) -> Option<&Book> {
+        self.books.iter().find(|book| is_demo_book(book))
+    }
+
     pub fn single_default(dir: &Path) -> Self {
         let book = Book {
             id: stable_book_id(dir),
             name: DEFAULT_BOOK_NAME.to_string(),
             dir: dir.to_path_buf(),
+            kind: None,
         };
         Self {
             active_id: book.id.clone(),
@@ -101,6 +108,12 @@ pub struct Book {
     pub id: String,
     pub name: String,
     pub dir: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+}
+
+pub fn is_demo_book(book: &Book) -> bool {
+    book.kind.as_deref() == Some(DEMO_BOOK_KIND)
 }
 
 #[derive(Deserialize)]
@@ -123,6 +136,7 @@ struct BookEntry {
     id: Option<String>,
     name: Option<String>,
     dir: Option<String>,
+    kind: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -139,6 +153,8 @@ struct BookOut {
     id: String,
     name: String,
     dir: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
 }
 
 pub fn read_registry(default_dir: &Path) -> RegistryRead {
@@ -228,6 +244,7 @@ fn build_registry(
                 id: entry.id.as_deref().unwrap_or_default().trim().to_string(),
                 name: entry.name.as_deref().unwrap_or_default().trim().to_string(),
                 dir: PathBuf::from(entry.dir.as_deref().unwrap_or_default().trim()),
+                kind: entry.kind.clone(),
             })
             .collect(),
         pending_relocation: pending,
@@ -263,6 +280,15 @@ fn validate_registry(registry: &BookRegistry) -> std::result::Result<(), String>
     if registry.active().is_none() {
         return Err("活动账本指针指向未登记的账本".into());
     }
+    if registry
+        .books
+        .iter()
+        .filter(|book| is_demo_book(book))
+        .count()
+        > 1
+    {
+        return Err("存在多个演示账本".into());
+    }
     if let Some(pending) = &registry.pending_relocation {
         if pending.book_id.trim().is_empty() {
             return Err("搬迁意图缺少账本标识".into());
@@ -296,6 +322,7 @@ pub fn write_registry(default_dir: &Path, registry: &BookRegistry) -> Result<()>
                 id: book.id.clone(),
                 name: book.name.clone(),
                 dir: book.dir.to_string_lossy().into_owned(),
+                kind: book.kind.clone(),
             })
             .collect(),
         active: registry.active_id.clone(),
@@ -345,8 +372,22 @@ pub(crate) fn settle_pending_relocation(registry: &mut BookRegistry) -> Result<(
 }
 
 pub fn create_book_entry(default_dir: &Path, name: &str) -> Result<Book> {
+    create_book_entry_with_kind(default_dir, name, None)
+}
+
+pub fn create_book_entry_with_kind(
+    default_dir: &Path,
+    name: &str,
+    kind: Option<&str>,
+) -> Result<Book> {
     let name = required_name(name)?;
     let mut registry = read_for_mutation(default_dir)?;
+    if kind == Some(DEMO_BOOK_KIND) && registry.demo_book().is_some() {
+        return Err(crate::error::AppError::coded(
+            "book.demo-already-exists",
+            "演示账本已存在，请先移除或重置现有演示账本",
+        ));
+    }
     let id = crate::ids::new_uuid();
     let dir = default_dir.join(BOOKS_DIR_NAME).join(&id);
     ensure_dir_available(&dir)?;
@@ -358,10 +399,16 @@ pub fn create_book_entry(default_dir: &Path, name: &str) -> Result<Book> {
         id,
         name: name.to_string(),
         dir,
+        kind: kind.map(str::to_owned),
     };
     registry.books.push(book.clone());
     write_registry(default_dir, &registry)?;
     Ok(book)
+}
+
+pub fn find_demo_book(default_dir: &Path) -> Result<Option<Book>> {
+    let registry = read_for_mutation(default_dir)?;
+    Ok(registry.demo_book().cloned())
 }
 
 pub fn register_existing_book_entry(default_dir: &Path, dir: &Path) -> Result<Book> {
@@ -425,6 +472,7 @@ pub fn register_existing_book_entry(default_dir: &Path, dir: &Path) -> Result<Bo
         id: crate::ids::new_uuid(),
         name,
         dir: canonical,
+        kind: None,
     };
     registry.books.push(book.clone());
     write_registry(default_dir, &registry)?;

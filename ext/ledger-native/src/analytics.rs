@@ -1,5 +1,7 @@
 use chrono::Local;
-use ledger_app_core::cross_book_summary::{collect_other_books, read_active_book_and_merge};
+use ledger_app_core::cross_book_summary::{
+    collect_other_books, merge_book_readings, read_active_book_and_merge,
+};
 use ledger_app_core::ledger_budget as budget_domain;
 use ledger_app_core::ledger_dashboard as dashboard_domain;
 use ledger_app_core::ledger_infra::db::{book_registry, run_db, schema_version};
@@ -303,6 +305,7 @@ impl LedgerCrossBook {
         )
         .await
         .map_err(to_js_error)?;
+        let active_is_demo = registry.active().is_some_and(book_registry::is_demo_book);
         let books = registry.books;
         let active_id = registry.active_id;
         let (rows, readings) = run_db("cross_book_summary:books", move || {
@@ -316,7 +319,11 @@ impl LedgerCrossBook {
         .map_err(to_js_error)?;
         finish_json(
             read_entry("cross_book_summary", read_handle, move |conn| {
-                read_active_book_and_merge(readings, rows, conn)
+                if active_is_demo {
+                    merge_book_readings(readings, rows, conn)
+                } else {
+                    read_active_book_and_merge(readings, rows, conn)
+                }
             })
             .await,
         )
