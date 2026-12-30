@@ -54,6 +54,7 @@ import { isMobileTier, showShortcutHints } from "../../state/responsive";
 import { currentRoute, currentRouteName, replaceRoute } from "../../state/router";
 import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
+import type { AppBuildInfo } from "../../types";
 import { CategoryManagerPanel } from "../categories/CategoryManager";
 import { FeatureIcon } from "./FeatureIcon";
 import { SettingsAiTab } from "./SettingsAiTab";
@@ -117,7 +118,7 @@ function SettingsSectionHeader(props: { tab: SettingsTab }) {
 export function SettingsView() {
   const fxSyncing = signal(false);
   const fxStatus = signal<string | null>(null);
-  const buildInfo = signal<Record<string, unknown> | null>(null);
+  const buildInfo = signal<AppBuildInfo | null>(null);
   const featureGridWidth = signal(0);
   const mobileDetailOpen = signal(normalizeSettingsTab(currentRoute().query?.tab) !== null);
 
@@ -157,18 +158,31 @@ export function SettingsView() {
     }
   };
 
+  let disposed = false;
   const offTabShortcut = onTabShortcut(1, (index) => {
     if (currentRouteName() !== "settings") return;
     const target = visibleTabs()[index];
     if (target) setTab(target);
   });
   cleanup(() => {
+    disposed = true;
     offTabShortcut();
   });
 
   void refreshBooks();
   try {
-    buildInfo.set(LedgerRuntime.appBuildInfo() as Record<string, unknown>);
+    const raw = LedgerRuntime.appBuildInfo();
+    if (raw instanceof Promise) {
+      void raw
+        .then((resolved) => {
+          if (!disposed && resolved && typeof resolved === "object") {
+            buildInfo.set(resolved as AppBuildInfo);
+          }
+        })
+        .catch(() => {});
+    } else if (raw && typeof raw === "object") {
+      buildInfo.set(raw as AppBuildInfo);
+    }
   } catch {}
   queueMicrotask(() => {
     if (updateSurface() === null) {
@@ -488,8 +502,8 @@ export function SettingsView() {
                   <Text testID="update-current-version" class="text-[12px] text-muted-foreground">
                     {`${t("settings.update.currentVersion")}${
                       buildInfo()
-                        ? `${String(buildInfo()!.version ?? "")}${
-                            buildInfo()!.commit ? ` (${String(buildInfo()!.commit)})` : ""
+                        ? `${buildInfo()!.version ?? ""}${
+                            buildInfo()!.commit ? ` (${buildInfo()!.commit})` : ""
                           }`
                         : "0.12.0"
                     }`}
