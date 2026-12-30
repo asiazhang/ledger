@@ -78,7 +78,7 @@ export interface ErrorItem {
 export interface NoticeItem {
   id: string;
   kind: "notice";
-  reason: "cancelled" | "failed";
+  reason: "cancelled" | "failed" | "interrupted";
 }
 
 export type AiTimelineItem =

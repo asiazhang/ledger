@@ -19,7 +19,8 @@ mod desktop {
         AgentAdapter, AgentAttachment, AgentEvent, AgentEventSink, AgentManager, AgentModelOption,
         AgentProvider, AgentSessionRecord, AgentThinkingOption, AgyAdapter, ApprovalMode,
         ClaudeAdapter, CodexAdapter, CreateSessionInput, DshAdapter, PermissionDecision, PiAdapter,
-        ProviderStatus, SessionSandbox, SessionStore, StartSessionParams,
+        ProviderStatus, SessionSandbox, SessionStore, StartSessionParams, TranscriptEntry,
+        TranscriptNoticeReason, TranscriptRecorder, TranscriptStore,
     };
     use ledger_app_core::api_server::{
         API_SERVER_BIND_ADDR, SessionWriteMode, WriteApprovalDecision, WriteApprovalRequest,
@@ -94,6 +95,13 @@ mod desktop {
     pub struct ResumeSessionOutcome {
         pub session: AgentSessionRecord,
         pub active: bool,
+    }
+
+    #[derive(Debug, Clone, Serialize)]
+    pub struct SessionHistoryOutcome {
+        pub session: AgentSessionRecord,
+        pub active: bool,
+        pub entries: Vec<TranscriptEntry>,
     }
 
     pub fn register_builtin_adapters(manager: &AgentManager) {
@@ -187,6 +195,7 @@ mod desktop {
     struct NativeAgentEventSink {
         bus: Arc<NativeEventBus>,
         store: Arc<SessionStore>,
+        transcript_recorder: Arc<TranscriptRecorder>,
         session_books: Arc<Mutex<BTreeMap<String, String>>>,
         session_providers: Arc<Mutex<BTreeMap<String, AgentProvider>>>,
         prefs_path: PathBuf,
@@ -252,6 +261,7 @@ mod desktop {
                     }
                 }
             }
+            self.transcript_recorder.record_event(&event);
             self.bus.push_agent_event(&event);
         }
     }
@@ -273,6 +283,7 @@ mod desktop {
         prefs_path: PathBuf,
         prefs_lock: Arc<Mutex<()>>,
         session_store: Arc<SessionStore>,
+        transcript_recorder: Arc<TranscriptRecorder>,
         manager: Arc<AgentManager>,
         bus: Arc<NativeEventBus>,
         session_books: Arc<Mutex<BTreeMap<String, String>>>,
@@ -300,6 +311,8 @@ mod desktop {
         ) -> Self {
             let prefs_path = app_data_dir.join("agent").join("provider_prefs.json");
             let session_store = Arc::new(SessionStore::new(app_data_dir));
+            let transcript_store = Arc::new(TranscriptStore::new(app_data_dir));
+            let transcript_recorder = Arc::new(TranscriptRecorder::new(transcript_store));
             let sandbox = Arc::new(SessionSandbox::new(app_data_dir));
             let manager = Arc::new(AgentManager::new(Arc::clone(&session_store), sandbox));
             let loaded = load_provider_prefs(&prefs_path);
@@ -314,6 +327,7 @@ mod desktop {
                 prefs_path,
                 prefs_lock: Arc::new(Mutex::new(())),
                 session_store,
+                transcript_recorder,
                 manager,
                 bus,
                 session_books: Arc::new(Mutex::new(BTreeMap::new())),
@@ -551,6 +565,34 @@ mod desktop {
                 .rename(book_fingerprint, session_id, title)
         }
 
+        pub fn get_session_history(
+            &self,
+            book_fingerprint: &str,
+            session_id: &str,
+        ) -> AppResult<SessionHistoryOutcome> {
+            let session = self
+                .session_store
+                .get(book_fingerprint, session_id)?
+                .ok_or_else(|| {
+                    AppError::codedp_not_found(
+                        "agent.session-not-found",
+                        format!("会话不存在: {session_id}"),
+                        &[session_id],
+                    )
+                })?;
+            let active = self
+                .manager
+                .active_session_ids()
+                .iter()
+                .any(|id| id == session_id);
+            let entries = self.transcript_recorder.load_entries_flushed(session_id)?;
+            Ok(SessionHistoryOutcome {
+                session,
+                active,
+                entries,
+            })
+        }
+
         pub async fn delete_session(
             &self,
             rt: &AppRuntime,
@@ -558,6 +600,10 @@ mod desktop {
             session_id: &str,
         ) -> AppResult<bool> {
             self.cleanup_session_runtime(rt, session_id).await;
+            self.transcript_recorder.forget_session(session_id);
+            if let Err(err) = self.transcript_recorder.store().delete(session_id) {
+                tracing::warn!(error = %err, session_id = %session_id, "删除会话转录文件失败");
+            }
             let sandbox = self.resolve_sandbox(&rt.effective_db_dir());
             sandbox.cleanup_session_dirs(session_id)?;
             self.session_store.delete(book_fingerprint, session_id)
@@ -600,6 +646,7 @@ mod desktop {
             let sink: Arc<dyn AgentEventSink> = Arc::new(NativeAgentEventSink {
                 bus: Arc::clone(&self.bus),
                 store: Arc::clone(&self.session_store),
+                transcript_recorder: Arc::clone(&self.transcript_recorder),
                 session_books: Arc::clone(&self.session_books),
                 session_providers: Arc::clone(&self.session_providers),
                 prefs_path: self.prefs_path.clone(),
@@ -644,6 +691,15 @@ mod desktop {
             message: String,
             attachments: Vec<AgentAttachment>,
         ) -> AppResult<()> {
+            let is_active = self
+                .manager
+                .active_session_ids()
+                .iter()
+                .any(|id| id == session_id);
+            if is_active {
+                self.transcript_recorder
+                    .record_user(session_id, &message, &attachments, None);
+            }
             self.manager
                 .send_turn(session_id, message, attachments)
                 .await
@@ -705,11 +761,14 @@ mod desktop {
             self.clear_pending_approvals_for_session(session_id);
             rt.session_tokens.cancel_pending_for_session(session_id);
             rt.write_gate.deny_all_for_session(session_id);
-            match self.manager.cancel_turn(session_id).await {
+            let res = match self.manager.cancel_turn(session_id).await {
                 Ok(()) => Ok(()),
                 Err(err) if err.is_code("agent.session-not-active") => Ok(()),
                 Err(err) => Err(err),
-            }
+            };
+            self.transcript_recorder
+                .flush_session(session_id, Some(TranscriptNoticeReason::Cancelled));
+            res
         }
 
         pub async fn stop_session(&self, rt: &AppRuntime, session_id: &str) -> AppResult<()> {
@@ -770,7 +829,10 @@ mod desktop {
         ) -> AppResult<()> {
             self.manager
                 .respond_permission(session_id, request_id, decision)
-                .await
+                .await?;
+            self.transcript_recorder
+                .record_permission_decision(session_id, request_id, decision);
+            Ok(())
         }
 
         pub fn has_active_work(&self, rt: &AppRuntime) -> ActiveAgentWork {
@@ -803,6 +865,8 @@ mod desktop {
             for (session_id, err) in errors {
                 tracing::warn!(session_id = %session_id, error = %err, "终止 Agent 会话子进程失败");
             }
+            self.transcript_recorder
+                .flush_all(Some(TranscriptNoticeReason::Interrupted));
         }
 
         async fn cleanup_session_runtime(&self, rt: &AppRuntime, session_id: &str) {
@@ -825,6 +889,8 @@ mod desktop {
             {
                 tracing::warn!(session_id = %session_id, error = %err, "停止 Agent 会话失败");
             }
+            self.transcript_recorder
+                .flush_session(session_id, Some(TranscriptNoticeReason::Interrupted));
         }
 
         fn clear_pending_approvals_for_session(&self, session_id: &str) {
@@ -1231,6 +1297,25 @@ impl LedgerAgent {
             svc.delete_session(&rt, &fp, &session_id)
                 .await
                 .map_err(crate::support::to_js_error)
+        }
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        {
+            let _ = (rt, session_id);
+            Err(mobile_unavailable_error())
+        }
+    }
+
+    #[doc = "只读加载指定会话的本地脱敏历史转录（不启动 CLI 子进程）。"]
+    pub async fn get_session_history(session_id: String) -> Result<JsonValue, JsError> {
+        let rt = crate::support::check_gate("get_session_history")
+            .map_err(crate::support::to_js_error)?;
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let svc = agent_service().map_err(crate::support::to_js_error)?;
+            let fp = desktop::resolve_book_fingerprint_persistent(&rt)
+                .await
+                .map_err(crate::support::to_js_error)?;
+            crate::support::finish_json(svc.get_session_history(&fp, &session_id))
         }
         #[cfg(any(target_os = "android", target_os = "ios"))]
         {
@@ -2242,6 +2327,97 @@ mod tests {
             .set_provider_enabled_models(AgentProvider::Pi, None)
             .unwrap();
         assert!(reset.enabled_models.is_none());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn session_history_persists_across_service_recreation_and_isolates_by_book() {
+        use ledger_app_core::agent::{TranscriptEntry, TranscriptNoticeReason, TranscriptStore};
+
+        let (root, db_dir, bus, app_rt, svc, adapter) = setup_runtime("history-persist");
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let (session_id, tok) = rt.block_on(async {
+            let s1 = svc
+                .create_session(
+                    "fp-book-a",
+                    AgentProvider::Pi,
+                    "历史回放测试".to_owned(),
+                    None,
+                    None,
+                    ApprovalMode::AutoAllowSession,
+                )
+                .unwrap();
+            let _ = svc
+                .resume_session(&app_rt, "fp-book-a", db_dir, None, &s1.id, Vec::new())
+                .await
+                .unwrap();
+            let handle = adapter.handles.lock().unwrap()[0].clone();
+            let tok = token_from_handle(&handle);
+            svc.send_message(&s1.id, format!("查询最近交易 Bearer {tok}"), Vec::new())
+                .await
+                .unwrap();
+            handle.sink.emit(AgentEvent::MessageDelta {
+                session_id: s1.id.clone(),
+                text: "这是流式回复的前半段".to_owned(),
+                channel: ledger_app_core::agent::MessageChannel::Assistant,
+            });
+            handle.sink.emit(AgentEvent::MessageDelta {
+                session_id: s1.id.clone(),
+                text: "与后半段".to_owned(),
+                channel: ledger_app_core::agent::MessageChannel::Assistant,
+            });
+            svc.teardown_agent_sessions(&app_rt).await;
+            (s1.id, tok)
+        });
+
+        let reloaded = AgentService::with_config(
+            &root.join("app"),
+            bus,
+            "http://127.0.0.1:9527".to_owned(),
+            Duration::from_millis(50),
+        );
+        let outcome = reloaded
+            .get_session_history("fp-book-a", &session_id)
+            .unwrap();
+        assert!(!outcome.active);
+        assert_eq!(outcome.entries.len(), 3);
+        assert!(matches!(
+            &outcome.entries[0],
+            TranscriptEntry::User { text, .. }
+                if text.contains("查询最近交易")
+                    && !text.contains(&tok)
+                    && text.contains(ledger_app_core::redact::REDACTED)
+        ));
+        assert!(matches!(
+            &outcome.entries[1],
+            TranscriptEntry::Assistant { text, .. } if text == "reply这是流式回复的前半段与后半段"
+        ));
+        assert!(matches!(
+            &outcome.entries[2],
+            TranscriptEntry::Notice {
+                reason: TranscriptNoticeReason::Interrupted,
+                ..
+            }
+        ));
+
+        let cross_book = reloaded.get_session_history("fp-book-b", &session_id);
+        assert!(cross_book.unwrap_err().is_code("agent.session-not-found"));
+
+        let transcript_path = TranscriptStore::new(&root.join("app"))
+            .transcript_path(&session_id)
+            .unwrap();
+        assert!(transcript_path.exists());
+        assert!(!transcript_path.starts_with(root.join("db")));
+
+        rt.block_on(async {
+            assert!(
+                reloaded
+                    .delete_session(&app_rt, "fp-book-a", &session_id)
+                    .await
+                    .unwrap()
+            );
+        });
+        assert!(!transcript_path.exists());
         let _ = fs::remove_dir_all(&root);
     }
 }

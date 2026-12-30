@@ -1,4 +1,9 @@
-import type { AgentContextUsage, AgentModelOption, AgentSessionRecord } from "../../types";
+import type {
+  AgentContextUsage,
+  AgentModelOption,
+  AgentSessionRecord,
+  AgentTranscriptEntry,
+} from "../../types";
 import type {
   AiTimelineItem,
   AssistantMessageItem,
@@ -379,4 +384,169 @@ export function resolveModelDisplayLabel(
     return matched.label.trim();
   }
   return trimmed;
+}
+
+export function transcriptEntriesToTimeline(
+  entries: readonly AgentTranscriptEntry[],
+): AiTimelineItem[] {
+  return entries.map((entry): AiTimelineItem => {
+    if (entry.kind === "user") {
+      return {
+        id: entry.id,
+        kind: "user",
+        text: entry.text,
+        attachments: Array.isArray(entry.attachments) ? entry.attachments : [],
+        timestampMs:
+          entry.timestamp_ms !== null && entry.timestamp_ms !== undefined
+            ? entry.timestamp_ms
+            : undefined,
+      };
+    }
+    if (entry.kind === "assistant") {
+      return {
+        id: entry.id,
+        kind: "assistant",
+        text: entry.text,
+        streaming: false,
+      };
+    }
+    if (entry.kind === "thinking") {
+      return {
+        id: entry.id,
+        kind: "thinking",
+        text: entry.text,
+        streaming: false,
+      };
+    }
+    if (entry.kind === "tool") {
+      return {
+        id: entry.id,
+        kind: "tool",
+        callId: entry.call_id,
+        toolName: entry.tool_name,
+        argumentsText: entry.arguments_text,
+        outputText: entry.output_text,
+        isError: entry.is_error,
+        finished: entry.finished,
+      };
+    }
+    if (entry.kind === "permission") {
+      return {
+        id: entry.id,
+        kind: "permission",
+        requestId: entry.request_id,
+        permissionKind: entry.permission_kind,
+        summary: entry.summary,
+        detailsText: entry.details_text,
+        status: entry.status,
+      };
+    }
+    if (entry.kind === "error") {
+      return {
+        id: entry.id,
+        kind: "error",
+        code: entry.code,
+        message: entry.message,
+        recoverable: entry.recoverable,
+      };
+    }
+    return {
+      id: entry.id,
+      kind: "notice",
+      reason: entry.reason,
+    };
+  });
+}
+
+function utf8ByteLength(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+function sliceToUtf8Bytes(text: string, maxBytes: number): string {
+  if (maxBytes <= 0) return "";
+  if (utf8ByteLength(text) <= maxBytes) return text;
+  let bytes = 0;
+  let out = "";
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    let charStr = text[i];
+    let charBytes = 3;
+    if (code < 0x80) {
+      charBytes = 1;
+    } else if (code < 0x800) {
+      charBytes = 2;
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        charStr = text.slice(i, i + 2);
+        charBytes = 4;
+        i += 1;
+      }
+    }
+    if (bytes + charBytes > maxBytes) break;
+    bytes += charBytes;
+    out += charStr;
+  }
+  return out;
+}
+
+export function buildSessionContextSummary(
+  items: readonly AiTimelineItem[],
+  options?: { maxTurns?: number; maxBytes?: number },
+): string {
+  const maxTurns = options?.maxTurns ?? 8;
+  const maxBytes = options?.maxBytes ?? 8 * 1024;
+  const dialogueLines: string[] = [];
+  for (const item of items) {
+    if (item.kind !== "user" && item.kind !== "assistant") continue;
+    const text = item.text.trim();
+    if (!text) continue;
+    const role = item.kind === "user" ? "User" : "Assistant";
+    dialogueLines.push(`${role}: ${text}`);
+  }
+  const maxMessages = maxTurns * 2;
+  const recent =
+    dialogueLines.length > maxMessages
+      ? dialogueLines.slice(dialogueLines.length - maxMessages)
+      : dialogueLines;
+  if (recent.length === 0) return "";
+
+  const chosen: string[] = [];
+  let usedBytes = 0;
+  for (let i = recent.length - 1; i >= 0; i -= 1) {
+    const line = recent[i];
+    const sepBytes = chosen.length > 0 ? 2 : 0;
+    const lineBytes = utf8ByteLength(line);
+    if (usedBytes + sepBytes + lineBytes <= maxBytes) {
+      chosen.unshift(line);
+      usedBytes += sepBytes + lineBytes;
+      continue;
+    }
+    if (chosen.length === 0) {
+      const suffix = "…[truncated]";
+      const budget = Math.max(0, maxBytes - utf8ByteLength(suffix));
+      chosen.push(`${sliceToUtf8Bytes(line, budget)}${suffix}`);
+    }
+    break;
+  }
+  return chosen.join("\n\n");
 }

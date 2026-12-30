@@ -14,9 +14,16 @@ import { vt as t } from "../viewText";
 import {
   activeSessionId,
   approvalsForSession,
+  currentSession,
   currentTimeline,
+  forkSessionWithSummary,
+  historyLoadedBySession,
+  historyLoadingBySession,
   isSessionGenerating,
+  pendingContextPrefixBySession,
+  resumeFailureBySession,
   selectedProvider,
+  startFreshSessionFrom,
   turnEndedBySession,
   turnStartedAtBySession,
 } from "./agentStore";
@@ -383,7 +390,9 @@ function StreamBlock(props: { sessionId: string; block: () => DisplayTimelineBlo
             <Text class="text-[11px] text-muted-foreground">
               {entry.reason === "cancelled"
                 ? t("ai.workbench.doneCancelled")
-                : t("ai.workbench.doneFailed")}
+                : entry.reason === "interrupted"
+                  ? t("ai.workbench.doneInterrupted")
+                  : t("ai.workbench.doneFailed")}
             </Text>
           </View>
         );
@@ -429,6 +438,29 @@ export function AiMessageStream(props: AiMessageStreamProps) {
   const activeEndedMeta = () => {
     const id = activeSessionId();
     return id ? (turnEndedBySession()[id] ?? null) : null;
+  };
+  const isHistoryLoading = () => {
+    const id = activeSessionId();
+    return id ? Boolean(historyLoadingBySession()[id]) : false;
+  };
+  const isLegacyEmpty = () => {
+    const id = activeSessionId();
+    const session = currentSession();
+    if (!id || !session || !session.native_session_id) return false;
+    return (
+      Boolean(historyLoadedBySession()[id]) &&
+      !isHistoryLoading() &&
+      displayBlocks().length === 0 &&
+      activeApprovals().length === 0
+    );
+  };
+  const activeResumeFailure = () => {
+    const id = activeSessionId();
+    return id ? (resumeFailureBySession()[id] ?? null) : null;
+  };
+  const hasContextSummary = () => {
+    const id = activeSessionId();
+    return id ? Boolean(pendingContextPrefixBySession()[id]) : false;
   };
 
   const timelineSignature = () => {
@@ -489,7 +521,45 @@ export function AiMessageStream(props: AiMessageStreamProps) {
             }
           }}
         >
-          <If when={displayBlocks().length === 0 && activeApprovals().length === 0}>
+          <If when={hasContextSummary()}>
+            <View
+              testID="ai-context-summary-banner"
+              class="rounded-[10px] border border-info/45 bg-info/10 px-3 py-2"
+            >
+              <Text class="text-[12px] text-foreground">
+                {t("ai.workbench.contextSummaryBanner")}
+              </Text>
+            </View>
+          </If>
+
+          <If when={isHistoryLoading() && displayBlocks().length === 0}>
+            <View testID="ai-history-loading" class="items-center justify-center py-16 gap-2">
+              <AiActivitySpinner size={16} tone="primary" />
+              <Text class="text-[12px] text-muted-foreground">
+                {t("ai.workbench.historyLoading")}
+              </Text>
+            </View>
+          </If>
+
+          <If when={isLegacyEmpty()}>
+            <View testID="ai-legacy-history-empty" class="items-center justify-center py-16 gap-2">
+              <Text class="text-[15px] font-semibold text-foreground">
+                {t("ai.workbench.legacyEmptyTitle")}
+              </Text>
+              <Text class="text-[13px] leading-[1.5] text-muted-foreground text-center max-w-[460px]">
+                {t("ai.workbench.legacyEmptyHint")}
+              </Text>
+            </View>
+          </If>
+
+          <If
+            when={
+              !isHistoryLoading() &&
+              !isLegacyEmpty() &&
+              displayBlocks().length === 0 &&
+              activeApprovals().length === 0
+            }
+          >
             <View testID="ai-empty-state" class="items-center justify-center py-16 gap-3">
               <View class="rounded-full border border-border bg-card px-3 py-1">
                 <Text class="text-[11px] text-muted-foreground">
@@ -524,6 +594,51 @@ export function AiMessageStream(props: AiMessageStreamProps) {
           <Each of={activeApprovals()} key={(item) => item.request.approvalId}>
             {(item) => <WriteApprovalCard item={item} nowMs={props.nowMs} />}
           </Each>
+
+          <If when={activeResumeFailure() !== null}>
+            <View
+              testID="ai-resume-failure-card"
+              class="rounded-[10px] border border-warning/50 bg-warning/10 px-3.5 py-3 gap-2"
+            >
+              <Text class="text-[13px] font-semibold text-foreground">
+                {t("ai.workbench.resumeFailedTitle")}
+              </Text>
+              <Text class="text-[12px] leading-[1.45] text-muted-foreground">
+                {t("ai.workbench.resumeFailedHint")}
+              </Text>
+              <If when={(activeResumeFailure()?.message ?? "").length > 0}>
+                <Text class="text-[11px] leading-[1.4] text-warning">
+                  {activeResumeFailure()?.message ?? ""}
+                </Text>
+              </If>
+              <View class="flex-row flex-wrap items-center gap-2 pt-0.5">
+                <Button
+                  testID="ai-resume-carry-summary-btn"
+                  class="h-7 px-3 rounded-[6px] bg-primary items-center justify-center"
+                  onPress={() => {
+                    const id = activeSessionId();
+                    if (id) void forkSessionWithSummary(id);
+                  }}
+                >
+                  <Text class="text-[11px] font-medium text-primary-foreground">
+                    {t("ai.workbench.carrySummaryContinue")}
+                  </Text>
+                </Button>
+                <Button
+                  testID="ai-resume-start-fresh-btn"
+                  class="h-7 px-3 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent"
+                  onPress={() => {
+                    const id = activeSessionId();
+                    if (id) void startFreshSessionFrom(id);
+                  }}
+                >
+                  <Text class="text-[11px] text-foreground">
+                    {t("ai.workbench.startFreshSession")}
+                  </Text>
+                </Button>
+              </View>
+            </View>
+          </If>
 
           <If when={activeGenerating()}>
             <View testID="ai-turn-working" class="flex-row items-center gap-2 py-1">

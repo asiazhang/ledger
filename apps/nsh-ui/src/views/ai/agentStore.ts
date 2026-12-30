@@ -1,5 +1,6 @@
 import { signal } from "nsh";
 import { LedgerAgent, LedgerRuntime } from "../../api";
+import { errorCodeOf, errorMessage } from "../../errors";
 import { onLedgerEvent } from "../../state/referenceStore";
 import { reportAppError } from "../../state/desktop";
 import { loadLocal, saveLocal } from "../../state/storage";
@@ -22,6 +23,7 @@ import {
   type ProviderConfig,
   type ProviderStatus,
   type ResumeSessionOutcome,
+  type SessionHistoryOutcome,
   type SetThinkingLevelOutcome,
   type WriteApprovalDecision,
   type WriteApprovalRequest,
@@ -36,7 +38,11 @@ import {
   type PendingWriteApproval,
   type ToolItem,
 } from "./aiTypes";
-import type { TurnEndedMeta } from "./aiTimeline";
+import {
+  buildSessionContextSummary,
+  transcriptEntriesToTimeline,
+  type TurnEndedMeta,
+} from "./aiTimeline";
 
 let itemSeq = 0;
 function nextItemId(prefix: string): string {
@@ -88,8 +94,16 @@ export const turnStartedAtBySession = signal<Record<string, number>>({});
 export const turnEndedBySession = signal<Record<string, TurnEndedMeta>>({});
 
 export const timelineBySession = signal<Record<string, AiTimelineItem[]>>({});
+export const historyLoadingBySession = signal<Record<string, boolean>>({});
+export const historyLoadedBySession = signal<Record<string, boolean>>({});
+export const resumeFailureBySession = signal<
+  Record<string, { code: string | null; message: string }>
+>({});
+export const pendingContextPrefixBySession = signal<Record<string, string>>({});
 export const pendingApprovals = signal<PendingWriteApproval[]>([]);
 export const composerAttachments = signal<AgentAttachment[]>([]);
+
+let loadedBookFingerprint: string | null = null;
 
 export const externalAccessEnabled = signal(false);
 export const externalAccessLoaded = signal(false);
@@ -430,13 +444,90 @@ export function markExpiredApprovals(nowMs: number = Date.now()): void {
   if (changed) pendingApprovals.set(next);
 }
 
+function removeKey<T>(map: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in map)) return map;
+  const next = { ...map };
+  delete next[key];
+  return next;
+}
+
+function pruneMapToIds<T>(map: Record<string, T>, valid: Set<string>): Record<string, T> {
+  let changed = false;
+  const next: Record<string, T> = {};
+  for (const [key, val] of Object.entries(map)) {
+    if (valid.has(key)) {
+      next[key] = val;
+    } else {
+      changed = true;
+    }
+  }
+  return changed ? next : map;
+}
+
+function clearBookScopedState(): void {
+  activeSessionIds.set([]);
+  generatingSessionIds.set([]);
+  supportsModelSwitchBySession.set({});
+  availableModelsBySession.set({});
+  thinkingOptionsBySession.set({});
+  contextUsageBySession.set({});
+  turnStartedAtBySession.set({});
+  turnEndedBySession.set({});
+  timelineBySession.set({});
+  historyLoadingBySession.set({});
+  historyLoadedBySession.set({});
+  resumeFailureBySession.set({});
+  pendingContextPrefixBySession.set({});
+  pendingApprovals.set([]);
+  composerAttachments.set([]);
+}
+
+function clearSessionScopedState(sessionId: string): void {
+  removeFromSetSignal(activeSessionIds, sessionId);
+  removeFromSetSignal(generatingSessionIds, sessionId);
+  supportsModelSwitchBySession.set(removeKey(supportsModelSwitchBySession(), sessionId));
+  availableModelsBySession.set(removeKey(availableModelsBySession(), sessionId));
+  thinkingOptionsBySession.set(removeKey(thinkingOptionsBySession(), sessionId));
+  contextUsageBySession.set(removeKey(contextUsageBySession(), sessionId));
+  turnStartedAtBySession.set(removeKey(turnStartedAtBySession(), sessionId));
+  turnEndedBySession.set(removeKey(turnEndedBySession(), sessionId));
+  timelineBySession.set(removeKey(timelineBySession(), sessionId));
+  historyLoadingBySession.set(removeKey(historyLoadingBySession(), sessionId));
+  historyLoadedBySession.set(removeKey(historyLoadedBySession(), sessionId));
+  resumeFailureBySession.set(removeKey(resumeFailureBySession(), sessionId));
+  pendingContextPrefixBySession.set(removeKey(pendingContextPrefixBySession(), sessionId));
+  pendingApprovals.set(pendingApprovals().filter((a) => a.request.sessionId !== sessionId));
+}
+
+function pruneSessionScopedState(validIds: Set<string>): void {
+  activeSessionIds.set(activeSessionIds().filter((id) => validIds.has(id)));
+  generatingSessionIds.set(generatingSessionIds().filter((id) => validIds.has(id)));
+  supportsModelSwitchBySession.set(pruneMapToIds(supportsModelSwitchBySession(), validIds));
+  availableModelsBySession.set(pruneMapToIds(availableModelsBySession(), validIds));
+  thinkingOptionsBySession.set(pruneMapToIds(thinkingOptionsBySession(), validIds));
+  contextUsageBySession.set(pruneMapToIds(contextUsageBySession(), validIds));
+  turnStartedAtBySession.set(pruneMapToIds(turnStartedAtBySession(), validIds));
+  turnEndedBySession.set(pruneMapToIds(turnEndedBySession(), validIds));
+  timelineBySession.set(pruneMapToIds(timelineBySession(), validIds));
+  historyLoadingBySession.set(pruneMapToIds(historyLoadingBySession(), validIds));
+  historyLoadedBySession.set(pruneMapToIds(historyLoadedBySession(), validIds));
+  resumeFailureBySession.set(pruneMapToIds(resumeFailureBySession(), validIds));
+  pendingContextPrefixBySession.set(pruneMapToIds(pendingContextPrefixBySession(), validIds));
+  pendingApprovals.set(pendingApprovals().filter((a) => validIds.has(a.request.sessionId)));
+}
+
 export function attachAgentEventListener(): () => void {
   eventRefCount += 1;
   if (!eventUnsubscribe) {
     eventUnsubscribe = onLedgerEvent((ev) => {
       if (ev.event === API_SERVER_STATUS_EVENT && ev.payload && typeof ev.payload === "object") {
         apiEventReceived = true;
-        apiStatus.set(ev.payload as ApiServerStatus);
+        const nextStatus = ev.payload as ApiServerStatus;
+        const wasLocked = apiStatus()?.locked ?? false;
+        apiStatus.set(nextStatus);
+        if (nextStatus.locked && !wasLocked) {
+          clearBookScopedState();
+        }
         return;
       }
       if (ev.event === AGENT_EVENT_NAME && ev.payload && typeof ev.payload === "object") {
@@ -811,6 +902,13 @@ export async function refreshSessions(): Promise<void> {
     }
     const list = (await Promise.resolve(fn())) as AgentSessionRecord[];
     const rows = Array.isArray(list) ? list : [];
+    const nextFp = rows[0]?.book_fingerprint ?? null;
+    if (loadedBookFingerprint !== null && nextFp !== loadedBookFingerprint) {
+      clearBookScopedState();
+    } else {
+      pruneSessionScopedState(new Set(rows.map((s) => s.id)));
+    }
+    loadedBookFingerprint = nextFp;
     sessions.set(rows);
     const currentId = activeSessionId();
     if (currentId && !rows.some((s) => s.id === currentId)) {
@@ -873,22 +971,126 @@ export async function selectOrResumeSession(sessionId: string): Promise<boolean>
   activeSessionId.set(sessionId);
   selectedProvider.set(target.provider);
   providerSwitchPrompt.set(null);
-  if (isSessionActive(sessionId)) return true;
+  if (isSessionActive(sessionId) || isSessionGenerating(sessionId)) return true;
+
+  const getHistoryFn = (LedgerAgent as { getSessionHistory?: (id: string) => unknown })
+    .getSessionHistory;
+  if (typeof getHistoryFn !== "function") {
+    historyLoadedBySession.set({ ...historyLoadedBySession(), [sessionId]: true });
+    return true;
+  }
+
+  historyLoadingBySession.set({ ...historyLoadingBySession(), [sessionId]: true });
   try {
-    const outcome = (await Promise.resolve(
-      LedgerAgent.resumeSession(sessionId, null),
-    )) as ResumeSessionOutcome;
+    const outcome = (await Promise.resolve(getHistoryFn(sessionId))) as SessionHistoryOutcome;
     if (outcome?.session) {
       sessions.set(sessions().map((s) => (s.id === sessionId ? outcome.session : s)));
     }
     if (outcome?.active) {
       addToSetSignal(activeSessionIds, sessionId);
     }
+    if (!isSessionActive(sessionId) && !isSessionGenerating(sessionId)) {
+      const entries = Array.isArray(outcome?.entries) ? outcome.entries : [];
+      timelineBySession.set({
+        ...timelineBySession(),
+        [sessionId]: transcriptEntriesToTimeline(entries),
+      });
+    }
+    historyLoadedBySession.set({ ...historyLoadedBySession(), [sessionId]: true });
     return true;
   } catch (err) {
+    historyLoadedBySession.set({ ...historyLoadedBySession(), [sessionId]: true });
     reportAppError(err);
     return false;
+  } finally {
+    historyLoadingBySession.set(removeKey(historyLoadingBySession(), sessionId));
   }
+}
+
+async function ensureSessionActiveForSend(session: AgentSessionRecord): Promise<boolean> {
+  if (isSessionActive(session.id)) {
+    resumeFailureBySession.set(removeKey(resumeFailureBySession(), session.id));
+    return true;
+  }
+  const hasLocalHistory = (timelineBySession()[session.id]?.length ?? 0) > 0;
+  if (!session.native_session_id && hasLocalHistory) {
+    resumeFailureBySession.set({
+      ...resumeFailureBySession(),
+      [session.id]: {
+        code: "agent.native-session-missing",
+        message: t("ai.workbench.resumeFailedHint"),
+      },
+    });
+    return false;
+  }
+  try {
+    const outcome = (await Promise.resolve(
+      LedgerAgent.resumeSession(session.id, null),
+    )) as ResumeSessionOutcome;
+    if (outcome?.session) {
+      sessions.set(sessions().map((s) => (s.id === session.id ? outcome.session : s)));
+    }
+    if (outcome?.active) {
+      addToSetSignal(activeSessionIds, session.id);
+    }
+    resumeFailureBySession.set(removeKey(resumeFailureBySession(), session.id));
+    return true;
+  } catch (err) {
+    const message = errorMessage(err);
+    const code = errorCodeOf(err);
+    resumeFailureBySession.set({
+      ...resumeFailureBySession(),
+      [session.id]: { code, message },
+    });
+    return false;
+  }
+}
+
+export function clearResumeFailure(sessionId: string): void {
+  resumeFailureBySession.set(removeKey(resumeFailureBySession(), sessionId));
+}
+
+export async function forkSessionWithSummary(
+  sourceSessionId: string,
+): Promise<AgentSessionRecord | null> {
+  const source = sessions().find((s) => s.id === sourceSessionId);
+  if (!source) return null;
+  const items = timelineBySession()[sourceSessionId] ?? [];
+  const summary = buildSessionContextSummary(items, { maxTurns: 8, maxBytes: 8 * 1024 });
+  const title = `${source.title} (${t("ai.workbench.continuedSuffix")})`;
+  const created = await createAgentSession(
+    source.provider,
+    title,
+    source.model ?? null,
+    source.approval_mode,
+    source.thinking_level ?? null,
+  );
+  if (!created) return null;
+  if (summary.length > 0) {
+    pendingContextPrefixBySession.set({
+      ...pendingContextPrefixBySession(),
+      [created.id]: summary,
+    });
+  }
+  resumeFailureBySession.set(removeKey(resumeFailureBySession(), sourceSessionId));
+  return created;
+}
+
+export async function startFreshSessionFrom(
+  sourceSessionId: string,
+): Promise<AgentSessionRecord | null> {
+  const source = sessions().find((s) => s.id === sourceSessionId);
+  const created = await createAgentSession(
+    source?.provider ?? selectedProvider(),
+    undefined,
+    source?.model ?? null,
+    source?.approval_mode ?? "auto_allow_session",
+    source?.thinking_level ?? null,
+  );
+  if (created) {
+    resumeFailureBySession.set(removeKey(resumeFailureBySession(), sourceSessionId));
+  }
+  return created;
 }
 
 export async function renameAgentSession(sessionId: string, title: string): Promise<boolean> {
@@ -910,24 +1112,7 @@ export async function deleteAgentSession(sessionId: string): Promise<boolean> {
   try {
     await Promise.resolve(LedgerAgent.deleteSession(sessionId));
     sessions.set(sessions().filter((s) => s.id !== sessionId));
-    removeFromSetSignal(activeSessionIds, sessionId);
-    removeFromSetSignal(generatingSessionIds, sessionId);
-    const nextModels = { ...availableModelsBySession() };
-    delete nextModels[sessionId];
-    availableModelsBySession.set(nextModels);
-    const nextUsage = { ...contextUsageBySession() };
-    delete nextUsage[sessionId];
-    contextUsageBySession.set(nextUsage);
-    const nextStarted = { ...turnStartedAtBySession() };
-    delete nextStarted[sessionId];
-    turnStartedAtBySession.set(nextStarted);
-    const nextEnded = { ...turnEndedBySession() };
-    delete nextEnded[sessionId];
-    turnEndedBySession.set(nextEnded);
-    pendingApprovals.set(pendingApprovals().filter((a) => a.request.sessionId !== sessionId));
-    const nextTimeline = { ...timelineBySession() };
-    delete nextTimeline[sessionId];
-    timelineBySession.set(nextTimeline);
+    clearSessionScopedState(sessionId);
     if (activeSessionId() === sessionId) {
       activeSessionId.set(null);
       composerAttachments.set([]);
@@ -1092,10 +1277,14 @@ export async function sendComposerMessage(text: string): Promise<boolean> {
     if (!session) return false;
   }
 
-  if (!isSessionActive(session.id)) {
-    const resumed = await selectOrResumeSession(session.id);
-    if (!resumed) return false;
-  }
+  const ready = await ensureSessionActiveForSend(session);
+  if (!ready) return false;
+
+  const summaryPrefix = pendingContextPrefixBySession()[session.id];
+  const outboundMessage =
+    summaryPrefix && summaryPrefix.length > 0
+      ? `${t("ai.workbench.contextSummaryPrefixHeader")}\n\n${summaryPrefix}\n\n---\n\n${trimmed}`
+      : trimmed;
 
   const nowMs = Date.now();
   updateTimeline(session.id, (items) => [
@@ -1114,8 +1303,15 @@ export async function sendComposerMessage(text: string): Promise<boolean> {
 
   try {
     await Promise.resolve(
-      LedgerAgent.sendMessage(session.id, trimmed, attachments.length > 0 ? attachments : null),
+      LedgerAgent.sendMessage(
+        session.id,
+        outboundMessage,
+        attachments.length > 0 ? attachments : null,
+      ),
     );
+    if (summaryPrefix) {
+      pendingContextPrefixBySession.set(removeKey(pendingContextPrefixBySession(), session.id));
+    }
     return true;
   } catch (err) {
     removeFromSetSignal(generatingSessionIds, session.id);
@@ -1209,6 +1405,7 @@ export function resetAgentStore(): void {
   }
   eventRefCount = 0;
   apiEventReceived = false;
+  loadedBookFingerprint = null;
   itemSeq = 0;
   providers.set([]);
   providerConfigs.set([]);
@@ -1221,17 +1418,7 @@ export function resetAgentStore(): void {
   sessions.set([]);
   sessionsLoading.set(false);
   activeSessionId.set(null);
-  activeSessionIds.set([]);
-  generatingSessionIds.set([]);
-  supportsModelSwitchBySession.set({});
-  availableModelsBySession.set({});
-  thinkingOptionsBySession.set({});
-  contextUsageBySession.set({});
-  turnStartedAtBySession.set({});
-  turnEndedBySession.set({});
-  timelineBySession.set({});
-  pendingApprovals.set([]);
-  composerAttachments.set([]);
+  clearBookScopedState();
   externalAccessEnabled.set(false);
   externalAccessLoaded.set(false);
   apiStatus.set(null);

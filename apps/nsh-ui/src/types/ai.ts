@@ -54,6 +54,65 @@ export interface ResumeSessionOutcome {
   active: boolean;
 }
 
+export type NoticeReason = "cancelled" | "failed" | "interrupted";
+export type TranscriptPermissionStatus = "pending" | "allow_once" | "allow_session" | "deny";
+
+export type AgentTranscriptEntry =
+  | {
+      kind: "user";
+      id: string;
+      text: string;
+      attachments: AgentAttachment[];
+      timestamp_ms?: number | null;
+    }
+  | {
+      kind: "assistant";
+      id: string;
+      text: string;
+    }
+  | {
+      kind: "thinking";
+      id: string;
+      text: string;
+    }
+  | {
+      kind: "tool";
+      id: string;
+      call_id: string;
+      tool_name: string;
+      arguments_text: string;
+      output_text: string | null;
+      is_error: boolean;
+      finished: boolean;
+    }
+  | {
+      kind: "permission";
+      id: string;
+      request_id: string;
+      permission_kind: string;
+      summary: string;
+      details_text: string;
+      status: TranscriptPermissionStatus;
+    }
+  | {
+      kind: "error";
+      id: string;
+      code: string | null;
+      message: string;
+      recoverable: boolean;
+    }
+  | {
+      kind: "notice";
+      id: string;
+      reason: NoticeReason;
+    };
+
+export interface SessionHistoryOutcome {
+  session: AgentSessionRecord;
+  active: boolean;
+  entries: AgentTranscriptEntry[];
+}
+
 export interface ActiveAgentWork {
   active_sessions: number;
   pending_approvals: number;

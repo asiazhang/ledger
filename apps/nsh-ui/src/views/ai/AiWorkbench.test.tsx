@@ -18,11 +18,13 @@ import type {
   AgentAttachment,
   AgentProvider,
   AgentSessionRecord,
+  AgentTranscriptEntry,
   ProviderStatus,
 } from "../../types";
 import { resetAgentStore } from "./agentStore";
 import {
   buildDisplayBlocks,
+  buildSessionContextSummary,
   classifyToolCall,
   contextUsagePercent,
   fileUriToLocalPath,
@@ -35,6 +37,7 @@ import {
   isNearBottom,
   resolveModelDisplayLabel,
   summarizeToolCall,
+  transcriptEntriesToTimeline,
 } from "./aiTimeline";
 import {
   approvalDecisionToStatus,
@@ -87,6 +90,8 @@ function createEventBusMock() {
 
 function createWorkbenchMock(opts?: {
   initialSessions?: AgentSessionRecord[];
+  sessionHistories?: Record<string, AgentTranscriptEntry[]>;
+  resumeError?: string | null;
   activeWork?: ActiveAgentWork;
   externalEnabled?: boolean;
   providers?: ProviderStatus[];
@@ -161,6 +166,7 @@ function createWorkbenchMock(opts?: {
   const sendCalls: { sessionId: string; message: string; attachments: AgentAttachment[] | null }[] =
     [];
   const stageCalls: { sessionId: string; sourcePath: string; copyReadOnly: boolean }[] = [];
+  const historyCalls: string[] = [];
   const resumeCalls: string[] = [];
   const deleteCalls: string[] = [];
   const renameCalls: { sessionId: string; title: string }[] = [];
@@ -347,8 +353,20 @@ function createWorkbenchMock(opts?: {
         sessions = sessions.filter((s) => s.id !== sessionId);
         return true;
       },
+      "LedgerAgent.getSessionHistory": async (sessionId: string) => {
+        historyCalls.push(sessionId);
+        const rec = sessions.find((s) => s.id === sessionId);
+        return {
+          session: rec,
+          active: false,
+          entries: opts?.sessionHistories?.[sessionId] ?? [],
+        };
+      },
       "LedgerAgent.resumeSession": async (sessionId: string) => {
         resumeCalls.push(sessionId);
+        if (opts?.resumeError) {
+          throw new Error(opts.resumeError);
+        }
         const rec = sessions.find((s) => s.id === sessionId);
         return { session: rec, active: true };
       },
@@ -448,6 +466,7 @@ function createWorkbenchMock(opts?: {
     permissionCalls,
     sendCalls,
     stageCalls,
+    historyCalls,
     resumeCalls,
     deleteCalls,
     renameCalls,
@@ -527,8 +546,9 @@ test("ai route renders workbench and manages session create, resume, and rail co
   expect(app.shows("id:ai-session-row-s-existing")).toBe(true);
 
   await app.press("id:ai-session-select-s-existing");
-  await app.waitUntil(() => mock.resumeCalls.includes("s-existing"));
-  await app.waitFor("id:ai-session-running-s-existing");
+  await app.waitUntil(() => mock.historyCalls.includes("s-existing"));
+  expect(mock.resumeCalls).toEqual([]);
+  expect(app.shows("id:ai-session-running-s-existing")).toBe(false);
 
   await app.press("id:ai-new-session-btn");
   await app.waitFor("id:ai-session-row-s1");
@@ -610,7 +630,7 @@ test("ai workbench guides new session on tool switch, updates model and thinking
 
   await app.waitFor("id:ai-session-select-s-existing");
   await app.press("id:ai-session-select-s-existing");
-  await app.waitUntil(() => mock.resumeCalls.includes("s-existing"));
+  await app.waitUntil(() => mock.historyCalls.includes("s-existing"));
   expect(app.shows("id:ai-approval-mode-toggle")).toBe(false);
 
   await app.press("id:ai-tool-popover-btn");
@@ -667,7 +687,7 @@ test("ai composer stages attachments via popover, removes chips, sends, and stop
 
   await app.waitFor("id:ai-session-select-s-chat");
   await app.press("id:ai-session-select-s-chat");
-  await app.waitUntil(() => mock.resumeCalls.includes("s-chat"));
+  await app.waitUntil(() => mock.historyCalls.includes("s-chat"));
 
   await app.press("id:ai-attachment-menu-btn");
   await app.waitFor("id:ai-attachment-path-input");
@@ -727,7 +747,7 @@ test("ai workbench handles streaming, redacted tool cards, and permission reques
 
   await app.waitFor("id:ai-session-select-s-chat");
   await app.press("id:ai-session-select-s-chat");
-  await app.waitUntil(() => mock.resumeCalls.includes("s-chat"));
+  await app.waitUntil(() => mock.historyCalls.includes("s-chat"));
 
   mock.bus.emit("ledger:agent-event", {
     type: "message_delta",
@@ -815,7 +835,7 @@ test("write approval cards wire allow, deny, allow_all_for_session, timeout stat
 
   await app.waitFor("id:ai-session-select-s-approve");
   await app.press("id:ai-session-select-s-approve");
-  await app.waitUntil(() => mock.resumeCalls.includes("s-approve"));
+  await app.waitUntil(() => mock.historyCalls.includes("s-approve"));
 
   mock.bus.emit("ledger:agent-approval-request", {
     approvalId: "ap-1",
@@ -1184,10 +1204,12 @@ test("ai workbench groups consecutive thinking and tools, renders markdown, and 
 
   await app.waitFor("id:ai-session-select-s-group");
   await app.press("id:ai-session-select-s-group");
-  await app.waitUntil(() => mock.resumeCalls.includes("s-group"));
+  await app.waitUntil(() => mock.historyCalls.includes("s-group"));
+  expect(mock.resumeCalls).toEqual([]);
 
   await app.type("id:ai-composer-input", "查一下最近消费");
   await app.submit("id:ai-composer-input");
+  await app.waitUntil(() => mock.resumeCalls.includes("s-group"));
   await app.waitUntil(() => mock.sendCalls.length === 1);
   expect(mock.sendCalls[0].message).toBe("查一下最近消费");
 
@@ -1285,7 +1307,7 @@ test("ai model dropdown and context usage meter helpers and UI flow", async () =
 
   await app.waitFor("id:ai-session-select-s-meta");
   await app.press("id:ai-session-select-s-meta");
-  await app.waitUntil(() => mock.resumeCalls.includes("s-meta"));
+  await app.waitUntil(() => mock.historyCalls.includes("s-meta"));
 
   expect(app.shows("id:ai-context-meter")).toBe(false);
 
@@ -1333,4 +1355,124 @@ test("ai model dropdown and context usage meter helpers and UI flow", async () =
     model: "deepseek/deepseek-chat",
   });
   await app.waitFor("text:DeepSeek V4");
+});
+
+test("transcript helpers convert entries and bound carried-over context summaries", () => {
+  const items = transcriptEntriesToTimeline([
+    {
+      kind: "user",
+      id: "u1",
+      text: "第一轮提问",
+      attachments: [],
+      timestamp_ms: 1700000000000,
+    },
+    { kind: "thinking", id: "t1", text: "内部思考不应进摘要" },
+    { kind: "assistant", id: "a1", text: "第一轮回答" },
+    {
+      kind: "tool",
+      id: "tc1",
+      call_id: "c1",
+      tool_name: "bash",
+      arguments_text: "{}",
+      output_text: "ok",
+      is_error: false,
+      finished: true,
+    },
+    { kind: "notice", id: "n1", reason: "interrupted" },
+  ]);
+  expect(items.length).toBe(5);
+  expect(items[1].kind === "thinking" && items[1].streaming).toBe(false);
+  expect(items[4].kind === "notice" && items[4].reason).toBe("interrupted");
+
+  const summary = buildSessionContextSummary(items, { maxTurns: 8, maxBytes: 8 * 1024 });
+  expect(summary).toContain("User: 第一轮提问");
+  expect(summary).toContain("Assistant: 第一轮回答");
+  expect(summary).not.toContain("内部思考不应进摘要");
+
+  const manyItems = Array.from({ length: 24 }, (_, idx) => ({
+    id: `m-${idx}`,
+    kind: (idx % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
+    text: `msg-${idx}-${"账".repeat(400)}`,
+    attachments: [],
+    streaming: false,
+  }));
+  const bounded = buildSessionContextSummary(manyItems, { maxTurns: 8, maxBytes: 8 * 1024 });
+  expect(bounded).not.toContain("msg-0-");
+  expect(bounded).toContain("msg-23-");
+  expect(new TextEncoder().encode(bounded).byteLength).toBeLessThanOrEqual(8 * 1024);
+});
+
+test("clicking historical session loads stored transcript lazily and handles resume failure with summary fork", async () => {
+  resetAllState();
+  const storedSession: AgentSessionRecord = {
+    id: "s-hist",
+    book_fingerprint: "fp-family-1234",
+    provider: "codex",
+    native_session_id: "nat-old-1",
+    title: "旧对账会话",
+    model: null,
+    approval_mode: "auto_allow_session",
+    created_at: "2026-12-28T09:00:00Z",
+    updated_at: "2026-12-28T09:30:00Z",
+  };
+  const legacySession: AgentSessionRecord = {
+    id: "s-legacy",
+    book_fingerprint: "fp-family-1234",
+    provider: "claude",
+    native_session_id: "nat-legacy-1",
+    title: "上线前老会话",
+    model: null,
+    approval_mode: "auto_allow_session",
+    created_at: "2026-12-20T09:00:00Z",
+    updated_at: "2026-12-20T09:30:00Z",
+  };
+  const mock = createWorkbenchMock({
+    initialSessions: [storedSession, legacySession],
+    resumeError: "native session expired",
+    sessionHistories: {
+      "s-hist": [
+        {
+          kind: "user",
+          id: "u-1",
+          text: "帮我统计上月餐饮",
+          attachments: [],
+          timestamp_ms: 1700000000000,
+        },
+        { kind: "assistant", id: "a-1", text: "上月餐饮共支出 1,280.00 元。" },
+        { kind: "notice", id: "n-1", reason: "interrupted" },
+      ],
+      "s-legacy": [],
+    },
+  });
+
+  const app = await open("./AiWorkbenchTestApp.tsx", {
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    clock: {},
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:ai-session-select-s-legacy");
+  await app.press("id:ai-session-select-s-legacy");
+  await app.waitFor("id:ai-legacy-history-empty");
+  expect(mock.resumeCalls).toEqual([]);
+
+  await app.press("id:ai-session-select-s-hist");
+  await app.waitFor("id:ai-msg-user-u-1");
+  await app.waitFor("id:ai-msg-assistant-a-1");
+  await app.waitFor("text:会话已中断");
+  expect(mock.resumeCalls).toEqual([]);
+
+  await app.type("id:ai-composer-input", "继续按周拆解");
+  await app.submit("id:ai-composer-input");
+  await app.waitFor("id:ai-resume-failure-card");
+  await app.waitFor("id:ai-resume-carry-summary-btn");
+  await app.waitFor("id:ai-resume-start-fresh-btn");
+  expect(mock.sendCalls.length).toBe(0);
+
+  await app.press("id:ai-resume-carry-summary-btn");
+  await app.waitFor("id:ai-context-summary-banner");
+  expect(app.shows("id:ai-session-row-s-hist")).toBe(true);
 });
