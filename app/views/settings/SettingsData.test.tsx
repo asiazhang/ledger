@@ -987,3 +987,101 @@ test("settings sidebar replaces nested tabs, relocates controls, and preserves l
   await app.waitFor("id:settings-demo-book-btn");
   expect(app.shows("id:settings-pre-update-backup")).toBe(false);
 });
+
+test("balance cache drift table stacks cleanly at 360x780 and fits without overflow at 600x900", async () => {
+  resetAllState();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: createBaseMock({
+      native: {
+        "LedgerAccounts.listAccounts": async () => [
+          {
+            id: "a1",
+            name: "招商银行主储蓄账户",
+            type: "bank",
+            currency_code: "CNY",
+            initial_balance_cents: 0,
+            created_at: "2026-01-01T00:00:00Z",
+            is_hidden: false,
+            is_archived: false,
+            credit_limit_cents: null,
+            statement_day: null,
+            due_day: null,
+            version: 1,
+            device_id: "dev1",
+            updated_at: "2026-01-01T00:00:00Z",
+            is_deleted: false,
+          },
+          {
+            id: "a2",
+            name: "现金钱包",
+            type: "cash",
+            currency_code: "CNY",
+            initial_balance_cents: 0,
+            created_at: "2026-01-01T00:00:00Z",
+            is_hidden: false,
+            is_archived: false,
+            credit_limit_cents: null,
+            statement_day: null,
+            due_day: null,
+            version: 1,
+            device_id: "dev1",
+            updated_at: "2026-01-01T00:00:00Z",
+            is_deleted: false,
+          },
+        ],
+        "LedgerAccounts.auditBalanceCache": async () => ({
+          accounts_checked: 2,
+          drifts: [
+            {
+              account_id: "a1",
+              account_name: "招商银行主储蓄账户",
+              cached_cents: 10000,
+              actual_cents: 25000,
+            },
+            {
+              account_id: "a2",
+              account_name: "现金钱包",
+              cached_cents: null,
+              actual_cents: 5000,
+            },
+          ],
+          repaired: true,
+        }),
+      },
+    }),
+  });
+
+  await openSettingsSection(app, "repair");
+  await app.press("id:settings-audit-balance-btn");
+  await app.waitFor("id:settings-audit-drift-table");
+
+  const assertFitsViewport = (id: string, maxWidth: number) => {
+    const box = app.layout(`id:${id}`);
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(maxWidth + 0.5);
+    return box!;
+  };
+
+  await app.setViewport(360, 780);
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:settings-audit-balance-btn");
+  await app.press("id:settings-audit-balance-btn");
+  await app.waitFor("id:settings-audit-drift-table");
+  assertFitsViewport("settings-audit-drift-table", 360);
+  expect(app.shows("id:settings-audit-drift-header")).toBe(false);
+  const driftTexts = app.texts("id:settings-audit-drift-table");
+  expect(driftTexts.some((txt) => txt.includes("招商银行主储蓄账户"))).toBe(true);
+  expect(driftTexts.some((txt) => txt.includes("（缓存行缺失）"))).toBe(true);
+
+  await app.setViewport(600, 900);
+  await app.waitFor("id:settings-audit-drift-header");
+  assertFitsViewport("settings-audit-drift-table", 600);
+  assertFitsViewport("settings-audit-drift-header", 600);
+});

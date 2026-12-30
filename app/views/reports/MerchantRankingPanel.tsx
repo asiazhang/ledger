@@ -3,6 +3,7 @@ import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { baseCurrency, currencyByCode } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import { withAlpha } from "../../components/plot";
 import { formatMerchantShare, merchantTableRows } from "./chartHelpers";
 import { MERCHANT_TOP_N_OPTIONS } from "./reportsSession";
@@ -65,72 +66,134 @@ export function MerchantRankingPanel(props: {
           </View>
         }
       >
-        <View testID="merchant-table" class="gap-1">
-          <View class="flex-row items-center px-2 py-1.5 border-b border-border gap-3">
-            <Text class="w-[150px] text-[11px] font-medium text-muted-foreground">
-              {t("reports.merchant.columns.name")}
-            </Text>
-            <Text class="flex-1 text-[11px] font-medium text-muted-foreground">
-              {t("reports.merchant.columns.bar")}
-            </Text>
-            <Text class="w-[100px] text-right text-[11px] font-medium text-muted-foreground">
-              {t("reports.merchant.columns.amount")}
-            </Text>
-            <Text class="w-[64px] text-right text-[11px] font-medium text-muted-foreground">
-              {t("reports.merchant.columns.share")}
-            </Text>
-            <Text class="w-[52px] text-right text-[11px] font-medium text-muted-foreground">
-              {t("reports.merchant.columns.count")}
-            </Text>
-          </View>
-
-          <Each of={rows()} key={(r) => r.merchant_id}>
-            {(row) => (
-              <Button
-                testID={`merchant-row-${row().merchant_id}`}
-                class="flex-row items-center px-2 py-2 rounded-[8px] hover:bg-accent gap-3"
-                onPress={() => {
-                  props.onDrilldown(row().merchant_id);
-                }}
-              >
-                <Text
-                  testID="merchant-name"
-                  class="w-[150px] text-[13px] text-primary font-medium truncate text-left"
+        <View testID="merchant-table" class={isPhoneTier() ? "gap-2" : "gap-1"}>
+          <If
+            when={isPhoneTier()}
+            else={
+              <View class="gap-1">
+                <View
+                  testID="merchant-table-header"
+                  class="flex-row items-center px-2 py-1.5 border-b border-border gap-2"
                 >
-                  {row().name}
-                </Text>
-                <View class="flex-1 h-2.5 rounded-full bg-muted overflow-hidden">
-                  <View
-                    testID="merchant-bar"
-                    style={{
-                      width: `${Math.max(0, Math.min(100, row().barPct))}%`,
-                      height: 10,
-                      borderRadius: 5,
-                      backgroundImage: `linear-gradient(to right, ${withAlpha(row().color, 0.4)}, ${row().color})`,
-                    }}
-                  />
+                  <Text class="w-[136px] shrink-0 text-[11px] font-medium text-muted-foreground truncate">
+                    {t("reports.merchant.columns.name")}
+                  </Text>
+                  <Text class="flex-1 min-w-0 text-[11px] font-medium text-muted-foreground truncate">
+                    {t("reports.merchant.columns.bar")}
+                  </Text>
+                  <Text class="w-[92px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
+                    {t("reports.merchant.columns.amount")}
+                  </Text>
+                  <Text class="w-[56px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
+                    {t("reports.merchant.columns.share")}
+                  </Text>
+                  <Text class="w-[44px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
+                    {t("reports.merchant.columns.count")}
+                  </Text>
                 </View>
-                <Text
-                  testID="merchant-amount"
-                  class="w-[100px] text-right text-[12px] text-foreground tabular-nums"
+
+                <Each of={rows()} key={(r) => r.merchant_id}>
+                  {(row) => (
+                    <Button
+                      testID={`merchant-row-${row().merchant_id}`}
+                      class="flex-row items-center px-2 py-2 rounded-[8px] hover:bg-accent gap-2"
+                      onPress={() => {
+                        props.onDrilldown(row().merchant_id);
+                      }}
+                    >
+                      <Text
+                        testID="merchant-name"
+                        class="w-[136px] shrink-0 text-[13px] text-primary font-medium truncate text-left"
+                      >
+                        {row().name}
+                      </Text>
+                      <View class="flex-1 min-w-0 h-2.5 rounded-full bg-muted overflow-hidden">
+                        <View
+                          testID="merchant-bar"
+                          style={{
+                            width: `${Math.max(0, Math.min(100, row().barPct))}%`,
+                            height: 10,
+                            borderRadius: 5,
+                            backgroundImage: `linear-gradient(to right, ${withAlpha(row().color, 0.4)}, ${row().color})`,
+                          }}
+                        />
+                      </View>
+                      <Text
+                        testID="merchant-amount"
+                        class="w-[92px] shrink-0 text-right text-[12px] text-foreground tabular-nums truncate"
+                      >
+                        {formatAmount(row().amount_cents, currency())}
+                      </Text>
+                      <Text
+                        testID="merchant-share"
+                        class="w-[56px] shrink-0 text-right text-[12px] text-muted-foreground tabular-nums"
+                      >
+                        {formatShare(row().sharePct)}
+                      </Text>
+                      <Text
+                        testID="merchant-count"
+                        class="w-[44px] shrink-0 text-right text-[12px] text-muted-foreground tabular-nums"
+                      >
+                        {String(row().transactionCount)}
+                      </Text>
+                    </Button>
+                  )}
+                </Each>
+              </View>
+            }
+          >
+            <Each of={rows()} key={(r) => r.merchant_id}>
+              {(row) => (
+                <Button
+                  testID={`merchant-row-${row().merchant_id}`}
+                  class="w-full flex-col items-stretch gap-1.5 px-3 py-2.5 rounded-[8px] border border-border/70 bg-background/50 active:bg-accent"
+                  onPress={() => {
+                    props.onDrilldown(row().merchant_id);
+                  }}
                 >
-                  {formatAmount(row().amount_cents, currency())}
-                </Text>
-                <Text
-                  testID="merchant-share"
-                  class="w-[64px] text-right text-[12px] text-muted-foreground tabular-nums"
-                >
-                  {formatShare(row().sharePct)}
-                </Text>
-                <Text
-                  testID="merchant-count"
-                  class="w-[52px] text-right text-[12px] text-muted-foreground tabular-nums"
-                >
-                  {String(row().transactionCount)}
-                </Text>
-              </Button>
-            )}
-          </Each>
+                  <View class="flex-row items-center justify-between gap-2 min-w-0">
+                    <Text
+                      testID="merchant-name"
+                      class="flex-1 min-w-0 text-[13px] text-primary font-medium truncate text-left"
+                    >
+                      {row().name}
+                    </Text>
+                    <Text
+                      testID="merchant-amount"
+                      class="shrink-0 text-[13px] font-semibold text-foreground tabular-nums"
+                    >
+                      {formatAmount(row().amount_cents, currency())}
+                    </Text>
+                  </View>
+                  <View class="flex-row items-center gap-2 min-w-0">
+                    <View class="flex-1 min-w-0 h-2 rounded-full bg-muted overflow-hidden">
+                      <View
+                        testID="merchant-bar"
+                        style={{
+                          width: `${Math.max(0, Math.min(100, row().barPct))}%`,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundImage: `linear-gradient(to right, ${withAlpha(row().color, 0.4)}, ${row().color})`,
+                        }}
+                      />
+                    </View>
+                    <Text
+                      testID="merchant-share"
+                      class="shrink-0 text-[11px] text-muted-foreground tabular-nums"
+                    >
+                      {formatShare(row().sharePct)}
+                    </Text>
+                    <Text
+                      testID="merchant-count"
+                      class="shrink-0 text-[11px] text-muted-foreground tabular-nums"
+                    >
+                      {String(row().transactionCount)}
+                    </Text>
+                  </View>
+                </Button>
+              )}
+            </Each>
+          </If>
         </View>
       </If>
     </View>

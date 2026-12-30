@@ -838,3 +838,52 @@ test("PortfolioTrendPanel displays 3-state backfill empty hint and CrossBookSumm
   await app.press("id:nav-item-dashboard");
   await app.waitFor("id:dashboard-view");
 });
+
+test("RealizedPnlPanel dual cards stack at 360x780, fit at 600x900, and sit side-by-side at 1200x760", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.press("id:investments-tab-pnl");
+  await app.waitFor("id:pnl-by-year-card");
+  await app.waitFor("id:pnl-by-account-card");
+
+  const yearDesktop = app.layout("id:pnl-by-year-card")!;
+  const accountDesktop = app.layout("id:pnl-by-account-card")!;
+  expect(Math.abs(yearDesktop.y - accountDesktop.y)).toBeLessThanOrEqual(2);
+  expect(accountDesktop.x).toBeGreaterThan(yearDesktop.x + yearDesktop.width - 1);
+
+  await app.setViewport(360, 780);
+  await app.waitFor("id:mobile-shell");
+  await app.waitUntil(() => {
+    const yBox = app.layout("id:pnl-by-year-card");
+    return Boolean(yBox && yBox.width <= 337);
+  });
+  const yearPhone = app.layout("id:pnl-by-year-card")!;
+  const accountPhone = app.layout("id:pnl-by-account-card")!;
+  expect(yearPhone.x).toBeGreaterThanOrEqual(0);
+  expect(yearPhone.x + yearPhone.width).toBeLessThanOrEqual(360.5);
+  expect(accountPhone.x).toBeGreaterThanOrEqual(0);
+  expect(accountPhone.x + accountPhone.width).toBeLessThanOrEqual(360.5);
+  expect(accountPhone.y).toBeGreaterThanOrEqual(yearPhone.y + yearPhone.height - 1);
+
+  await app.setViewport(600, 900);
+  await app.waitUntil(() => {
+    const yBox = app.layout("id:pnl-by-year-card");
+    return Boolean(yBox && yBox.width > 360);
+  });
+  const yearTablet = app.layout("id:pnl-by-year-card")!;
+  const accountTablet = app.layout("id:pnl-by-account-card")!;
+  expect(yearTablet.x + yearTablet.width).toBeLessThanOrEqual(600.5);
+  expect(accountTablet.x + accountTablet.width).toBeLessThanOrEqual(600.5);
+});

@@ -359,7 +359,7 @@ export function LoanDetailView() {
 
   return (
     <View testID="loan-detail-view" class="flex-1 min-h-0 gap-3">
-      <View class="flex-row items-center justify-between gap-2">
+      <View class="flex-row flex-wrap items-center justify-between gap-2">
         <Button
           testID="loan-back-btn"
           class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
@@ -564,11 +564,11 @@ export function LoanDetailView() {
           </If>
 
           <View class="flex-1 min-h-[220px] rounded-[12px] border border-border bg-card p-3 gap-2">
-            <View class="flex-row items-center justify-between gap-2">
+            <View class="flex-row flex-wrap items-center justify-between gap-2">
               <Text class="text-[13px] font-semibold text-foreground">
                 {t("loans.detailSections.occurrences")}
               </Text>
-              <View class="flex-row items-center gap-1">
+              <View class="flex-row flex-wrap items-center gap-1">
                 <Each
                   of={["all", "pending", "paid", "cancelled"] as OccurrenceFilter[]}
                   key={(f) => f}
@@ -621,7 +621,7 @@ export function LoanDetailView() {
             </View>
 
             <If when={totalPages() > 1}>
-              <View class="flex-row items-center justify-end gap-2 pt-1">
+              <View class="flex-row flex-wrap items-center justify-end gap-2 pt-1">
                 <Button
                   class="h-7 px-2.5 rounded-[6px] border border-border bg-card items-center justify-center"
                   disabled={occPage() <= 1}

@@ -80,38 +80,46 @@ export function LoansView() {
         testID={`loan-card-${row.loan.id}`}
         class="rounded-[12px] border border-border bg-card p-4 gap-3"
       >
-        <View class="flex-row items-center justify-between gap-2">
-          <View class="flex-row flex-wrap items-center gap-2">
-            <Text class="text-[15px] font-semibold text-foreground">{row.loan.name}</Text>
+        <View class="flex-row flex-wrap items-center justify-between gap-2 min-w-0">
+          <View class="flex-row flex-wrap items-center gap-2 flex-1 min-w-0">
+            <Text class="text-[15px] font-semibold text-foreground min-w-0 truncate">
+              {row.loan.name}
+            </Text>
             <View
-              class={`rounded-[5px] px-1.5 py-0.5 ${
+              class={`rounded-[5px] px-1.5 py-0.5 shrink-0 ${
                 isPaidOff ? "bg-success/15 text-success" : "bg-info/15 text-info"
               }`}
             >
-              <Text class="text-[11px]">{t(`loans.status.${row.loan.status}`)}</Text>
+              <Text class="text-[11px] whitespace-nowrap">
+                {t(`loans.status.${row.loan.status}`)}
+              </Text>
             </View>
-            <View class="rounded-[5px] bg-muted px-1.5 py-0.5">
-              <Text class="text-[11px] text-muted-foreground">
+            <View class="rounded-[5px] bg-muted px-1.5 py-0.5 shrink-0">
+              <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
                 {t(`loans.method.${row.loan.repayment_method}`)}
               </Text>
             </View>
             <If when={row.has_anomaly}>
               <View
                 testID="loan-anomaly-badge"
-                class="rounded-[5px] bg-destructive/15 px-1.5 py-0.5"
+                class="rounded-[5px] bg-destructive/15 px-1.5 py-0.5 shrink-0"
               >
-                <Text class="text-[11px] text-destructive">{t("loans.anomalyBadge")}</Text>
+                <Text class="text-[11px] text-destructive whitespace-nowrap">
+                  {t("loans.anomalyBadge")}
+                </Text>
               </View>
             </If>
           </View>
           <Button
             testID={`loan-open-${row.loan.id}`}
-            class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent shrink-0 items-center justify-center"
             onPress={() => {
               navigate({ name: "loanDetail", params: { id: row.loan.id } });
             }}
           >
-            <Text class="text-[12px] text-foreground">{t("loans.actions.detail")}</Text>
+            <Text class="text-[12px] text-foreground whitespace-nowrap">
+              {t("loans.actions.detail")}
+            </Text>
           </Button>
         </View>
 
@@ -136,9 +144,9 @@ export function LoansView() {
         </View>
 
         <View class="gap-1">
-          <View class="flex-row items-center justify-between">
+          <View class="flex-row flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
             <Text class="text-[11px] text-muted-foreground">{t("loans.progress.label")}</Text>
-            <Text class="text-[11px] text-muted-foreground tabular-nums">
+            <Text class="text-[11px] text-muted-foreground tabular-nums min-w-0">
               {t("loans.progress.principalDetail", {
                 paid: formatAmount(repaid, cur),
                 total: formatAmount(row.loan.initial_principal_cents, cur),
@@ -170,9 +178,9 @@ export function LoansView() {
 
   return (
     <View testID="loans-view" class="flex-1 min-h-0 gap-3">
-      <View class="flex-row items-center justify-between gap-2">
+      <View class="flex-row flex-wrap items-center justify-between gap-2">
         <Text class="text-[16px] font-semibold text-foreground">{t("loans.listTitle")}</Text>
-        <View class="flex-row items-center gap-2">
+        <View class="flex-row flex-wrap items-center gap-2">
           <AutoExecStatusIcon />
           <Button
             testID="loan-methodology-btn"
@@ -196,8 +204,8 @@ export function LoansView() {
       </View>
 
       <If when={loadError() !== null}>
-        <View class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-3 flex-row items-center justify-between">
-          <Text class="text-[12px] text-destructive flex-1">{loadError()}</Text>
+        <View class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-3 flex-row flex-wrap items-center justify-between gap-2">
+          <Text class="text-[12px] text-destructive flex-1 min-w-[140px]">{loadError()}</Text>
           <Button
             class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {

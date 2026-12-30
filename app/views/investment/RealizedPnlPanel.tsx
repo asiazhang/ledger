@@ -17,6 +17,7 @@ import { PinyinCombobox, SingleSelect } from "../../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
 import { accounts, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import {
   PNL_PAGE_SIZE,
   instrumentDisplayLabel,
@@ -309,8 +310,8 @@ export function RealizedPnlPanel() {
           {t("investments.pnl.calibrationNote")}
         </Text>
 
-        <View class="flex-row flex-wrap gap-4">
-          <View class="flex-1 min-w-[340px]">
+        <View class={isPhoneTier() ? "flex-col gap-4" : "flex-row flex-wrap gap-4"}>
+          <View class={isPhoneTier() ? "w-full min-w-0" : "flex-1 min-w-[320px]"}>
             <DashboardCard
               testID="pnl-by-year-card"
               title={
@@ -378,7 +379,7 @@ export function RealizedPnlPanel() {
             </DashboardCard>
           </View>
 
-          <View class="flex-1 min-w-[340px]">
+          <View class={isPhoneTier() ? "w-full min-w-0" : "flex-1 min-w-[320px]"}>
             <DashboardCard
               testID="pnl-by-account-card"
               title={
