@@ -3,9 +3,10 @@ import { Button, Input } from "nsh/base";
 import { LedgerSavingsGoal } from "../../api";
 import { t } from "nsh/i18n";
 import type { SavingsGoal, SavingsGoalProgress } from "../../types";
-import { AppDialog, Field, MoneyInput, UnifiedPeriodPicker } from "../../components";
+import { AppDialog, Field, ModalCard, MoneyInput, UnifiedPeriodPicker } from "../../components";
 import { reportAppError } from "../../state/desktop";
 import { accountById, accounts, baseCurrency, currencyByCode } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import { navigate } from "../../state/router";
 import { toastError, toastSuccess, toastWarning } from "../../state/toast";
 import { isAllowedSavingsAccount } from "./savingsGoalHelpers";
@@ -156,8 +157,8 @@ export function SavingsGoalFormModal(props: {
         if (!saving()) props.onOpenChange(next);
       }}
     >
-      <View class="w-[500px] max-h-[640px] rounded-[12px] border border-border bg-card shadow-2xl overflow-hidden">
-        <View class="px-5 py-3.5 border-b border-border flex-row items-center justify-between">
+      <ModalCard testID="savings-goal-form-modal-card" width={500} maxHeight={640}>
+        <View class="shrink-0 px-5 py-3.5 border-b border-border flex-row items-center justify-between">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {props.editing() ? t("savingsGoals.form.titleEdit") : t("savingsGoals.form.title")}
           </Text>
@@ -171,7 +172,7 @@ export function SavingsGoalFormModal(props: {
           </Button>
         </View>
 
-        <Scroll class="max-h-[480px] px-5 py-4">
+        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[480px] px-5 py-4"}>
           <View class="gap-3">
             <Text
               testID="savings-goal-intro"
@@ -340,7 +341,7 @@ export function SavingsGoalFormModal(props: {
           </View>
         </Scroll>
 
-        <View class="px-5 py-3 border-t border-border flex-row items-center justify-end gap-2">
+        <View class="shrink-0 px-5 py-3 border-t border-border flex-row items-center justify-end gap-2">
           <Button
             disabled={saving()}
             class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
@@ -363,7 +364,7 @@ export function SavingsGoalFormModal(props: {
             </Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

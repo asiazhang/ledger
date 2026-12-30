@@ -1,4 +1,4 @@
-import { cleanup, locale, signal, Text, View } from "nsh";
+import { cleanup, locale, Scroll, signal, Text, View } from "nsh";
 import { Button, Switch, Tab, Tabs } from "nsh/base";
 import { LedgerPension, LedgerSavingsGoal } from "../../api";
 import {
@@ -484,8 +484,8 @@ export function PensionSetupView() {
 
   return (
     <View testID="pension-setup-wizard" class="flex-1 min-h-0 gap-3">
-      <View class="flex-row items-center justify-between gap-2">
-        <View class="flex-row items-center gap-2">
+      <View class="flex-row flex-wrap items-center justify-between gap-2">
+        <View class="flex-row flex-wrap items-center gap-2 min-w-0">
           <Button
             testID="pension-wizard-back"
             class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
@@ -520,39 +520,41 @@ export function PensionSetupView() {
         </Button>
       </View>
 
-      <Tabs
-        orientation="horizontal"
-        accessibilityLabel={t("common.nav.pensionSetup")}
-        class="flex-row items-center gap-1 border-b border-border"
-        indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
-      >
-        <Each of={[1, 2, 3, 4] as const} key={(s) => String(s)}>
-          {(step) => {
-            const selected = () => currentStep() === step();
-            return (
-              <Tab
-                testID={`pension-wizard-step-tab-${step()}`}
-                selected={selected()}
-                class={`h-8 px-3 rounded-t-[6px] items-center justify-center ${
-                  selected() ? "" : "hover:bg-accent/60"
-                }`}
-                onPress={() => {
-                  currentStep.set(step());
-                  void refreshPreview();
-                }}
-              >
-                <Text
-                  class={`text-[12px] ${
-                    selected() ? "font-semibold text-primary" : "text-muted-foreground"
+      <Scroll horizontal scrollbar={false} class="w-full min-w-0 border-b border-border">
+        <Tabs
+          orientation="horizontal"
+          accessibilityLabel={t("common.nav.pensionSetup")}
+          class="flex-row items-center gap-1"
+          indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+        >
+          <Each of={[1, 2, 3, 4] as const} key={(s) => String(s)}>
+            {(step) => {
+              const selected = () => currentStep() === step();
+              return (
+                <Tab
+                  testID={`pension-wizard-step-tab-${step()}`}
+                  selected={selected()}
+                  class={`h-8 px-3 rounded-t-[6px] shrink-0 items-center justify-center ${
+                    selected() ? "" : "hover:bg-accent/60"
                   }`}
+                  onPress={() => {
+                    currentStep.set(step());
+                    void refreshPreview();
+                  }}
                 >
-                  {step()}. {t(`pension.wizard.step${step()}Title`)}
-                </Text>
-              </Tab>
-            );
-          }}
-        </Each>
-      </Tabs>
+                  <Text
+                    class={`text-[12px] whitespace-nowrap ${
+                      selected() ? "font-semibold text-primary" : "text-muted-foreground"
+                    }`}
+                  >
+                    {step()}. {t(`pension.wizard.step${step()}Title`)}
+                  </Text>
+                </Tab>
+              );
+            }}
+          </Each>
+        </Tabs>
+      </Scroll>
 
       <If when={loading()}>
         <Text class="text-[13px] text-muted-foreground">{t("common.loading")}</Text>

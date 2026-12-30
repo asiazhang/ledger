@@ -4,6 +4,7 @@ import { LedgerPolicy } from "../../api";
 import {
   AppDialog,
   Field,
+  ModalCard,
   MoneyInput,
   ScrollableDataTable,
   SingleSelect,
@@ -423,7 +424,7 @@ export function PoliciesView() {
         open={formOpen}
         onOpenChange={(next) => formOpen.set(next)}
       >
-        <View class="w-[520px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="policy-form-modal-card" width={520} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {editing() ? t("policies.editTitle") : t("policies.createTitle")}
           </Text>
@@ -530,7 +531,7 @@ export function PoliciesView() {
               <Text class="text-[12px] text-primary-foreground">{t("common.save")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -540,7 +541,7 @@ export function PoliciesView() {
           if (!next) deleting.set(null);
         }}
       >
-        <View class="w-[380px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="policy-delete-dialog-card" width={380} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">{t("common.delete")}</Text>
           <Text class="text-[13px] text-foreground">{t("policies.deleteConfirm")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
@@ -560,7 +561,7 @@ export function PoliciesView() {
               <Text class="text-[12px] text-destructive-foreground">{t("common.delete")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );

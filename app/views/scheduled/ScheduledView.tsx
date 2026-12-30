@@ -296,11 +296,11 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
 
   return (
     <View testID={`scheduled-view-${activeTab()}`} class="flex-1 min-h-0 gap-3">
-      <View class="flex-row items-center justify-between gap-2">
+      <View class="flex-row flex-wrap items-center justify-between gap-2">
         <Text class="text-[16px] font-semibold text-foreground">
           {t(`scheduled.tab.${activeTab()}`)}
         </Text>
-        <View class="flex-row items-center gap-2">
+        <View class="flex-row flex-wrap items-center gap-2">
           <AutoExecStatusIcon />
           <Button
             testID="scheduled-create-btn"
@@ -317,8 +317,8 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       </View>
 
       <If when={loadError() !== null}>
-        <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 flex-row items-center justify-between">
-          <Text class="text-[12px] text-warning flex-1">{loadError()}</Text>
+        <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 flex-row flex-wrap items-center justify-between gap-2">
+          <Text class="text-[12px] text-warning flex-1 min-w-[140px]">{loadError()}</Text>
           <Button
             class="h-7 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {

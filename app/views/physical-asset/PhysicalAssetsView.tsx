@@ -4,6 +4,7 @@ import { LedgerPhysicalAsset } from "../../api";
 import {
   AppDialog,
   Field,
+  ModalCard,
   MoneyInput,
   ScrollableDataTable,
   SingleSelect,
@@ -452,7 +453,7 @@ export function PhysicalAssetsView() {
         open={formOpen}
         onOpenChange={(next) => formOpen.set(next)}
       >
-        <View class="w-[460px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="physical-asset-form-modal-card" width={460} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {editing() ? t("physicalAssets.actions.edit") : t("physicalAssets.newButton")}
           </Text>
@@ -533,7 +534,7 @@ export function PhysicalAssetsView() {
               <Text class="text-[12px] text-primary-foreground">{t("common.save")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -543,7 +544,11 @@ export function PhysicalAssetsView() {
           if (!next) valTarget.set(null);
         }}
       >
-        <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard
+          testID="physical-asset-valuation-dialog-card"
+          width={420}
+          contentClass="p-5 gap-3"
+        >
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("physicalAssets.actions.updateValuation")}
           </Text>
@@ -584,7 +589,7 @@ export function PhysicalAssetsView() {
               <Text class="text-[12px] text-primary-foreground">{t("common.save")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -594,7 +599,7 @@ export function PhysicalAssetsView() {
           if (!next) disposeTarget.set(null);
         }}
       >
-        <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="physical-asset-dispose-dialog-card" width={420} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("physicalAssets.actions.dispose")}
           </Text>
@@ -635,7 +640,7 @@ export function PhysicalAssetsView() {
               <Text class="text-[12px] text-primary-foreground">{t("common.save")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -645,7 +650,7 @@ export function PhysicalAssetsView() {
           if (!next) deleteTarget.set(null);
         }}
       >
-        <View class="w-[380px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="physical-asset-delete-dialog-card" width={380} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">{t("common.delete")}</Text>
           <Text class="text-[13px] text-foreground">{t("physicalAssets.deleteConfirm")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
@@ -665,7 +670,7 @@ export function PhysicalAssetsView() {
               <Text class="text-[12px] text-destructive-foreground">{t("common.delete")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );
