@@ -1,5 +1,5 @@
 import { locale, Scroll, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Button, Tab, Tabs } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../money";
@@ -97,12 +97,13 @@ function NavRow(props: {
   const key = () => props.shortcutMap().get(props.name) ?? null;
 
   return (
-    <Button
+    <Tab
       testID={`nav-item-${props.name}`}
       accessibilityLabel={viewLabel(props.name)}
-      class={`h-8 rounded-[8px] flex-row items-center ${
+      selected={isActive()}
+      class={`h-8 rounded-[8px] flex-row items-center transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
         props.collapsed() ? "w-full justify-center px-0" : "w-full justify-between px-2.5 gap-2"
-      } ${isActive() ? "bg-accent" : "hover:bg-accent/60"}`}
+      } ${isActive() ? "bg-accent/60" : "hover:bg-accent/40"}`}
       onPress={() => {
         navigate(props.name);
       }}
@@ -145,7 +146,7 @@ function NavRow(props: {
           </Text>
         </If>
       </If>
-    </Button>
+    </Tab>
   );
 }
 
@@ -237,7 +238,12 @@ export function Sidebar() {
       </If>
 
       <Scroll class="flex-1 min-h-0 px-2 py-2.5">
-        <View class={collapsed() ? "gap-2" : "gap-3"}>
+        <Tabs
+          orientation="vertical"
+          accessibilityLabel={t("common.app.name")}
+          class={collapsed() ? "gap-2" : "gap-3"}
+          indicatorClass="-left-1 w-[2px] rounded-full bg-primary"
+        >
           <View class="gap-0.5">
             <NavRow name={FIRST_VIEW} collapsed={collapsed} shortcutMap={shortcutMap} />
           </View>
@@ -325,7 +331,7 @@ export function Sidebar() {
             <NavRow name={PENULTIMATE_VIEW} collapsed={collapsed} shortcutMap={shortcutMap} />
             <NavRow name={LAST_VIEW} collapsed={collapsed} shortcutMap={shortcutMap} />
           </View>
-        </View>
+        </Tabs>
       </Scroll>
 
       <View class={`p-2 border-t border-border/60 ${collapsed() ? "items-center" : ""}`}>
