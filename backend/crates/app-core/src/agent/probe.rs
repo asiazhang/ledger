@@ -31,6 +31,20 @@ pub fn probe_provider_with_env(
     path_var: Option<&OsStr>,
     home_dir: Option<&Path>,
 ) -> ProviderStatus {
+    probe_provider_with_common_dirs(
+        provider,
+        custom_path,
+        path_var,
+        &common_install_dirs(home_dir),
+    )
+}
+
+fn probe_provider_with_common_dirs(
+    provider: AgentProvider,
+    custom_path: Option<&Path>,
+    path_var: Option<&OsStr>,
+    common_dirs: &[PathBuf],
+) -> ProviderStatus {
     if let Some(custom) = custom_path {
         if custom.as_os_str().is_empty() {
             return missing_status(
@@ -76,8 +90,8 @@ pub fn probe_provider_with_env(
         }
     }
 
-    for dir in common_install_dirs(home_dir) {
-        if let Some(found) = find_executable_in_dir(&dir, binary) {
+    for dir in common_dirs {
+        if let Some(found) = find_executable_in_dir(dir, binary) {
             return ProviderStatus {
                 provider,
                 availability: AgentAvailability::Available,
@@ -330,11 +344,11 @@ mod tests {
         fs::create_dir_all(&path_dir).unwrap();
         let non_exec = path_dir.join("claude");
         fs::write(&non_exec, "not executable").unwrap();
-        let status = probe_provider_with_env(
+        let status = probe_provider_with_common_dirs(
             AgentProvider::Claude,
             None,
             Some(path_dir.as_os_str()),
-            Some(&root.join("empty-home")),
+            &[],
         );
         assert_eq!(status.availability, AgentAvailability::Missing);
         let _ = fs::remove_dir_all(&root);
