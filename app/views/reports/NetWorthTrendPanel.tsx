@@ -4,6 +4,7 @@ import { Grid, Line, Plot, PlotAxis, PlotLabel } from "nsh/base/plot";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../../money";
 import { baseCurrency, currencyByCode } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import { PlotKpiCell, PlotLegendDot, PlotTooltipCard } from "../../components/PlotParts";
 import {
   axisAmountFormatter,
@@ -243,7 +244,11 @@ export function NetWorthTrendPanel(props: {
             }}
             tooltipContent={renderTooltip()}
             tooltipPlacement="pointer"
-            style={{ height: 280, marginLeft: 56, marginRight: 20, marginBottom: 28 }}
+            style={
+              isPhoneTier()
+                ? { height: 280, marginLeft: 44, marginRight: 10, marginBottom: 24 }
+                : { height: 280, marginLeft: 56, marginRight: 20, marginBottom: 28 }
+            }
           >
             <Grid y={yTicks()} style={{ stroke: chartPalette().grid, strokeWidth: 1 }} />
             <If when={anchorPoint() !== null}>
@@ -304,7 +309,7 @@ export function NetWorthTrendPanel(props: {
               tickValues={yTicks()}
               format={axisAmountFormatter(amountPrivacyEnabled())}
               labelStyle={{
-                width: 52,
+                width: isPhoneTier() ? 40 : 52,
                 paddingRight: 6,
                 textAlign: "right",
                 fontSize: 11,

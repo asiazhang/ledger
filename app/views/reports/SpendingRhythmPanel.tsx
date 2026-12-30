@@ -202,7 +202,11 @@ export function SpendingRhythmPanel(props: {
               }}
               tooltipContent={renderTooltip()}
               tooltipPlacement="pointer"
-              style={{ height: 200, marginLeft: 56, marginRight: 16, marginBottom: 26 }}
+              style={
+                isPhoneTier()
+                  ? { height: 200, marginLeft: 44, marginRight: 8, marginBottom: 24 }
+                  : { height: 200, marginLeft: 56, marginRight: 16, marginBottom: 26 }
+              }
             >
               <Grid y={yTicks()} style={{ stroke: chartPalette().grid, strokeWidth: 1 }} />
               <Bar
@@ -215,7 +219,7 @@ export function SpendingRhythmPanel(props: {
                 tickValues={yTicks()}
                 format={axisAmountFormatter(amountPrivacyEnabled())}
                 labelStyle={{
-                  width: 52,
+                  width: isPhoneTier() ? 40 : 52,
                   paddingRight: 6,
                   textAlign: "right",
                   fontSize: 11,

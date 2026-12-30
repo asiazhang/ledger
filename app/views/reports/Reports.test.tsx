@@ -718,6 +718,113 @@ test("BalanceSheetTab shows error and recovers on retry", async () => {
   expect(app.texts("id:balance-sheet-net-worth").join(" ")).toContain("¥");
 });
 
+test("CashFlowSankeyPanel degrades to horizontal share bars on 360px phone and restores Sankey on 600px tablet", async () => {
+  resetAllState();
+  const mock = createMockReportsBackend();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 360,
+    height: 780,
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.press("id:mobile-menu-btn");
+  await app.waitFor("id:mobile-nav-item-reports");
+  await app.press("id:mobile-nav-item-reports");
+  await app.waitFor("id:view-reports");
+  await app.waitFor("id:cash-flow-sankey-card");
+
+  await app.waitFor("id:sankey-mobile-bars");
+  expect(app.shows("id:cash-flow-sankey-plot")).toBe(false);
+
+  const phoneCard = app.layout("id:cash-flow-sankey-card");
+  expect(phoneCard).not.toBe(null);
+  expect(phoneCard!.x + phoneCard!.width).toBeLessThanOrEqual(360);
+
+  const phoneBars = app.layout("id:sankey-mobile-bars");
+  expect(phoneBars).not.toBe(null);
+  expect(phoneBars!.x + phoneBars!.width).toBeLessThanOrEqual(phoneCard!.x + phoneCard!.width);
+
+  const salaryRow = app.layout("id:sankey-node-in_salary");
+  expect(salaryRow).not.toBe(null);
+  expect(salaryRow!.x + salaryRow!.width).toBeLessThanOrEqual(phoneCard!.x + phoneCard!.width);
+  const salaryText = app.texts("id:sankey-node-in_salary").join(" ");
+  expect(salaryText).toContain("工资薪金");
+  expect(salaryText).toContain("¥");
+  expect(salaryText).toContain("%");
+
+  const divRow = app.layout("id:sankey-node-in_div");
+  expect(divRow).not.toBe(null);
+  expect(divRow!.x + divRow!.width).toBeLessThanOrEqual(360);
+
+  const monthlyPlot = app.layout("id:monthly-bar-plot");
+  expect(monthlyPlot).not.toBe(null);
+  expect(monthlyPlot!.x + monthlyPlot!.width).toBeLessThanOrEqual(360);
+  expect(monthlyPlot!.width).toBeGreaterThanOrEqual(245);
+
+  const savingsPlot = app.layout("id:savings-rate-plot");
+  expect(savingsPlot).not.toBe(null);
+  expect(savingsPlot!.x + savingsPlot!.width).toBeLessThanOrEqual(360);
+  expect(savingsPlot!.width).toBeGreaterThanOrEqual(210);
+
+  const fixedPlot = app.layout("id:fixed-vs-variable-plot");
+  expect(fixedPlot).not.toBe(null);
+  expect(fixedPlot!.x + fixedPlot!.width).toBeLessThanOrEqual(360);
+  expect(fixedPlot!.width).toBeGreaterThanOrEqual(245);
+
+  await app.press("id:mobile-privacy-btn");
+  await app.waitUntil(() =>
+    app.texts("id:sankey-node-in_salary").join(" ").includes(AMOUNT_PRIVACY_MASK),
+  );
+  await app.press("id:mobile-privacy-btn");
+  await app.waitUntil(() => app.texts("id:sankey-node-in_salary").join(" ").includes("¥"));
+
+  await app.setViewport(600, 900);
+  await app.waitFor("id:cash-flow-sankey-plot");
+  expect(app.shows("id:sankey-mobile-bars")).toBe(false);
+
+  const tabletCard = app.layout("id:cash-flow-sankey-card");
+  expect(tabletCard).not.toBe(null);
+  expect(tabletCard!.x + tabletCard!.width).toBeLessThanOrEqual(600);
+  const tabletPlot = app.layout("id:cash-flow-sankey-plot");
+  expect(tabletPlot).not.toBe(null);
+  expect(tabletPlot!.x + tabletPlot!.width).toBeLessThanOrEqual(600);
+  expect(tabletPlot!.width).toBeGreaterThanOrEqual(380);
+
+  await app.press("id:sankey-node-in_div");
+  await app.waitFor("id:view-investments");
+
+  await app.press("id:mobile-menu-btn");
+  await app.waitFor("id:mobile-nav-item-reports");
+  await app.press("id:mobile-nav-item-reports");
+  await app.waitFor("id:reports-tab-breakdown");
+  await app.press("id:reports-tab-breakdown");
+  await app.waitFor("id:category-bar-plot");
+
+  await app.setViewport(360, 780);
+  await app.waitUntil(() => {
+    const cat = app.layout("id:category-bar-plot");
+    return cat !== null && cat.x + cat.width <= 360;
+  });
+  const catPhone = app.layout("id:category-bar-plot");
+  expect(catPhone!.x + catPhone!.width).toBeLessThanOrEqual(360);
+  expect(catPhone!.width).toBeGreaterThanOrEqual(220);
+  const rhythmPhone = app.layout("id:rhythm-weekday-plot");
+  expect(rhythmPhone).not.toBe(null);
+  expect(rhythmPhone!.x + rhythmPhone!.width).toBeLessThanOrEqual(360);
+  expect(rhythmPhone!.width).toBeGreaterThanOrEqual(245);
+
+  await app.press("id:reports-tab-balanceSheet");
+  await app.waitFor("id:net-worth-trend-plot");
+  const nwPhone = app.layout("id:net-worth-trend-plot");
+  expect(nwPhone).not.toBe(null);
+  expect(nwPhone!.x + nwPhone!.width).toBeLessThanOrEqual(360);
+  expect(nwPhone!.width).toBeGreaterThanOrEqual(245);
+});
+
 test("hand-written report tables adapt cleanly at 360x780 phone and 600x900 tablet portrait without horizontal overflow", async () => {
   resetAllState();
   const mock = createMockReportsBackend();
