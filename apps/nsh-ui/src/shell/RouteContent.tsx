@@ -1,9 +1,9 @@
 import { computed, View } from "nsh";
-import { BudgetView } from "../budget/BudgetView";
-import { CrossBookSummaryView } from "../cross-book/CrossBookSummaryView";
-import { DashboardView } from "../dashboard/DashboardView";
-import { InvestmentsView } from "../investment/InvestmentsView";
-import { SavingsGoalsView } from "../savings-goal/SavingsGoalsView";
+import { BudgetView } from "../views/budget/BudgetView";
+import { CrossBookSummaryView } from "../views/cross-book/CrossBookSummaryView";
+import { DashboardView } from "../views/dashboard/DashboardView";
+import { InvestmentsView } from "../views/investment/InvestmentsView";
+import { SavingsGoalsView } from "../views/savings-goal/SavingsGoalsView";
 import type { RouteName } from "../state/router";
 import { AccountsView } from "../views/accounts/AccountsView";
 import { AiWorkbenchView } from "../views/ai/AiWorkbenchView";

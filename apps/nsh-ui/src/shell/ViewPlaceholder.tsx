@@ -17,7 +17,7 @@ import {
   referenceVersion,
   refreshReferenceData,
 } from "../state/referenceStore";
-import { ReportsView } from "../reports/ReportsView";
+import { ReportsView } from "../views/reports/ReportsView";
 import { viewLabel, type RouteName } from "../state/router";
 import { activeGranularity, lastShortcutAction, pageIndex, periodOffset } from "../state/shortcuts";
 import { toastInfo } from "../state/toast";

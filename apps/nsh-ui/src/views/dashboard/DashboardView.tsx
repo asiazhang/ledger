@@ -1,0 +1,1007 @@
+import { cleanup, Scroll, Text, View } from "nsh";
+import { Button } from "nsh/base";
+import { currentLocale, t } from "../../i18n";
+import {
+  AMOUNT_PRIVACY_MASK,
+  amountPrivacyEnabled,
+  formatAmount,
+  formatPercentValue,
+} from "../../money";
+import { defaultCurrency } from "../../state/appStore";
+import { isFeatureClosed } from "../../state/featureToggles";
+import { currencyByCode } from "../../state/referenceStore";
+import { navigate } from "../../state/router";
+import {
+  DashboardCard,
+  DrillLink,
+  InfoTip,
+  ProgressBar,
+  SlotAlert,
+  SlotSkeleton,
+  StageBadge,
+} from "./DashboardParts";
+import { NetWorthMiniTrend } from "./NetWorthMiniTrend";
+import { PortfolioStatsCards } from "./PortfolioStatsCards";
+import {
+  computeBudgetMetrics,
+  computeFreedomProgress,
+  computeFreedomStage,
+  computeMonthlyMetrics,
+  scheduledKindLabelKey,
+  scheduledTabByKind,
+} from "./dashboardHelpers";
+import { createDashboardController } from "./useDashboardData";
+
+export function DashboardView() {
+  const controller = createDashboardController();
+  const dispose = controller.start();
+  cleanup(dispose);
+
+  const masked = () => amountPrivacyEnabled();
+  const range = () => controller.currentMonthRange();
+  const overviewData = () => controller.overview.data();
+  const sheetData = () => controller.sheet.data();
+  const budgetData = () => controller.budget.data();
+  const freedomData = () => controller.freedom.data();
+  const scheduledData = () => controller.scheduled.data();
+  const savingsData = () => controller.savings.data();
+
+  const amountCurrency = () =>
+    currencyByCode(
+      overviewData()?.native_currency ?? freedomData()?.native_currency ?? defaultCurrency(),
+    );
+  const freedomCurrency = () =>
+    freedomData() ? currencyByCode(freedomData()!.native_currency) : undefined;
+  const scheduledCurrency = () =>
+    scheduledData() ? currencyByCode(scheduledData()!.nativeCurrency) : undefined;
+  const savingsCurrency = () =>
+    savingsData()?.nativeCurrency
+      ? currencyByCode(savingsData()!.nativeCurrency)
+      : amountCurrency();
+
+  const monthlyLoaded = () => controller.monthly.data() !== null;
+  const monthlyMetrics = () =>
+    computeMonthlyMetrics(
+      controller.monthly.data()?.month ?? null,
+      controller.prevMonth.data()?.month ?? null,
+    );
+  const showMonthlyPrev = () => monthlyLoaded() && monthlyMetrics().hasPrevData && !masked();
+
+  const budgetMetrics = () => computeBudgetMetrics(budgetData(), masked());
+  const freedomStage = () => computeFreedomStage(freedomData());
+  const freedomProgress = () => computeFreedomProgress(freedomData(), masked());
+  const freedomInfoLines = () => [
+    t("dashboard.freedom.formula"),
+    t("dashboard.freedom.numeratorBreakdown"),
+    t("dashboard.freedom.denominatorBreakdown"),
+    t("dashboard.freedom.extractionRate"),
+  ];
+
+  const monthlyTitle = () => {
+    const now = new Date();
+    const month =
+      currentLocale() === "zh-CN"
+        ? `${now.getMonth() + 1}月`
+        : new Intl.DateTimeFormat("en-US", { month: "short" }).format(now);
+    return t("dashboard.titles.monthlyWithMonth", { month });
+  };
+  const budgetTitle = () => t("dashboard.titles.budgetWithYear", { year: range().year });
+
+  const showDashboardContent = () =>
+    controller.emptyLedgerResolved() && !controller.emptyLedgerIsEmpty();
+  const savingsCardVisible = () => !isFeatureClosed("savingsGoals");
+
+  return (
+    <Scroll class="flex-1 min-h-0">
+      <View testID="dashboard-view" class="w-full gap-4 pb-6">
+        <If when={!controller.emptyLedgerResolved()}>
+          <SlotSkeleton testID="dashboard-empty-ledger-skeleton" rows={3} />
+        </If>
+
+        <If when={controller.emptyLedgerResolved() && controller.emptyLedgerIsEmpty()}>
+          <View
+            testID="empty-ledger-guide"
+            class="rounded-[12px] border border-border bg-card p-5 gap-3"
+          >
+            <Text class="text-[16px] font-semibold text-card-foreground">
+              {t("dashboard.emptyGuide.title")}
+            </Text>
+            <Text class="text-[12px] text-muted-foreground">{t("dashboard.emptyGuide.hint")}</Text>
+            <View class="flex-row flex-wrap items-center gap-3">
+              <Button
+                testID="empty-guide-create-account"
+                class="h-9 px-4 rounded-[8px] bg-primary items-center justify-center hover:opacity-90"
+                onPress={() => {
+                  navigate("accounts");
+                }}
+              >
+                <Text class="text-[13px] font-medium text-primary-foreground">
+                  {t("dashboard.emptyGuide.createAccount")}
+                </Text>
+              </Button>
+              <Button
+                testID="empty-guide-create-transaction"
+                class="h-9 px-4 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                onPress={() => {
+                  navigate("transactions");
+                }}
+              >
+                <Text class="text-[13px] font-medium text-secondary-foreground">
+                  {t("dashboard.emptyGuide.createTransaction")}
+                </Text>
+              </Button>
+            </View>
+          </View>
+        </If>
+
+        <If when={showDashboardContent()}>
+          <View class="gap-4">
+            <View class="flex-row flex-wrap gap-4 items-stretch">
+              <View class="flex-1 min-w-[260px]">
+                <DashboardCard
+                  testID="net-worth-card"
+                  class="flex-1"
+                  title={
+                    <>
+                      <Text class="text-[14px] font-semibold text-card-foreground">
+                        {t("dashboard.netWorth.label")}
+                      </Text>
+                      <InfoTip
+                        name="net-worth"
+                        text={t("dashboard.netWorth.tooltip")}
+                        ariaLabel={t("dashboard.netWorth.tooltipAria")}
+                        testID="net-worth-info"
+                      />
+                    </>
+                  }
+                  extra={
+                    <DrillLink
+                      testID="net-worth-view-accounts"
+                      label={t("dashboard.drill.viewAccounts")}
+                      onPress={() => {
+                        navigate("accounts");
+                      }}
+                    />
+                  }
+                >
+                  <If when={controller.overview.loading() && overviewData() === null}>
+                    <SlotSkeleton testID="net-worth-skeleton" rows={2} />
+                  </If>
+
+                  <If when={overviewData() !== null}>
+                    <View class="gap-2">
+                      <Text
+                        testID="net-worth-value"
+                        class={`text-[28px] font-bold tabular-nums ${
+                          !masked() && overviewData()!.net_worth_cents < 0
+                            ? "text-destructive"
+                            : "text-card-foreground"
+                        }`}
+                      >
+                        {formatAmount(
+                          overviewData()!.net_worth_cents,
+                          currencyByCode(overviewData()!.native_currency),
+                        )}
+                      </Text>
+                      <View
+                        testID="net-worth-legs"
+                        class="flex-row flex-wrap items-center gap-x-4 gap-y-1"
+                      >
+                        <Text class="text-[12px] tabular-nums text-muted-foreground">
+                          {t("reports.netWorthTrend.accounts")}{" "}
+                          {formatAmount(
+                            overviewData()!.accounts_balance_cents,
+                            currencyByCode(overviewData()!.native_currency),
+                          )}
+                        </Text>
+                        <Text class="text-[12px] tabular-nums text-muted-foreground">
+                          {t("reports.netWorthTrend.holdings")}{" "}
+                          {formatAmount(
+                            overviewData()!.holdings_market_value_cents,
+                            currencyByCode(overviewData()!.native_currency),
+                          )}
+                        </Text>
+                        <Text class="text-[12px] tabular-nums text-muted-foreground">
+                          {t("reports.netWorthTrend.physicalAssets")}{" "}
+                          {formatAmount(
+                            overviewData()!.physical_assets_value_cents,
+                            currencyByCode(overviewData()!.native_currency),
+                          )}
+                        </Text>
+                      </View>
+                    </View>
+                  </If>
+
+                  <If when={sheetData() !== null}>
+                    <View testID="net-worth-composition" class="flex-row flex-wrap gap-8 pt-1">
+                      <View class="gap-0.5">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("dashboard.netWorthCard.totalAssets")}
+                        </Text>
+                        <Text
+                          testID="net-worth-total-assets"
+                          class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                        >
+                          {formatAmount(
+                            sheetData()!.total_assets_cents,
+                            currencyByCode(sheetData()!.native_currency),
+                          )}
+                        </Text>
+                      </View>
+                      <View class="gap-0.5">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("dashboard.netWorthCard.totalLiabilities")}
+                        </Text>
+                        <Text
+                          testID="net-worth-total-liabilities"
+                          class={`text-[20px] font-semibold tabular-nums ${
+                            !masked() && sheetData()!.total_liabilities_cents > 0
+                              ? "text-destructive"
+                              : "text-card-foreground"
+                          }`}
+                        >
+                          {formatAmount(
+                            sheetData()!.total_liabilities_cents,
+                            currencyByCode(sheetData()!.native_currency),
+                          )}
+                        </Text>
+                      </View>
+                    </View>
+                  </If>
+
+                  <If when={controller.sheet.error() !== null}>
+                    <SlotAlert
+                      message={controller.sheet.error() ?? ""}
+                      onRetry={() => {
+                        void controller.sheet.refresh();
+                      }}
+                      retryTestID="net-worth-sheet-retry"
+                    />
+                  </If>
+
+                  <If when={controller.sheet.error() === null}>
+                    <NetWorthMiniTrend
+                      report={controller.trend.data}
+                      loading={controller.trend.loading}
+                      error={controller.trend.error}
+                      onRetry={() => {
+                        void controller.trend.refresh();
+                      }}
+                    />
+                  </If>
+
+                  <If when={controller.overview.error() !== null}>
+                    <SlotAlert
+                      message={controller.overview.error() ?? ""}
+                      onRetry={() => {
+                        void controller.overview.refresh();
+                      }}
+                      retryTestID="net-worth-overview-retry"
+                    />
+                  </If>
+                </DashboardCard>
+              </View>
+
+              <View class="flex-1 min-w-[260px] gap-4">
+                <DashboardCard
+                  testID="monthly-card"
+                  class="flex-1"
+                  bodyClass="flex-1 justify-center"
+                  title={
+                    <>
+                      <Text
+                        testID="monthly-card-title"
+                        class="text-[14px] font-semibold text-card-foreground"
+                      >
+                        {monthlyTitle()}
+                      </Text>
+                      <InfoTip
+                        name="monthly"
+                        text={t("dashboard.monthly.noteTip")}
+                        ariaLabel={t("dashboard.monthly.noteTipAria")}
+                        testID="monthly-info"
+                      />
+                    </>
+                  }
+                  extra={
+                    <DrillLink
+                      testID="monthly-view-transactions"
+                      label={t("dashboard.drill.viewTransactions")}
+                      onPress={() => {
+                        const current = range();
+                        navigate("transactions", {
+                          dateFrom: current.dateFrom,
+                          dateTo: current.dateTo,
+                        });
+                      }}
+                    />
+                  }
+                >
+                  <If when={controller.monthly.loading() && !monthlyLoaded()}>
+                    <SlotSkeleton testID="monthly-skeleton" rows={3} />
+                  </If>
+
+                  <If when={controller.monthly.error() !== null}>
+                    <SlotAlert
+                      message={controller.monthly.error() ?? ""}
+                      onRetry={() => {
+                        void controller.monthly.refresh();
+                      }}
+                      retryTestID="monthly-retry"
+                    />
+                  </If>
+
+                  <View class="flex-row flex-wrap gap-4">
+                    <View class="flex-1 min-w-[112px] gap-1">
+                      <View class="min-h-[20px] flex-row items-center gap-1">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("dashboard.monthly.income")}
+                        </Text>
+                      </View>
+                      <Text
+                        testID="monthly-income-value"
+                        class={`text-[20px] font-semibold tabular-nums ${
+                          !masked() && monthlyLoaded() && monthlyMetrics().incomeCents > 0
+                            ? "text-success"
+                            : "text-card-foreground"
+                        }`}
+                      >
+                        {monthlyLoaded()
+                          ? formatAmount(monthlyMetrics().incomeCents, amountCurrency())
+                          : "—"}
+                      </Text>
+                      <If when={showMonthlyPrev()}>
+                        <Text
+                          testID="monthly-income-vs-prev"
+                          class="text-[12px] tabular-nums text-muted-foreground"
+                        >
+                          {t("dashboard.monthlyPrev.vsPrevMonth", {
+                            amount: formatAmount(
+                              monthlyMetrics().incomeDeltaCents,
+                              amountCurrency(),
+                            ),
+                          })}
+                        </Text>
+                      </If>
+                    </View>
+
+                    <View class="flex-1 min-w-[112px] gap-1">
+                      <View class="min-h-[20px] flex-row items-center gap-1">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("dashboard.monthly.netExpense")}
+                        </Text>
+                      </View>
+                      <Text
+                        testID="monthly-net-expense-value"
+                        class={`text-[20px] font-semibold tabular-nums ${
+                          !masked() && monthlyLoaded() && monthlyMetrics().netExpenseCents > 0
+                            ? "text-destructive"
+                            : "text-card-foreground"
+                        }`}
+                      >
+                        {monthlyLoaded()
+                          ? formatAmount(monthlyMetrics().netExpenseCents, amountCurrency())
+                          : "—"}
+                      </Text>
+                      <If when={showMonthlyPrev()}>
+                        <Text
+                          testID="monthly-net-expense-vs-prev"
+                          class="text-[12px] tabular-nums text-muted-foreground"
+                        >
+                          {t("dashboard.monthlyPrev.vsPrevMonth", {
+                            amount: formatAmount(
+                              monthlyMetrics().netExpenseDeltaCents,
+                              amountCurrency(),
+                            ),
+                          })}
+                        </Text>
+                      </If>
+                    </View>
+
+                    <View class="flex-1 min-w-[112px] gap-1">
+                      <View class="min-h-[20px] flex-row items-center gap-1">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("dashboard.monthly.net")}
+                        </Text>
+                      </View>
+                      <Text
+                        testID="monthly-net-value"
+                        class={`text-[20px] font-bold tabular-nums ${
+                          !masked() && monthlyLoaded()
+                            ? monthlyMetrics().balanceCents > 0
+                              ? "text-success"
+                              : monthlyMetrics().balanceCents < 0
+                                ? "text-destructive"
+                                : "text-card-foreground"
+                            : "text-card-foreground"
+                        }`}
+                      >
+                        {monthlyLoaded()
+                          ? formatAmount(monthlyMetrics().balanceCents, amountCurrency())
+                          : "—"}
+                      </Text>
+                      <If when={showMonthlyPrev()}>
+                        <Text
+                          testID="monthly-net-vs-prev"
+                          class="text-[12px] tabular-nums text-muted-foreground"
+                        >
+                          {t("dashboard.monthlyPrev.vsPrevMonth", {
+                            amount: formatAmount(
+                              monthlyMetrics().balanceDeltaCents,
+                              amountCurrency(),
+                            ),
+                          })}
+                        </Text>
+                      </If>
+                    </View>
+                  </View>
+                </DashboardCard>
+
+                <DashboardCard
+                  testID="investment-overview-card"
+                  class="flex-1"
+                  bodyClass="flex-1 justify-center"
+                  title={
+                    <Text class="text-[14px] font-semibold text-card-foreground">
+                      {t("dashboard.investment.title")}
+                    </Text>
+                  }
+                  extra={
+                    <DrillLink
+                      testID="investment-view-investments"
+                      label={t("dashboard.drill.viewInvestments")}
+                      onPress={() => {
+                        navigate("investments");
+                      }}
+                    />
+                  }
+                >
+                  <If
+                    when={
+                      controller.portfolio.loading() && controller.portfolio.rows().length === 0
+                    }
+                  >
+                    <SlotSkeleton testID="investment-skeleton" rows={2} />
+                  </If>
+
+                  <If when={controller.portfolio.error() !== null}>
+                    <SlotAlert
+                      message={controller.portfolio.error() ?? ""}
+                      onRetry={() => {
+                        void controller.portfolio.refresh();
+                      }}
+                      retryTestID="investment-retry"
+                    />
+                  </If>
+
+                  <If when={controller.portfolio.truncated()}>
+                    <Text
+                      testID="dashboard-investment-mapping-truncated"
+                      class="text-[12px] text-muted-foreground"
+                    >
+                      {t("dashboard.investment.mappingTruncated")}
+                    </Text>
+                  </If>
+
+                  <If
+                    when={controller.portfolio.rows().length > 0}
+                    else={
+                      <If
+                        when={
+                          !controller.portfolio.loading() && controller.portfolio.error() === null
+                        }
+                      >
+                        <Text
+                          testID="investment-empty"
+                          class="text-[12px] text-muted-foreground py-2"
+                        >
+                          {t("dashboard.investment.empty")}
+                        </Text>
+                      </If>
+                    }
+                  >
+                    <PortfolioStatsCards
+                      testIdPrefix="dashboard-total-"
+                      marketValue={controller.portfolio.marketValue}
+                      unrealizedPnl={controller.portfolio.unrealizedPnl}
+                      cumulativePnl={controller.portfolio.cumulativePnl}
+                      nativeCurrency={controller.portfolio.nativeCurrency}
+                      onRetry={() => {
+                        void controller.portfolio.refresh();
+                      }}
+                    />
+                  </If>
+                </DashboardCard>
+              </View>
+            </View>
+
+            <View class="flex-row flex-wrap gap-4 items-stretch">
+              <DashboardCard
+                testID="dashboard-budget-card"
+                class="flex-1 min-w-[260px]"
+                title={
+                  <Text class="text-[14px] font-semibold text-card-foreground">
+                    {budgetTitle()}
+                  </Text>
+                }
+                extra={
+                  <>
+                    <If
+                      when={
+                        budgetData() !== null &&
+                        budgetData()!.annual_budget_total_cents > 0 &&
+                        !masked()
+                      }
+                    >
+                      <StageBadge
+                        testID="dashboard-budget-stage"
+                        tone={budgetData()!.over_budget ? "error" : "success"}
+                        label={
+                          budgetData()!.over_budget
+                            ? t("budget.summary.over")
+                            : t("budget.summary.normal")
+                        }
+                      />
+                    </If>
+                    <DrillLink
+                      testID="dashboard-budget-link"
+                      label={t("dashboard.drill.viewBudget")}
+                      onPress={() => {
+                        navigate("budget");
+                      }}
+                    />
+                  </>
+                }
+              >
+                <If when={controller.budget.loading() && budgetData() === null}>
+                  <SlotSkeleton testID="dashboard-budget-skeleton" rows={3} />
+                </If>
+
+                <If when={controller.budget.error() !== null}>
+                  <SlotAlert
+                    message={controller.budget.error() ?? ""}
+                    onRetry={() => {
+                      void controller.budget.refresh();
+                    }}
+                    retryTestID="dashboard-budget-retry"
+                  />
+                </If>
+
+                <If when={budgetMetrics().isZero && !controller.budget.loading()}>
+                  <View testID="dashboard-budget-empty" class="gap-2.5 py-1 items-start">
+                    <Text class="text-[12px] text-muted-foreground">
+                      {t("dashboard.budgetGuide.hint")}
+                    </Text>
+                    <Button
+                      testID="dashboard-budget-empty-setup"
+                      class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center hover:opacity-90"
+                      onPress={() => {
+                        navigate("budget");
+                      }}
+                    >
+                      <Text class="text-[12px] font-medium text-primary-foreground">
+                        {t("dashboard.freedom.goSetupBudget")}
+                      </Text>
+                    </Button>
+                  </View>
+                </If>
+
+                <If when={budgetData() !== null && !budgetMetrics().isZero}>
+                  <View class="gap-2.5">
+                    <View testID="dashboard-budget-numbers" class="flex-row flex-wrap gap-8">
+                      <View class="gap-0.5">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("budget.summary.annualTotal")}
+                        </Text>
+                        <Text
+                          testID="dashboard-budget-total"
+                          class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                        >
+                          {formatAmount(budgetData()!.annual_budget_total_cents, amountCurrency())}
+                        </Text>
+                      </View>
+                      <View class="gap-0.5">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("budget.summary.spent")}
+                        </Text>
+                        <Text
+                          testID="dashboard-budget-spent"
+                          class={`text-[20px] font-semibold tabular-nums ${
+                            !masked() && budgetData()!.over_budget
+                              ? "text-destructive"
+                              : "text-card-foreground"
+                          }`}
+                        >
+                          {formatAmount(budgetData()!.spent_cents, amountCurrency())}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View class="flex-row items-center gap-2">
+                      <ProgressBar
+                        testID="dashboard-budget-progress"
+                        percentage={budgetMetrics().barPercentage}
+                        danger={budgetData()!.over_budget}
+                      />
+                      <Text
+                        testID="dashboard-budget-percentage"
+                        class="text-[12px] tabular-nums text-muted-foreground"
+                      >
+                        {formatPercentValue(budgetMetrics().rawPercentage)}
+                      </Text>
+                    </View>
+
+                    <If when={!masked()}>
+                      <Text
+                        testID="dashboard-budget-remaining"
+                        class={`text-[12px] tabular-nums ${
+                          budgetData()!.over_budget ? "text-destructive" : "text-muted-foreground"
+                        }`}
+                      >
+                        {budgetData()!.over_budget
+                          ? t("budget.summary.overBy", {
+                              amount: formatAmount(budgetMetrics().overByCents, amountCurrency()),
+                            })
+                          : t("budget.summary.remaining", {
+                              amount: formatAmount(
+                                budgetMetrics().remainingCents,
+                                amountCurrency(),
+                              ),
+                            })}
+                      </Text>
+                    </If>
+
+                    <Text class="text-[12px] text-muted-foreground">
+                      {t("budget.summary.note")}
+                    </Text>
+                  </View>
+                </If>
+              </DashboardCard>
+
+              <DashboardCard
+                testID="financial-freedom-card"
+                class="flex-1 min-w-[260px]"
+                title={
+                  <>
+                    <Text class="text-[14px] font-semibold text-card-foreground">
+                      {t("dashboard.freedom.title")}
+                    </Text>
+                    <InfoTip
+                      name="financial-freedom"
+                      lines={freedomInfoLines()}
+                      ariaLabel={t("dashboard.freedom.tooltipAria")}
+                      testID="financial-freedom-info"
+                    />
+                  </>
+                }
+                extra={
+                  <If
+                    when={
+                      freedomData() !== null &&
+                      freedomData()!.denominator_cents !== 0 &&
+                      freedomStage() !== null &&
+                      !masked()
+                    }
+                  >
+                    <StageBadge
+                      testID="financial-freedom-stage"
+                      tone={freedomStage()!.tone}
+                      label={t(freedomStage()!.labelKey)}
+                    />
+                  </If>
+                }
+              >
+                <If when={controller.freedom.loading() && freedomData() === null}>
+                  <SlotSkeleton testID="financial-freedom-skeleton" rows={3} />
+                </If>
+
+                <If when={controller.freedom.error() !== null}>
+                  <SlotAlert
+                    message={controller.freedom.error() ?? ""}
+                    onRetry={() => {
+                      void controller.freedom.refresh();
+                    }}
+                    retryTestID="financial-freedom-retry"
+                  />
+                </If>
+
+                <If when={freedomData() !== null && freedomData()!.denominator_cents === 0}>
+                  <Text
+                    testID="financial-freedom-zero-hint"
+                    class="text-[12px] text-muted-foreground py-1"
+                  >
+                    {t("dashboard.freedom.zeroDenominator")}
+                  </Text>
+                </If>
+
+                <If
+                  when={
+                    freedomData() !== null &&
+                    freedomData()!.denominator_cents !== 0 &&
+                    freedomStage() !== null
+                  }
+                >
+                  <View class="gap-2">
+                    <Text
+                      testID="financial-freedom-ratio"
+                      class={`text-[28px] font-bold tabular-nums ${
+                        !masked() ? "text-primary" : "text-card-foreground"
+                      }`}
+                    >
+                      {formatPercentValue(freedomData()!.ratio)}
+                    </Text>
+                    <ProgressBar
+                      testID="financial-freedom-progress"
+                      percentage={freedomProgress()}
+                    />
+                    <Text class="text-[12px] tabular-nums text-muted-foreground">
+                      {t("dashboard.freedom.numeratorLabel", {
+                        amount: formatAmount(freedomData()!.numerator_cents, freedomCurrency()),
+                      })}
+                      {" · "}
+                      {t("dashboard.freedom.denominatorLabel", {
+                        amount: formatAmount(freedomData()!.denominator_cents, freedomCurrency()),
+                      })}
+                    </Text>
+                    <Text
+                      testID="financial-freedom-coverage"
+                      class="text-[12px] tabular-nums text-muted-foreground"
+                    >
+                      {t("dashboard.freedom.coverageYears", {
+                        years: masked() ? AMOUNT_PRIVACY_MASK : freedomData()!.coverage_years,
+                      })}
+                    </Text>
+                  </View>
+                </If>
+              </DashboardCard>
+            </View>
+
+            <View class="flex-row flex-wrap gap-4 items-stretch">
+              <DashboardCard
+                testID="dashboard-scheduled-card"
+                class="flex-1 min-w-[260px]"
+                title={
+                  <Text class="text-[14px] font-semibold text-card-foreground">
+                    {t("dashboard.scheduledReminders.title")}
+                  </Text>
+                }
+                extra={
+                  <DrillLink
+                    testID="dashboard-scheduled-link"
+                    label={t("dashboard.scheduledReminders.viewPlans")}
+                    onPress={() => {
+                      navigate("subscriptions");
+                    }}
+                  />
+                }
+              >
+                <If when={controller.scheduled.loading() && scheduledData() === null}>
+                  <SlotSkeleton testID="dashboard-scheduled-skeleton" rows={3} />
+                </If>
+
+                <If when={controller.scheduled.error() !== null}>
+                  <SlotAlert
+                    message={controller.scheduled.error() ?? ""}
+                    onRetry={() => {
+                      void controller.scheduled.refresh();
+                    }}
+                    retryTestID="dashboard-scheduled-retry"
+                  />
+                </If>
+
+                <If
+                  when={
+                    controller.scheduled.error() === null &&
+                    scheduledData() !== null &&
+                    scheduledData()!.activeCount > 0
+                  }
+                  else={
+                    <If
+                      when={
+                        !controller.scheduled.loading() && controller.scheduled.error() === null
+                      }
+                    >
+                      <Text
+                        testID="dashboard-scheduled-empty"
+                        class="text-[12px] text-muted-foreground py-2"
+                      >
+                        {t("dashboard.scheduledReminders.empty")}
+                      </Text>
+                    </If>
+                  }
+                >
+                  <View class="gap-1.5">
+                    <View class="flex-row items-center gap-2">
+                      <Text class="text-[12px] text-muted-foreground">
+                        {t("dashboard.scheduledReminders.activeCount", {
+                          count: scheduledData()!.activeCount,
+                        })}
+                      </Text>
+                      <If when={scheduledData()!.failedCount > 0}>
+                        <StageBadge
+                          testID="dashboard-scheduled-failed-badge"
+                          tone="error"
+                          label={t("dashboard.scheduledReminders.failedCount", {
+                            count: scheduledData()!.failedCount,
+                          })}
+                        />
+                      </If>
+                    </View>
+
+                    <If when={scheduledData()!.hasActiveSubscriptions}>
+                      <View class="gap-0.5">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("dashboard.scheduledReminders.projectedMonth")}
+                        </Text>
+                        <Text
+                          testID="dashboard-scheduled-projected"
+                          class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                        >
+                          {formatAmount(scheduledData()!.projectedMonthCents, scheduledCurrency())}
+                        </Text>
+                      </View>
+                    </If>
+
+                    <Text
+                      testID="dashboard-scheduled-this-month"
+                      class="text-[12px] tabular-nums text-muted-foreground"
+                    >
+                      {`${t("dashboard.scheduledReminders.thisMonth")} ${formatAmount(
+                        scheduledData()!.thisMonthCents,
+                        scheduledCurrency(),
+                      )}${
+                        scheduledData()!.breakdown.length > 0
+                          ? ` · ${scheduledData()!
+                              .breakdown.map(
+                                (entry) => `${t(scheduledKindLabelKey(entry.kind))} ${entry.count}`,
+                              )
+                              .join(" · ")}`
+                          : ""
+                      }`}
+                    </Text>
+
+                    <Text class="text-[12px] text-muted-foreground pt-1">
+                      {t("dashboard.scheduledReminders.upcomingTitle")}
+                    </Text>
+
+                    <If
+                      when={scheduledData()!.upcoming.length > 0}
+                      else={
+                        <Text
+                          testID="dashboard-scheduled-upcoming-empty"
+                          class="text-[12px] text-muted-foreground"
+                        >
+                          {t("dashboard.scheduledReminders.upcomingEmpty")}
+                        </Text>
+                      }
+                    >
+                      <Each
+                        of={scheduledData()!.upcoming.slice(0, 3)}
+                        key={(occ) => `${occ.planId}-${occ.date}`}
+                      >
+                        {(occ) => {
+                          const item = occ();
+                          const overdue = item.overdueDays > 0;
+                          return (
+                            <Button
+                              testID={`dashboard-scheduled-upcoming-${item.planId}`}
+                              class="items-start py-0.5 rounded-[4px] hover:bg-accent"
+                              onPress={() => {
+                                navigate(scheduledTabByKind(item.kind), {
+                                  focus: item.planId,
+                                });
+                              }}
+                            >
+                              <Text
+                                class={`text-[12px] tabular-nums ${
+                                  overdue ? "text-destructive" : "text-muted-foreground"
+                                }`}
+                              >
+                                {`${item.date} · ${item.note ?? t(scheduledKindLabelKey(item.kind))} ${formatAmount(
+                                  item.amountCents,
+                                  currencyByCode(item.currencyCode),
+                                )}${
+                                  overdue
+                                    ? ` · ${t("scheduled.list.overdueDays", { n: item.overdueDays })}`
+                                    : ""
+                                }`}
+                              </Text>
+                            </Button>
+                          );
+                        }}
+                      </Each>
+                    </If>
+                  </View>
+                </If>
+              </DashboardCard>
+
+              <If when={savingsCardVisible()}>
+                <DashboardCard
+                  testID="dashboard-savings-goals-card"
+                  class="flex-1 min-w-[260px]"
+                  title={
+                    <Text class="text-[14px] font-semibold text-card-foreground">
+                      {t("dashboard.savingsSummary.title")}
+                    </Text>
+                  }
+                  extra={
+                    <DrillLink
+                      testID="dashboard-savings-goals-link"
+                      label={t("dashboard.savingsSummary.viewGoals")}
+                      onPress={() => {
+                        navigate("savingsGoals");
+                      }}
+                    />
+                  }
+                >
+                  <If when={controller.savings.loading() && savingsData() === null}>
+                    <SlotSkeleton testID="dashboard-savings-goals-skeleton" rows={3} />
+                  </If>
+
+                  <If when={controller.savings.error() !== null}>
+                    <SlotAlert
+                      message={controller.savings.error() ?? ""}
+                      onRetry={() => {
+                        void controller.savings.refresh();
+                      }}
+                      retryTestID="dashboard-savings-goals-retry"
+                    />
+                  </If>
+
+                  <If
+                    when={
+                      controller.savings.error() === null &&
+                      savingsData() !== null &&
+                      savingsData()!.activeCount > 0
+                    }
+                    else={
+                      <If
+                        when={!controller.savings.loading() && controller.savings.error() === null}
+                      >
+                        <Text
+                          testID="dashboard-savings-goals-empty"
+                          class="text-[12px] text-muted-foreground py-2"
+                        >
+                          {t("dashboard.savingsSummary.empty")}
+                        </Text>
+                      </If>
+                    }
+                  >
+                    <View class="gap-2">
+                      <Text class="text-[12px] text-muted-foreground">
+                        {t("dashboard.savingsSummary.activeCount", {
+                          count: savingsData()!.activeCount,
+                        })}
+                      </Text>
+                      <Text
+                        testID="dashboard-savings-percent"
+                        class={`text-[20px] font-semibold tabular-nums ${
+                          !masked() ? "text-primary" : "text-card-foreground"
+                        }`}
+                      >
+                        {formatPercentValue(savingsData()!.percent)}
+                      </Text>
+                      <ProgressBar
+                        testID="dashboard-savings-progress"
+                        percentage={savingsData()!.percent}
+                      />
+                      <Text class="text-[12px] tabular-nums text-muted-foreground">
+                        {`${t("dashboard.savingsSummary.saved")} ${formatAmount(
+                          savingsData()!.savedCents,
+                          savingsCurrency(),
+                        )} · ${t("dashboard.savingsSummary.target")} ${formatAmount(
+                          savingsData()!.targetCents,
+                          savingsCurrency(),
+                        )}`}
+                      </Text>
+                    </View>
+                  </If>
+                </DashboardCard>
+              </If>
+            </View>
+          </View>
+        </If>
+      </View>
+    </Scroll>
+  );
+}
