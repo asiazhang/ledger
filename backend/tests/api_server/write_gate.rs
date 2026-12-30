@@ -9,7 +9,7 @@ use tower::ServiceExt;
 
 use ledger_app_core::api_server::{
     ApiState, ApiToken, DEFAULT_WRITE_APPROVAL_TIMEOUT, ExternalAccessSwitch, SessionTokenRegistry,
-    WriteApprovalDecision, WriteApprovalRequest, WriteGate, build_router,
+    SessionWriteMode, WriteApprovalDecision, WriteApprovalRequest, WriteGate, build_router,
 };
 use ledger_infra::db::boot::BootFailureGate;
 use ledger_infra::db::encryption::EncryptionGate;
@@ -276,11 +276,34 @@ fn capture_requests(write_gate: &WriteGate) -> mpsc::UnboundedReceiver<WriteAppr
 }
 
 #[tokio::test]
+async fn session_token_defaults_to_allow_all_and_bypasses_write_gate() {
+    let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
+    session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
+    let initial_accounts = count_active(&conn, "accounts");
+    let tok = session_tokens.issue("sess-default-allow", "book-a");
+
+    let (status, _) = send(
+        &app,
+        req_with_token(
+            "POST",
+            "/api/v1/accounts",
+            &tok,
+            Body::from(r#"{"name":"默认放行账户","type":"cash","currency_code":"CNY"}"#),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(count_active(&conn, "accounts"), initial_accounts + 1);
+    assert_eq!(write_gate.pending_count(), 0);
+}
+
+#[tokio::test]
 async fn session_get_and_batch_dry_run_bypass_write_gate() {
     let (app, conn, _, session_tokens, write_gate) = build_default_app(false);
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let mut rx = capture_requests(&write_gate);
     let tok = session_tokens.issue("sess-dry", "book-a");
+    session_tokens.set_write_mode("sess-dry", SessionWriteMode::Confirm);
 
     let (status, _) = send(
         &app,
@@ -348,6 +371,8 @@ async fn session_real_writes_suspend_redact_and_respect_decisions() {
     let mut rx = capture_requests(&write_gate);
     let tok_a = session_tokens.issue("sess-a", "book-a");
     let tok_b = session_tokens.issue("sess-b", "book-a");
+    session_tokens.set_write_mode("sess-a", SessionWriteMode::Confirm);
+    session_tokens.set_write_mode("sess-b", SessionWriteMode::Confirm);
 
     let create_body = format!(
         r#"{{"name":"现金-{tok_a}","type":"cash","currency_code":"CNY","note":"Bearer inline-secret {TEST_API_TOKEN}"}}"#
@@ -516,6 +541,7 @@ async fn write_gate_timeout_fails_closed_with_coded_403() {
     write_gate.set_timeout(Duration::from_millis(60));
     let mut rx = capture_requests(&write_gate);
     let tok = session_tokens.issue("sess-timeout", "book-a");
+    session_tokens.set_write_mode("sess-timeout", SessionWriteMode::Confirm);
 
     let (status, bytes) = send(
         &app,
@@ -542,6 +568,7 @@ async fn write_gate_cancel_and_revoke_wake_immediately_and_fail_closed() {
     let initial_accounts = count_active(&conn, "accounts");
     let mut rx = capture_requests(&write_gate);
     let tok = session_tokens.issue("sess-cancel", "book-a");
+    session_tokens.set_write_mode("sess-cancel", SessionWriteMode::Confirm);
 
     let app_clone = app.clone();
     let tok_clone = tok.clone();
@@ -624,6 +651,7 @@ async fn write_gate_without_callback_fails_closed_and_external_token_bypasses() 
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let initial_accounts = count_active(&conn, "accounts");
     let tok = session_tokens.issue("sess-nocb", "book-a");
+    session_tokens.set_write_mode("sess-nocb", SessionWriteMode::Confirm);
 
     let (status, bytes) = send(
         &app,
@@ -664,6 +692,7 @@ async fn locked_gate_rejects_session_write_before_write_gate_suspends() {
     session_tokens.set_active_book_fingerprint(Some("book-a".to_owned()));
     let mut rx = capture_requests(&write_gate);
     let tok = session_tokens.issue("sess-locked-write", "book-a");
+    session_tokens.set_write_mode("sess-locked-write", SessionWriteMode::Confirm);
 
     let (status, bytes) = send(
         &app,
@@ -691,6 +720,8 @@ async fn revoke_other_books_wakes_pending_and_batch_allow_preserves_body() {
     let mut rx = capture_requests(&write_gate);
     let tok_a = session_tokens.issue("sess-book-a", "book-a");
     let tok_b = session_tokens.issue("sess-book-b", "book-b");
+    session_tokens.set_write_mode("sess-book-a", SessionWriteMode::Confirm);
+    session_tokens.set_write_mode("sess-book-b", SessionWriteMode::Confirm);
 
     let app_clone = app.clone();
     let tok_clone = tok_a.clone();
