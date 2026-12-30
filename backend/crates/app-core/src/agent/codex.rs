@@ -1351,11 +1351,13 @@ for line in sys.stdin:
         fs::create_dir_all(&cwd).unwrap();
         let log_file = root.join("seen.json");
         let script = format!(
-            r#"import json, sys
+            r#"import json, os, sys
 seen = []
 def save():
-    with open({log_path:?}, "w") as f:
+    tmp_path = {log_path:?} + ".tmp"
+    with open(tmp_path, "w") as f:
         json.dump(seen, f)
+    os.replace(tmp_path, {log_path:?})
 def emit(obj):
     sys.stdout.write(json.dumps(obj) + "\n")
     sys.stdout.flush()
@@ -1474,8 +1476,24 @@ for line in sys.stdin:
         })
         .await;
 
-        let seen: Vec<Value> =
-            serde_json::from_str(&fs::read_to_string(&log_file).unwrap()).unwrap();
+        let seen_cell: Mutex<Option<Vec<Value>>> = Mutex::new(None);
+        wait_until(Duration::from_secs(3), || {
+            let Ok(raw) = fs::read_to_string(&log_file) else {
+                return false;
+            };
+            let Ok(parsed) = serde_json::from_str::<Vec<Value>>(&raw) else {
+                return false;
+            };
+            let ready = parsed
+                .iter()
+                .any(|m| m.get("id") == Some(&json!(100)) && m["error"]["code"] == -32601);
+            if ready {
+                *seen_cell.lock().unwrap() = Some(parsed);
+            }
+            ready
+        })
+        .await;
+        let seen = seen_cell.lock().unwrap().clone().unwrap();
         assert!(
             seen.iter()
                 .any(|m| m.get("method").and_then(Value::as_str) == Some("thread/resume"))

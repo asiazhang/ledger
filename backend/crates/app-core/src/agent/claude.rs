@@ -1240,13 +1240,15 @@ for line in sys.stdin:
         let argv_file = root.join("argv.json");
         let control_log = root.join("controls.json");
         let script = format!(
-            r#"import json, sys
+            r#"import json, os, sys
 with open({argv_path:?}, "w") as f:
     json.dump(sys.argv[1:], f)
 seen_controls = []
 def save_controls():
-    with open({ctrl_path:?}, "w") as f:
+    tmp_path = {ctrl_path:?} + ".tmp"
+    with open(tmp_path, "w") as f:
         json.dump(seen_controls, f)
+    os.replace(tmp_path, {ctrl_path:?})
 def emit(obj):
     sys.stdout.write(json.dumps(obj) + "\n")
     sys.stdout.flush()
@@ -1371,8 +1373,22 @@ for line in sys.stdin:
         assert!(argv.contains(&"resume-id-42".to_string()));
         assert!(!argv.contains(&"--session-id".to_string()));
 
-        let controls: Vec<Value> =
-            serde_json::from_str(&fs::read_to_string(&control_log).unwrap()).unwrap();
+        let controls_cell: Mutex<Option<Vec<Value>>> = Mutex::new(None);
+        wait_until(Duration::from_secs(3), || {
+            let Ok(raw) = fs::read_to_string(&control_log) else {
+                return false;
+            };
+            let Ok(parsed) = serde_json::from_str::<Vec<Value>>(&raw) else {
+                return false;
+            };
+            let ready = parsed.len() >= 3;
+            if ready {
+                *controls_cell.lock().unwrap() = Some(parsed);
+            }
+            ready
+        })
+        .await;
+        let controls = controls_cell.lock().unwrap().clone().unwrap();
         assert_eq!(controls[0]["response"]["response"]["behavior"], "allow");
         assert_eq!(controls[1]["request"]["subtype"], "set_model");
         assert_eq!(controls[1]["request"]["model"], "claude-opus-4");
