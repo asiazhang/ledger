@@ -3,6 +3,7 @@ import { Bar, Grid, Line, Plot, PlotAxis } from "nsh/base/plot";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../../money";
 import { baseCurrency, currencyByCode } from "../../state/referenceStore";
+import { isPhoneTier, isTabletPortraitTier } from "../../state/responsive";
 import { PlotKpiCell, PlotLegendDot, PlotTooltipCard } from "../../components/PlotParts";
 import {
   axisAmountFormatter,
@@ -41,6 +42,8 @@ export function SavingsRatePanel(props: {
   const rateTicks = () => linearTicks(rateDomain(), 4);
 
   const hasNegativeSurplus = () => series().some((p) => p.net_surplus_cents < 0);
+  const sideMargin = () => (isPhoneTier() ? 44 : isTabletPortraitTier() ? 50 : 56);
+  const marginBottom = () => (isPhoneTier() ? 24 : 26);
 
   const plotData = () =>
     series().map((p) => ({
@@ -143,7 +146,12 @@ export function SavingsRatePanel(props: {
             }}
             tooltipContent={renderTooltip()}
             tooltipPlacement="pointer"
-            style={{ height: 240, marginLeft: 56, marginRight: 56, marginBottom: 26 }}
+            style={{
+              height: 240,
+              marginLeft: sideMargin(),
+              marginRight: sideMargin(),
+              marginBottom: marginBottom(),
+            }}
           >
             <Grid y={amountTicks()} style={{ stroke: chartPalette().grid, strokeWidth: 1 }} />
             <If when={amountDomain()[0] < 0 && amountDomain()[1] > 0}>
@@ -167,7 +175,7 @@ export function SavingsRatePanel(props: {
               tickValues={amountTicks()}
               format={axisAmountFormatter(amountPrivacyEnabled())}
               labelStyle={{
-                width: 52,
+                width: sideMargin() - 4,
                 paddingRight: 6,
                 textAlign: "right",
                 fontSize: 11,
@@ -180,7 +188,7 @@ export function SavingsRatePanel(props: {
               tickValues={rateTicks()}
               format={axisRateFormatter(amountPrivacyEnabled())}
               labelStyle={{
-                width: 52,
+                width: sideMargin() - 4,
                 paddingLeft: 6,
                 textAlign: "left",
                 fontSize: 11,

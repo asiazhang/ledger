@@ -4,6 +4,7 @@ import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../../money";
 import { baseCurrency, categories, currencyByCode } from "../../state/referenceStore";
+import { isPhoneTier, isTabletPortraitTier } from "../../state/responsive";
 import { PlotLegendDot, PlotTooltipCard } from "../../components/PlotParts";
 import {
   axisAmountFormatter,
@@ -86,6 +87,9 @@ export function CategoryBreakdownPanel(props: {
   const xDomain = (): [number, number] => [0, xMax()];
   const xTicks = () => linearTicks(xDomain(), 4);
   const chartHeight = () => Math.max(200, Math.max(6, bars().length) * 34);
+  const marginLeft = () => (isPhoneTier() ? 64 : isTabletPortraitTier() ? 80 : 96);
+  const marginRight = () => (isPhoneTier() ? 12 : isTabletPortraitTier() ? 20 : 28);
+  const marginBottom = () => (isPhoneTier() ? 24 : 26);
 
   const handleBarSelect = (bar: CategoryBar | undefined) => {
     if (!bar) return;
@@ -308,7 +312,12 @@ export function CategoryBreakdownPanel(props: {
               }}
               tooltipContent={renderTooltip()}
               tooltipPlacement="pointer"
-              style={{ height: chartHeight(), marginLeft: 96, marginRight: 28, marginBottom: 26 }}
+              style={{
+                height: chartHeight(),
+                marginLeft: marginLeft(),
+                marginRight: marginRight(),
+                marginBottom: marginBottom(),
+              }}
             >
               <Grid x={xTicks()} style={{ stroke: chartPalette().grid, strokeWidth: 1 }} />
               <Bar
@@ -336,7 +345,7 @@ export function CategoryBreakdownPanel(props: {
                 placement="left"
                 format={categoryAxisLabelFormatter(bars(), (d) => d.name)}
                 labelStyle={{
-                  width: 92,
+                  width: marginLeft() - 4,
                   paddingRight: 8,
                   textAlign: "right",
                   fontSize: 11,
