@@ -4,7 +4,7 @@
 - **关联**：父 spec #2696；前置参考 `docs/research/nsh-android-ndk-probe-2697-report.md`（#2697）；下游关联 #2698（共享移动端 UI 壳）、#2699（Android 平台分支与发布）；ADR-0155、ADR-0157
 - **结论**：**暂不推进（短期），待条件成熟后按外部平台 `huacnlee/nsh-platform-harmonyos` 重启评估；不另立独立壳层方案，也不再“等待 `longbridge/nsh` 官方内置支持”。**
   - **`longbridge/nsh` 官方路线已拍板**：上游**不会**在主仓内置 HarmonyOS 后端，也拒绝将 GPUI 后端扩展至 OHOS，而是通过外部平台扩展点（`docs/dev/platforms.md`）由独立仓库 [`huacnlee/nsh-platform-harmonyos`](https://github.com/huacnlee/nsh-platform-harmonyos)（`@huacnlee` 维护，Apache-2.0，2026-12-30 仍在活跃提交）提供 ArkUI 原生渲染后端。
-  - **核心卡点在生态成熟度、分发门槛与维护成本，而非框架无解**：当前 `nsh-platform-harmonyos` 的 `0.11.0` 适配尚未发至 crates.io（最新 release/crate 仍为 `0.10.0`），仍存在 DevEco Studio 26 签名兼容（`#98`）与 `cap-primitives` seccomp 绕过（`#99`）等活跃问题；个人开源项目在 HarmonyOS 上无法像 Android 一样通过 GitHub Release 零门槛自签直装 APK（侧载/In-House 需企业实名与 AGC 权限）；且仓库内需补齐约 **80+ 处** `target_env = "ohos"` / `target_os = "linux"` 分支、TLS 根证书校验以及全新的 HUKS + User Authentication Kit 原生安全存储/生物识别实现。
+  - **核心卡点在生态成熟度、分发门槛与维护成本，而非框架无解**：当前 `nsh-platform-harmonyos` 的 `0.11.0` 适配尚未发至 crates.io（最新 release/crate 仍为 `0.10.0`），仍存在 DevEco Studio 26 签名兼容（`#98`）与 `cap-primitives` seccomp 绕过（`#99`）等活跃问题；个人开源项目在 HarmonyOS 上无法像 Android 一样通过 GitHub Release 零门槛自签直装 APK（侧载/In-House 需企业实名与 AGC 权限）；且仓库内需补齐 **85 处**平台 `cfg`（含 `target_env = "ohos"` / `target_os = "linux"` 误命中与 Android-only TLS 漏配）以及全新的 HUKS + `@ohos.userIAM.userAuth` 原生安全存储/生物识别实现。
 - **验证边界声明**：本机仅安装 Rust `x86_64-unknown-linux-gnu` 目标，无 OpenHarmony NDK / DevEco Studio / 鸿蒙真机，**本文未执行 OHOS 实际交叉编译或真机运行验证**。所有上游与代码事实均核自一手来源（GitHub 仓库/Issue/PR/源码、crates.io API、Rust 官方平台文档、华为开发者文档与本仓当前源码）。
 
 ---
@@ -16,7 +16,8 @@
 - issue #2700 提及的 `nsh 0.11.0` 之后，本仓与本机已升级至 **`nsh 0.11.1 (9b9260c)`**：
   - `nsh.json`：`"nsh": ">=0.11.1, <0.12"`
   - `ext/ledger-native/Cargo.toml`：`nsh-core = "=0.11.1"`
-- 本机执行 `nsh component list` 输出内置运行时列表为：`android`、`android-symbols`、`web`、`linux-linker`、`gpui`、`tui`——**不含 HarmonyOS / OHOS**。
+- 本机执行 `nsh run --help` 输出内置 `--target` 为：`catalyst`、`ios`、`android`、`linux`、`macos`、`windows`、`web`、`gpui`、`tui`；`nsh package --help` 输出内置 `--target` 为：`ios`、`ios-simulator`、`android`、`linux`、`macos`、`windows`、`web`、`tui`；`nsh component list` 为：`android`、`android-symbols`、`web`、`linux-linker`、`gpui`、`tui`——**均不含 HarmonyOS / OHOS**。
+- **RFC 与时间表核实**：检索 `longbridge/nsh` 的 Issues / PRs 后，**无官方 HarmonyOS 支持 RFC 或发布时间表**；`huacnlee/nsh-platform-harmonyos` 亦未公布固定里程碑时间表（仅跟随 `nsh` 主版本迭代）。
 
 ### 1.2 `longbridge/nsh` 一手决策时间线（无内置计划）
 
@@ -70,29 +71,29 @@
 ### 2.3 安全存储（密钥管理）与生物识别
 
 - **`nsh-platform-harmonyos` 不提供通用密钥库/生物识别模块**：核查 `src/services/`（`assets`、`audio`、`camera`、`clipboard`、`desktop`、`dialogs`、`location`、`net`、`network_monitor`、`photos`、`push`、`speech`、`system`）与 `Cargo.toml` feature 列表，均无 keystore / keychain / biometrics 封装。
-- **鸿蒙原生 API 可行性**：HarmonyOS NEXT 提供两套官方 C NDK API，均可在 Rust FFI 中接入：
-  - **HUKS（Universal Keystore Kit）**：`huks/native_huks_api.h` + `libhuks_ndk.z.so`，支持 TEE 密钥生成、加解密与访问控制标签（如 `OH_HUKS_TAG_USER_AUTH_TYPE`）。
-  - **User Authentication Kit**：`libuser_auth_ndk.z.so`，负责调起指纹/人脸/PIN 验证并返回 Auth Token 供 HUKS 会话解锁使用。
+- **鸿蒙原生 API 可行性**：HarmonyOS NEXT 提供两套官方能力，但需 **ArkTS/N-API 桥接 + Rust FFI 配合**：
+  - **HUKS（Universal Keystore Kit）C API**：`huks/native_huks_api.h` + `libhuks_ndk.z.so`（支持 `OH_Huks_GenerateKeyItem` 等 TEE 密钥生成、加解密与访问控制标签如 `OH_HUKS_TAG_USER_AUTH_TYPE`）。
+  - **User Authentication Kit**：主要暴露为 **ArkTS API `@ohos.userIAM.userAuth`**（而非独立 C NDK 库），负责调起指纹/人脸/PIN 验证并获取 Auth Token，再经 N-API 交给 HUKS 会话解锁使用。
 - **维护成本高**：本仓 `backend/crates/infra/src/boot/passphrase_cache.rs:21-23` 目前仅支持 macOS（`cfg!(target_os = "macos")`），`sync_secret_store.rs` 仅实现 macOS / Linux / Windows，Android 尚待 #2699 补齐。若接入鸿蒙，需**额外长期维护第四套原生安全存储与生物识别实现**（与 Android Keystore/BiometricPrompt 无法复用）。
 
-### 2.4 本仓现存 `target_os = "linux"` 误命中隐患（实盘盘点）
+### 2.4 本仓现存平台条件编译隐患（实盘盘点，共 85 处）
 
-在 Rust 中，鸿蒙目标三元组 `aarch64-unknown-linux-ohos` 的 **`cfg(target_os = "linux")` 为 `true`**、`cfg(target_env = "ohos")` 为 `true`。当前本仓平台条件编译**全部未排除 OHOS**，一旦尝试编译 OHOS 目标会立即误判为桌面 Linux：
+在 Rust 中，鸿蒙目标三元组 `aarch64-unknown-linux-ohos` 的 **`cfg(target_os = "linux")` 为 `true`**、`cfg(target_env = "ohos")` 为 `true`。当前本仓平台条件编译**全部未处理 `target_env = "ohos"`**：其中 **76 处**会将鸿蒙误判为桌面 Linux，另有 **9 处** Android-only TLS 修复漏掉鸿蒙：
 
-| 文件 | 命中数 | 当前条件 | 误命中后果 |
+| 文件 | 命中数 | 当前条件 | 影响 |
 | --- | --- | --- | --- |
 | `backend/crates/infra/Cargo.toml:39` | 1 | `cfg(target_os = "linux")` | 误引入桌面 D-Bus 依赖 `secret-service = { version = "6", features = ["crypto-rust"] }`。 |
 | `backend/crates/infra/src/boot/sync_secret_store.rs:9,21,199,275` | 4 | `target_os = "linux"` | 误编 Linux `secret-service` 分支，OHOS 上无 D-Bus。 |
-| `ext/ledger-native/Cargo.toml:19` | 1 | `cfg(not(any(target_os = "android", target_os = "ios")))` | 误将移动端 OHOS 判为桌面端，无条件启用 `api-server`（`axum`/`tower-http`/`utoipa`/`regex`）。 |
-| `ext/ledger-native/src/runtime.rs`、`support.rs`、`system.rs`、`lib.rs`、`agent.rs` | **70**（其中 `agent.rs` 占 57 处） | `target_os = "android" \| "ios"` | 误走桌面 `api_server` 启动、`data_dir`、文件/系统交互与 agent 逻辑。 |
-| `backend/crates/market-sync/{Cargo.toml:23,src/http.rs:132}` | 3 | `target_os = "android"` | 漏掉 OHOS TLS `webpki-roots` 配置，HTTPS 行情请求会失败。 |
-| `backend/crates/sync-engine/{Cargo.toml:44,src/transport/s3.rs:28}` | 6 | `target_os = "android"` | 漏掉 OHOS S3 HTTPS CA 配置，云同步可能因未知 CA 失败。 |
+| `ext/ledger-native/Cargo.toml:19` | 1 | `cfg(not(any(target_os = "android", target_os = "ios")))` | 该条件对 OHOS 成立，会误将移动端鸿蒙判为桌面端并启用 `api-server`（`axum`/`tower-http`/`utoipa`/`regex`）。 |
+| `ext/ledger-native/src/runtime.rs`、`support.rs`、`system.rs`、`lib.rs`、`agent.rs` | **70**（其中 `agent.rs` 占 57 处） | `target_os = "android" \| "ios"`（其中 `runtime.rs:25,46` 仅判断 `"android"`） | 误走桌面 `api_server` 启动、`data_dir`、文件/系统交互与 agent 逻辑。 |
+| `backend/crates/market-sync/Cargo.toml:23`、`backend/crates/market-sync/src/http.rs:132,146` | 3 | `target_os = "android"` | 漏掉 OHOS TLS `webpki-roots` 配置，HTTPS 行情请求会失败。 |
+| `backend/crates/sync-engine/Cargo.toml:44`、`backend/crates/sync-engine/src/transport/s3.rs:28,34,56,84,220` | 6 | `target_os = "android"` | 漏掉 OHOS S3 HTTPS CA 配置，云同步可能因未知 CA 失败。 |
 
-> 前端侧：`app/state/appUpdate.ts:140-152` 的 `resolveUpdateSurface()` 仅对 `macos`、`windows`、`linux + AppImage`、`android + apkSelfUpdate` 返回 `"updater"`。由于 `nsh-platform-harmonyos` 在手机上报 `platform.os === "android"`、在 `2in1` 上报 `platform.os === "linux"`，后续若接入鸿蒙须额外核对 `platform.name === "harmonyos"`（及无 `apkSelfUpdate`/无 `AppImage`），避免误触发不适用更新链路。
+> 前端侧：`app/state/appUpdate.ts:139-152` 的 `resolveUpdateSurface()` 消费的是 Rust `LedgerRuntime.getUpdateSurface()` 返回值，而后者直接传入 `std::env::consts::OS`（`ext/ledger-native/src/runtime.rs:330-338`）——在 OHOS 上为 `"linux"`（而非 TSX 层的 `platform.os === "android"`）。只要未设置 `APPIMAGE`，默认即落入 `"release-page"`；但仍建议显式识别 `target_env = "ohos"` 或 `platform.name === "harmonyos"` 以免误与桌面 Linux 混淆。
 
 ### 2.5 打包、签名、自动更新与分发链路
 
-| 环节 | HarmonyOS 现实约束（一手来源） | 与 Android（ADR-0074 / #2699）对比 |
+| 环节 | HarmonyOS 现实约束（一手来源） | 与 Android（ADR-0157 / #2699，原 ADR-0074 已退役）对比 |
 | --- | --- | --- |
 | 构建宿主机 / CI | **签名 HAP 需 DevEco Studio**（官方仅提供 macOS / Windows，**无 Linux 版**）。虽支持 `--runtime-os openharmony` 脱离 DevEco 使用 `hvigor` + OpenHarmony SDK 自签，但华为文档与 `nsh-platform-harmonyos/src/sign.rs` 明确标注：**华为 HarmonyOS 真机拒绝 OpenHarmony SDK 调试签名，仅接受华为签发证书**。 | Android NDK + Gradle/命令行工具可在 Linux CI 全自动构建并签名 APK；HarmonyOS 无法在纯 Linux CI 完成可装机发布包构建。 |
 | 开发者账号与侧载分发 | 真机调试：华为开发者账号 + 实名认证 + Debug Profile（绑定 UDID）。<br>公开发布：AppGallery Connect（AGC）审核 + Release `.p12`/`.cer`/`.p7b`。<br>侧载/内部直装（**In-House 分发**）：华为官方要求**企业实名认证**并申请 In-House 分发权限，**个人开发者无法向任意用户提供免审核侧载安装包**。 | Android 支持开源项目离线维护自签 keystore，通过 GitHub Release 直接分发 APK 并覆盖升级。 |
@@ -134,6 +135,15 @@
 
 ---
 
+### 持续跟踪方式
+
+- 维持父 spec `#2696` 中的鸿蒙条目为“暂不推进 / 观察中”，不单独设定时任务；
+- 在以下事件发生时顺带复核 `huacnlee/nsh-platform-harmonyos`（crates.io 版本、`#98`、`cap-std#435`）与 `longbridge/nsh` 外部平台接口变更：
+  1. 本仓升级 `nsh` 次版本（如 `0.12.x`）时；
+  2. `#2698` 或 `#2699` 收口时。
+
+---
+
 ## 5. 主要一手参考来源
 
 - `longbridge/nsh`：
@@ -157,8 +167,9 @@
   - [`rusqlite/rusqlite#1673`](https://github.com/rusqlite/rusqlite/issues/1673)
   - [`rustls/rustls-platform-verifier`](https://github.com/rustls/rustls-platform-verifier)、[`rustls/rustls-native-certs`](https://github.com/rustls/rustls-native-certs)
 - HarmonyOS NEXT 官方文档：
-  - HUKS（Universal Keystore Kit）NDK 与 User Authentication Kit：<https://developer.huawei.com>
-  - AppGallery Connect HAP 签名、Release/In-House 证书与企业认证要求：<https://developer.huawei.com>
+  - HUKS（Universal Keystore Kit）C API：<https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-huks>、`native_huks_api.h`：<https://developer.huawei.com/consumer/en/doc/harmonyos-references/capi-native-huks-api-h/>（注：Huawei 站点对自动化 `HEAD` 返回 403，内容经检索核实）
+  - User Authentication Kit（ArkTS `@ohos.userIAM.userAuth`）：<https://developer.huawei.com/consumer/en/doc/harmonyos-references/js-apis-user-auth>
+  - AppGallery Connect In-House 企业分发说明：<https://developer.huawei.com/consumer/en/doc/app/agc-help-inhouse-0000002281532696/>
 - 本仓对照文件：
   - `nsh.json`、`ext/ledger-native/Cargo.toml`、`backend/crates/infra/Cargo.toml`
   - `backend/crates/infra/src/boot/passphrase_cache.rs`、`backend/crates/infra/src/boot/sync_secret_store.rs`
