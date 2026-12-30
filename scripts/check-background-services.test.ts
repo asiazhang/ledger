@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   BOOT_WIRING,
+  DEMO_BOOK_GUARD_TOKEN,
   GUARDED_NAMES,
   LANE_EXECUTOR_TOKEN,
   LANE_FILES,
@@ -12,6 +13,7 @@ import {
   LANE_WIRE_TOKEN,
   ORCHESTRATOR_FILE,
   ORCHESTRATOR_FN,
+  checkDemoBookGuard,
 } from "../scripts/check-background-services.ts";
 import { gateScript, runGateScript } from "./run-gate-script.test-helper.ts";
 
@@ -233,6 +235,31 @@ describe("check-background-services（后台服务成对拉起守门，issue #96
     expect(r.status).toBe(1);
     expect(r.output).toContain("车道生产执行器接线缺失");
     expect(r.output).toContain(LANE_PROD_EXECUTOR_TOKEN);
+  });
+
+  it("演示本后台排除守卫删除即红", () => {
+    const guarded = `pub fn ${ORCHESTRATOR_FN}(&self) {
+    if !${DEMO_BOOK_GUARD_TOKEN} {
+        ledger_backup::start_scheduler_with(ctx);
+        ledger_sync_engine::start_triggers_with(ctx);
+    }
+}
+`;
+    const unguarded = `pub fn ${ORCHESTRATOR_FN}(&self) {
+    ledger_backup::start_scheduler_with(ctx);
+    ledger_sync_engine::start_triggers_with(ctx);
+}
+`;
+    expect(checkDemoBookGuard(makeFixture({ [ORCHESTRATOR_FILE]: guarded })[0])).toEqual([]);
+    expect(checkDemoBookGuard(makeFixture({ [ORCHESTRATOR_FILE]: unguarded })[0]).length).toBe(1);
+    const halfGuarded = `pub fn ${ORCHESTRATOR_FN}(&self) {
+    ledger_backup::start_scheduler_with(ctx);
+    if !${DEMO_BOOK_GUARD_TOKEN} {
+        ledger_sync_engine::start_triggers_with(ctx);
+    }
+}
+`;
+    expect(checkDemoBookGuard(makeFixture({ [ORCHESTRATOR_FILE]: halfGuarded })[0]).length).toBe(1);
   });
 
   it("target/ 内构建产物命中不参与扫描", () => {

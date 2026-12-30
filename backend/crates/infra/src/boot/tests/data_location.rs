@@ -249,6 +249,7 @@ fn configured_intent_maps_all_pointer_states() {
                 id: "m".into(),
                 name: "默认账本".into(),
                 dir: book_dir.clone(),
+                kind: None,
             }],
             pending_relocation: None,
             origin: book_registry::RegistryOrigin::NewFormat,
@@ -296,6 +297,7 @@ fn gather_book_list_follows_boot_states() {
                 id: "m".into(),
                 name: "默认账本".into(),
                 dir: book_dir,
+                kind: None,
             }],
             pending_relocation: None,
             origin: book_registry::RegistryOrigin::NewFormat,
@@ -319,6 +321,7 @@ fn gather_book_list_follows_boot_states() {
         id: "s".into(),
         name: "二本".into(),
         dir: second_dir,
+        kind: None,
     });
     book_registry::write_registry(&dir, &registry).unwrap();
     let info = gather_book_list(&dir, Some(&boot));
