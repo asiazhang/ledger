@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod android_keystore;
 pub mod book_registry;
 pub mod data_location;
 pub mod disposition;

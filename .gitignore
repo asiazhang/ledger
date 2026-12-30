@@ -54,6 +54,10 @@ coverage
 # ext/ledger-native 独立 workspace 的 target（仓根 /target/ 不覆盖此处）
 /ext/ledger-native/target/
 
+# Android Java 桥编译产物（源码在 android/java/src/，由 scripts/build-android-keystore-jar.sh 生成）
+/android/build/
+/android/libs/*.jar
+
 # Additional OS files
 Thumbs.db
 

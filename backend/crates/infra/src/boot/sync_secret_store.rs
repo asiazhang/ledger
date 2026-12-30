@@ -7,6 +7,7 @@ use crate::error::{AppError, Result};
         target_os = "macos",
         target_os = "windows",
         target_os = "linux",
+        target_os = "android",
         test,
         feature = "test-utils"
     )),
@@ -19,6 +20,7 @@ const ACCOUNT_PREFIX: &str = "s3-sync-secret";
         target_os = "macos",
         target_os = "windows",
         target_os = "linux",
+        target_os = "android",
         test,
         feature = "test-utils"
     )),
@@ -196,7 +198,12 @@ fn unavailable(message: &str) -> AppError {
     AppError::coded("sync-secret.unavailable", message)
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "windows",
+    target_os = "linux",
+    target_os = "android"
+)))]
 mod platform {
     use super::{SyncSecretBackend, unavailable};
     use crate::error::Result;
@@ -212,6 +219,36 @@ mod platform {
 
         fn delete(&self, _book: Option<&str>) -> Result<()> {
             Ok(())
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+mod platform {
+    use super::{SyncSecretBackend, account_for_sync, unavailable};
+    use crate::boot::android_keystore;
+    use crate::boot::passphrase_cache::KEYCHAIN_SERVICE;
+    use crate::error::Result;
+
+    fn storage_key(book: Option<&str>) -> String {
+        format!("{KEYCHAIN_SERVICE}:{}", account_for_sync(book))
+    }
+
+    impl SyncSecretBackend for super::SystemBackend {
+        fn store(&self, secret: &str, book: Option<&str>) -> Result<()> {
+            android_keystore::store_secret(&storage_key(book), secret.as_bytes())
+                .map_err(|e| unavailable(&format!("无法把同步密钥存入 Android Keystore：{e}")))
+        }
+
+        fn load(&self, book: Option<&str>) -> Result<Option<String>> {
+            android_keystore::load_secret(&storage_key(book))
+                .map(|opt| opt.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+                .map_err(|e| unavailable(&format!("无法读取 Android Keystore 中的同步密钥：{e}")))
+        }
+
+        fn delete(&self, book: Option<&str>) -> Result<()> {
+            android_keystore::delete_secret(&storage_key(book))
+                .map_err(|e| unavailable(&format!("无法删除 Android Keystore 中的同步密钥：{e}")))
         }
     }
 }

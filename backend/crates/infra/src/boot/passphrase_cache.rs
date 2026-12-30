@@ -1,16 +1,24 @@
 use crate::error::Result;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
 use crate::error::AppError;
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(
+    not(any(
+        target_os = "macos",
+        target_os = "android",
+        target_os = "linux",
+        target_os = "windows"
+    )),
+    allow(dead_code)
+)]
 pub(crate) const KEYCHAIN_SERVICE: &str = "com.zhangheng.ledger";
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "android")), allow(dead_code))]
 pub(crate) const KEYCHAIN_ACCOUNT_PREFIX: &str = "master-passphrase";
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "android")), allow(dead_code))]
 pub(crate) const KEYCHAIN_LEGACY_ACCOUNT: &str = "master-passphrase";
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "android")), allow(dead_code))]
 pub(crate) fn account_for(book: Option<&str>) -> String {
     match book {
         Some(id) => format!("{KEYCHAIN_ACCOUNT_PREFIX}-{id}"),
@@ -18,8 +26,41 @@ pub(crate) fn account_for(book: Option<&str>) -> String {
     }
 }
 
+#[cfg(any(target_os = "android", test))]
+pub(super) fn android_storage_key(book: Option<&str>) -> String {
+    format!("{KEYCHAIN_SERVICE}:{}", account_for(book))
+}
+
+#[cfg(any(target_os = "android", test))]
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum AndroidBiometryOutcome {
+    Passed,
+    Cancelled,
+    Unavailable,
+}
+
+#[cfg(any(target_os = "android", test))]
+pub(super) fn map_android_biometry_code(code: i32) -> AndroidBiometryOutcome {
+    match code {
+        0 => AndroidBiometryOutcome::Passed,
+        1 => AndroidBiometryOutcome::Cancelled,
+        _ => AndroidBiometryOutcome::Unavailable,
+    }
+}
+
 pub fn supported() -> bool {
-    cfg!(target_os = "macos")
+    #[cfg(target_os = "macos")]
+    {
+        true
+    }
+    #[cfg(target_os = "android")]
+    {
+        crate::boot::android_keystore::is_biometric_supported()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "android")))]
+    {
+        false
+    }
 }
 
 pub(crate) fn is_dev_build() -> bool {
@@ -51,7 +92,7 @@ pub fn current_mode() -> RememberMode {
     RememberMode::from_gate(uses_biometry_gate(is_dev_build()))
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "android")), allow(dead_code))]
 #[derive(Debug, PartialEq, Eq)]
 pub enum CacheLoad {
     Found(String),
@@ -188,7 +229,64 @@ mod imp {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(target_os = "android")]
+mod imp {
+    use crate::boot::android_keystore;
+    use crate::error::{AppError, Result};
+
+    use super::{AndroidBiometryOutcome, android_storage_key, map_android_biometry_code};
+
+    const PROMPT_TITLE: &str = "验证身份以解锁";
+    const PROMPT_SUBTITLE: &str = "读取已记住的主口令";
+    const PROMPT_NEGATIVE: &str = "使用主口令";
+
+    fn biometry_unavailable() -> AppError {
+        AppError::coded(
+            "encryption.remember-biometric-unavailable",
+            "无法启用自动解锁（生物认证未启用或该设备不支持），已保持手动输入",
+        )
+    }
+
+    pub(super) fn store(passphrase: &str, book: Option<&str>, gated: bool) -> Result<()> {
+        if gated && !android_keystore::can_authenticate_biometric() {
+            return Err(biometry_unavailable());
+        }
+        android_keystore::store_secret(&android_storage_key(book), passphrase.as_bytes())
+    }
+
+    pub(super) fn load(book: Option<&str>, gated: bool) -> Result<super::CacheLoad> {
+        let key = android_storage_key(book);
+        if !android_keystore::has_secret(&key)? {
+            return Ok(super::CacheLoad::NotFound);
+        }
+        if gated {
+            let outcome = android_keystore::authenticate_biometric(
+                PROMPT_TITLE,
+                PROMPT_SUBTITLE,
+                PROMPT_NEGATIVE,
+            )
+            .map(map_android_biometry_code)
+            .unwrap_or(AndroidBiometryOutcome::Unavailable);
+            match outcome {
+                AndroidBiometryOutcome::Passed => {}
+                AndroidBiometryOutcome::Cancelled => return Ok(super::CacheLoad::Cancelled),
+                AndroidBiometryOutcome::Unavailable => return Ok(super::CacheLoad::NotFound),
+            }
+        }
+        match android_keystore::load_secret(&key)? {
+            Some(bytes) => Ok(super::CacheLoad::Found(
+                String::from_utf8_lossy(&bytes).into_owned(),
+            )),
+            None => Ok(super::CacheLoad::NotFound),
+        }
+    }
+
+    pub(super) fn delete(book: Option<&str>) -> Result<()> {
+        android_keystore::delete_secret(&android_storage_key(book))
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "android"))]
 pub fn store(passphrase: &str, book: Option<&str>) -> Result<()> {
     if book.is_some() {
         let _ = imp::delete(None);
@@ -196,17 +294,17 @@ pub fn store(passphrase: &str, book: Option<&str>) -> Result<()> {
     imp::store(passphrase, book, uses_biometry_gate(is_dev_build()))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "android"))]
 pub fn load(book: Option<&str>) -> Result<CacheLoad> {
     imp::load(book, uses_biometry_gate(is_dev_build()))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "android"))]
 pub fn delete(book: Option<&str>) -> Result<()> {
     imp::delete(book)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
 pub fn store(_passphrase: &str, _book: Option<&str>) -> Result<()> {
     Err(AppError::coded(
         "encryption.remember-unsupported",
@@ -214,12 +312,12 @@ pub fn store(_passphrase: &str, _book: Option<&str>) -> Result<()> {
     ))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
 pub fn load(_book: Option<&str>) -> Result<CacheLoad> {
     Ok(CacheLoad::NotFound)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
 pub fn delete(_book: Option<&str>) -> Result<()> {
     Ok(())
 }

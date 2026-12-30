@@ -1,4 +1,7 @@
-use crate::boot::passphrase_cache::{RememberMode, account_for, uses_biometry_gate};
+use crate::boot::passphrase_cache::{
+    AndroidBiometryOutcome, RememberMode, account_for, android_storage_key,
+    map_android_biometry_code, uses_biometry_gate,
+};
 
 #[test]
 fn mode_follows_gate_decision() {
@@ -34,5 +37,38 @@ fn account_scopes_by_book_id() {
     assert_eq!(
         account_for(Some("ab12cd34ef56ab12")),
         "master-passphrase-ab12cd34ef56ab12"
+    );
+}
+
+#[test]
+fn android_biometry_code_maps_all_outcomes() {
+    assert_eq!(map_android_biometry_code(0), AndroidBiometryOutcome::Passed);
+    assert_eq!(
+        map_android_biometry_code(1),
+        AndroidBiometryOutcome::Cancelled
+    );
+    assert_eq!(
+        map_android_biometry_code(2),
+        AndroidBiometryOutcome::Unavailable
+    );
+    assert_eq!(
+        map_android_biometry_code(-1),
+        AndroidBiometryOutcome::Unavailable
+    );
+    assert_eq!(
+        map_android_biometry_code(99),
+        AndroidBiometryOutcome::Unavailable
+    );
+}
+
+#[test]
+fn android_storage_key_namespaces_service_and_book() {
+    assert_eq!(
+        android_storage_key(None),
+        "com.zhangheng.ledger:master-passphrase"
+    );
+    assert_eq!(
+        android_storage_key(Some("book-1")),
+        "com.zhangheng.ledger:master-passphrase-book-1"
     );
 }

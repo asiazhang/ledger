@@ -873,6 +873,10 @@ jobs:
           nsh package --target linux --format deb
           ls -lh .nsh/out/
 
+      - name: 构建 Android Keystore / BiometricPrompt Java 桥（ledger-keystore.jar）
+        if: matrix.platform == 'android'
+        run: bash scripts/build-android-keystore-jar.sh
+
       - name: 构建与签名 NSH Android arm64 APK
         if: matrix.platform == 'android'
         env:
