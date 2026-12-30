@@ -10,7 +10,7 @@
   "entry": "app/App.tsx",
   "theme": "app/theme.json",
   "appearance": "system",
-  "nsh": ">=0.11.1, <0.12",
+  "nsh": ">=0.12.0, <0.13",
   "window": {
     "title": "Ledger",
     "defaultSize": {
