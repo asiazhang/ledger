@@ -1,5 +1,5 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerSync } from "../../api";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatPrice } from "../../money";
@@ -12,7 +12,7 @@ import {
   type InstrumentListResult,
   type MarketType,
 } from "../../types";
-import { AppDialog, SingleSelect } from "../../components";
+import { AppDialog, ModalCard, ScrollableDataTable, SingleSelect } from "../../components";
 import { SlotAlert } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
@@ -340,7 +340,7 @@ export function InstrumentBrowser() {
       </If>
 
       <View class="rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
           testID="instruments-data-table"
           columns={columns}
           data={tableData()}
@@ -443,7 +443,7 @@ export function InstrumentBrowser() {
           if (!next && !deleting()) deleteTarget.set(null);
         }}
       >
-        <View class="w-[400px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="delete-instrument-dialog-card" width={400} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("investments.browser.deleteTitle")}
           </Text>
@@ -477,7 +477,7 @@ export function InstrumentBrowser() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );

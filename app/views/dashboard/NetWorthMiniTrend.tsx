@@ -2,6 +2,7 @@ import { Text, View } from "nsh";
 import { Area, Grid, Line, Plot, PlotAxis } from "nsh/base/plot";
 import { t } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
+import { isPhoneTier } from "../../state/responsive";
 import { isDarkColorScheme } from "../../theme";
 import type { NetWorthTrendPoint, NetWorthTrendReport } from "../../types";
 import {
@@ -71,7 +72,11 @@ export function NetWorthMiniTrend(props: {
                       t("dashboard.netWorthCard.trendAria", { count: points().length }),
                       points().length,
                     )}
-                    style={{ height: 120, marginLeft: 48, marginRight: 18, marginBottom: 22 }}
+                    style={
+                      isPhoneTier()
+                        ? { height: 120, marginLeft: 40, marginRight: 10, marginBottom: 20 }
+                        : { height: 120, marginLeft: 48, marginRight: 18, marginBottom: 22 }
+                    }
                   >
                     <Grid y={ticks()} style={{ stroke: palette().grid, strokeWidth: 1 }} />
                     <Area
@@ -88,7 +93,7 @@ export function NetWorthMiniTrend(props: {
                       tickValues={ticks()}
                       format={axisAmountFormatter(masked())}
                       labelStyle={{
-                        width: 44,
+                        width: isPhoneTier() ? 36 : 44,
                         paddingRight: 6,
                         textAlign: "right",
                         fontSize: 10,

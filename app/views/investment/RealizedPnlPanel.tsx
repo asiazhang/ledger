@@ -1,5 +1,5 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, DataTable, type DataTableColumn } from "nsh/base";
+import { Button, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment } from "../../api";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
@@ -13,10 +13,11 @@ import type {
   RealizedPnlSummary,
   YearPnl,
 } from "../../types";
-import { PinyinCombobox, SingleSelect } from "../../components";
+import { PinyinCombobox, ScrollableDataTable, SingleSelect } from "../../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
 import { accounts, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import {
   PNL_PAGE_SIZE,
   instrumentDisplayLabel,
@@ -309,8 +310,8 @@ export function RealizedPnlPanel() {
           {t("investments.pnl.calibrationNote")}
         </Text>
 
-        <View class="flex-row flex-wrap gap-4">
-          <View class="flex-1 min-w-[340px]">
+        <View class={isPhoneTier() ? "flex-col gap-4" : "flex-row flex-wrap gap-4"}>
+          <View class={isPhoneTier() ? "w-full min-w-0" : "flex-1 min-w-[320px]"}>
             <DashboardCard
               testID="pnl-by-year-card"
               title={
@@ -332,7 +333,7 @@ export function RealizedPnlPanel() {
                 </View>
               }
             >
-              <DataTable
+              <ScrollableDataTable
                 testID="pnl-year-table"
                 columns={yearColumns}
                 data={pagedYearRows().map((r) => ({ id: r.year, year: r.year, gain: "" }))}
@@ -378,7 +379,7 @@ export function RealizedPnlPanel() {
             </DashboardCard>
           </View>
 
-          <View class="flex-1 min-w-[340px]">
+          <View class={isPhoneTier() ? "w-full min-w-0" : "flex-1 min-w-[320px]"}>
             <DashboardCard
               testID="pnl-by-account-card"
               title={
@@ -387,7 +388,7 @@ export function RealizedPnlPanel() {
                 </Text>
               }
             >
-              <DataTable
+              <ScrollableDataTable
                 testID="pnl-account-table"
                 columns={accountColumns}
                 data={pagedAccountRows().map((r) => ({
@@ -479,7 +480,7 @@ export function RealizedPnlPanel() {
             <If
               when={mwrRows().length === 0}
               else={
-                <DataTable
+                <ScrollableDataTable
                   testID="mwr-table"
                   columns={mwrColumns}
                   data={mwrRows().map((r) => ({

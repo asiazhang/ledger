@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerInsurer } from "../../api";
-import { AppDialog, Field, matchLabel } from "../../components";
+import { AppDialog, Field, ModalCard, ScrollableDataTable, matchLabel } from "../../components";
 import { t } from "nsh/i18n";
 import { reportAppError } from "../../state/desktop";
 import { insurers, refreshReferenceKinds } from "../../state/referenceStore";
@@ -144,7 +144,7 @@ export function InsurerManager() {
       </View>
 
       <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
           columns={columns()}
           data={rows()}
           rowHeight={36}
@@ -173,7 +173,7 @@ export function InsurerManager() {
         open={dialogOpen}
         onOpenChange={(next) => dialogOpen.set(next)}
       >
-        <View class="w-[400px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="insurer-edit-dialog-card" width={400} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {editing() ? t("insurers.editTitle") : t("insurers.createTitle")}
           </Text>
@@ -205,7 +205,7 @@ export function InsurerManager() {
               <Text class="text-[12px] text-primary-foreground">{t("common.save")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -215,7 +215,7 @@ export function InsurerManager() {
           if (!next) deleting.set(null);
         }}
       >
-        <View class="w-[380px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="insurer-delete-dialog-card" width={380} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">{t("common.delete")}</Text>
           <Text class="text-[13px] text-foreground">{t("insurers.deleteConfirm")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
@@ -235,7 +235,7 @@ export function InsurerManager() {
               <Text class="text-[12px] text-destructive-foreground">{t("common.delete")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );

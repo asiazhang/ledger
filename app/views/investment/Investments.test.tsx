@@ -838,3 +838,112 @@ test("PortfolioTrendPanel displays 3-state backfill empty hint and CrossBookSumm
   await app.press("id:nav-item-dashboard");
   await app.waitFor("id:dashboard-view");
 });
+
+test("RealizedPnlPanel dual cards stack at 360x780, fit at 600x900, and sit side-by-side at 1200x760", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.press("id:investments-tab-pnl");
+  await app.waitFor("id:pnl-by-year-card");
+  await app.waitFor("id:pnl-by-account-card");
+
+  const yearDesktop = app.layout("id:pnl-by-year-card")!;
+  const accountDesktop = app.layout("id:pnl-by-account-card")!;
+  expect(Math.abs(yearDesktop.y - accountDesktop.y)).toBeLessThanOrEqual(2);
+  expect(accountDesktop.x).toBeGreaterThan(yearDesktop.x + yearDesktop.width - 1);
+
+  await app.setViewport(360, 780);
+  await app.waitFor("id:mobile-shell");
+  await app.waitUntil(() => {
+    const yBox = app.layout("id:pnl-by-year-card");
+    return Boolean(yBox && yBox.width <= 337);
+  });
+  const yearPhone = app.layout("id:pnl-by-year-card")!;
+  const accountPhone = app.layout("id:pnl-by-account-card")!;
+  expect(yearPhone.x).toBeGreaterThanOrEqual(0);
+  expect(yearPhone.x + yearPhone.width).toBeLessThanOrEqual(360.5);
+  expect(accountPhone.x).toBeGreaterThanOrEqual(0);
+  expect(accountPhone.x + accountPhone.width).toBeLessThanOrEqual(360.5);
+  expect(accountPhone.y).toBeGreaterThanOrEqual(yearPhone.y + yearPhone.height - 1);
+
+  await app.setViewport(600, 900);
+  await app.waitUntil(() => {
+    const yBox = app.layout("id:pnl-by-year-card");
+    return Boolean(yBox && yBox.width > 360);
+  });
+  const yearTablet = app.layout("id:pnl-by-year-card")!;
+  const accountTablet = app.layout("id:pnl-by-account-card")!;
+  expect(yearTablet.x + yearTablet.width).toBeLessThanOrEqual(600.5);
+  expect(accountTablet.x + accountTablet.width).toBeLessThanOrEqual(600.5);
+});
+
+test("InvestmentLedgerTab stays contained and scrolls horizontally at 360x780 and 600x900 on touch", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.press("id:investments-tab-ledger");
+  await app.waitFor("id:investment-ledger-table");
+
+  await app.setViewport(360, 780);
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:investment-ledger-table-scroll");
+
+  const phoneScroll = app.layout("id:investment-ledger-table-scroll")!;
+  expect(phoneScroll.x).toBeGreaterThanOrEqual(0);
+  expect(phoneScroll.x + phoneScroll.width).toBeLessThanOrEqual(360.5);
+  const phoneTable = app.layout("id:investment-ledger-table")!;
+  expect(phoneTable.width).toBeGreaterThan(phoneScroll.width);
+
+  await app.scroll("id:investment-ledger-table-scroll", 700);
+  await app.waitUntil(() => {
+    const op = app.layout("id:investment-ledger-table >> text:操作");
+    return Boolean(op && !op.clipped && op.x + op.width <= 360.5);
+  });
+  const phoneOp = app.layout("id:investment-ledger-table >> text:操作")!;
+  expect(phoneOp.x).toBeGreaterThanOrEqual(0);
+  expect(phoneOp.x + phoneOp.width).toBeLessThanOrEqual(360.5);
+
+  await app.setViewport(600, 900);
+  await app.waitUntil(() => {
+    const box = app.layout("id:investment-ledger-table-scroll");
+    return Boolean(box && box.width > 500);
+  });
+  const tabletScroll = app.layout("id:investment-ledger-table-scroll")!;
+  expect(tabletScroll.x).toBeGreaterThanOrEqual(0);
+  expect(tabletScroll.x + tabletScroll.width).toBeLessThanOrEqual(600.5);
+  const tabletTable = app.layout("id:investment-ledger-table")!;
+  expect(tabletTable.width).toBeGreaterThan(tabletScroll.width);
+
+  await app.scroll("id:investment-ledger-table-scroll", -500);
+  await app.waitUntil(() => {
+    const dateCol = app.layout("id:investment-ledger-table >> text:日期");
+    return Boolean(dateCol && !dateCol.clipped && dateCol.x >= 0);
+  });
+  await app.drag("id:investment-ledger-table-scroll", { x: -450, y: 0 });
+  await app.waitUntil(() => {
+    const op = app.layout("id:investment-ledger-table >> text:操作");
+    return Boolean(op && !op.clipped && op.x + op.width <= 600.5);
+  });
+});

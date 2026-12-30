@@ -3,6 +3,7 @@ import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../../money";
 import { AppPopover } from "../../components/AppPopover";
+import { isPhoneTier } from "../../state/responsive";
 
 export function DashboardCard(props: {
   title: any;
@@ -17,10 +18,12 @@ export function DashboardCard(props: {
       testID={props.testID}
       class={`rounded-[12px] border border-border bg-card p-4 gap-3 min-w-0 ${props.class ?? ""}`}
     >
-      <View class="min-h-[24px] flex-row items-center justify-between gap-2 min-w-0">
+      <View class="min-h-[24px] flex-row flex-wrap items-center justify-between gap-2 min-w-0">
         <View class="flex-row items-center gap-1.5 min-w-0">{props.title}</View>
         <If when={props.extra !== undefined && props.extra !== null}>
-          <View class="flex-row items-center gap-2 shrink-0">{props.extra}</View>
+          <View class="flex-row flex-wrap items-center gap-2 min-w-0 max-w-full">
+            {props.extra}
+          </View>
         </If>
       </View>
       <View class={`gap-2 min-w-0 ${props.bodyClass ?? ""}`}>{props.children}</View>
@@ -48,7 +51,9 @@ export function InfoTip(props: {
       }}
       placement="bottom"
       align="start"
-      popupClass="max-w-[340px] rounded-[10px] border border-border bg-popover shadow-2xl p-3 gap-1.5"
+      popupClass={`${
+        isPhoneTier() ? "max-w-[304px]" : "max-w-[340px]"
+      } rounded-[10px] border border-border bg-popover shadow-2xl p-3 gap-1.5`}
       trigger={
         <Button
           testID={props.testID}
@@ -59,16 +64,18 @@ export function InfoTip(props: {
         </Button>
       }
     >
-      <Each of={contentLines()} key={(line) => line}>
-        {(line) => (
-          <Text
-            testID={`infotip-content-${props.name}`}
-            class="text-[12px] text-popover-foreground leading-[18px]"
-          >
-            {line()}
-          </Text>
-        )}
-      </Each>
+      <View testID={`infotip-body-${props.name}`} class="gap-1.5">
+        <Each of={contentLines()} key={(line) => line}>
+          {(line) => (
+            <Text
+              testID={`infotip-content-${props.name}`}
+              class="text-[12px] text-popover-foreground leading-[18px]"
+            >
+              {line()}
+            </Text>
+          )}
+        </Each>
+      </View>
     </AppPopover>
   );
 }

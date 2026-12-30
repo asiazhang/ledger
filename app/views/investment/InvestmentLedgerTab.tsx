@@ -1,5 +1,5 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
-import { Button, DataTable, type DataTableColumn } from "nsh/base";
+import { Button, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../../api";
 import { t } from "nsh/i18n";
 import { formatAmount, formatPrice, formatQuantity } from "../../money";
@@ -11,7 +11,13 @@ import type {
   TransactionKind,
   TransactionTrade,
 } from "../../types";
-import { AppDialog, SingleSelect, UnifiedPeriodPicker } from "../../components";
+import {
+  AppDialog,
+  ModalCard,
+  ScrollableDataTable,
+  SingleSelect,
+  UnifiedPeriodPicker,
+} from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
 import {
   KIND_META,
@@ -535,7 +541,7 @@ export function InvestmentLedgerTab() {
       </If>
 
       <View class="flex-1 min-h-[260px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
           testID="investment-ledger-table"
           columns={columns}
           data={tableData()}
@@ -668,7 +674,7 @@ export function InvestmentLedgerTab() {
           if (!next && !deleting()) deleteTarget.set(null);
         }}
       >
-        <View class="w-[400px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="ledger-delete-dialog-card" width={400} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("transactions.deleteDialog.title")}
           </Text>
@@ -705,7 +711,7 @@ export function InvestmentLedgerTab() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );

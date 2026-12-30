@@ -1,7 +1,14 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerMerchants } from "../../api";
-import { ActionIcon, AppDialog, Field, ModalCard, matchLabel } from "../../components";
+import {
+  ActionIcon,
+  AppDialog,
+  Field,
+  ModalCard,
+  ScrollableDataTable,
+  matchLabel,
+} from "../../components";
 import { t } from "nsh/i18n";
 import { formatCount } from "../../money";
 import type { Merchant, MerchantTransactionCount } from "../../types";
@@ -426,7 +433,7 @@ export function MerchantManager() {
         </View>
 
         <View class="flex-1 min-h-[260px]">
-          <DataTable
+          <ScrollableDataTable
             testID="merchant-data-table"
             columns={columns}
             data={tableRows()}

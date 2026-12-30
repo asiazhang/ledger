@@ -424,7 +424,7 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
         <QuickTimeRange
           value={() => ({ from: reportsPeriod().from, to: reportsPeriod().to })}
           presets={DATED_TIME_PERIOD_PRESETS}
-          showShortcutHints
+          showShortcutHints={showShortcutHints()}
           onChange={(range) => {
             if (range.from && range.to) {
               setReportsPeriod({ from: range.from, to: range.to });
@@ -435,52 +435,54 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
 
       <View
         testID="reports-tabs"
-        class="flex-row items-center justify-between gap-2 border-b border-border"
+        class="flex-row items-center justify-between gap-2 border-b border-border min-w-0"
       >
-        <Tabs
-          orientation="horizontal"
-          accessibilityLabel={t("common.nav.reports")}
-          class="flex-row items-center gap-1"
-          indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
-        >
-          <Each of={REPORT_TABS} key={(tab) => tab}>
-            {(tab, idx) => {
-              const active = () => reportsActiveTab() === tab();
-              const hint = () => tabShortcutHint(tabLevel, idx());
-              return (
-                <Tab
-                  testID={`reports-tab-${tab()}`}
-                  selected={active()}
-                  class={`h-9 px-3.5 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
-                    active() ? "" : "hover:bg-accent/60"
-                  }`}
-                  onPress={() => {
-                    setReportsActiveTab(tab());
-                  }}
-                >
-                  <Text
-                    class={`text-[13px] ${
-                      active() ? "font-semibold text-primary" : "text-muted-foreground"
+        <Scroll horizontal scrollbar={false} class="flex-1 min-w-0">
+          <Tabs
+            orientation="horizontal"
+            accessibilityLabel={t("common.nav.reports")}
+            class="flex-row items-center gap-1"
+            indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+          >
+            <Each of={REPORT_TABS} key={(tab) => tab}>
+              {(tab, idx) => {
+                const active = () => reportsActiveTab() === tab();
+                const hint = () => tabShortcutHint(tabLevel, idx());
+                return (
+                  <Tab
+                    testID={`reports-tab-${tab()}`}
+                    selected={active()}
+                    class={`h-9 px-3.5 rounded-t-[6px] shrink-0 flex-row items-center justify-center gap-1.5 ${
+                      active() ? "" : "hover:bg-accent/60"
                     }`}
+                    onPress={() => {
+                      setReportsActiveTab(tab());
+                    }}
                   >
-                    {t(`reports.tabs.${tab()}`)}
-                  </Text>
-                  <If when={showShortcutHints() && hint() !== null}>
                     <Text
-                      class={`text-[10px] whitespace-nowrap ${
-                        active() ? "text-primary/75" : "text-muted-foreground/70"
+                      class={`text-[13px] whitespace-nowrap ${
+                        active() ? "font-semibold text-primary" : "text-muted-foreground"
                       }`}
                     >
-                      {hint()}
+                      {t(`reports.tabs.${tab()}`)}
                     </Text>
-                  </If>
-                </Tab>
-              );
-            }}
-          </Each>
-        </Tabs>
+                    <If when={showShortcutHints() && hint() !== null}>
+                      <Text
+                        class={`text-[10px] whitespace-nowrap ${
+                          active() ? "text-primary/75" : "text-muted-foreground/70"
+                        }`}
+                      >
+                        {hint()}
+                      </Text>
+                    </If>
+                  </Tab>
+                );
+              }}
+            </Each>
+          </Tabs>
+        </Scroll>
         <If when={showShortcutHints()}>
-          <Text class="text-[11px] text-muted-foreground/70 px-1 whitespace-nowrap">
+          <Text class="text-[11px] text-muted-foreground/70 px-1 whitespace-nowrap shrink-0">
             h / l 切换
           </Text>
         </If>

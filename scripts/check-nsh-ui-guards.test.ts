@@ -74,4 +74,200 @@ describe("check-nsh-ui-guards", () => {
     ]);
     expect(violations.map((v) => v.line)).toEqual([6, 7, 9]);
   });
+
+  it("flags mobile-reachable AppDialog card child bypassing ModalCard or modalCardClass with raw w-[...px]", () => {
+    const src = [
+      'import { View, Text } from "nsh";',
+      'import { AppDialog, ModalCard } from "../components";',
+      'import { modalCardClass, modalCardStyle } from "../state/responsive";',
+      "export function Demo(open: () => boolean, onOpenChange: (v: boolean) => void) {",
+      "  return (",
+      "    <>",
+      '      <AppDialog name="ok-card" open={open} onOpenChange={onOpenChange}>',
+      '        <ModalCard width={420} contentClass="p-5"><Text>ok</Text></ModalCard>',
+      "      </AppDialog>",
+      '      <AppDialog name="ok-class" open={open} onOpenChange={onOpenChange}>',
+      '        <View class={modalCardClass("w-[520px]")} style={modalCardStyle(520)}><Text>ok</Text></View>',
+      "      </AppDialog>",
+      '      <AppDialog name="ok-template" open={open} onOpenChange={onOpenChange}>',
+      '        <View class={`${modalCardClass("w-[400px]")} p-5 gap-3`}><Text>ok</Text></View>',
+      "      </AppDialog>",
+      '      <AppDialog name="bad-raw" open={open} onOpenChange={onOpenChange}>',
+      '        <View class="w-[380px] rounded-[12px] bg-card p-5"><Text>bad</Text></View>',
+      "      </AppDialog>",
+      '      <AppDialog name="bad-outside-seam" open={open} onOpenChange={onOpenChange}>',
+      "        <View class={`${modalCardClass()} w-[400px] p-5`}><Text>bad</Text></View>",
+      "      </AppDialog>",
+      "    </>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/DemoModal.tsx", src);
+    expect(violations.map((v) => v.rule)).toEqual(["dialog-fixed-width", "dialog-fixed-width"]);
+    expect(violations.map((v) => v.line)).toEqual([17, 20]);
+  });
+
+  it("traverses transparent JSX wrappers inside AppDialog for dialog-fixed-width", () => {
+    const src = [
+      'import { Fragment, If, Show, View } from "nsh";',
+      'import { AppDialog, ModalCard } from "../components";',
+      "export function Demo(open: () => boolean, cond: boolean, onOpenChange: (v: boolean) => void) {",
+      "  return (",
+      '    <AppDialog name="wrapped" open={open} onOpenChange={onOpenChange}>',
+      "      <If when={cond}>",
+      "        <ModalCard width={420}><View /></ModalCard>",
+      "      </If>",
+      "      <If when={cond}>",
+      '        <View class="w-[420px] rounded-[12px] bg-card" />',
+      "      </If>",
+      '      <If when={cond} else={<View class="w-[400px] bg-card" />}>',
+      "        <ModalCard width={400}><View /></ModalCard>",
+      "      </If>",
+      '      <Show when={cond} fallback={<View class="w-[380px] bg-card" />}>',
+      "        <ModalCard width={380}><View /></ModalCard>",
+      "      </Show>",
+      "      <>",
+      '        <View class="w-[360px] bg-card" />',
+      "      </>",
+      "      <Fragment>",
+      '        <View class="w-[340px] bg-card" />',
+      "      </Fragment>",
+      "    </AppDialog>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/WrappedModal.tsx", src);
+    expect(violations.map((v) => v.rule)).toEqual([
+      "dialog-fixed-width",
+      "dialog-fixed-width",
+      "dialog-fixed-width",
+      "dialog-fixed-width",
+      "dialog-fixed-width",
+    ]);
+    expect(violations.map((v) => v.line)).toEqual([10, 12, 15, 19, 22]);
+  });
+
+  it("exempts desktop-only WindowCloseModal and ActiveAgentBookSwitchModal from dialog-fixed-width", () => {
+    const src = [
+      'import { View } from "nsh";',
+      'import { AppDialog } from "../components/AppDialog";',
+      "export function Demo(open: () => boolean, onOpenChange: (v: boolean) => void) {",
+      "  return (",
+      '    <AppDialog name="desktop" open={open} onOpenChange={onOpenChange}>',
+      '      <View class="w-[380px] rounded-[12px] bg-card p-5" />',
+      "    </AppDialog>",
+      "  );",
+      "}",
+    ].join("\n");
+    expect(scanNshUiSource("app/shell/WindowCloseModal.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/shell/ActiveAgentBookSwitchModal.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/views/ai/AiComposer.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/shell/OtherModal.tsx", src).map((v) => v.rule)).toEqual([
+      "dialog-fixed-width",
+    ]);
+  });
+
+  it("flags unguarded or backwards-guarded min-w-[>336px] while allowing responsive guards", () => {
+    const src = [
+      'import { If, View } from "nsh";',
+      'import { isMobileTier, isPhoneTier, isTabletPortraitTier } from "../state/responsive";',
+      "export function Demo() {",
+      "  if (!isPhoneTier()) {",
+      '    return <View class="min-w-[420px]" />;',
+      "  }",
+      "  return (",
+      "    <>",
+      '      <View class="min-w-[336px]" />',
+      '      <View class="min-w-[320px]" />',
+      '      <View class={isPhoneTier() ? "w-full" : "flex-1 min-w-[360px]"} />',
+      '      <View class={!isMobileTier() ? "min-w-[400px]" : "w-full"} />',
+      '      <View class={isTabletPortraitTier() ? "min-w-[380px]" : "w-full"} />',
+      '      <If when={!isPhoneTier()}><View class="min-w-[350px]" /></If>',
+      '      <If when={isPhoneTier()} else={<View class="min-w-[350px]" />}><View /></If>',
+      '      <View class="min-w-[337px]" />',
+      '      <View class="flex-1 min-w-[340px]" />',
+      '      <View popupClass="min-w-[400px]" />',
+      '      <View class={isPhoneTier() ? "min-w-[400px]" : "w-full"} />',
+      '      <If when={isPhoneTier()}><View class="min-w-[350px]" /></If>',
+      "    </>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/DemoTable.tsx", src);
+    expect(violations.map((v) => v.rule)).toEqual([
+      "unguarded-min-width",
+      "unguarded-min-width",
+      "unguarded-min-width",
+      "unguarded-min-width",
+      "unguarded-min-width",
+    ]);
+    expect(violations.map((v) => v.line)).toEqual([16, 17, 18, 19, 20]);
+  });
+
+  it("flags min-w-[>568px] when guarded only by isTabletPortraitTier()", () => {
+    const src = [
+      'import { If, View } from "nsh";',
+      'import { isMobileTier, isTabletPortraitTier, showShortcutHints } from "../state/responsive";',
+      "export function Demo() {",
+      "  return (",
+      "    <>",
+      '      <View class={isTabletPortraitTier() ? "min-w-[568px]" : "w-full"} />',
+      '      <View class={!isMobileTier() ? "min-w-[650px]" : "w-full"} />',
+      '      <View class={showShortcutHints() ? "min-w-[650px]" : "w-full"} />',
+      '      <View class={isTabletPortraitTier() ? "min-w-[569px]" : "w-full"} />',
+      '      <If when={isTabletPortraitTier()}><View class="min-w-[650px]" /></If>',
+      "    </>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/TabletWideTable.tsx", src);
+    expect(violations.map((v) => v.rule)).toEqual(["unguarded-min-width", "unguarded-min-width"]);
+    expect(violations.map((v) => v.line)).toEqual([9, 10]);
+  });
+
+  it("exempts desktop-only files from unguarded-min-width", () => {
+    const src = [
+      'import { View } from "nsh";',
+      'export const Demo = () => <View class="min-w-[400px]" />;',
+    ].join("\n");
+    expect(scanNshUiSource("app/shell/WindowCloseModal.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/shell/ActiveAgentBookSwitchModal.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/views/ai/AiComposer.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/views/demo/Other.tsx", src).map((v) => v.rule)).toEqual([
+      "unguarded-min-width",
+    ]);
+  });
+
+  it("flags bare boolean or literal true showShortcutHints JSX attribute while allowing expressions", () => {
+    const src = [
+      'import { showShortcutHints } from "../state/responsive";',
+      "export function Demo(props: { showShortcutHints?: boolean }) {",
+      "  return (",
+      "    <>",
+      "      <QuickTimeRange showShortcutHints={showShortcutHints()} />",
+      "      <QuickTimeRange showShortcutHints={false} />",
+      "      <QuickTimeRange showShortcutHints={props.showShortcutHints} />",
+      "      <QuickTimeRange showShortcutHints />",
+      "      <QuickTimeRange showShortcutHints={true} />",
+      "    </>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/reports/DemoReports.tsx", src);
+    expect(violations.map((v) => v.rule)).toEqual([
+      "bare-boolean-shortcut-hints",
+      "bare-boolean-shortcut-hints",
+    ]);
+    expect(violations.map((v) => v.line)).toEqual([8, 9]);
+  });
+
+  it("exempts desktop-only files from bare-boolean-shortcut-hints", () => {
+    const src = ["export const Demo = () => <QuickTimeRange showShortcutHints />;"].join("\n");
+    expect(scanNshUiSource("app/shell/WindowCloseModal.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/shell/ActiveAgentBookSwitchModal.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/views/ai/AiComposer.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/views/reports/Other.tsx", src).map((v) => v.rule)).toEqual([
+      "bare-boolean-shortcut-hints",
+    ]);
+  });
 });

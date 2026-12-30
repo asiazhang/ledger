@@ -1,11 +1,12 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
-import { Button, DataTable, type DataTableColumn } from "nsh/base";
+import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
+import { Button, type DataTableColumn } from "nsh/base";
 import { LedgerScheduled } from "../../api";
-import { AppDialog } from "../../components";
+import { AppDialog, ModalCard, ScrollableDataTable } from "../../components";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import { toastSuccess } from "../../state/toast";
 import type { InstallmentPlan, ScheduledTransactionDetail } from "../../types";
 import {
@@ -231,77 +232,89 @@ export function PlanDetailModal(props: {
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[620px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
-        <Text class="text-[15px] font-semibold text-card-foreground">
-          {detail()?.core.note ?? t("scheduled.detail.title")}
-        </Text>
+      <ModalCard testID="scheduled-plan-detail-modal-card" width={620}>
+        <View class="shrink-0 px-5 pt-5 pb-3">
+          <Text class="text-[15px] font-semibold text-card-foreground">
+            {detail()?.core.note ?? t("scheduled.detail.title")}
+          </Text>
+        </View>
 
-        <If when={errorText() !== null}>
-          <View class="rounded-[8px] border border-destructive/40 bg-destructive/10 px-3 py-2">
-            <Text class="text-[12px] text-destructive">{errorText()}</Text>
-          </View>
-        </If>
-        <If when={loading()}>
-          <Text class="text-[12px] text-muted-foreground">{t("common.loading")}</Text>
-        </If>
-        <If when={detail() !== null}>
-          <View class="flex-row flex-wrap items-center gap-3 rounded-[8px] bg-muted/40 p-3">
-            <View class={`rounded-[5px] px-2 py-0.5 ${statusBadgeClass(detail()!.core.status)}`}>
-              <Text class="text-[12px]">{statusLabel(detail()!.core.status)}</Text>
-            </View>
-            <Text class="text-[12px] text-muted-foreground">
-              {t("scheduled.detail.completedSummary", {
-                count: detail()!.completed_occurrences,
-                amount: formatAmount(
-                  detail()!.completed_amount_cents,
-                  currencyByCode(detail()!.core.currency_code),
-                ),
-              })}
-            </Text>
-            <If when={hasInstallmentInterest()}>
-              <Text
-                testID="installment-detail-interest-summary"
-                class="text-[12px] text-muted-foreground tabular-nums"
-              >
-                {t("scheduled.detail.installmentSummary", {
-                  total: formatAmount(
-                    installmentExt()!.total_amount_cents,
-                    currencyByCode(detail()!.core.currency_code),
-                  ),
-                  principal: formatAmount(
-                    installmentExt()!.total_amount_cents - installmentExt()!.total_interest_cents,
-                    currencyByCode(detail()!.core.currency_code),
-                  ),
-                  interest: formatAmount(
-                    installmentExt()!.total_interest_cents,
-                    currencyByCode(detail()!.core.currency_code),
-                  ),
-                })}
-              </Text>
+        <Scroll
+          testID="scheduled-plan-detail-scroll"
+          class={isPhoneTier() ? "flex-1 min-h-0" : "min-h-0"}
+        >
+          <View class="px-5 gap-3">
+            <If when={errorText() !== null}>
+              <View class="rounded-[8px] border border-destructive/40 bg-destructive/10 px-3 py-2">
+                <Text class="text-[12px] text-destructive">{errorText()}</Text>
+              </View>
+            </If>
+            <If when={loading()}>
+              <Text class="text-[12px] text-muted-foreground">{t("common.loading")}</Text>
+            </If>
+            <If when={detail() !== null}>
+              <View class="flex-row flex-wrap items-center gap-3 rounded-[8px] bg-muted/40 p-3">
+                <View
+                  class={`rounded-[5px] px-2 py-0.5 ${statusBadgeClass(detail()!.core.status)}`}
+                >
+                  <Text class="text-[12px]">{statusLabel(detail()!.core.status)}</Text>
+                </View>
+                <Text class="text-[12px] text-muted-foreground">
+                  {t("scheduled.detail.completedSummary", {
+                    count: detail()!.completed_occurrences,
+                    amount: formatAmount(
+                      detail()!.completed_amount_cents,
+                      currencyByCode(detail()!.core.currency_code),
+                    ),
+                  })}
+                </Text>
+                <If when={hasInstallmentInterest()}>
+                  <Text
+                    testID="installment-detail-interest-summary"
+                    class="text-[12px] text-muted-foreground tabular-nums"
+                  >
+                    {t("scheduled.detail.installmentSummary", {
+                      total: formatAmount(
+                        installmentExt()!.total_amount_cents,
+                        currencyByCode(detail()!.core.currency_code),
+                      ),
+                      principal: formatAmount(
+                        installmentExt()!.total_amount_cents -
+                          installmentExt()!.total_interest_cents,
+                        currencyByCode(detail()!.core.currency_code),
+                      ),
+                      interest: formatAmount(
+                        installmentExt()!.total_interest_cents,
+                        currencyByCode(detail()!.core.currency_code),
+                      ),
+                    })}
+                  </Text>
+                </If>
+              </View>
+              <View class="h-[280px]">
+                <ScrollableDataTable
+                  columns={columns()}
+                  data={rows()}
+                  rowHeight={34}
+                  headerHeight={30}
+                  stripe
+                  class="flex-1 min-h-0 h-full w-full"
+                  classes={{
+                    header: "bg-muted/60 border-b border-border/80",
+                    headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                    row: "border-b border-border/40",
+                    rowOdd: "bg-muted/25",
+                    rowHover: "bg-accent/50",
+                    cell: "text-[12px] text-foreground px-2.5",
+                  }}
+                />
+              </View>
             </If>
           </View>
-          <View class="h-[280px]">
-            <DataTable
-              columns={columns()}
-              data={rows()}
-              rowHeight={34}
-              headerHeight={30}
-              stripe
-              class="flex-1 min-h-0 h-full w-full"
-              classes={{
-                header: "bg-muted/60 border-b border-border/80",
-                headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-                row: "border-b border-border/40",
-                rowOdd: "bg-muted/25",
-                rowHover: "bg-accent/50",
-                cell: "text-[12px] text-foreground px-2.5",
-              }}
-            />
-          </View>
-        </If>
+        </Scroll>
 
-        <View class="flex-row items-center justify-between gap-2 pt-1">
-          <View class="flex-row items-center gap-2">
+        <View class="shrink-0 px-5 pt-3 pb-5 flex-row flex-wrap items-center justify-between gap-2">
+          <View class="flex-row flex-wrap items-center gap-2">
             <If when={detail() !== null && canTogglePauseResume(detail()!.core.status)}>
               <Button
                 class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
@@ -337,7 +350,7 @@ export function PlanDetailModal(props: {
             <Text class="text-[12px] text-foreground">{t("common.close")}</Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

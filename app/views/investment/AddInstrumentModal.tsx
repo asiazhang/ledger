@@ -10,7 +10,7 @@ import type {
   AddStockInstrumentResult,
   InstrumentType,
 } from "../../types";
-import { AppDialog, Field, SingleSelect } from "../../components";
+import { AppDialog, Field, ModalCard, SingleSelect } from "../../components";
 import { reportAppError } from "../../state/desktop";
 import { baseCurrency, currencies, currencyByCode } from "../../state/referenceStore";
 import { validateFundCode } from "./investmentHelpers";
@@ -170,7 +170,7 @@ export function AddInstrumentModal(props: {
         if (!busy()) props.onOpenChange(next);
       }}
     >
-      <View class="w-[460px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="add-instrument-dialog-card" width={460} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">
           {t("investments.addInstrument.title")}
         </Text>
@@ -297,7 +297,7 @@ export function AddInstrumentModal(props: {
             </Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

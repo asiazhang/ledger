@@ -1,7 +1,15 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerItem } from "../../api";
-import { AppDialog, Field, MoneyInput, SingleSelect, matchLabel } from "../../components";
+import {
+  AppDialog,
+  Field,
+  ModalCard,
+  MoneyInput,
+  ScrollableDataTable,
+  SingleSelect,
+  matchLabel,
+} from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount, formatCount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
@@ -389,7 +397,7 @@ export function ItemsView() {
       </If>
 
       <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
           columns={columns()}
           data={rows()}
           rowHeight={36}
@@ -419,7 +427,7 @@ export function ItemsView() {
         open={formOpen}
         onOpenChange={(next) => formOpen.set(next)}
       >
-        <View class="w-[460px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="item-form-modal-card" width={460} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {editing() ? t("items.rowActions.edit") : t("items.newButton")}
           </Text>
@@ -486,7 +494,7 @@ export function ItemsView() {
               <Text class="text-[12px] text-primary-foreground">{t("common.save")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -496,7 +504,7 @@ export function ItemsView() {
           if (!next) detailTarget.set(null);
         }}
       >
-        <View class="w-[460px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="item-detail-dialog-card" width={460} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {detailTarget()?.name ?? t("items.rowActions.detail")}
           </Text>
@@ -554,7 +562,7 @@ export function ItemsView() {
               <Text class="text-[12px] text-foreground">{t("common.close")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -564,7 +572,7 @@ export function ItemsView() {
           if (!next) disposeTarget.set(null);
         }}
       >
-        <View class="w-[400px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="item-dispose-dialog-card" width={400} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("items.rowActions.dispose")}
           </Text>
@@ -597,7 +605,7 @@ export function ItemsView() {
               <Text class="text-[12px] text-primary-foreground">{t("common.save")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -607,7 +615,7 @@ export function ItemsView() {
           if (!next) deleteTarget.set(null);
         }}
       >
-        <View class="w-[380px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="item-delete-dialog-card" width={380} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">{t("common.delete")}</Text>
           <Text class="text-[13px] text-foreground">{t("items.deleteConfirm")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
@@ -627,7 +635,7 @@ export function ItemsView() {
               <Text class="text-[12px] text-destructive-foreground">{t("common.delete")}</Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );

@@ -3,7 +3,7 @@ import { Button, Input } from "nsh/base";
 import { LedgerInvestment } from "../../api";
 import { t } from "nsh/i18n";
 import { MARKET_TYPES, type Instrument, type MarketType } from "../../types";
-import { AppDialog, Field, SingleSelect } from "../../components";
+import { AppDialog, Field, ModalCard, SingleSelect } from "../../components";
 import { reportAppError } from "../../state/desktop";
 
 export function EditInstrumentModal(props: {
@@ -74,7 +74,7 @@ export function EditInstrumentModal(props: {
         if (!busy()) props.onOpenChange(next);
       }}
     >
-      <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="edit-instrument-dialog-card" width={420} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">
           {t("investments.editInstrument.title", {
             symbol: props.instrument()?.symbol ?? "",
@@ -135,7 +135,7 @@ export function EditInstrumentModal(props: {
             </Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

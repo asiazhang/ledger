@@ -2,6 +2,12 @@ export { ActionIcon, type ActionIconName, type ActionIconTone } from "./ActionIc
 export { AppIcon } from "./AppIcon";
 export { AppDialog, type AppDialogProps } from "./AppDialog";
 export { ModalCard, type ModalCardProps } from "./ModalCard";
+export {
+  DEFAULT_DATA_TABLE_COLUMN_WIDTH,
+  ScrollableDataTable,
+  sumDataTableColumnWidths,
+  type ScrollableDataTableProps,
+} from "./ScrollableDataTable";
 export { AppPopover, type AppPopoverProps } from "./AppPopover";
 export { Field, type FieldStatus } from "./Field";
 export { NavIcon, type NavIconTone } from "./NavIcon";

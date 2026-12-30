@@ -1,5 +1,5 @@
 import { cleanup, linkedSignal, signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerAccounts, LedgerTransactions } from "../../api";
 import {
   ActionIcon,
@@ -7,6 +7,7 @@ import {
   Field,
   ModalCard,
   MoneyInput,
+  ScrollableDataTable,
   SingleSelect,
   UnifiedPeriodPicker,
 } from "../../components";
@@ -668,7 +669,7 @@ export function AccountsView() {
           </View>
         </If>
 
-        <DataTable
+        <ScrollableDataTable
           testID="accounts-data-table"
           columns={buildColumns(filteredRows, false)}
           data={toTableData(filteredRows())}
@@ -716,7 +717,7 @@ export function AccountsView() {
           </Button>
           <If when={archivedExpanded()}>
             <View class="h-[180px] border-t border-border/70">
-              <DataTable
+              <ScrollableDataTable
                 testID="accounts-archived-table"
                 columns={buildColumns(archivedRows, true)}
                 data={toTableData(archivedRows())}
