@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
-import { t } from "../i18n";
+import { t } from "nsh/i18n";
 import {
   settleWindowCloseConfirm,
   windowCloseAgentWork,
@@ -23,13 +23,11 @@ export function WindowCloseModal() {
     if (reason === "agent") {
       return t("ai.confirmClose.content", {
         sessions: work.active_sessions,
-        approvals: work.pending_approvals,
       });
     }
     if (reason === "both") {
       return t("ai.confirmClose.bothContent", {
         sessions: work.active_sessions,
-        approvals: work.pending_approvals,
       });
     }
     return t("common.windowClose.content");
@@ -58,7 +56,6 @@ export function WindowCloseModal() {
             <Text class="text-[12px] text-warning">
               {t("ai.confirmClose.content", {
                 sessions: windowCloseAgentWork().active_sessions,
-                approvals: windowCloseAgentWork().pending_approvals,
               })}
             </Text>
           </View>

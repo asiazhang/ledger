@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { AppDialog } from "../../components";
-import { vt as t } from "../viewText";
+import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { currencyByCode } from "../../state/referenceStore";
 import type { PensionEstimate } from "../../types";
@@ -42,7 +42,9 @@ export function PensionMethodologyModal(props: { open: () => boolean; onClose: (
           <Each of={items} key={(k) => k}>
             {(key) => (
               <View class="rounded-[8px] border border-border/70 bg-secondary/30 px-3 py-2">
-                <Text class="text-[12px] text-foreground leading-[18px]">{t(key())}</Text>
+                <Text class="text-[12px] text-foreground leading-[18px]">
+                  {t(key() as TranslationKey)}
+                </Text>
               </View>
             )}
           </Each>

@@ -1,6 +1,6 @@
 import { cleanup, effect, mount, Text, View } from "nsh";
 import { isAvailable as isDesktopAvailable, Window } from "nsh/desktop";
-import { t } from "./src/i18n";
+import { t } from "nsh/i18n";
 import { DesktopShell } from "./src/shell/DesktopShell";
 import { MobileShell } from "./src/shell/MobileShell";
 import { StartupFailureScreen } from "./src/shell/StartupFailureScreen";

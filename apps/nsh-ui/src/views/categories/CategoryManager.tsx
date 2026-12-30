@@ -2,7 +2,7 @@ import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input, Tab, Tabs } from "nsh/base";
 import { LedgerCategories } from "../../api";
 import { ActionIcon, AppDialog, Field, PinyinCombobox, matchLabel } from "../../components";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import type { Category, CategoryKind } from "../../types";
 import { buildCategoryTreeNodes, findDuplicateSiblingCategory } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";

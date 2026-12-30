@@ -9,7 +9,7 @@ import { accountById, baseCurrency, currencyByCode } from "../../state/reference
 import { showShortcutHints } from "../../state/responsive";
 import { currentRoute } from "../../state/router";
 import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { SettingsBackupTab } from "./SettingsBackupTab";
 import { SettingsEncryptionTab } from "./SettingsEncryptionTab";
 import { SettingsSyncTab } from "./SettingsSyncTab";

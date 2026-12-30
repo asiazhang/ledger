@@ -2,7 +2,7 @@ import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
 import { LedgerMerchants } from "../../api";
 import { ActionIcon, AppDialog, Field, matchLabel } from "../../components";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { formatCount } from "../../money";
 import type { Merchant, MerchantTransactionCount } from "../../types";
 import { txFilterMerchantId, txFilterPeriod, txPage } from "../../state/coreDomain";

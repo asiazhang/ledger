@@ -2,7 +2,7 @@ import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerTransactions } from "../../api";
 import { AppDialog, Field, MoneyInput, UnifiedPeriodPicker } from "../../components";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type { Transaction, TransactionListResult } from "../../types";
 import { todayIsoDate } from "../../state/coreDomain";

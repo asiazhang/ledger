@@ -1,7 +1,7 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../../api";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import {
   PRICE_UNITS_PER_FEN,
   formatAmount,

@@ -5,7 +5,7 @@ import { ActionIcon } from "../../components/ActionIcon";
 import { AppPopover } from "../../components/AppPopover";
 import { replaceRoute } from "../../state/router";
 import type { AgentProvider } from "../../types";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import {
   activeSessionId,
   applySessionModel,

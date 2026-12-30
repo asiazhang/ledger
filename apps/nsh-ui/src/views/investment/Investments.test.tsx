@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
+import { setLocale } from "nsh/i18n";
 import {
   AMOUNT_PRIVACY_MASK,
   amountPrivacyEnabled,
@@ -55,7 +55,7 @@ function resetAllState() {
   resetCoreDomainState();
   resetInvestmentsSession();
   clearAllToasts();
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
 }
 
 function makeAccount(overrides: Partial<Account> = {}): Account {
@@ -609,6 +609,7 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
   resetAllState();
   const mock = createInvestmentMock();
   const app = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -800,6 +801,7 @@ test("PortfolioTrendPanel displays 3-state backfill empty hint and CrossBookSumm
     },
   });
   const app = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,

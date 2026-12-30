@@ -2,7 +2,7 @@ import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
 import { LedgerScheduled } from "../../api";
 import { AppDialog } from "../../components";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode } from "../../state/referenceStore";

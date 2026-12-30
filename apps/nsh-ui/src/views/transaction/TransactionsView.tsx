@@ -3,7 +3,7 @@ import { Button, DataTable, Tooltip, type DataTableColumn, type DataTableRef } f
 import { LedgerTransactions } from "../../api";
 import { ActionIcon, AppDialog, PinyinCombobox, UnifiedPeriodPicker } from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount, formatCount } from "../../money";
 import { createOverlayToken } from "../../overlayRegistry";
 import type {
@@ -498,7 +498,7 @@ export function TransactionsView() {
         select: selectedIds().has(tx.id) ? "✓" : "",
         id: tx.id,
         date: tx.date,
-        kind: t(meta?.labelKey ?? "transactions.kind.expense"),
+        kind: t((meta?.labelKey ?? "transactions.kind.expense") as TranslationKey),
         amount: `${meta?.sign ?? ""}${formatAmount(tx.amount_cents, cur)}`,
         account: accountText,
         category: catText,
@@ -1112,7 +1112,7 @@ export function TransactionsView() {
                         selected() ? "text-primary font-medium" : "text-foreground"
                       }`}
                     >
-                      {t(KIND_META[k].labelKey)}
+                      {t(KIND_META[k].labelKey as TranslationKey)}
                     </Text>
                     <If when={showShortcutHints() && hintKey.length > 0}>
                       <Text
@@ -1394,7 +1394,7 @@ export function TransactionsView() {
                               cat ||
                               merch ||
                               curTx.note ||
-                              t(meta()?.labelKey ?? "transactions.kind.expense")
+                              t((meta()?.labelKey ?? "transactions.kind.expense") as TranslationKey)
                             );
                           };
                           const subtitleText = () => {
@@ -1451,7 +1451,10 @@ export function TransactionsView() {
                                           meta()?.textClass ?? "text-foreground"
                                         }`}
                                       >
-                                        {t(meta()?.labelKey ?? "transactions.kind.expense")}
+                                        {t(
+                                          (meta()?.labelKey ??
+                                            "transactions.kind.expense") as TranslationKey,
+                                        )}
                                       </Text>
                                     </View>
                                     <Text class="text-[13px] font-medium text-foreground truncate flex-1">

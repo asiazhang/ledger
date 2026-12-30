@@ -1,6 +1,6 @@
 import { signal } from "nsh";
 import { pad2, type PeriodMode } from "../dateUtils";
-import { t } from "../i18n";
+import { t } from "nsh/i18n";
 import { formatAmount } from "../money";
 import {
   transactionKindActivation,

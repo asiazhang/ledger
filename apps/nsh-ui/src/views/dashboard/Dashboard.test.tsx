@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
+import { setLocale } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
 import { resetOverlays } from "../../overlayRegistry";
 import { resetAppStore } from "../../state/appStore";
@@ -37,7 +37,7 @@ function resetAllState() {
   resetShortcutState();
   clearAllToasts();
   amountPrivacyEnabled.set(false);
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
 }
 
 function createDashboardModules(overrides?: Record<string, unknown>) {
@@ -400,6 +400,7 @@ test("dashboard helpers compute monthly, budget, freedom, savings, scheduled, an
 test("renders full dashboard, masks all sensitive data in privacy mode, and switches light/dark cleanly", async () => {
   resetAllState();
   const app = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -470,6 +471,7 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
 test("empty ledger guide hides dashboard cards, and error retry recovers slots", async () => {
   resetAllState();
   const emptyApp = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -488,6 +490,7 @@ test("empty ledger guide hides dashboard cards, and error retry recovers slots",
   let overviewAttempts = 0;
   let trendAttempts = 0;
   const retryApp = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -566,6 +569,7 @@ test("clicking dashboard scheduled upcoming item opens scheduled view without re
   let eventSeq = 0;
 
   const app = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,

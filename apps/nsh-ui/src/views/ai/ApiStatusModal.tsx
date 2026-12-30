@@ -6,7 +6,7 @@ import { reportAppError } from "../../state/desktop";
 import { onLedgerEvent } from "../../state/referenceStore";
 import { modalCardClass, modalCardStyle } from "../../state/responsive";
 import { API_SERVER_STATUS_EVENT, type ApiServerStatus } from "../../types";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 
 export function ApiStatusModal(props: {
   open: () => boolean;

@@ -1,4 +1,4 @@
-import { cleanup, signal, Text, View } from "nsh";
+import { cleanup, locale, signal, Text, View } from "nsh";
 import { Button, Switch, Tab, Tabs } from "nsh/base";
 import { LedgerPension, LedgerSavingsGoal } from "../../api";
 import {
@@ -11,8 +11,7 @@ import {
   UnifiedPeriodPicker,
 } from "../../components";
 import { errorCodeOf, errorMessage } from "../../errors";
-import { currentLocale } from "../../i18n";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode } from "../../state/referenceStore";
@@ -465,10 +464,9 @@ export function PensionSetupView() {
   const cityItems = () =>
     CITY_AVG_WAGES.map((c) => ({
       value: c.code,
-      title:
-        currentLocale() === "en-US"
-          ? `${c.nameEn} (${c.avgWageYuan} CNY)`
-          : `${c.nameZh}（约 ${c.avgWageYuan} 元）`,
+      title: locale().startsWith("en")
+        ? `${c.nameEn} (${c.avgWageYuan} CNY)`
+        : `${c.nameZh}（约 ${c.avgWageYuan} 元）`,
       keywords: [c.code, c.nameEn, c.nameZh],
     }));
 

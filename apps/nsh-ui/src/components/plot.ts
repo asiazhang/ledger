@@ -1,4 +1,4 @@
-import { currentLocale } from "../i18n";
+import { locale } from "nsh";
 import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatCentsDisplay } from "../money";
 import {
   KIND_SEMANTIC_COLORS,
@@ -85,7 +85,7 @@ export function formatChartAmount(
   masked: boolean = amountPrivacyEnabled(),
   symbol = "¥",
 ): string {
-  return formatCentsDisplay(cents, symbol, currentLocale(), masked);
+  return formatCentsDisplay(cents, symbol, locale(), masked);
 }
 
 export function formatAxisAmount(cents: number, masked: boolean = amountPrivacyEnabled()): string {

@@ -1,6 +1,6 @@
-import { Scroll, Text, View } from "nsh";
+import { locale, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { currentLocale, t } from "../i18n";
+import { t } from "nsh/i18n";
 import { formatAmount } from "../money";
 import { activeBook, books } from "../state/bookStore";
 import { CLOSABLE_FEATURES, isFeatureClosed, setFeatureClosed } from "../state/featureToggles";
@@ -80,7 +80,7 @@ export function ViewPlaceholder(props: { routeName: RouteName; embedded?: boolea
               <View class="flex-row flex-wrap gap-3">
                 <StatCard
                   testID="stat-sample-amount"
-                  label={currentLocale() === "en-US" ? "Sample Amount" : "示例金额"}
+                  label={locale().startsWith("en") ? "Sample Amount" : "示例金额"}
                   value={() => formatAmount(1285000, sampleCurrency())}
                 />
                 <StatCard
@@ -90,7 +90,7 @@ export function ViewPlaceholder(props: { routeName: RouteName; embedded?: boolea
                 />
                 <StatCard
                   testID="stat-categories"
-                  label={currentLocale() === "en-US" ? "Categories" : "分类"}
+                  label={locale().startsWith("en") ? "Categories" : "分类"}
                   value={() => String(categories().length)}
                 />
                 <StatCard

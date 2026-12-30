@@ -1,7 +1,7 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerReports } from "../../api";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import type { ReportDateRange } from "../../types";
 import { UnifiedPeriodPicker } from "../../components/UnifiedPeriodPicker";
 import { onLedgerEvent } from "../../state/referenceStore";

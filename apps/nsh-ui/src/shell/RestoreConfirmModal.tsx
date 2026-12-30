@@ -2,7 +2,7 @@ import { Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
 import { modalCardClass, modalCardStyle } from "../state/responsive";
-import { t } from "../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import {
   formatByteSize,
   resolveSchemaCompat,
@@ -49,7 +49,7 @@ export function RestoreConfirmModal(props: RestoreConfirmModalProps) {
     const m = meta();
     if (!m) return null;
     const key = restoreCrossModeWarningKey(m.backupEncrypted, m.currentEncrypted);
-    return key ? t(key) : null;
+    return key ? t(key as TranslationKey) : null;
   };
   const showPassphrase = () => {
     if (!props.preview) return true;

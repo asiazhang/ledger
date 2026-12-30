@@ -1,6 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { Bar, Grid, Line, Plot, PlotAxis } from "nsh/base/plot";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../../money";
 import { baseCurrency, currencyByCode } from "../../state/referenceStore";
 import { PlotKpiCell, PlotLegendDot, PlotTooltipCard } from "../../components/PlotParts";

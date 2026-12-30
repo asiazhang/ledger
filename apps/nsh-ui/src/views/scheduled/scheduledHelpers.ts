@@ -1,4 +1,4 @@
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import type {
   RecurrenceType,
   ScheduledKind,

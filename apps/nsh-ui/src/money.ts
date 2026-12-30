@@ -1,6 +1,5 @@
-import { signal } from "nsh";
+import { locale as deviceLocale, signal } from "nsh";
 import type { Currency } from "./types";
-import { currentLocale, type Locale } from "./i18n";
 
 export const AMOUNT_PRIVACY_MASK = "••••";
 export const PRICE_UNITS_PER_FEN = 100;
@@ -8,8 +7,8 @@ export const PRICE_UNITS_PER_YUAN = 10000;
 
 export const amountPrivacyEnabled = signal(false);
 
-function groupSizeFor(locale: Locale): number {
-  return locale === "en-US" ? 3 : 4;
+function groupSizeFor(tag: string): number {
+  return tag.split("-")[0] === "en" ? 3 : 4;
 }
 
 function joinGroups(digits: string, size: number): string {
@@ -30,7 +29,7 @@ function groupNumberString(numStr: string, size: number): string {
 
 const QUANTITY_DECIMALS = 4;
 
-export function formatQuantity(quantity: number, locale: Locale = currentLocale()): string {
+export function formatQuantity(quantity: number, locale: string = deviceLocale()): string {
   if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
   const fixed = quantity.toFixed(QUANTITY_DECIMALS);
   const trimmed = fixed.replace(/0+$/, "").replace(/\.$/, "");
@@ -41,7 +40,7 @@ export function formatQuantity(quantity: number, locale: Locale = currentLocale(
 export function formatAmount(
   cents: number,
   currency?: Currency,
-  locale: Locale = currentLocale(),
+  locale: string = deviceLocale(),
 ): string {
   if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
   const dp = currency?.decimal_places ?? 2;
@@ -54,11 +53,11 @@ export function formatAmount(
   return `${sign}${symbol}${groupNumberString(trimmed, groupSizeFor(locale))}`;
 }
 
-export function formatCount(count: number, locale: Locale = currentLocale()): string {
+export function formatCount(count: number, locale: string = deviceLocale()): string {
   return groupNumberString(String(Math.trunc(count)), groupSizeFor(locale));
 }
 
-export function formatPercentValue(value: number, locale: Locale = currentLocale()): string {
+export function formatPercentValue(value: number, locale: string = deviceLocale()): string {
   if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
   return `${groupNumberString(String(value), groupSizeFor(locale))}%`;
 }
@@ -79,7 +78,7 @@ export function centsToYuan(cents: number, currency?: Currency): number {
 export function formatPrice(
   price: number,
   currency?: Currency,
-  locale: Locale = currentLocale(),
+  locale: string = deviceLocale(),
 ): string {
   if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
   const sign = price < 0 ? "-" : "";
@@ -129,7 +128,7 @@ function splitCents(cents: number): { sign: string; yuan: string; fen: string; f
 export function formatCentsDisplay(
   cents: number,
   symbol = "¥",
-  locale: Locale = currentLocale(),
+  locale: string = deviceLocale(),
   masked: boolean = amountPrivacyEnabled(),
 ): string {
   if (masked) return AMOUNT_PRIVACY_MASK;
@@ -142,7 +141,7 @@ export function formatCentsDisplay(
 export function formatCentsFixed(
   cents: number,
   symbol = "¥",
-  locale: Locale = currentLocale(),
+  locale: string = deviceLocale(),
 ): string {
   if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
   const { sign, yuan, fen } = splitCents(cents);

@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { activeBook } from "../../state/bookStore";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { respondCliPermission, respondWriteApproval } from "./agentStore";
 import {
   formatRedactedPayload,

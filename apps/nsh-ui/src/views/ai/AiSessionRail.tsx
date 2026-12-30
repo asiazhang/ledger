@@ -3,7 +3,7 @@ import { Button, Input } from "nsh/base";
 import { ActionIcon } from "../../components/ActionIcon";
 import { AppPopover } from "../../components/AppPopover";
 import type { AgentSessionRecord } from "../../types";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import {
   activeSessionId,
   createAgentSession,

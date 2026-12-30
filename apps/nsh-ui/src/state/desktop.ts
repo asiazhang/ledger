@@ -2,7 +2,7 @@ import { signal } from "nsh";
 import { Application, FileDialog, Window, isAvailable } from "nsh/desktop";
 import { LedgerRuntime } from "../api";
 import { errorMessage } from "../errors";
-import { t } from "../i18n";
+import { t } from "nsh/i18n";
 import type { ActiveAgentWork } from "../types";
 import { EMPTY_AGENT_WORK, checkActiveAgentWorkRaw } from "./activeAgentGuard";
 import { toastError } from "./toast";

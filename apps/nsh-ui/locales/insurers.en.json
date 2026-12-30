@@ -1,0 +1,20 @@
+{
+  "insurers": {
+    "columns": {
+      "actions": "Actions",
+      "name": "Name"
+    },
+    "createTitle": "New Insurer",
+    "deleteConfirm": "Delete this insurer? Linked policies still keep its name.",
+    "editTitle": "Edit Insurer",
+    "emptyGuide": "No insurers yet. Use the button above to add one.",
+    "msg": {
+      "created": "Insurer added",
+      "deleted": "Insurer deleted",
+      "nameRequired": "Enter insurer name",
+      "updated": "Insurer updated"
+    },
+    "newButton": "New Insurer",
+    "searchPlaceholder": "Search insurers"
+  }
+}

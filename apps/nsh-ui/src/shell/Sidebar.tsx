@@ -1,7 +1,7 @@
-import { Scroll, Text, View } from "nsh";
+import { locale, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Menu } from "nsh/desktop";
-import { currentLocale, t } from "../i18n";
+import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../money";
 import { sidebarCollapsed, toggleAmountPrivacy, toggleSidebarCollapsed } from "../state/appStore";
 import { closedFeatures, isFeatureClosed } from "../state/featureToggles";
@@ -152,7 +152,7 @@ function NavRow(props: {
 export function Sidebar() {
   const collapsed = () => sidebarCollapsed();
   const widthClass = () =>
-    collapsed() ? "w-[56px]" : currentLocale() === "en-US" ? "w-[224px]" : "w-[196px]";
+    collapsed() ? "w-[56px]" : locale().startsWith("en") ? "w-[224px]" : "w-[196px]";
   const shortcutMap = () => {
     const list = deriveViewShortcuts(sidebarGroupOrders(), closedFeatures());
     const map = new Map<string, string | null>();

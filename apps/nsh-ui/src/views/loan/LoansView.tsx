@@ -2,7 +2,7 @@ import { cleanup, signal, Text, View } from "nsh";
 import { Button, Progress } from "nsh/base";
 import { LedgerLoan } from "../../api";
 import { ActionIcon } from "../../components";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { onLedgerEvent } from "../../state/referenceStore";

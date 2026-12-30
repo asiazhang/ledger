@@ -8,11 +8,10 @@ const script = gateScript("check-i18n-keys.ts");
 
 const tmpDirs: string[] = [];
 
-function makeLocaleDir(root: string, name: string, files: Record<string, unknown>): void {
-  const dir = join(root, name);
-  mkdirSync(dir, { recursive: true });
-  for (const [file, content] of Object.entries(files)) {
-    writeFileSync(join(dir, file), JSON.stringify(content));
+function makeLocaleDir(root: string, tag: string, files: Record<string, unknown>): void {
+  mkdirSync(root, { recursive: true });
+  for (const [domain, content] of Object.entries(files)) {
+    writeFileSync(join(root, `${domain}.${tag}.json`), JSON.stringify({ [domain]: content }));
   }
 }
 
@@ -30,8 +29,8 @@ function makeFixture(
   const root = mkdtempSync(join(tmpdir(), "i18n-keys-"));
   tmpDirs.push(root);
   const locales = join(root, "locales");
-  makeLocaleDir(locales, "zh-CN", { "errors.json": options.zhErrors ?? {}, ...zhFiles });
-  makeLocaleDir(locales, "en-US", { "errors.json": options.enErrors ?? {}, ...enFiles });
+  makeLocaleDir(locales, "zh-Hans", { errors: options.zhErrors ?? {}, ...zhFiles });
+  makeLocaleDir(locales, "en", { errors: options.enErrors ?? {}, ...enFiles });
   const rust = join(root, "rust");
   mkdirSync(rust, { recursive: true });
   writeFileSync(join(rust, "lib.rs"), options.rustSrc ?? "// 无码化构造点\n");
@@ -56,10 +55,10 @@ describe("i18n key 全等校验（check.sh 质量门槛）", () => {
 
   it("两语言 key 集合全等时通过", () => {
     const dir = makeFixture(
-      { "common.json": { save: "保存", nested: { ok: "确定" } }, "tx.json": { title: "交易" } },
+      { common: { save: "保存", nested: { ok: "确定" } }, tx: { title: "交易" } },
       {
-        "common.json": { save: "Save", nested: { ok: "OK" } },
-        "tx.json": { title: "Transactions" },
+        common: { save: "Save", nested: { ok: "OK" } },
+        tx: { title: "Transactions" },
       },
     );
     const { status, output } = run(dir);
@@ -69,8 +68,8 @@ describe("i18n key 全等校验（check.sh 质量门槛）", () => {
 
   it("源语言独有 key（漏翻）→ 失败并列出缺失项", () => {
     const dir = makeFixture(
-      { "common.json": { save: "保存", cancel: "取消" } },
-      { "common.json": { save: "Save" } },
+      { common: { save: "保存", cancel: "取消" } },
+      { common: { save: "Save" } },
     );
     const { status, output } = run(dir);
     expect(status).toBe(1);
@@ -79,8 +78,8 @@ describe("i18n key 全等校验（check.sh 质量门槛）", () => {
 
   it("其他 locale 独有 key（多余）→ 失败并列出多余项", () => {
     const dir = makeFixture(
-      { "common.json": { save: "保存" } },
-      { "common.json": { save: "Save", extra: "Extra" } },
+      { common: { save: "保存" } },
+      { common: { save: "Save", extra: "Extra" } },
     );
     const { status, output } = run(dir);
     expect(status).toBe(1);
@@ -89,21 +88,42 @@ describe("i18n key 全等校验（check.sh 质量门槛）", () => {
 
   it("多域多文件：任一域有差异即失败（双向都查）", () => {
     const dir = makeFixture(
-      { "common.json": { ok: "确定" }, "tx.json": { a: "甲", b: "乙" } },
-      { "common.json": { ok: "OK", zh: "多余" }, "tx.json": { a: "A" } },
+      { common: { ok: "确定" }, tx: { a: "甲", b: "乙" } },
+      { common: { ok: "OK", zh: "多余" }, tx: { a: "A" } },
     );
     const { status, output } = run(dir);
     expect(status).toBe(1);
     expect(output).toContain("tx.b");
     expect(output).toContain("common.zh");
   });
+
+  it("%{name} 占位符改错 → 失败并列出 key", () => {
+    const dir = makeFixture(
+      { common: { greet: "你好，%{name}！" } },
+      { common: { greet: "Hello, %{nombre}!" } },
+    );
+    const { status, output } = run(dir);
+    expect(status).toBe(1);
+    expect(output).toContain("common.greet");
+  });
+
+  it("旧 {name} 占位符残留 → 失败", () => {
+    const dir = makeFixture(
+      { common: { greet: "你好，{name}！" } },
+      { common: { greet: "Hello, {name}!" } },
+    );
+    const { status, output } = run(dir);
+    expect(status).toBe(1);
+    expect(output).toContain("旧占位符残留");
+    expect(output).toContain("common.greet");
+  });
 });
 
 describe("码化错误模板覆盖守门（issue #1188 / ADR-0050）", () => {
   it("码化构造码在两语言 errors.json 均有模板 → 通过", () => {
     const dir = makeFixture(
-      { "common.json": { save: "保存" } },
-      { "common.json": { save: "Save" } },
+      { common: { save: "保存" } },
+      { common: { save: "Save" } },
       {
         rustSrc: `fn f() { AppError::coded("fx.rate-missing", "缺少汇率"); }\n`,
         zhErrors: { fx: { "rate-missing": "缺少汇率" } },
@@ -117,8 +137,8 @@ describe("码化错误模板覆盖守门（issue #1188 / ADR-0050）", () => {
 
   it("缺模板的码化构造码 → 失败并列出缺失码", () => {
     const dir = makeFixture(
-      { "common.json": { save: "保存" } },
-      { "common.json": { save: "Save" } },
+      { common: { save: "保存" } },
+      { common: { save: "Save" } },
       {
         rustSrc: `fn f() { AppError::codedp_not_found("trade.detail-not-found", "交易不存在"); }\n`,
       },
@@ -130,11 +150,11 @@ describe("码化错误模板覆盖守门（issue #1188 / ADR-0050）", () => {
 
   it("仅 en 缺模板 → 失败（双向校验）", () => {
     const dir = makeFixture(
-      { "common.json": { save: "保存" } },
-      { "common.json": { save: "Save" } },
+      { common: { save: "保存" } },
+      { common: { save: "Save" } },
       {
         rustSrc: `fn f() { AppError::coded("account.not-found", "账户不存在"); }\n`,
-        zhErrors: { account: { "not-found": "账户不存在: {0}" } },
+        zhErrors: { account: { "not-found": "账户不存在: %{0}" } },
       },
     );
     const { status, output } = run(dir);
@@ -144,8 +164,8 @@ describe("码化错误模板覆盖守门（issue #1188 / ADR-0050）", () => {
 
   it("const 常量引用型构造点解析为常量值参与校验", () => {
     const dir = makeFixture(
-      { "common.json": { save: "保存" } },
-      { "common.json": { save: "Save" } },
+      { common: { save: "保存" } },
+      { common: { save: "Save" } },
       {
         rustSrc: `const RATE_CODE: &str = "fx.rate-missing";\nfn f() { AppError::coded(RATE_CODE, "缺少汇率"); }\n`,
       },
@@ -157,8 +177,8 @@ describe("码化错误模板覆盖守门（issue #1188 / ADR-0050）", () => {
 
   it("注释、#[cfg(test)] 块与测试路径内的构造点不入枚举", () => {
     const dir = makeFixture(
-      { "common.json": { save: "保存" } },
-      { "common.json": { save: "Save" } },
+      { common: { save: "保存" } },
+      { common: { save: "Save" } },
       {
         rustSrc: [
           '// AppError::coded("comment.only", "注释不算")',
@@ -186,8 +206,8 @@ describe("码化错误模板覆盖守门（issue #1188 / ADR-0050）", () => {
 
   it("注释掩码口径（issue #1741 收口）：嵌套块注释内的构造点不入枚举", () => {
     const dir = makeFixture(
-      { "common.json": { save: "保存" } },
-      { "common.json": { save: "Save" } },
+      { common: { save: "保存" } },
+      { common: { save: "Save" } },
       {
         rustSrc: [
           '/* outer /* inner */ AppError::coded("nested.only", "嵌套不算") */',

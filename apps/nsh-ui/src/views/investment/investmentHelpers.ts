@@ -1,6 +1,6 @@
 import { signal } from "nsh";
 import { pad2 } from "../../dateUtils";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { matchLabel } from "../../components/pinyinFilter";
 import type { PeriodUnit } from "../../state/coreDomain";
 import { loadLocal, saveLocal } from "../../state/storage";
