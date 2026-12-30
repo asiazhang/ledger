@@ -52,7 +52,7 @@ export function InfoTip(props: {
       placement="bottom"
       align="start"
       popupClass={`${
-        isPhoneTier() ? "max-w-[312px]" : "max-w-[340px]"
+        isPhoneTier() ? "max-w-[304px]" : "max-w-[340px]"
       } rounded-[10px] border border-border bg-popover shadow-2xl p-3 gap-1.5`}
       trigger={
         <Button
@@ -64,16 +64,18 @@ export function InfoTip(props: {
         </Button>
       }
     >
-      <Each of={contentLines()} key={(line) => line}>
-        {(line) => (
-          <Text
-            testID={`infotip-content-${props.name}`}
-            class="text-[12px] text-popover-foreground leading-[18px]"
-          >
-            {line()}
-          </Text>
-        )}
-      </Each>
+      <View testID={`infotip-body-${props.name}`} class="gap-1.5">
+        <Each of={contentLines()} key={(line) => line}>
+          {(line) => (
+            <Text
+              testID={`infotip-content-${props.name}`}
+              class="text-[12px] text-popover-foreground leading-[18px]"
+            >
+              {line()}
+            </Text>
+          )}
+        </Each>
+      </View>
     </AppPopover>
   );
 }

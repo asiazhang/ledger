@@ -107,6 +107,46 @@ describe("check-nsh-ui-guards", () => {
     expect(violations.map((v) => v.line)).toEqual([17, 20]);
   });
 
+  it("traverses transparent JSX wrappers inside AppDialog for dialog-fixed-width", () => {
+    const src = [
+      'import { Fragment, If, Show, View } from "nsh";',
+      'import { AppDialog, ModalCard } from "../components";',
+      "export function Demo(open: () => boolean, cond: boolean, onOpenChange: (v: boolean) => void) {",
+      "  return (",
+      '    <AppDialog name="wrapped" open={open} onOpenChange={onOpenChange}>',
+      "      <If when={cond}>",
+      "        <ModalCard width={420}><View /></ModalCard>",
+      "      </If>",
+      "      <If when={cond}>",
+      '        <View class="w-[420px] rounded-[12px] bg-card" />',
+      "      </If>",
+      '      <If when={cond} else={<View class="w-[400px] bg-card" />}>',
+      "        <ModalCard width={400}><View /></ModalCard>",
+      "      </If>",
+      '      <Show when={cond} fallback={<View class="w-[380px] bg-card" />}>',
+      "        <ModalCard width={380}><View /></ModalCard>",
+      "      </Show>",
+      "      <>",
+      '        <View class="w-[360px] bg-card" />',
+      "      </>",
+      "      <Fragment>",
+      '        <View class="w-[340px] bg-card" />',
+      "      </Fragment>",
+      "    </AppDialog>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/WrappedModal.tsx", src);
+    expect(violations.map((v) => v.rule)).toEqual([
+      "dialog-fixed-width",
+      "dialog-fixed-width",
+      "dialog-fixed-width",
+      "dialog-fixed-width",
+      "dialog-fixed-width",
+    ]);
+    expect(violations.map((v) => v.line)).toEqual([10, 12, 15, 19, 22]);
+  });
+
   it("exempts desktop-only WindowCloseModal and ActiveAgentBookSwitchModal from dialog-fixed-width", () => {
     const src = [
       'import { View } from "nsh";',
@@ -162,6 +202,27 @@ describe("check-nsh-ui-guards", () => {
       "unguarded-min-width",
     ]);
     expect(violations.map((v) => v.line)).toEqual([16, 17, 18, 19, 20]);
+  });
+
+  it("flags min-w-[>568px] when guarded only by isTabletPortraitTier()", () => {
+    const src = [
+      'import { If, View } from "nsh";',
+      'import { isMobileTier, isTabletPortraitTier, showShortcutHints } from "../state/responsive";',
+      "export function Demo() {",
+      "  return (",
+      "    <>",
+      '      <View class={isTabletPortraitTier() ? "min-w-[568px]" : "w-full"} />',
+      '      <View class={!isMobileTier() ? "min-w-[650px]" : "w-full"} />',
+      '      <View class={showShortcutHints() ? "min-w-[650px]" : "w-full"} />',
+      '      <View class={isTabletPortraitTier() ? "min-w-[569px]" : "w-full"} />',
+      '      <If when={isTabletPortraitTier()}><View class="min-w-[650px]" /></If>',
+      "    </>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/TabletWideTable.tsx", src);
+    expect(violations.map((v) => v.rule)).toEqual(["unguarded-min-width", "unguarded-min-width"]);
+    expect(violations.map((v) => v.line)).toEqual([9, 10]);
   });
 
   it("exempts desktop-only files from unguarded-min-width", () => {

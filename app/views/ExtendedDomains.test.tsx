@@ -1273,8 +1273,16 @@ test("wide business dialogs adapt cleanly across 360px / 600px / 1200px viewport
   expect(phoneLoanSubmit).not.toBe(null);
   expect(phoneLoanSubmit!.x + phoneLoanSubmit!.width).toBeLessThanOrEqual(360);
   if (phoneLoanSubmit!.y + phoneLoanSubmit!.height > 780 - 34) {
-    await app.scroll("id:loan-create-modal-card", 180);
+    await app.scroll("id:loan-create-modal-card", 400);
   }
+  await app.waitUntil(() => {
+    const r = app.layout("id:loan-create-submit-btn");
+    return Boolean(r && r.y >= 0 && r.y + r.height <= 780);
+  });
+  const phoneLoanSubmitAfter = app.layout("id:loan-create-submit-btn")!;
+  expect(phoneLoanSubmitAfter.x + phoneLoanSubmitAfter.width).toBeLessThanOrEqual(360);
+  expect(phoneLoanSubmitAfter.y).toBeGreaterThanOrEqual(0);
+  expect(phoneLoanSubmitAfter.y + phoneLoanSubmitAfter.height).toBeLessThanOrEqual(780);
 
   await app.setViewport(600, 900);
   await app.waitUntil(() => app.layout("id:loan-create-modal-card")?.width === 560);
@@ -1295,6 +1303,11 @@ test("wide business dialogs adapt cleanly across 360px / 600px / 1200px viewport
   expect(tabletDetail.width).toBe(568);
   expect(Math.abs(tabletDetail.x - (600 - 568) / 2)).toBeLessThanOrEqual(1);
   expect(tabletDetail.height).toBeLessThan(900);
+  await app.waitFor("text:2026-01-15");
+  const tabletDetailClose = app.layout("text:关闭")!;
+  expect(tabletDetailClose.x + tabletDetailClose.width).toBeLessThanOrEqual(600);
+  expect(tabletDetailClose.y).toBeGreaterThanOrEqual(0);
+  expect(tabletDetailClose.y + tabletDetailClose.height).toBeLessThanOrEqual(900);
 
   await app.setViewport(360, 780);
   await app.waitUntil(() => app.layout("id:scheduled-plan-detail-modal-card")?.width === 360);
@@ -1323,8 +1336,16 @@ test("wide business dialogs adapt cleanly across 360px / 600px / 1200px viewport
   expect(phonePlanSave).not.toBe(null);
   expect(phonePlanSave!.x + phonePlanSave!.width).toBeLessThanOrEqual(360);
   if (phonePlanSave!.y + phonePlanSave!.height > 780 - 34) {
-    await app.scroll("id:scheduled-plan-modal-card", 160);
+    await app.scroll("id:scheduled-plan-modal-card", 400);
   }
+  await app.waitUntil(() => {
+    const r = app.layout("id:scheduled-plan-save-btn");
+    return Boolean(r && r.y >= 0 && r.y + r.height <= 780);
+  });
+  const phonePlanSaveAfter = app.layout("id:scheduled-plan-save-btn")!;
+  expect(phonePlanSaveAfter.x + phonePlanSaveAfter.width).toBeLessThanOrEqual(360);
+  expect(phonePlanSaveAfter.y).toBeGreaterThanOrEqual(0);
+  expect(phonePlanSaveAfter.y + phonePlanSaveAfter.height).toBeLessThanOrEqual(780);
 
   await app.setViewport(600, 900);
   await app.waitUntil(() => app.layout("id:scheduled-plan-modal-card")?.width === 540);
