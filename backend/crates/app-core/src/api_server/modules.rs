@@ -802,7 +802,17 @@ pub fn validate_registry(modules: &[CapabilityModule], doc: &OpenApi) -> Result<
         validate_module_requires(module, &seen_slugs, &mut errors);
     }
 
+    let source_paths =
+        crate::api_server::sources::registered_source_paths(crate::api_server::sources::SOURCES);
     for (method, path) in &doc_endpoints {
+        if method == "GET" && source_paths.contains(path) {
+            if endpoint_owners.contains_key(&(method.as_str(), path.as_str())) {
+                errors.push(format!(
+                    "来源知识端点不得重复归属能力域模块: {method} {path}"
+                ));
+            }
+            continue;
+        }
         if !endpoint_owners.contains_key(&(method.as_str(), path.as_str())) {
             errors.push(format!("ApiDoc 端点未归属任何模块: {method} {path}"));
         }

@@ -6,6 +6,7 @@ pub mod modules;
 mod openapi;
 mod router;
 mod session;
+pub mod sources;
 mod state;
 mod write_gate;
 

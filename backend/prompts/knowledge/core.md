@@ -56,4 +56,8 @@
 - 商户改名 → `PUT /api/v1/merchants/{id}`，即时生效并自动作用于历史交易。
 - 余额调账 → `POST /api/v1/accounts/{id}/balance-adjustments`（自动与黑洞账户补差额转账）。
 
+## 第三方账单来源
+
+- 导入支付宝（含淘宝）、微信、京东、拼多多、银行流水/账单或投资平台账单，或需由 AI 协助导出/抓取账单时，先读 `GET /api/v1/knowledge/sources` 获取跨源总纲、导出安全守则与来源目录。
+
 端点与字段契约见 `GET /api/v1/contract`。

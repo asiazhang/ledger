@@ -44,6 +44,14 @@ use super::handlers::knowledge::{
     knowledge_orders_handler, knowledge_pension_handler, knowledge_physical_asset_handler,
     knowledge_savings_goal_handler,
 };
+use super::handlers::knowledge_sources::{
+    knowledge_source_alipay_handler, knowledge_source_bank_credit_handler,
+    knowledge_source_bank_debit_handler, knowledge_source_boci_handler,
+    knowledge_source_danjuan_handler, knowledge_source_investment_common_handler,
+    knowledge_source_jd_handler, knowledge_source_moomoo_handler, knowledge_source_pdd_handler,
+    knowledge_source_qieman_handler, knowledge_source_weixin_handler,
+    knowledge_sources_overview_handler,
+};
 use super::handlers::merchants::{
     create_merchant_handler, delete_merchant_handler, list_merchant_transaction_counts_handler,
     list_merchants_handler, update_merchant_handler,
@@ -71,6 +79,7 @@ use super::handlers::transactions::{
 use super::modules;
 use super::openapi::openapi_json_handler;
 use super::session::SessionTokenRegistry;
+use super::sources;
 use super::state::{
     API_SERVER_BIND_ADDR, ApiServerRunState, ApiServerState, ApiServerStatus, ApiState,
 };
@@ -106,6 +115,15 @@ pub fn build_router(state: ApiState) -> Router {
         let handler = knowledge_handler_for(module.slug);
         if let Some(handler) = handler {
             router = router.route(module.knowledge_path, handler);
+        }
+    }
+    router = router.route(
+        sources::SOURCES_OVERVIEW_PATH,
+        get(knowledge_sources_overview_handler),
+    );
+    for source in sources::SOURCES {
+        if let Some(handler) = source_knowledge_handler_for(source.slug) {
+            router = router.route(source.path, handler);
         }
     }
     router
@@ -312,6 +330,23 @@ fn knowledge_handler_for(slug: &str) -> Option<axum::routing::MethodRouter<ApiSt
     }
 }
 
+fn source_knowledge_handler_for(slug: &str) -> Option<axum::routing::MethodRouter<ApiState>> {
+    match slug {
+        "alipay" => Some(get(knowledge_source_alipay_handler)),
+        "weixin" => Some(get(knowledge_source_weixin_handler)),
+        "jd" => Some(get(knowledge_source_jd_handler)),
+        "pdd" => Some(get(knowledge_source_pdd_handler)),
+        "bank-debit" => Some(get(knowledge_source_bank_debit_handler)),
+        "bank-credit" => Some(get(knowledge_source_bank_credit_handler)),
+        "investment-common" => Some(get(knowledge_source_investment_common_handler)),
+        "qieman" => Some(get(knowledge_source_qieman_handler)),
+        "danjuan" => Some(get(knowledge_source_danjuan_handler)),
+        "moomoo" => Some(get(knowledge_source_moomoo_handler)),
+        "boci" => Some(get(knowledge_source_boci_handler)),
+        _ => None,
+    }
+}
+
 async fn startup_gate_middleware(
     State(state): State<ApiState>,
     req: Request<axum::body::Body>,
@@ -422,6 +457,18 @@ mod tests {
             );
         }
         assert!(knowledge_handler_for("unknown").is_none());
+    }
+
+    #[test]
+    fn every_registered_source_has_a_knowledge_handler() {
+        for source in sources::SOURCES {
+            assert!(
+                source_knowledge_handler_for(source.slug).is_some(),
+                "missing source knowledge handler for {}",
+                source.slug
+            );
+        }
+        assert!(source_knowledge_handler_for("unknown").is_none());
     }
 
     #[test]
