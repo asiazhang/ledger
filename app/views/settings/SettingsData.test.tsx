@@ -985,6 +985,7 @@ test("settings sidebar replaces nested tabs, relocates controls, and preserves l
   await app.press("id:settings-tab-about");
   await app.waitFor("id:settings-current-book-card");
   await app.waitFor("id:settings-demo-book-btn");
+  expect(app.shows("text:当前版本：0.12.0 (abc1234)")).toBe(true);
   expect(app.shows("id:settings-pre-update-backup")).toBe(false);
 });
 
