@@ -11,7 +11,7 @@ import type {
   TransactionKind,
   TransactionTrade,
 } from "../../types";
-import { AppDialog, SingleSelect, UnifiedPeriodPicker } from "../../components";
+import { AppDialog, ModalCard, SingleSelect, UnifiedPeriodPicker } from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
 import {
   KIND_META,
@@ -668,7 +668,7 @@ export function InvestmentLedgerTab() {
           if (!next && !deleting()) deleteTarget.set(null);
         }}
       >
-        <View class="w-[400px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+        <ModalCard testID="ledger-delete-dialog-card" width={400} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("transactions.deleteDialog.title")}
           </Text>
@@ -705,7 +705,7 @@ export function InvestmentLedgerTab() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );

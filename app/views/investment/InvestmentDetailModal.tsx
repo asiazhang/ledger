@@ -9,8 +9,9 @@ import type {
   TransactionOrderSummary,
   TransactionSplit,
 } from "../../types";
-import { AppDialog } from "../../components";
+import { AppDialog, ModalCard } from "../../components";
 import { accountById, currencyByCode } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import { formatSignedQuantity, instrumentDisplayLabel } from "./investmentHelpers";
 
 function DetailRow(props: { label: string; value: string }) {
@@ -104,8 +105,8 @@ export function InvestmentDetailModal(props: {
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[500px] max-h-[600px] rounded-[12px] border border-border bg-card shadow-2xl overflow-hidden">
-        <View class="px-5 py-3.5 border-b border-border flex-row items-center justify-between">
+      <ModalCard testID="investment-detail-dialog-card" width={500} maxHeight={600}>
+        <View class="shrink-0 px-5 py-3.5 border-b border-border flex-row items-center justify-between">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("transactions.detail.title")}
           </Text>
@@ -118,7 +119,7 @@ export function InvestmentDetailModal(props: {
           </Button>
         </View>
 
-        <Scroll class="max-h-[460px] px-5 py-4">
+        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[460px] px-5 py-4"}>
           <If when={props.row() !== null}>
             <View class="gap-3">
               <If when={loading()}>
@@ -297,7 +298,7 @@ export function InvestmentDetailModal(props: {
             </View>
           </If>
         </Scroll>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

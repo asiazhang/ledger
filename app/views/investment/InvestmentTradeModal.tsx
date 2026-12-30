@@ -20,6 +20,7 @@ import type {
 import {
   AppDialog,
   Field,
+  ModalCard,
   MoneyInput,
   PinyinCombobox,
   SingleSelect,
@@ -329,7 +330,7 @@ export function InvestmentTradeModal(props: {
         if (!submitting()) props.onOpenChange(next);
       }}
     >
-      <View class="w-[500px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="investment-trade-dialog-card" width={500} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">{modalTitle()}</Text>
 
         <View class="gap-2.5">
@@ -531,7 +532,7 @@ export function InvestmentTradeModal(props: {
             </Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

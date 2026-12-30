@@ -1,7 +1,7 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerLoan } from "../../api";
-import { AppDialog, Field, MoneyInput, SingleSelect } from "../../components";
+import { AppDialog, Field, ModalCard, MoneyInput, SingleSelect } from "../../components";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
@@ -235,7 +235,7 @@ export function LoanCreateModal(props: {
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[560px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="loan-create-modal-card" width={560} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">{t("loans.createTitle")}</Text>
 
         <If when={errorText() !== null}>
@@ -490,7 +490,7 @@ export function LoanCreateModal(props: {
             </Button>
           </View>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

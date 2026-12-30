@@ -1,7 +1,7 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerLoan } from "../../api";
-import { AppDialog, Field, MoneyInput, SingleSelect } from "../../components";
+import { AppDialog, Field, ModalCard, MoneyInput, SingleSelect } from "../../components";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
@@ -24,7 +24,7 @@ export function LoanMethodologyModal(props: { open: () => boolean; onClose: () =
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[520px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="loan-methodology-modal-card" width={520} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">
           {t("loans.methodology.title")}
         </Text>
@@ -42,7 +42,7 @@ export function LoanMethodologyModal(props: { open: () => boolean; onClose: () =
             <Text class="text-[12px] text-foreground">{t("common.close")}</Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }
@@ -107,7 +107,7 @@ export function LoanPayModal(props: {
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="loan-pay-modal-card" width={440} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">{t("loans.pay.title")}</Text>
         <If when={errorText() !== null}>
           <Text class="text-[12px] text-destructive">{errorText()}</Text>
@@ -157,7 +157,7 @@ export function LoanPayModal(props: {
             </Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }
@@ -220,7 +220,7 @@ export function LoanRateModal(props: {
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="loan-rate-modal-card" width={420} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">{t("loans.rate.title")}</Text>
         <If when={errorText() !== null}>
           <Text class="text-[12px] text-destructive">{errorText()}</Text>
@@ -265,7 +265,7 @@ export function LoanRateModal(props: {
             </Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }
@@ -400,7 +400,7 @@ export function LoanPrepayModal(props: {
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[480px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="loan-prepay-modal-card" width={480} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">
           {props.settleMode() ? t("loans.actions.settle") : t("loans.actions.prepay")}
         </Text>
@@ -506,7 +506,7 @@ export function LoanPrepayModal(props: {
             </Button>
           </View>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

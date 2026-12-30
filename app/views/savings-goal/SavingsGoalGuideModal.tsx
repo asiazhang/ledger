@@ -1,7 +1,8 @@
 import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t, type TranslationKey } from "nsh/i18n";
-import { AppDialog } from "../../components";
+import { AppDialog, ModalCard } from "../../components";
+import { isPhoneTier } from "../../state/responsive";
 
 export function SavingsGoalGuideModal(props: {
   open: () => boolean;
@@ -24,8 +25,8 @@ export function SavingsGoalGuideModal(props: {
       open={props.open}
       onOpenChange={props.onOpenChange}
     >
-      <View class="w-[480px] max-h-[580px] rounded-[12px] border border-border bg-card shadow-2xl overflow-hidden">
-        <View class="px-5 py-3.5 border-b border-border flex-row items-center justify-between">
+      <ModalCard testID="savings-goal-guide-modal-card" width={480} maxHeight={580}>
+        <View class="shrink-0 px-5 py-3.5 border-b border-border flex-row items-center justify-between">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("savingsGoals.guide.title")}
           </Text>
@@ -37,7 +38,7 @@ export function SavingsGoalGuideModal(props: {
           </Button>
         </View>
 
-        <Scroll class="max-h-[420px] px-5 py-4">
+        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[420px] px-5 py-4"}>
           <View class="gap-3">
             <Text class="text-[12px] text-muted-foreground leading-[18px]">
               {t("savingsGoals.empty.subtitle")}
@@ -59,7 +60,7 @@ export function SavingsGoalGuideModal(props: {
           </View>
         </Scroll>
 
-        <View class="px-5 py-3 border-t border-border flex-row flex-wrap items-center justify-end gap-2">
+        <View class="shrink-0 px-5 py-3 border-t border-border flex-row flex-wrap items-center justify-end gap-2">
           <Button
             class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
             onPress={() => {
@@ -93,7 +94,7 @@ export function SavingsGoalGuideModal(props: {
             </Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

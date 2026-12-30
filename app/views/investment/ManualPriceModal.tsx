@@ -4,7 +4,7 @@ import { LedgerInvestment } from "../../api";
 import { t } from "nsh/i18n";
 import { formatPrice, yuanToPrice } from "../../money";
 import type { ManualPriceResult } from "../../types";
-import { AppDialog, Field, UnifiedPeriodPicker } from "../../components";
+import { AppDialog, Field, ModalCard, UnifiedPeriodPicker } from "../../components";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode } from "../../state/referenceStore";
@@ -108,7 +108,7 @@ export function ManualPriceModal(props: {
         if (!busy()) props.onOpenChange(next);
       }}
     >
-      <View class="w-[420px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
+      <ModalCard testID="manual-price-dialog-card" width={420} contentClass="p-5 gap-3">
         <Text class="text-[15px] font-semibold text-card-foreground">
           {t("investments.manualPrice.title", {
             symbol: props.instrument()?.symbol ?? "",
@@ -182,7 +182,7 @@ export function ManualPriceModal(props: {
             </Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

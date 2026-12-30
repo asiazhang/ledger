@@ -1,9 +1,10 @@
-import { Text, View } from "nsh";
+import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { AppDialog } from "../../components";
+import { AppDialog, ModalCard } from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { currencyByCode } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import type { PensionEstimate } from "../../types";
 import { formatAgeText, getArchivedBoundNames, getDeletedBoundNames } from "./pensionHelpers";
 
@@ -26,8 +27,8 @@ export function PensionMethodologyModal(props: { open: () => boolean; onClose: (
         if (!next) props.onClose();
       }}
     >
-      <View class="w-[480px] rounded-[12px] border border-border bg-card shadow-2xl overflow-hidden">
-        <View class="px-5 py-3.5 border-b border-border flex-row items-center justify-between">
+      <ModalCard testID="pension-methodology-modal-card" width={480}>
+        <View class="shrink-0 px-5 py-3.5 border-b border-border flex-row items-center justify-between">
           <Text class="text-[15px] font-semibold text-card-foreground">
             {t("pension.methodology.title")}
           </Text>
@@ -38,18 +39,20 @@ export function PensionMethodologyModal(props: { open: () => boolean; onClose: (
             <Text class="text-[14px] text-muted-foreground">×</Text>
           </Button>
         </View>
-        <View class="px-5 py-4 gap-1.5">
-          <Each of={items} key={(k) => k}>
-            {(key) => (
-              <View class="rounded-[8px] border border-border/70 bg-secondary/30 px-3 py-2">
-                <Text class="text-[12px] text-foreground leading-[18px]">
-                  {t(key() as TranslationKey)}
-                </Text>
-              </View>
-            )}
-          </Each>
-        </View>
-        <View class="px-5 py-3 border-t border-border flex-row justify-end">
+        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "min-h-0 px-5 py-4"}>
+          <View class="gap-1.5">
+            <Each of={items} key={(k) => k}>
+              {(key) => (
+                <View class="rounded-[8px] border border-border/70 bg-secondary/30 px-3 py-2">
+                  <Text class="text-[12px] text-foreground leading-[18px]">
+                    {t(key() as TranslationKey)}
+                  </Text>
+                </View>
+              )}
+            </Each>
+          </View>
+        </Scroll>
+        <View class="shrink-0 px-5 py-3 border-t border-border flex-row justify-end">
           <Button
             class="h-8 px-4 rounded-[6px] bg-primary items-center justify-center"
             onPress={props.onClose}
@@ -57,7 +60,7 @@ export function PensionMethodologyModal(props: { open: () => boolean; onClose: (
             <Text class="text-[12px] font-medium text-primary-foreground">{t("common.close")}</Text>
           </Button>
         </View>
-      </View>
+      </ModalCard>
     </AppDialog>
   );
 }

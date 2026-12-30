@@ -1158,3 +1158,180 @@ test("installment interest helpers preserve ADR-0159 split invariant across inpu
   expect(splitInstallmentSchedule(3000, 3000, 3)).toBe(null);
   expect(splitInstallmentSchedule(3000, -1, 3)).toBe(null);
 });
+
+test("wide business dialogs adapt cleanly across 360px / 600px / 1200px viewports", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  const samplePlan = {
+    core: {
+      id: "sp1",
+      kind: "subscription",
+      status: "active",
+      account_id: "a1",
+      category_id: "c1",
+      amount_cents: 9900,
+      currency_code: "CNY",
+      recurrence_type: "monthly",
+      recurrence_interval: 1,
+      recurrence_day: 15,
+      start_date: "2026-01-15",
+      note: "Cloud Pro",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+      is_deleted: false,
+    },
+    merchant_id: null,
+    policy_id: null,
+    total_amount_cents: null,
+    total_interest_cents: null,
+    total_occurrences: null,
+    to_account_id: null,
+    failed_occurrences: 0,
+    next_pending_occurrence: { scheduled_date: "2027-01-15", amount_cents: 9900 },
+  };
+  native["LedgerScheduled.listScheduledTransactions"] = async () => [samplePlan];
+  native["LedgerScheduled.getScheduledTransactionDetail"] = async () => ({
+    core: samplePlan.core,
+    extension: {
+      scheduled_transaction_id: "sp1",
+      merchant_id: null,
+      policy_id: null,
+    },
+    pending_occurrences: [],
+    completed_occurrences: 2,
+    completed_amount_cents: 19800,
+    occurrences: Array.from({ length: 12 }, (_, idx) => ({
+      id: `occ-${idx + 1}`,
+      scheduled_transaction_id: "sp1",
+      scheduled_date: `2026-${String(idx + 1).padStart(2, "0")}-15`,
+      status: idx < 2 ? "completed" : "pending",
+      transaction_id: idx < 2 ? `tx-${idx + 1}` : null,
+      amount_cents: 9900,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+      is_deleted: false,
+    })),
+  });
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 1000,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:group-more-bookkeeping");
+  await app.waitFor("id:more-tab-subscriptions");
+  await app.press("id:more-tab-subscriptions");
+  await app.waitFor("id:scheduled-view-subscriptions");
+
+  await app.waitFor("id:scheduled-detail-btn-sp1");
+  await app.press("id:scheduled-detail-btn-sp1");
+  await app.waitFor("id:scheduled-plan-detail-modal-card");
+  expect(app.layout("id:scheduled-plan-detail-modal-card")?.width).toBe(620);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:scheduled-plan-detail-modal"));
+
+  await app.waitFor("id:scheduled-create-btn");
+  await app.press("id:scheduled-create-btn");
+  await app.waitFor("id:scheduled-plan-modal-card");
+  expect(app.layout("id:scheduled-plan-modal-card")?.width).toBe(540);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:scheduled-plan-modal"));
+
+  await app.waitFor("id:more-tab-loans");
+  await app.press("id:more-tab-loans");
+  await app.waitFor("id:loans-view");
+  await app.press("id:loan-create-open");
+  await app.waitFor("id:loan-create-modal-card");
+  expect(app.layout("id:loan-create-modal-card")?.width).toBe(560);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:loan-create-modal"));
+
+  await app.setViewport(360, 780);
+  await app.waitFor("id:loans-view");
+  await app.waitFor("id:loan-create-open");
+  await app.press("id:loan-create-open");
+  await app.waitFor("id:loan-create-modal-card");
+  const phoneLoan = app.layout("id:loan-create-modal-card")!;
+  expect(phoneLoan.x).toBe(0);
+  expect(phoneLoan.y).toBe(0);
+  expect(phoneLoan.width).toBe(360);
+  expect(phoneLoan.height).toBe(780);
+  await app.waitFor("id:loan-name-input");
+  const phoneLoanSubmit = app.layout("id:loan-create-submit-btn");
+  expect(phoneLoanSubmit).not.toBe(null);
+  expect(phoneLoanSubmit!.x + phoneLoanSubmit!.width).toBeLessThanOrEqual(360);
+  if (phoneLoanSubmit!.y + phoneLoanSubmit!.height > 780 - 34) {
+    await app.scroll("id:loan-create-modal-card", 180);
+  }
+
+  await app.setViewport(600, 900);
+  await app.waitUntil(() => app.layout("id:loan-create-modal-card")?.width === 560);
+  const tabletLoan = app.layout("id:loan-create-modal-card")!;
+  expect(tabletLoan.width).toBe(560);
+  expect(Math.abs(tabletLoan.x - (600 - 560) / 2)).toBeLessThanOrEqual(1);
+  expect(tabletLoan.height).toBeLessThan(900);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:loan-create-modal"));
+
+  await app.press("id:more-tab-subscriptions");
+  await app.waitFor("id:scheduled-view-subscriptions");
+  await app.wheel("text:2027-01-15", { x: 600, y: 0 });
+  await app.waitFor("id:scheduled-detail-btn-sp1");
+  await app.press("id:scheduled-detail-btn-sp1");
+  await app.waitFor("id:scheduled-plan-detail-modal-card");
+  const tabletDetail = app.layout("id:scheduled-plan-detail-modal-card")!;
+  expect(tabletDetail.width).toBe(568);
+  expect(Math.abs(tabletDetail.x - (600 - 568) / 2)).toBeLessThanOrEqual(1);
+  expect(tabletDetail.height).toBeLessThan(900);
+
+  await app.setViewport(360, 780);
+  await app.waitUntil(() => app.layout("id:scheduled-plan-detail-modal-card")?.width === 360);
+  const phoneDetail = app.layout("id:scheduled-plan-detail-modal-card")!;
+  expect(phoneDetail.x).toBe(0);
+  expect(phoneDetail.y).toBe(0);
+  expect(phoneDetail.width).toBe(360);
+  expect(phoneDetail.height).toBe(780);
+  await app.waitFor("text:2026-01-15");
+  const phoneDetailClose = app.layout("text:关闭");
+  expect(phoneDetailClose).not.toBe(null);
+  expect(phoneDetailClose!.x + phoneDetailClose!.width).toBeLessThanOrEqual(360);
+  expect(phoneDetailClose!.y + phoneDetailClose!.height).toBeLessThanOrEqual(780);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:scheduled-plan-detail-modal"));
+
+  await app.waitFor("id:scheduled-create-btn");
+  await app.press("id:scheduled-create-btn");
+  await app.waitFor("id:scheduled-plan-modal-card");
+  const phonePlan = app.layout("id:scheduled-plan-modal-card")!;
+  expect(phonePlan.x).toBe(0);
+  expect(phonePlan.y).toBe(0);
+  expect(phonePlan.width).toBe(360);
+  expect(phonePlan.height).toBe(780);
+  const phonePlanSave = app.layout("id:scheduled-plan-save-btn");
+  expect(phonePlanSave).not.toBe(null);
+  expect(phonePlanSave!.x + phonePlanSave!.width).toBeLessThanOrEqual(360);
+  if (phonePlanSave!.y + phonePlanSave!.height > 780 - 34) {
+    await app.scroll("id:scheduled-plan-modal-card", 160);
+  }
+
+  await app.setViewport(600, 900);
+  await app.waitUntil(() => app.layout("id:scheduled-plan-modal-card")?.width === 540);
+  const tabletPlan = app.layout("id:scheduled-plan-modal-card")!;
+  expect(tabletPlan.width).toBe(540);
+  expect(Math.abs(tabletPlan.x - (600 - 540) / 2)).toBeLessThanOrEqual(1);
+  expect(tabletPlan.height).toBeLessThan(900);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:scheduled-plan-modal"));
+});
