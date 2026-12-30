@@ -1,3 +1,4 @@
+import { themeToken } from "../theme";
 import type { Category, CategoryShare, MerchantShare, SankeyNode, TransactionKind } from "../types";
 
 export const UNCATEGORIZED_ONLY = "none";
@@ -13,8 +14,6 @@ export const MERCHANT_DRILLDOWN_KINDS = ["expense", "refund"]
 export const ACCOUNT_FLOW_DRILLDOWN_KINDS = ["income", "expense", "refund"]
   .map((k) => k as TransactionKind)
   .join(",");
-
-export const UNCATEGORIZED_COLOR = "#909399";
 
 const PALETTE = [
   "#5470c6",
@@ -85,7 +84,7 @@ export function categoryBars(shares: CategoryShare[], categories: Category[]): C
     .map((e) => ({
       ...e,
       priorValue: 0,
-      color: e.id === null ? UNCATEGORIZED_COLOR : categoryColor(e.id),
+      color: e.id === null ? themeToken("muted-foreground") : categoryColor(e.id),
     }));
 }
 

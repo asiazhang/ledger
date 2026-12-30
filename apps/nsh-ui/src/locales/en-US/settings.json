@@ -470,6 +470,17 @@
   "appearance": {
     "card": "Theme",
     "darkMode": "Dark mode",
+    "themes": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark",
+      "zinc": "Zinc",
+      "midnight": "Midnight",
+      "claude": "Claude",
+      "ghostty": "Ghostty",
+      "nikus": "Nikus",
+      "pureBlack": "Pure Black"
+    },
     "baseCurrency": "Base Currency",
     "baseCurrencyHint": "Ledger-level setting: changes only the conversion and display basis without altering original-currency amounts; syncs consistently across all devices.",
     "displayCurrency": "Display Currency",

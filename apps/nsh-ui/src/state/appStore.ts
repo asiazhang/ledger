@@ -7,10 +7,19 @@ import {
   type LocaleSetting,
 } from "../i18n";
 import { amountPrivacyEnabled } from "../money";
-import type { Theme } from "../theme";
+import {
+  applyNshThemePreset,
+  getThemePreset,
+  isDarkColorScheme,
+  isDarkThemePresetId,
+  isThemePresetId,
+  type DarkThemePresetId,
+  type ThemePresetId,
+} from "../theme";
 import { loadLocal, saveLocal } from "./storage";
 
 const APPEARANCE_KEY = "appearance";
+const LAST_DARK_THEME_KEY = "last_dark_theme";
 const LOCALE_KEY = "locale_setting";
 const PRIVACY_KEY = "amount_privacy_enabled";
 const SIDEBAR_COLLAPSED_KEY = "sidebar_collapsed";
@@ -29,7 +38,8 @@ export interface UpdatePostInstallInfo {
   notes: string | null;
 }
 
-export const themePreference = signal<Theme>("dark");
+export const themePreference = signal<ThemePresetId>("system");
+export const lastDarkTheme = signal<DarkThemePresetId>("dark");
 export const localeSetting = signal<LocaleSetting>("zh-CN");
 export const sidebarCollapsed = signal(false);
 export const rememberPassphrase = signal(false);
@@ -49,11 +59,26 @@ function resolveLocale(setting: LocaleSetting): Locale {
   return setting;
 }
 
+function applyThemeSelection(next: ThemePresetId): void {
+  const preset = getThemePreset(next);
+  themePreference.set(preset.id);
+  applyNshThemePreset(preset.id);
+  setColorScheme(preset.colorScheme);
+}
+
 export function hydrateAppStore(): void {
-  const savedTheme = loadLocal<Theme | null>(APPEARANCE_KEY, null);
-  if (savedTheme === "light" || savedTheme === "dark") {
-    themePreference.set(savedTheme);
-    setColorScheme(savedTheme);
+  const savedLastDark = loadLocal<unknown>(LAST_DARK_THEME_KEY, null);
+  if (isDarkThemePresetId(savedLastDark)) {
+    lastDarkTheme.set(savedLastDark);
+  }
+  const savedTheme = loadLocal<unknown>(APPEARANCE_KEY, null);
+  if (isThemePresetId(savedTheme)) {
+    if (isDarkThemePresetId(savedTheme)) {
+      lastDarkTheme.set(savedTheme);
+    }
+    applyThemeSelection(savedTheme);
+  } else {
+    applyThemeSelection("system");
   }
   const savedLocale = loadLocal<LocaleSetting | null>(LOCALE_KEY, null);
   if (savedLocale === "zh-CN" || savedLocale === "en-US" || savedLocale === "system") {
@@ -91,14 +116,26 @@ export function hydrateAppStore(): void {
   defaultCurrency.set(loadLocal<string>(DEFAULT_CURRENCY_KEY, "CNY"));
 }
 
-export function setThemePreference(next: Theme): void {
-  themePreference.set(next);
-  setColorScheme(next);
+export function setThemePreference(next: ThemePresetId): void {
+  if (isDarkThemePresetId(next)) {
+    lastDarkTheme.set(next);
+    saveLocal(LAST_DARK_THEME_KEY, next);
+  }
+  applyThemeSelection(next);
   saveLocal(APPEARANCE_KEY, next);
 }
 
 export function toggleTheme(): void {
-  setThemePreference(themePreference() === "dark" ? "light" : "dark");
+  const current = themePreference();
+  if (current === "system") {
+    setThemePreference(isDarkColorScheme() ? "light" : "dark");
+    return;
+  }
+  if (current === "light") {
+    setThemePreference(lastDarkTheme());
+    return;
+  }
+  setThemePreference("light");
 }
 
 export function setLocalePreference(next: LocaleSetting): void {
@@ -183,7 +220,8 @@ export function setDefaultCurrency(code: string): void {
 }
 
 export function resetAppStore(): void {
-  themePreference.set("dark");
+  themePreference.set("system");
+  lastDarkTheme.set("dark");
   localeSetting.set("zh-CN");
   setI18nLocale("zh-CN");
   amountPrivacyEnabled.set(false);

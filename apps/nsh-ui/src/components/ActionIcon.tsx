@@ -1,5 +1,5 @@
 import { Canvas, View, type CanvasRenderingContext2D } from "nsh";
-import { isDarkColorScheme } from "../theme";
+import { themeToken } from "../theme";
 
 export type ActionIconName =
   | "plus"
@@ -267,16 +267,15 @@ export function ActionIcon(props: {
 }) {
   const size = () => props.size ?? 14;
   const strokeColor = () => {
-    const dark = isDarkColorScheme();
     const tone = typeof props.tone === "function" ? props.tone() : (props.tone ?? "foreground");
-    if (tone === "primary") return dark ? "#f59e0b" : "#b45309";
-    if (tone === "onPrimary") return dark ? "#1c1005" : "#ffffff";
-    if (tone === "danger") return dark ? "#e88080" : "#d03050";
-    if (tone === "onDanger") return dark ? "#240a0e" : "#ffffff";
-    if (tone === "warning") return dark ? "#f0c060" : "#d48806";
-    if (tone === "success") return dark ? "#63e2b7" : "#18a058";
-    if (tone === "muted") return dark ? "#a0a0a0" : "#767c82";
-    return dark ? "#ececec" : "#1f2225";
+    if (tone === "primary") return themeToken("primary");
+    if (tone === "onPrimary") return themeToken("primary-foreground");
+    if (tone === "danger") return themeToken("destructive");
+    if (tone === "onDanger") return themeToken("destructive-foreground");
+    if (tone === "warning") return themeToken("warning");
+    if (tone === "success") return themeToken("success");
+    if (tone === "muted") return themeToken("muted-foreground");
+    return themeToken("foreground");
   };
 
   return (

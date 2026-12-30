@@ -1,5 +1,5 @@
 import { Canvas, View, type CanvasRenderingContext2D } from "nsh";
-import { isDarkColorScheme } from "../theme";
+import { themeToken, withAlpha } from "../theme";
 
 export type NavIconTone = "primary" | "foreground" | "muted" | "disabled";
 
@@ -323,12 +323,11 @@ function drawNavGlyph(cx: CanvasRenderingContext2D, name: string, color: string)
 export function NavIcon(props: { name: () => string; tone?: () => NavIconTone; size?: number }) {
   const size = () => props.size ?? 15;
   const strokeColor = () => {
-    const dark = isDarkColorScheme();
     const tone = props.tone ? props.tone() : "muted";
-    if (tone === "primary") return dark ? "#f59e0b" : "#b45309";
-    if (tone === "foreground") return dark ? "#ececec" : "#1f2225";
-    if (tone === "disabled") return dark ? "#767c82" : "#9ca3af";
-    return dark ? "#a0a0a0" : "#767c82";
+    if (tone === "primary") return themeToken("primary");
+    if (tone === "foreground") return themeToken("foreground");
+    if (tone === "disabled") return withAlpha(themeToken("muted-foreground"), 0.55);
+    return themeToken("muted-foreground");
   };
 
   return (

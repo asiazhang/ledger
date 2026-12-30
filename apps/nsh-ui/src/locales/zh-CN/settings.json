@@ -468,8 +468,19 @@
     "openLogDir": "打开日志目录"
   },
   "appearance": {
-    "card": "主题模式",
+    "card": "界面主题",
     "darkMode": "深色模式",
+    "themes": {
+      "system": "跟随系统",
+      "light": "浅色",
+      "dark": "深色",
+      "zinc": "Zinc",
+      "midnight": "Midnight",
+      "claude": "Claude",
+      "ghostty": "Ghostty",
+      "nikus": "Nikus",
+      "pureBlack": "纯黑"
+    },
     "baseCurrency": "本位币基准",
     "baseCurrencyHint": "账本级设置：只改折算基准与展示口径，不改原币金额；修改后随多端同步并在所有设备一致生效。",
     "displayCurrency": "展示币种",

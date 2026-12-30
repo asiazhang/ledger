@@ -1,6 +1,14 @@
 import { currentLocale } from "../i18n";
 import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatCentsDisplay } from "../money";
-import { KIND_SEMANTIC_COLORS, isDarkColorScheme } from "../theme";
+import {
+  KIND_SEMANTIC_COLORS,
+  getThemePreset,
+  isDarkColorScheme,
+  themeToken,
+  withAlpha,
+} from "../theme";
+
+export { withAlpha };
 
 export type GradientDirection = "to top" | "to right" | "to bottom" | "to left";
 
@@ -26,55 +34,29 @@ export interface ChartPalette {
 
 export function chartPalette(dark: boolean = isDarkColorScheme()): ChartPalette {
   const mode = dark ? "dark" : "light";
-  if (dark) {
-    return {
-      primary: "#f59e0b",
-      income: KIND_SEMANTIC_COLORS.income[mode],
-      expense: KIND_SEMANTIC_COLORS.expense[mode],
-      refund: KIND_SEMANTIC_COLORS.refund[mode],
-      transfer: KIND_SEMANTIC_COLORS.transfer[mode],
-      warning: KIND_SEMANTIC_COLORS.convert[mode],
-      grid: "rgba(255, 255, 255, 0.10)",
-      baseline: "rgba(255, 255, 255, 0.24)",
-      ticks: "rgba(255, 255, 255, 0.60)",
-      text: "#ececec",
-      muted: "#a0a0a0",
-      card: "#161618",
-      popover: "#1c1c1e",
-      border: "#2a2a2e",
-      crossLine: "rgba(236, 236, 236, 0.28)",
-      crossBand: "rgba(236, 236, 236, 0.06)",
-      priorBar: "rgba(160, 160, 160, 0.34)",
-    };
-  }
+  const live = dark === isDarkColorScheme();
+  const fallback = getThemePreset("system")[mode];
+  const text = live ? themeToken("foreground") : fallback.foreground;
+  const muted = live ? themeToken("muted-foreground") : fallback["muted-foreground"];
   return {
-    primary: "#b45309",
+    primary: live ? themeToken("primary") : fallback.primary,
     income: KIND_SEMANTIC_COLORS.income[mode],
     expense: KIND_SEMANTIC_COLORS.expense[mode],
     refund: KIND_SEMANTIC_COLORS.refund[mode],
     transfer: KIND_SEMANTIC_COLORS.transfer[mode],
     warning: KIND_SEMANTIC_COLORS.convert[mode],
-    grid: "rgba(0, 0, 0, 0.08)",
-    baseline: "rgba(0, 0, 0, 0.20)",
-    ticks: "rgba(0, 0, 0, 0.58)",
-    text: "#1f2225",
-    muted: "#767c82",
-    card: "#ffffff",
-    popover: "#ffffff",
-    border: "#e0e0e6",
-    crossLine: "rgba(31, 34, 37, 0.26)",
-    crossBand: "rgba(31, 34, 37, 0.05)",
-    priorBar: "rgba(118, 124, 130, 0.30)",
+    grid: dark ? "rgba(255, 255, 255, 0.10)" : "rgba(0, 0, 0, 0.08)",
+    baseline: dark ? "rgba(255, 255, 255, 0.24)" : "rgba(0, 0, 0, 0.20)",
+    ticks: dark ? "rgba(255, 255, 255, 0.60)" : "rgba(0, 0, 0, 0.58)",
+    text,
+    muted,
+    card: live ? themeToken("card") : fallback.card,
+    popover: live ? themeToken("popover") : fallback.popover,
+    border: live ? themeToken("border") : fallback.border,
+    crossLine: withAlpha(text, dark ? 0.28 : 0.26),
+    crossBand: withAlpha(text, dark ? 0.06 : 0.05),
+    priorBar: withAlpha(muted, dark ? 0.34 : 0.3),
   };
-}
-
-export function withAlpha(hex: string, alpha: number): string {
-  const clean = hex.replace("#", "");
-  if (clean.length !== 6) return hex;
-  const r = Number.parseInt(clean.slice(0, 2), 16);
-  const g = Number.parseInt(clean.slice(2, 4), 16);
-  const b = Number.parseInt(clean.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 export const SOFT_BAR_BASE_ALPHA = 0.4;

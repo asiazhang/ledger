@@ -2,6 +2,7 @@ import { expect, open, test } from "nsh/test";
 import { setLocale } from "../../i18n";
 import { resetOverlays } from "../../overlayRegistry";
 import { resetAppStore } from "../../state/appStore";
+import { THEME_PRESETS, getThemePreset, toNshTheme } from "../../theme";
 import { resetBookStore } from "../../state/bookStore";
 import { resetDesktopState } from "../../state/desktop";
 import { resetEncryptionGateState } from "../../state/encryptionGate";
@@ -870,4 +871,68 @@ test("repair tab renders balance cache explanation, noop summary, and drift tabl
   const tableTexts = app.texts("id:settings-audit-drift-table");
   expect(tableTexts.some((txt) => txt.includes("招商银行"))).toBe(true);
   expect(tableTexts.some((txt) => txt.includes("（缓存行缺失）"))).toBe(true);
+});
+
+test("settings general renders 9 Paseo theme tiles, persists selection, toggles remembered dark theme on mobile, and omits window close policy", async () => {
+  expect(THEME_PRESETS.map((p) => p.id)).toEqual([
+    "system",
+    "light",
+    "dark",
+    "zinc",
+    "midnight",
+    "claude",
+    "ghostty",
+    "nikus",
+    "pureBlack",
+  ]);
+  expect(toNshTheme(getThemePreset("system"))).toBeNull();
+  const claudeTheme = toNshTheme(getThemePreset("claude"));
+  expect(claudeTheme?.cssVars.dark?.primary).toBe("#d97757");
+  expect(Object.keys(claudeTheme?.cssVars.light ?? {}).sort()).toEqual(
+    Object.keys(claudeTheme?.cssVars.dark ?? {}).sort(),
+  );
+
+  resetAllState();
+  const app = await open("../../../App.tsx", {
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    storage: {
+      last_route_name: JSON.stringify("settings"),
+    },
+    modules: createBaseMock(),
+  });
+
+  await app.waitFor("id:settings-theme-grid");
+  expect(app.shows("text:关闭窗口")).toBe(false);
+
+  for (const preset of THEME_PRESETS) {
+    expect(app.shows(`id:settings-theme-option-${preset.id}`)).toBe(true);
+  }
+  expect(app.accessibility("id:settings-theme-option-system")?.checked).toBe("true");
+
+  await app.press("id:settings-theme-option-claude");
+  await app.waitUntil(() => app.storage().appearance === JSON.stringify("claude"));
+  expect(app.storage().last_dark_theme).toBe(JSON.stringify("claude"));
+  expect(app.accessibility("id:settings-theme-option-claude")?.checked).toBe("true");
+
+  await app.setViewport(390, 844);
+  await app.waitFor("id:mobile-shell");
+  await app.press("id:mobile-menu-btn");
+  await app.waitFor("id:mobile-theme-toggle-btn");
+  await app.press("id:mobile-theme-toggle-btn");
+  await app.waitUntil(() => app.storage().appearance === JSON.stringify("light"));
+  expect(app.storage().last_dark_theme).toBe(JSON.stringify("claude"));
+
+  await app.press("id:mobile-theme-toggle-btn");
+  await app.waitUntil(() => app.storage().appearance === JSON.stringify("claude"));
+  await app.back();
+
+  await app.setViewport(1280, 820);
+  await app.waitFor("id:settings-theme-option-system");
+  await app.press("id:settings-theme-option-system");
+  await app.waitUntil(() => app.storage().appearance === JSON.stringify("system"));
+  expect(app.accessibility("id:settings-theme-option-system")?.checked).toBe("true");
 });

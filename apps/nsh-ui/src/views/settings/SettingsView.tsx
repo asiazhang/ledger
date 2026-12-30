@@ -16,8 +16,6 @@ import {
   setAutoUpdateEnabled,
   setDefaultCurrency,
   setLocalePreference,
-  setThemePreference,
-  themePreference,
 } from "../../state/appStore";
 import {
   checkUpdatesManually,
@@ -51,6 +49,7 @@ import { CategoryManagerPanel } from "../categories/CategoryManager";
 import { FeatureIcon } from "./FeatureIcon";
 import { SettingsAiTab } from "./SettingsAiTab";
 import { SettingsDataTab } from "./SettingsDataTab";
+import { ThemePickerGrid } from "./ThemePickerGrid";
 
 type SettingsTab =
   | "general"
@@ -153,11 +152,6 @@ export function SettingsView() {
 
   const currencyItems = () =>
     currencies().map((c) => ({ value: c.code, title: `${c.code} · ${c.name}` }));
-
-  const themeItems = () => [
-    { value: "dark", title: t("settings.appearance.darkMode") },
-    { value: "light", title: "浅色模式" },
-  ];
 
   const localeItems = () => [
     { value: "zh-CN", title: t("common.language.zh") },
@@ -325,18 +319,14 @@ export function SettingsView() {
           </View>
 
           <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
+            <Text class="text-[14px] font-semibold text-foreground">
+              {t("settings.appearance.card")}
+            </Text>
+            <ThemePickerGrid />
+          </View>
+
+          <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
             <View class="flex-row flex-wrap gap-3">
-              <View class="w-[180px]">
-                <Field label={t("settings.appearance.card")}>
-                  <SingleSelect
-                    name="settings-theme"
-                    triggerTestID="settings-theme-select"
-                    value={themePreference}
-                    items={themeItems()}
-                    onChange={(v) => setThemePreference(v === "light" ? "light" : "dark")}
-                  />
-                </Field>
-              </View>
               <View class="w-[180px]">
                 <Field label={t("common.language.label")}>
                   <SingleSelect

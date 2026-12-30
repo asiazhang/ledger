@@ -1,5 +1,5 @@
 import { Canvas, View } from "nsh";
-import { isDarkColorScheme } from "../theme";
+import { themeToken } from "../theme";
 
 export function EyeIcon(props: {
   closed: () => boolean;
@@ -8,11 +8,10 @@ export function EyeIcon(props: {
 }) {
   const size = () => props.size ?? 15;
   const strokeColor = () => {
-    const dark = isDarkColorScheme();
     const tone = props.tone ? props.tone() : props.closed() ? "primary" : "muted";
-    if (tone === "primary") return dark ? "#f59e0b" : "#b45309";
-    if (tone === "foreground") return dark ? "#ececec" : "#1f2225";
-    return dark ? "#a0a0a0" : "#767c82";
+    if (tone === "primary") return themeToken("primary");
+    if (tone === "foreground") return themeToken("foreground");
+    return themeToken("muted-foreground");
   };
 
   return (
