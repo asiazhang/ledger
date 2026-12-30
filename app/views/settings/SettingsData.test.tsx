@@ -9,6 +9,7 @@ import { resetEncryptionGateState } from "../../state/encryptionGate";
 import { resetFeatureToggles } from "../../state/featureToggles";
 import { resetReferenceStore } from "../../state/referenceStore";
 import { resetRouter } from "../../state/router";
+import { normalizeSettingsTab } from "./SettingsView";
 import { resetShortcutState } from "../../state/shortcuts";
 import { resetSidebarOrder } from "../../state/sidebarOrder";
 import { resetStorageCache } from "../../state/storage";
@@ -170,12 +171,14 @@ function createBaseMock(overrides?: {
   };
 }
 
-async function openDataTab(app: Awaited<ReturnType<typeof open>>) {
+async function openSettingsSection(
+  app: Awaited<ReturnType<typeof open>>,
+  tab: "backup" | "sync" | "encryption" | "location" | "repair" = "backup",
+) {
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-settings");
   await app.waitFor("id:settings-view");
-  await app.press("id:settings-tab-data");
-  await app.waitFor("id:settings-data-tab");
+  await app.press(`id:settings-tab-${tab}`);
 }
 
 test("settings data helpers format values, evaluate schema compatibility, and score passphrases", () => {
@@ -298,7 +301,7 @@ test("backup tab lists managed backups, shows fingerprint/device/alert, precheck
     }),
   });
 
-  await openDataTab(app);
+  await openSettingsSection(app, "backup");
   await app.waitFor("id:settings-backup-list-row-ledger-20261226.zip");
   await app.waitFor("id:settings-backup-list-row-ledger-legacy.zip");
   expect(app.texts("id:settings-backup-fingerprint")[0]).toContain("fp-9a8b7c6d");
@@ -400,8 +403,7 @@ test("encryption tab enforces validation, confirmation modals, and auto-unlock m
     }),
   });
 
-  await openDataTab(app);
-  await app.press("id:settings-data-subtab-encryption");
+  await openSettingsSection(app, "encryption");
   await app.waitFor("id:settings-encryption-card");
 
   await app.type("id:settings-encryption-passphrase", "short");
@@ -572,8 +574,7 @@ test("sync tab wires space_id, encryption/failure alerts, checkpoint publish con
     }),
   });
 
-  await openDataTab(app);
-  await app.press("id:settings-data-subtab-sync");
+  await openSettingsSection(app, "sync");
   await app.waitFor("id:settings-sync-plaintext-warning");
   await app.waitFor("id:settings-sync-failure-alert");
   expect(app.shows("id:settings-sync-encrypted-hint")).toBe(false);
@@ -652,8 +653,7 @@ test("sync tab shows encrypted hint when library is encrypted", async () => {
     }),
   });
 
-  await openDataTab(app);
-  await app.press("id:settings-data-subtab-sync");
+  await openSettingsSection(app, "sync");
   await app.waitFor("id:settings-sync-encrypted-hint");
   expect(app.shows("id:settings-sync-plaintext-warning")).toBe(false);
   expect(app.shows("id:settings-sync-failure-alert")).toBe(false);
@@ -681,7 +681,7 @@ test("backup restore surfaces restartBackendAndProbe failure outside the closed 
     }),
   });
 
-  await openDataTab(app);
+  await openSettingsSection(app, "backup");
   await app.press("id:settings-backup-restore");
   await app.waitFor("id:settings-backup-restore-modal");
   await app.press("id:settings-backup-restore-modal-confirm");
@@ -739,8 +739,7 @@ test("data location tab renders active_dir, alerts, and handles adopt_existing c
     }),
   });
 
-  await openDataTab(app);
-  await app.press("id:settings-data-subtab-location");
+  await openSettingsSection(app, "location");
   await app.waitFor("id:settings-location-active-dir");
   expect(app.texts("id:settings-location-active-dir")[0]).toContain("/data/current");
   expect(app.shows("id:settings-location-fallback")).toBe(true);
@@ -856,8 +855,7 @@ test("repair tab renders balance cache explanation, noop summary, and drift tabl
     }),
   });
 
-  await openDataTab(app);
-  await app.press("id:settings-data-subtab-repair");
+  await openSettingsSection(app, "repair");
   await app.waitFor("id:settings-repair-tab");
   expect(app.shows("text:账户余额缓存")).toBe(true);
   expect(app.shows("text:一键修复")).toBe(true);
@@ -943,4 +941,49 @@ test("settings general renders 9 Paseo theme tiles, persists selection, toggles 
   await app.press("id:settings-theme-option-system");
   await app.waitUntil(() => app.storage().appearance === JSON.stringify("system"));
   expect(app.accessibility("id:settings-theme-option-system")?.checked).toBe("true");
+});
+
+test("settings sidebar replaces nested tabs, relocates controls, and preserves legacy query aliases", async () => {
+  expect(normalizeSettingsTab("general")).toBe("appearance");
+  expect(normalizeSettingsTab("currencies")).toBe("currency");
+  expect(normalizeSettingsTab("scheduled")).toBe("features");
+  expect(normalizeSettingsTab("data")).toBe("backup");
+  expect(normalizeSettingsTab("encryption")).toBe("encryption");
+  expect(normalizeSettingsTab("unknown")).toBeNull();
+
+  resetAllState();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "dark",
+    modules: createBaseMock(),
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-sidebar");
+  expect(app.shows("id:settings-data-tab")).toBe(false);
+  expect(app.shows("id:settings-books-card")).toBe(false);
+  expect(app.shows("id:settings-theme-grid")).toBe(true);
+
+  await app.press("id:settings-tab-currency");
+  await app.waitFor("id:settings-sync-fx-btn");
+
+  await app.press("id:settings-tab-features");
+  await app.waitFor("id:settings-auto-exec-card");
+  expect(app.shows("id:settings-features-card")).toBe(true);
+
+  await app.press("id:settings-tab-backup");
+  await app.waitFor("id:settings-pre-update-backup");
+
+  await app.press("id:settings-tab-appearance");
+  await app.waitFor("id:settings-theme-grid");
+
+  await app.press("id:settings-tab-about");
+  await app.waitFor("id:settings-current-book-card");
+  await app.waitFor("id:settings-demo-book-btn");
+  expect(app.shows("id:settings-pre-update-backup")).toBe(false);
 });

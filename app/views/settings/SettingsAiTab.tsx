@@ -17,6 +17,7 @@ import {
   setProviderEnabledModels,
 } from "../ai/agentStore";
 import { providerDisplayName } from "../ai/aiTypes";
+import { SettingsSwitch } from "./SettingsSwitch";
 
 function statusDotClass(status: ProviderStatus["availability"]): string {
   if (status === "available") return "bg-success";
@@ -28,29 +29,6 @@ function statusBadgeClass(status: ProviderStatus["availability"]): string {
   if (status === "available") return "bg-success/15 text-success";
   if (status === "not_logged_in") return "bg-warning/15 text-warning";
   return "bg-destructive/15 text-destructive";
-}
-
-function TogglePill(props: {
-  testID?: string;
-  checked: () => boolean;
-  disabled?: () => boolean;
-  accessibilityLabel?: string;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <Button
-      testID={props.testID}
-      accessibilityLabel={props.accessibilityLabel}
-      selected={props.checked()}
-      disabled={props.disabled?.() ?? false}
-      class={`h-6 w-11 rounded-full p-0.5 flex-row items-center shrink-0 disabled:opacity-45 ${
-        props.checked() ? "bg-primary justify-end" : "bg-muted justify-start"
-      }`}
-      onPress={() => props.onChange(!props.checked())}
-    >
-      <View class="h-5 w-5 rounded-full bg-card shadow-sm" />
-    </Button>
-  );
 }
 
 function ToolDetailPanel(props: { provider: () => AgentProvider }) {
@@ -221,7 +199,7 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
             <Text class="text-[12px] text-muted-foreground">
               {isEnabled() ? t("settings.ai.enabled") : t("settings.ai.disabled")}
             </Text>
-            <TogglePill
+            <SettingsSwitch
               testID={`settings-ai-enable-${props.provider()}`}
               accessibilityLabel={t("settings.ai.enableToolLabel", {
                 provider: providerDisplayName(props.provider()),
@@ -467,11 +445,8 @@ export function SettingsAiTab() {
         </Button>
       </View>
 
-      <View class="flex-row items-start gap-3">
-        <View
-          testID="settings-ai-tool-list"
-          class="w-[216px] shrink-0 rounded-[12px] border border-border bg-card p-2 gap-1"
-        >
+      <View class="gap-3">
+        <View testID="settings-ai-tool-list" class="flex-row flex-wrap items-center gap-1.5">
           <Each of={orderedProviderStatuses()} key={(item) => item.provider}>
             {(item) => {
               const selected = () => activeProvider() === item().provider;
@@ -479,31 +454,29 @@ export function SettingsAiTab() {
               return (
                 <Button
                   testID={`settings-ai-tool-item-${item().provider}`}
-                  class={`w-full rounded-[8px] px-2.5 py-2 flex-row items-center justify-between gap-2 ${
+                  class={`h-8 rounded-[8px] px-3 flex-row items-center justify-center gap-2 border ${
                     selected()
-                      ? "bg-primary/12 border border-primary/35"
-                      : "border border-transparent hover:bg-accent/60"
+                      ? "bg-primary/12 border-primary/40"
+                      : "border-border bg-card hover:bg-accent/60"
                   }`}
                   onPress={() => activeProvider.set(item().provider)}
                 >
-                  <View class="flex-row items-center gap-2 min-w-0 flex-1">
-                    <View
-                      class={`w-2 h-2 rounded-full shrink-0 ${
-                        enabled() ? statusDotClass(item().availability) : "bg-muted-foreground/45"
-                      }`}
-                    />
-                    <Text
-                      class={`text-[13px] truncate ${
-                        selected()
-                          ? "font-semibold text-foreground"
-                          : enabled()
-                            ? "text-foreground"
-                            : "text-muted-foreground"
-                      }`}
-                    >
-                      {providerDisplayName(item().provider)}
-                    </Text>
-                  </View>
+                  <View
+                    class={`w-2 h-2 rounded-full shrink-0 ${
+                      enabled() ? statusDotClass(item().availability) : "bg-muted-foreground/45"
+                    }`}
+                  />
+                  <Text
+                    class={`text-[12.5px] whitespace-nowrap ${
+                      selected()
+                        ? "font-semibold text-foreground"
+                        : enabled()
+                          ? "text-foreground"
+                          : "text-muted-foreground"
+                    }`}
+                  >
+                    {providerDisplayName(item().provider)}
+                  </Text>
                   <If when={!enabled()}>
                     <Text class="text-[10px] text-muted-foreground shrink-0">
                       {t("settings.ai.disabledShort")}

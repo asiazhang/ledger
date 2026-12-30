@@ -543,17 +543,17 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   await app.press("id:settings-tab-features");
   await app.waitFor("id:feature-toggle-scheduled");
   await app.press("id:feature-toggle-scheduled");
-  expect(app.shows("id:settings-tab-scheduled")).toBe(true);
+  expect(app.shows("id:settings-auto-exec-card")).toBe(true);
   await app.press("id:feature-toggle-loans");
-  expect(app.shows("id:settings-tab-scheduled")).toBe(false);
+  expect(app.shows("id:settings-auto-exec-card")).toBe(false);
 
-  await app.press("id:settings-tab-data");
-  await app.waitFor("id:settings-data-tab");
+  await app.press("id:settings-tab-backup");
+  await app.waitFor("id:settings-backup-dir-input");
   await app.type("id:settings-backup-dir-input", "/invalid/dir");
   await app.press("id:settings-backup-save-dir");
   await app.waitFor("id:settings-backup-error");
 
-  await app.press("id:settings-data-subtab-encryption");
+  await app.press("id:settings-tab-encryption");
   await app.type("id:settings-encryption-passphrase", "draft-secret");
   await app.type("id:settings-encryption-confirm-passphrase", "draft-secret");
   await app.press("id:settings-encryption-enable-btn");
@@ -562,7 +562,7 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   await app.waitFor("id:settings-encryption-error");
   expect(app.texts("id:settings-encryption-error")[0]).toContain("口令过弱");
 
-  await app.press("id:settings-data-subtab-sync");
+  await app.press("id:settings-tab-sync");
   await app.type("id:settings-sync-endpoint", "http://insecure.local");
   await app.press("id:settings-sync-save-btn");
   await app.waitFor("id:settings-sync-error");
@@ -620,9 +620,7 @@ test("SettingsDataTab restarts backend before success feedback across encryption
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-settings");
   await app.waitFor("id:settings-view");
-  await app.press("id:settings-tab-data");
-  await app.waitFor("id:settings-data-tab");
-  await app.press("id:settings-data-subtab-encryption");
+  await app.press("id:settings-tab-encryption");
   await app.waitFor("id:settings-encryption-enable-btn");
 
   await app.type("id:settings-encryption-passphrase", "strong-passphrase-123");
@@ -638,9 +636,7 @@ test("SettingsDataTab restarts backend before success feedback across encryption
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-settings");
   await app.waitFor("id:settings-view");
-  await app.press("id:settings-tab-data");
-  await app.waitFor("id:settings-data-tab");
-  await app.press("id:settings-data-subtab-encryption");
+  await app.press("id:settings-tab-encryption");
   await app.waitFor("id:settings-encryption-change-open");
   await app.press("id:settings-encryption-change-open");
   await app.waitFor("id:settings-encryption-change-modal");
@@ -656,9 +652,7 @@ test("SettingsDataTab restarts backend before success feedback across encryption
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-settings");
   await app.waitFor("id:settings-view");
-  await app.press("id:settings-tab-data");
-  await app.waitFor("id:settings-data-tab");
-  await app.press("id:settings-data-subtab-encryption");
+  await app.press("id:settings-tab-encryption");
   await app.waitFor("id:settings-encryption-disable-open");
   await app.press("id:settings-encryption-disable-open");
   await app.waitFor("id:settings-encryption-disable-modal");

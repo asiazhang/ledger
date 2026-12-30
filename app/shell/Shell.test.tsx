@@ -597,9 +597,10 @@ test("unified numeric tab shortcuts switch level-1 (1-9) and level-2 (alt+1-9) t
 
   await app.press("id:nav-item-settings");
   await app.waitFor("id:settings-view");
-  await app.keyboard.press("4");
-  await app.waitFor("id:settings-data-tab");
-  await app.keyboard.press("alt+2");
+  await app.keyboard.press("5");
+  await app.waitFor("id:settings-pre-update-backup");
+  await app.keyboard.press("8");
+  await app.waitFor("id:settings-location-tab");
   await app.waitFor("text:数据存储位置");
 });
 
@@ -662,6 +663,8 @@ test("demo book entry creates and resets the demo book", async () => {
   await app.press("id:book-entry");
   await app.waitUntil(() => !app.shows("id:book-demo-btn"));
   await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-about");
   await app.waitFor("id:settings-demo-book-btn");
   expect(app.texts("id:settings-demo-book-btn")).toEqual(["重置演示账本"]);
   await app.press("id:settings-demo-book-btn");

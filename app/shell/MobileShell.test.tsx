@@ -284,6 +284,9 @@ test("android mobile shell renders drawer without desktop-only views, handles ba
   expect(app.shows("id:mobile-nav-item-loans")).toBe(true);
   await app.press("id:mobile-nav-item-settings");
   await app.waitUntil(() => !app.shows("id:mobile-nav-drawer"));
+  await app.waitFor("id:settings-mobile-back");
+  await app.press("id:settings-mobile-back");
+  await app.waitFor("id:settings-mobile-list");
   await app.press("id:settings-tab-features");
   await app.waitFor("id:feature-toggle-scheduled");
   await app.press("id:feature-toggle-scheduled");
