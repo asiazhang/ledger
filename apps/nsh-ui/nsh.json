@@ -6,6 +6,22 @@
   "icon": "assets/icon.svg",
   "theme": "theme.json",
   "appearance": "system",
+  "nsh": ">=0.11.1, <0.12",
+  "window": {
+    "title": "Ledger",
+    "defaultSize": { "width": 1200, "height": 760 },
+    "minSize": { "width": 360, "height": 560 }
+  },
+  "application": { "quitMode": "lastWindowClosed" },
+  "singleInstance": true,
+  "locales": ["zh-CN"],
+  "capabilities": {
+    "application": true,
+    "windows": { "kinds": ["normal"], "max": 1 },
+    "clipboard": true,
+    "picker": true,
+    "openUrl": { "schemes": ["https"] }
+  },
   "updater": {
     "url": "https://github.com/asiazhang/ledger/releases/latest/download/nsh-latest.json",
     "publicKey": "vyJQA00Igd71C92L1pxjd5hfs46xvhrtvS0nAtFQV38="
