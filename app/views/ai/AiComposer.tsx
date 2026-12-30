@@ -3,6 +3,7 @@ import { Button, Input } from "nsh/base";
 import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { ActionIcon } from "../../components/ActionIcon";
 import { AppPopover } from "../../components/AppPopover";
+import { COMPACT_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../../components/scrollWheel";
 import { replaceRoute } from "../../state/router";
 import type { AgentProvider } from "../../types";
 import { t } from "nsh/i18n";
@@ -458,7 +459,11 @@ export function AiComposer(props: AiComposerProps) {
                     }}
                   />
                 </If>
-                <Scroll class="max-h-[200px]">
+                <Scroll
+                  smoothWheel
+                  wheelLineHeight={scrollWheelLineHeight(COMPACT_WHEEL_LINE_HEIGHT_PX)}
+                  class="max-h-[200px]"
+                >
                   <View testID="ai-model-list" class="gap-0.5">
                     <If when={filteredModels().length === 0}>
                       <Text class="text-[11px] text-muted-foreground px-2 py-2">

@@ -2,6 +2,7 @@ import { locale, Scroll, Text, View } from "nsh";
 import { Button, Tab, Tabs } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
+import { SCROLL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../components";
 import { amountPrivacyEnabled } from "../money";
 import { sidebarCollapsed, toggleAmountPrivacy, toggleSidebarCollapsed } from "../state/appStore";
 import { updateSidebarBadgeVisible } from "../state/appUpdate";
@@ -251,7 +252,11 @@ export function Sidebar() {
         </View>
       </If>
 
-      <Scroll class="flex-1 min-h-0 px-2 py-2.5">
+      <Scroll
+        smoothWheel
+        wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+        class="flex-1 min-h-0 px-2 py-2.5"
+      >
         <Tabs
           orientation="vertical"
           accessibilityLabel={t("common.app.name")}

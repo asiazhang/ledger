@@ -1,6 +1,7 @@
 import { locale, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
+import { SCROLL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../components";
 import { formatAmount } from "../money";
 import { activeBook, books } from "../state/bookStore";
 import { CLOSABLE_FEATURES, isFeatureClosed, setFeatureClosed } from "../state/featureToggles";
@@ -46,7 +47,11 @@ export function ViewPlaceholder(props: { routeName: RouteName; embedded?: boolea
     <If
       when={props.routeName === "reports"}
       else={
-        <Scroll class="flex-1 min-h-0">
+        <Scroll
+          smoothWheel
+          wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+          class="flex-1 min-h-0"
+        >
           <View testID={`view-${props.routeName}`} class="gap-4 pb-6">
             <View class="rounded-[12px] border border-border bg-card p-5 gap-3">
               <View class="flex-row items-center justify-between gap-2">

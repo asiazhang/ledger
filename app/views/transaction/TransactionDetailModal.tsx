@@ -1,7 +1,7 @@
 import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerTransactions } from "../../api";
-import { AppDialog } from "../../components";
+import { AppDialog, MODAL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type { Transaction, TransactionOrderSummary } from "../../types";
@@ -98,7 +98,11 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
           </Button>
         </View>
 
-        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[460px] px-5 py-4"}>
+        <Scroll
+          smoothWheel
+          wheelLineHeight={scrollWheelLineHeight(MODAL_WHEEL_LINE_HEIGHT_PX)}
+          class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[460px] px-5 py-4"}
+        >
           <If when={props.transaction() !== null}>
             <View class="gap-3">
               <View class="flex-row items-center justify-between gap-2">

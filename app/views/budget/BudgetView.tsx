@@ -18,7 +18,9 @@ import {
   ModalCard,
   MoneyInput,
   PinyinCombobox,
+  SCROLL_WHEEL_LINE_HEIGHT_PX,
   ScrollableDataTable,
+  scrollWheelLineHeight,
 } from "../../components";
 import { DashboardCard, InfoTip, SlotAlert } from "../dashboard/DashboardParts";
 import { todayIsoDate } from "../../state/coreDomain";
@@ -466,7 +468,11 @@ export function BudgetView() {
     }));
 
   return (
-    <Scroll class="flex-1 min-h-0">
+    <Scroll
+      smoothWheel
+      wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+      class="flex-1 min-h-0"
+    >
       <View testID="view-budget" class="gap-4 pb-6">
         <View testID="budget-year-bar" class="flex-row items-center gap-2">
           <View class="flex-row items-center gap-2">

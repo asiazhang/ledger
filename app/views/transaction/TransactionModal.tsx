@@ -4,10 +4,12 @@ import { LedgerTransactions } from "../../api";
 import {
   AppDialog,
   Field,
+  MODAL_WHEEL_LINE_HEIGHT_PX,
   MoneyInput,
   PinyinCombobox,
   SingleSelect,
   UnifiedPeriodPicker,
+  scrollWheelLineHeight,
 } from "../../components";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
@@ -500,6 +502,8 @@ export function TransactionModal(props: TransactionModalProps) {
         </View>
 
         <Scroll
+          smoothWheel
+          wheelLineHeight={scrollWheelLineHeight(MODAL_WHEEL_LINE_HEIGHT_PX)}
           class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[420px] px-5 py-4"}
           style={
             isPhoneTier()

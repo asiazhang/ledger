@@ -3,7 +3,15 @@ import { Button, Input } from "nsh/base";
 import { LedgerSavingsGoal } from "../../api";
 import { t } from "nsh/i18n";
 import type { SavingsGoal, SavingsGoalProgress } from "../../types";
-import { AppDialog, Field, ModalCard, MoneyInput, UnifiedPeriodPicker } from "../../components";
+import {
+  AppDialog,
+  Field,
+  MODAL_WHEEL_LINE_HEIGHT_PX,
+  ModalCard,
+  MoneyInput,
+  UnifiedPeriodPicker,
+  scrollWheelLineHeight,
+} from "../../components";
 import { reportAppError } from "../../state/desktop";
 import { accountById, accounts, baseCurrency, currencyByCode } from "../../state/referenceStore";
 import { isPhoneTier } from "../../state/responsive";
@@ -172,7 +180,11 @@ export function SavingsGoalFormModal(props: {
           </Button>
         </View>
 
-        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[480px] px-5 py-4"}>
+        <Scroll
+          smoothWheel
+          wheelLineHeight={scrollWheelLineHeight(MODAL_WHEEL_LINE_HEIGHT_PX)}
+          class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[480px] px-5 py-4"}
+        >
           <View class="gap-3">
             <Text
               testID="savings-goal-intro"

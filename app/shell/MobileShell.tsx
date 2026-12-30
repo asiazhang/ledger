@@ -3,7 +3,7 @@ import { Button, Sheet } from "nsh/base";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../money";
 import { isDarkColorScheme } from "../theme";
-import { AppIcon } from "../components";
+import { AppIcon, SCROLL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../components";
 import { useOverlay } from "../components/useOverlay";
 import { toggleAmountPrivacy, toggleLocale, toggleTheme } from "../state/appStore";
 import { isFeatureClosed } from "../state/featureToggles";
@@ -233,7 +233,11 @@ export function MobileShell() {
             </Button>
           </View>
 
-          <Scroll class="flex-1 min-h-0 px-2 py-2">
+          <Scroll
+            smoothWheel
+            wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+            class="flex-1 min-h-0 px-2 py-2"
+          >
             <View class="gap-3">
               <View class="gap-1">
                 <DrawerNavItem name={FIRST_VIEW} onSelect={selectRoute} />

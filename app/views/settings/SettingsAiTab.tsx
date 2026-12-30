@@ -17,6 +17,7 @@ import {
   setProviderEnabledModels,
 } from "../ai/agentStore";
 import { providerDisplayName } from "../ai/aiTypes";
+import { MODAL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../../components";
 import { SettingsSwitch } from "./SettingsSwitch";
 
 function statusDotClass(status: ProviderStatus["availability"]): string {
@@ -364,7 +365,11 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
         </If>
 
         <If when={allModels().length > 0}>
-          <Scroll class="max-h-[300px]">
+          <Scroll
+            smoothWheel
+            wheelLineHeight={scrollWheelLineHeight(MODAL_WHEEL_LINE_HEIGHT_PX)}
+            class="max-h-[300px]"
+          >
             <View testID={`settings-ai-model-list-${props.provider()}`} class="gap-1">
               <If when={filteredModels().length === 0}>
                 <Text class="text-[12px] text-muted-foreground px-2 py-2">

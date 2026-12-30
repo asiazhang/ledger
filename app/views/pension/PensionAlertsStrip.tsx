@@ -1,6 +1,11 @@
 import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { AppDialog, ModalCard } from "../../components";
+import {
+  AppDialog,
+  MODAL_WHEEL_LINE_HEIGHT_PX,
+  ModalCard,
+  scrollWheelLineHeight,
+} from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { currencyByCode } from "../../state/referenceStore";
@@ -39,7 +44,11 @@ export function PensionMethodologyModal(props: { open: () => boolean; onClose: (
             <Text class="text-[14px] text-muted-foreground">×</Text>
           </Button>
         </View>
-        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "min-h-0 px-5 py-4"}>
+        <Scroll
+          smoothWheel
+          wheelLineHeight={scrollWheelLineHeight(MODAL_WHEEL_LINE_HEIGHT_PX)}
+          class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "min-h-0 px-5 py-4"}
+        >
           <View class="gap-1.5">
             <Each of={items} key={(k) => k}>
               {(key) => (

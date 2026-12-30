@@ -1,6 +1,7 @@
 import { cleanup, locale, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t, type TranslationKey } from "nsh/i18n";
+import { SCROLL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../../components";
 import {
   AMOUNT_PRIVACY_MASK,
   amountPrivacyEnabled,
@@ -91,7 +92,11 @@ export function DashboardView() {
   const savingsCardVisible = () => !isFeatureClosed("savingsGoals");
 
   return (
-    <Scroll class="flex-1 min-h-0">
+    <Scroll
+      smoothWheel
+      wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+      class="flex-1 min-h-0"
+    >
       <View testID="dashboard-view" class="w-full gap-4 pb-6">
         <If when={!controller.emptyLedgerResolved()}>
           <SlotSkeleton testID="dashboard-empty-ledger-skeleton" rows={3} />

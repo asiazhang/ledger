@@ -1,6 +1,7 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button, Tab, Tabs } from "nsh/base";
 import { LedgerInvestment } from "../../api";
+import { SCROLL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import type { PriceStaleness } from "../../types";
 import { onLedgerEvent } from "../../state/referenceStore";
@@ -153,7 +154,11 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
       <If
         when={investmentsActiveTab() === "ledger"}
         else={
-          <Scroll class="flex-1 min-h-0">
+          <Scroll
+            smoothWheel
+            wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+            class="flex-1 min-h-0"
+          >
             <View class="gap-3 pb-6">
               <If when={investmentsActiveTab() === "overview"}>
                 <InvestmentOverviewPanel />

@@ -2,6 +2,7 @@ import { Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { ActionIcon } from "../../components/ActionIcon";
 import { AppPopover } from "../../components/AppPopover";
+import { SCROLL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../../components/scrollWheel";
 import type { AgentSessionRecord } from "../../types";
 import { t } from "nsh/i18n";
 import {
@@ -205,7 +206,11 @@ export function AiSessionRail(props: AiSessionRailProps) {
         </View>
       </If>
 
-      <Scroll class="flex-1 min-h-0" smoothWheel>
+      <Scroll
+        class="flex-1 min-h-0"
+        smoothWheel
+        wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+      >
         <View class="gap-1">
           <If when={sessions().length === 0}>
             <Text testID="ai-sessions-empty" class="text-[12px] text-muted-foreground px-2 py-3">

@@ -1,7 +1,12 @@
 import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t, type TranslationKey } from "nsh/i18n";
-import { AppDialog, ModalCard } from "../../components";
+import {
+  AppDialog,
+  MODAL_WHEEL_LINE_HEIGHT_PX,
+  ModalCard,
+  scrollWheelLineHeight,
+} from "../../components";
 import { isPhoneTier } from "../../state/responsive";
 
 export function SavingsGoalGuideModal(props: {
@@ -38,7 +43,11 @@ export function SavingsGoalGuideModal(props: {
           </Button>
         </View>
 
-        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[420px] px-5 py-4"}>
+        <Scroll
+          smoothWheel
+          wheelLineHeight={scrollWheelLineHeight(MODAL_WHEEL_LINE_HEIGHT_PX)}
+          class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[420px] px-5 py-4"}
+        >
           <View class="gap-3">
             <Text class="text-[12px] text-muted-foreground leading-[18px]">
               {t("savingsGoals.empty.subtitle")}

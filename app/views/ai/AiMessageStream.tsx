@@ -10,6 +10,7 @@ import {
 } from "nsh";
 import { Button, TextView, type TextViewClasses } from "nsh/base";
 import { toastError, toastSuccess } from "../../state/toast";
+import { SCROLL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../../components/scrollWheel";
 import { t } from "nsh/i18n";
 import {
   activeSessionId,
@@ -511,6 +512,7 @@ export function AiMessageStream(props: AiMessageStreamProps) {
           scroller = node;
         }}
         smoothWheel
+        wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
         scrollEventThrottle={32}
         onScroll={handleScroll}
         class="flex-1 min-h-0"

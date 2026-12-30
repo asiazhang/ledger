@@ -9,7 +9,12 @@ import type {
   TransactionOrderSummary,
   TransactionSplit,
 } from "../../types";
-import { AppDialog, ModalCard } from "../../components";
+import {
+  AppDialog,
+  MODAL_WHEEL_LINE_HEIGHT_PX,
+  ModalCard,
+  scrollWheelLineHeight,
+} from "../../components";
 import { accountById, currencyByCode } from "../../state/referenceStore";
 import { isPhoneTier } from "../../state/responsive";
 import { formatSignedQuantity, instrumentDisplayLabel } from "./investmentHelpers";
@@ -119,7 +124,11 @@ export function InvestmentDetailModal(props: {
           </Button>
         </View>
 
-        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[460px] px-5 py-4"}>
+        <Scroll
+          smoothWheel
+          wheelLineHeight={scrollWheelLineHeight(MODAL_WHEEL_LINE_HEIGHT_PX)}
+          class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[460px] px-5 py-4"}
+        >
           <If when={props.row() !== null}>
             <View class="gap-3">
               <If when={loading()}>

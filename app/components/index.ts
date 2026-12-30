@@ -3,6 +3,12 @@ export { AppIcon } from "./AppIcon";
 export { AppDialog, type AppDialogProps } from "./AppDialog";
 export { ModalCard, type ModalCardProps } from "./ModalCard";
 export {
+  COMPACT_WHEEL_LINE_HEIGHT_PX,
+  MODAL_WHEEL_LINE_HEIGHT_PX,
+  SCROLL_WHEEL_LINE_HEIGHT_PX,
+  scrollWheelLineHeight,
+} from "./scrollWheel";
+export {
   DEFAULT_DATA_TABLE_COLUMN_WIDTH,
   ScrollableDataTable,
   sumDataTableColumnWidths,

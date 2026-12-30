@@ -5,9 +5,11 @@ import {
   ActionIcon,
   AppDialog,
   Field,
+  MODAL_WHEEL_LINE_HEIGHT_PX,
   ModalCard,
   PinyinCombobox,
   matchLabel,
+  scrollWheelLineHeight,
 } from "../../components";
 import { t } from "nsh/i18n";
 import type { Category, CategoryKind } from "../../types";
@@ -479,7 +481,11 @@ export function CategoryManagerPanel() {
         </Text>
       </View>
 
-      <Scroll class="max-h-[360px] rounded-[10px] border border-border bg-card p-2">
+      <Scroll
+        smoothWheel
+        wheelLineHeight={scrollWheelLineHeight(MODAL_WHEEL_LINE_HEIGHT_PX)}
+        class="max-h-[360px] rounded-[10px] border border-border bg-card p-2"
+      >
         <View class="gap-1">
           <If
             when={treeNodes().length > 0}

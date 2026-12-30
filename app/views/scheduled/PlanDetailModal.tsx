@@ -1,7 +1,13 @@
 import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, type DataTableColumn } from "nsh/base";
 import { LedgerScheduled } from "../../api";
-import { AppDialog, ModalCard, ScrollableDataTable } from "../../components";
+import {
+  AppDialog,
+  MODAL_WHEEL_LINE_HEIGHT_PX,
+  ModalCard,
+  ScrollableDataTable,
+  scrollWheelLineHeight,
+} from "../../components";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
@@ -241,6 +247,8 @@ export function PlanDetailModal(props: {
 
         <Scroll
           testID="scheduled-plan-detail-scroll"
+          smoothWheel
+          wheelLineHeight={scrollWheelLineHeight(MODAL_WHEEL_LINE_HEIGHT_PX)}
           class={isPhoneTier() ? "flex-1 min-h-0" : "min-h-0"}
         >
           <View class="px-5 gap-3">

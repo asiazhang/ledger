@@ -1,6 +1,7 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerCrossBook } from "../../api";
+import { SCROLL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type { CrossBookBookStatus, CrossBookInvestmentSummary } from "../../types";
@@ -73,7 +74,11 @@ export function CrossBookSummaryView() {
   const hasExcluded = () => (summary()?.books ?? []).some((b) => b.status !== "included");
 
   return (
-    <Scroll class="flex-1 min-h-0">
+    <Scroll
+      smoothWheel
+      wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+      class="flex-1 min-h-0"
+    >
       <View testID="cross-book-summary" class="gap-4 pb-6">
         <If when={error() !== null}>
           <View class="gap-2">

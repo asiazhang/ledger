@@ -1,6 +1,7 @@
 import { cleanup, effect, Scroll, Text, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { LedgerReports } from "../../api";
+import { SCROLL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../../components";
 import { t } from "nsh/i18n";
 import { onLedgerEvent } from "../../state/referenceStore";
 import { showShortcutHints } from "../../state/responsive";
@@ -488,7 +489,11 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
         </If>
       </View>
 
-      <Scroll class="flex-1 min-h-0">
+      <Scroll
+        smoothWheel
+        wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+        class="flex-1 min-h-0"
+      >
         <View class="gap-4 pb-8">
           <If when={reportsActiveTab() === "overview"}>
             <View testID="reports-overview-pane" class="gap-4">

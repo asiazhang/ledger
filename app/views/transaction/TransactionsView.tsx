@@ -1,7 +1,14 @@
 import { cleanup, effect, Overlay, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, DataTable, Tooltip, type DataTableColumn, type DataTableRef } from "nsh/base";
 import { LedgerTransactions } from "../../api";
-import { ActionIcon, AppDialog, PinyinCombobox, UnifiedPeriodPicker } from "../../components";
+import {
+  ActionIcon,
+  AppDialog,
+  PinyinCombobox,
+  SCROLL_WHEEL_LINE_HEIGHT_PX,
+  UnifiedPeriodPicker,
+  scrollWheelLineHeight,
+} from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount, formatCount } from "../../money";
@@ -1376,7 +1383,11 @@ export function TransactionsView() {
                     </View>
                   }
                 >
-                  <Scroll class="flex-1 min-h-0">
+                  <Scroll
+                    smoothWheel
+                    wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+                    class="flex-1 min-h-0"
+                  >
                     <View class="pb-20">
                       <Each of={rows()} key={(tx) => tx.id}>
                         {(tx, idx) => {

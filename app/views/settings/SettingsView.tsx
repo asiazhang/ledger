@@ -3,7 +3,13 @@ import { Button, Tab, Tabs } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { LedgerRuntime, LedgerSettings, LedgerSync } from "../../api";
-import { ActionIcon, Field, SingleSelect } from "../../components";
+import {
+  ActionIcon,
+  Field,
+  SCROLL_WHEEL_LINE_HEIGHT_PX,
+  SingleSelect,
+  scrollWheelLineHeight,
+} from "../../components";
 import { errorMessage } from "../../errors";
 import { amountPrivacyEnabled } from "../../money";
 import {
@@ -343,7 +349,11 @@ export function SettingsView() {
       </If>
 
       <If when={activeTab() !== "categories"}>
-        <Scroll class="flex-1 min-h-0">
+        <Scroll
+          smoothWheel
+          wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+          class="flex-1 min-h-0"
+        >
           <View class="w-full gap-3.5 pb-6">
             <SettingsSectionHeader tab={activeTab()} />
 
@@ -906,7 +916,11 @@ export function SettingsView() {
               testID="settings-sidebar"
               class="w-[176px] shrink-0 border-r border-border min-h-0"
             >
-              <Scroll class="flex-1 min-h-0 pl-2 pr-2.5">
+              <Scroll
+                smoothWheel
+                wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+                class="flex-1 min-h-0 pl-2 pr-2.5"
+              >
                 <Tabs
                   orientation="vertical"
                   accessibilityLabel={t("common.nav.settings")}
@@ -971,7 +985,12 @@ export function SettingsView() {
         <If
           when={mobileDetailOpen()}
           else={
-            <Scroll testID="settings-mobile-list" class="flex-1 min-h-0">
+            <Scroll
+              testID="settings-mobile-list"
+              smoothWheel
+              wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+              class="flex-1 min-h-0"
+            >
               <View class="gap-4 pb-4">
                 <Each of={visibleGroups()} key={(g) => g.id}>
                   {(group) => (

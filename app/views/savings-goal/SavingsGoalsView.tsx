@@ -5,7 +5,14 @@ import { errorCodeOf } from "../../errors";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
 import type { SavingsGoal, SavingsGoalProgress } from "../../types";
-import { ActionIcon, AppDialog, ModalCard, ScrollableDataTable } from "../../components";
+import {
+  ActionIcon,
+  AppDialog,
+  ModalCard,
+  SCROLL_WHEEL_LINE_HEIGHT_PX,
+  ScrollableDataTable,
+  scrollWheelLineHeight,
+} from "../../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
@@ -500,7 +507,11 @@ export function SavingsGoalsView() {
       </If>
 
       <If when={!isEmptyGuide()}>
-        <Scroll class="flex-1 min-h-0">
+        <Scroll
+          smoothWheel
+          wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
+          class="flex-1 min-h-0"
+        >
           <View class="gap-4 pb-6">
             <If when={lastCreatedName() !== null}>
               <View
