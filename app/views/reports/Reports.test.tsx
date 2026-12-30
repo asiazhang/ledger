@@ -717,3 +717,89 @@ test("BalanceSheetTab shows error and recovers on retry", async () => {
   await app.waitFor("id:balance-sheet-summary");
   expect(app.texts("id:balance-sheet-net-worth").join(" ")).toContain("¥");
 });
+
+test("hand-written report tables adapt cleanly at 360x780 phone and 600x900 tablet portrait without horizontal overflow", async () => {
+  resetAllState();
+  const mock = createMockReportsBackend();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:fixed-sources-table");
+
+  const assertFitsViewport = (id: string, maxWidth: number) => {
+    const box = app.layout(`id:${id}`);
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(maxWidth + 0.5);
+    return box!;
+  };
+
+  await app.setViewport(360, 780);
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:fixed-sources-table");
+
+  assertFitsViewport("fixed-sources-table", 360);
+  const fixedRowPhone = assertFitsViewport("fixed-source-row-sub_1", 360);
+  expect(fixedRowPhone.height).toBeGreaterThanOrEqual(48);
+  expect(app.texts("id:fixed-source-name").join(" ")).toContain("云存储订阅");
+  expect(app.texts("id:fixed-source-net").join(" ")).toContain("¥");
+  expect(app.shows("id:fixed-sources-header")).toBe(false);
+
+  await app.setViewport(600, 900);
+  await app.waitFor("id:fixed-sources-header");
+  assertFitsViewport("fixed-sources-table", 600);
+  assertFitsViewport("fixed-source-row-sub_1", 600);
+
+  await app.press("id:reports-tab-breakdown");
+  await app.waitFor("id:merchant-table");
+  await app.waitFor("id:account-flow-table");
+  await app.waitFor("id:top-expense-table");
+
+  await app.setViewport(360, 780);
+  await app.waitFor("id:merchant-table");
+  await app.waitFor("id:account-flow-table");
+  await app.waitFor("id:top-expense-table");
+
+  assertFitsViewport("merchant-table", 360);
+  const merchantRowPhone = assertFitsViewport("merchant-row-m1", 360);
+  expect(merchantRowPhone.height).toBeGreaterThanOrEqual(48);
+  expect(app.texts("id:merchant-name").join(" ")).toContain("星巴克");
+  expect(app.texts("id:merchant-amount").join(" ")).toContain("¥");
+  expect(app.shows("id:merchant-table-header")).toBe(false);
+
+  assertFitsViewport("account-flow-table", 360);
+  const accountRowPhone = assertFitsViewport("account-flow-row-a1", 360);
+  expect(accountRowPhone.height).toBeGreaterThanOrEqual(48);
+  expect(app.texts("id:account-flow-name").join(" ")).toContain("招商银行");
+  expect(app.texts("id:account-flow-income").join(" ")).toContain("¥");
+  expect(app.shows("id:account-flow-table-header")).toBe(false);
+
+  assertFitsViewport("top-expense-table", 360);
+  const topRowPhone = assertFitsViewport("top-expense-row-tx_top_1", 360);
+  expect(topRowPhone.height).toBeGreaterThanOrEqual(48);
+  expect(app.texts("id:top-expense-amount").join(" ")).toContain("¥");
+  expect(app.shows("id:top-expense-table-header")).toBe(false);
+
+  await app.press("id:merchant-row-m1");
+  await app.waitFor("id:view-transactions");
+
+  await app.press("id:mobile-back-btn");
+  await app.waitFor("id:reports-tab-breakdown");
+
+  await app.setViewport(600, 900);
+  await app.waitFor("id:merchant-table-header");
+  assertFitsViewport("merchant-table", 600);
+  assertFitsViewport("merchant-row-m1", 600);
+  assertFitsViewport("account-flow-table", 600);
+  assertFitsViewport("account-flow-row-a1", 600);
+  assertFitsViewport("top-expense-table", 600);
+  assertFitsViewport("top-expense-row-tx_top_1", 600);
+});
