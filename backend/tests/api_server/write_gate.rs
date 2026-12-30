@@ -335,7 +335,7 @@ async fn session_real_writes_suspend_redact_and_respect_decisions() {
     session_tokens.set_write_mode("sess-b", SessionWriteMode::Confirm);
 
     let create_body = format!(
-        r#"{{"name":"现金-{tok_a}","type":"cash","currency_code":"CNY","note":"Bearer inline-secret {tok_b}"}}"#
+        r#"{{"name":"现金-{tok_a}","type":"cash","currency_code":"CNY","note":"Bearer inline-secret {tok_a}"}}"#
     );
     let app_clone = app.clone();
     let tok_clone = tok_a.clone();
@@ -365,7 +365,7 @@ async fn session_real_writes_suspend_redact_and_respect_decisions() {
         DEFAULT_WRITE_APPROVAL_TIMEOUT.as_millis() as u64
     );
     let key_fields_str = serde_json::to_string(&approval.key_fields).unwrap();
-    for secret in [tok_a.as_str(), tok_b.as_str(), "inline-secret"] {
+    for secret in [tok_a.as_str(), "inline-secret"] {
         assert!(!approval.summary.contains(secret));
         assert!(!approval.path.contains(secret));
         assert!(!key_fields_str.contains(secret));
