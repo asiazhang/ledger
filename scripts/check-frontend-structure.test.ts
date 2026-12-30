@@ -26,17 +26,27 @@ describe("check-frontend-structure（前端结构守门）", () => {
   });
 
   describe("src 目录登记与 kebab-case 命名（#2733）", () => {
-    it("登记表固化 #2733 目标目录集（全部位于 views/ 下，含保留复数的 views/accounts）", () => {
+    it("登记表固化全部 19 个业务目录（统一位于 views/ 下，含保留复数的 views/accounts）", () => {
       expect(NSH_UI_SRC_DIRS).toEqual([
+        "apps/nsh-ui/src/views/accounts",
+        "apps/nsh-ui/src/views/ai",
+        "apps/nsh-ui/src/views/budget",
+        "apps/nsh-ui/src/views/categories",
         "apps/nsh-ui/src/views/cross-book",
-        "apps/nsh-ui/src/views/savings-goal",
+        "apps/nsh-ui/src/views/dashboard",
         "apps/nsh-ui/src/views/investment",
-        "apps/nsh-ui/src/views/physical-asset",
         "apps/nsh-ui/src/views/item",
         "apps/nsh-ui/src/views/loan",
+        "apps/nsh-ui/src/views/merchants",
+        "apps/nsh-ui/src/views/pension",
+        "apps/nsh-ui/src/views/physical-asset",
         "apps/nsh-ui/src/views/policy",
+        "apps/nsh-ui/src/views/reports",
+        "apps/nsh-ui/src/views/savings-goal",
+        "apps/nsh-ui/src/views/scheduled",
+        "apps/nsh-ui/src/views/search",
+        "apps/nsh-ui/src/views/settings",
         "apps/nsh-ui/src/views/transaction",
-        "apps/nsh-ui/src/views/accounts",
       ]);
     });
 
@@ -47,10 +57,10 @@ describe("check-frontend-structure（前端结构守门）", () => {
       expect(r.output).toContain("apps/nsh-ui/src/views/loan");
     });
 
-    it("删除即变红：登记的 src 目录改回旧平铺路径即红", () => {
-      const r = run(fixtureRepo({ omitNshUiSrcDirs: ["apps/nsh-ui/src/views/cross-book"] }));
+    it("删除即变红：本次迁入 views/ 的 budget 目录缺失即红", () => {
+      const r = run(fixtureRepo({ omitNshUiSrcDirs: ["apps/nsh-ui/src/views/budget"] }));
       expect(r.status).toBe(1);
-      expect(r.output).toContain("apps/nsh-ui/src/views/cross-book");
+      expect(r.output).toContain("apps/nsh-ui/src/views/budget");
     });
 
     it("src/ 或 src/views/ 下出现驼峰目录名即红", () => {

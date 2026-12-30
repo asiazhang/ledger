@@ -6,15 +6,25 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { readDirEntries } from "./gate-primitives.ts";
 
 export const NSH_UI_SRC_DIRS: readonly string[] = [
+  "apps/nsh-ui/src/views/accounts",
+  "apps/nsh-ui/src/views/ai",
+  "apps/nsh-ui/src/views/budget",
+  "apps/nsh-ui/src/views/categories",
   "apps/nsh-ui/src/views/cross-book",
-  "apps/nsh-ui/src/views/savings-goal",
+  "apps/nsh-ui/src/views/dashboard",
   "apps/nsh-ui/src/views/investment",
-  "apps/nsh-ui/src/views/physical-asset",
   "apps/nsh-ui/src/views/item",
   "apps/nsh-ui/src/views/loan",
+  "apps/nsh-ui/src/views/merchants",
+  "apps/nsh-ui/src/views/pension",
+  "apps/nsh-ui/src/views/physical-asset",
   "apps/nsh-ui/src/views/policy",
+  "apps/nsh-ui/src/views/reports",
+  "apps/nsh-ui/src/views/savings-goal",
+  "apps/nsh-ui/src/views/scheduled",
+  "apps/nsh-ui/src/views/search",
+  "apps/nsh-ui/src/views/settings",
   "apps/nsh-ui/src/views/transaction",
-  "apps/nsh-ui/src/views/accounts",
 ];
 
 const NSH_UI_SRC_KEBAB_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
