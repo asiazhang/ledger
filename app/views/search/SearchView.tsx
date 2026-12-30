@@ -1,7 +1,7 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerTransactions } from "../../api";
-import { UnifiedPeriodPicker } from "../../components";
+import { ScrollableDataTable, UnifiedPeriodPicker } from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount, formatCount, parseYuanToCents } from "../../money";
 import type { Transaction, TransactionSearchResult, TransactionSearchSummary } from "../../types";
@@ -448,7 +448,7 @@ export function SearchView(props: { debounceMs?: number }) {
       </If>
 
       <View class="flex-1 min-h-[260px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
           testID="search-data-table"
           columns={columns}
           data={tableRows()}

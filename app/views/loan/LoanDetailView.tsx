@@ -1,7 +1,13 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
-import { Button, DataTable, Progress, type DataTableColumn } from "nsh/base";
+import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerLoan } from "../../api";
-import { ActionIcon, AppDialog, ModalCard, SingleSelect } from "../../components";
+import {
+  ActionIcon,
+  AppDialog,
+  ModalCard,
+  ScrollableDataTable,
+  SingleSelect,
+} from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
@@ -602,7 +608,7 @@ export function LoanDetailView() {
             </View>
 
             <View class="flex-1 min-h-[160px]">
-              <DataTable
+              <ScrollableDataTable
                 columns={columns()}
                 data={pageRows()}
                 rowHeight={34}

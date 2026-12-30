@@ -1,7 +1,7 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, DataTable, type DataTableColumn } from "nsh/base";
+import { Button, type DataTableColumn } from "nsh/base";
 import { LedgerScheduled } from "../../api";
-import { ActionIcon } from "../../components";
+import { ActionIcon, ScrollableDataTable } from "../../components";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import {
@@ -335,7 +335,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       </If>
 
       <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
           columns={columns()}
           data={tableRows()}
           rowHeight={36}

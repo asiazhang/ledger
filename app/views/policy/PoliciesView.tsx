@@ -1,11 +1,12 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerPolicy } from "../../api";
 import {
   AppDialog,
   Field,
   ModalCard,
   MoneyInput,
+  ScrollableDataTable,
   SingleSelect,
   matchLabel,
 } from "../../components";
@@ -390,7 +391,8 @@ export function PoliciesView() {
       </If>
 
       <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
+          testID="policies-data-table"
           columns={columns()}
           data={rows()}
           rowHeight={36}
