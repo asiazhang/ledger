@@ -5,7 +5,7 @@ import { AppDialog } from "../../components/AppDialog";
 import { replaceRoute } from "../../state/router";
 import { modalCardClass, modalCardStyle } from "../../state/responsive";
 import type { AgentSessionRecord } from "../../types";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import {
   activeSessionId,
   apiStatus,

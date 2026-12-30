@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../i18n";
+import { setLocale } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK } from "../money";
 import { resetOverlays } from "../overlayRegistry";
 import type { Account, AccountBalance, Category, Merchant, Transaction } from "../types";
@@ -44,7 +44,7 @@ function resetAllState() {
   resetDesktopState();
   resetCoreDomainState();
   clearAllToasts();
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
 }
 
 function makeAccount(overrides: Partial<Account> = {}): Account {
@@ -608,6 +608,7 @@ test("transactions view supports create, funding split validation, edit, refund,
   txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -667,6 +668,7 @@ test("search view guards IME composition, validates amount range, and locates tr
   resetAllState();
   const mock = createCoreBackendMock();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -709,6 +711,7 @@ test("accounts and merchants views support create, adjust, archive, credit profi
   resetAllState();
   const mock = createCoreBackendMock();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -769,6 +772,7 @@ test("transactions view covers transfer, edit failure draft preservation, single
   txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock({ rejectUpdate: true });
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -847,6 +851,7 @@ test("transactions view ESC resets filters after table or combobox focus", async
   resetAllState();
   const mock = createCoreBackendMock();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -918,6 +923,7 @@ test("black-hole transfer resolves name without leaking hidden account into filt
   );
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,

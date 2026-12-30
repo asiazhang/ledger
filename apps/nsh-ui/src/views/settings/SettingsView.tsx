@@ -3,14 +3,14 @@ import { Button, Input, Tab, Tabs } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { LedgerRuntime, LedgerSettings, LedgerSync } from "../../api";
 import { ActionIcon, Field, SingleSelect } from "../../components";
-import { type LocaleSetting } from "../../i18n";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../../money";
 import {
   autoExecutionEnabled,
   autoUpdateEnabled,
   defaultCurrency,
   localeSetting,
+  type LocaleSetting,
   setAmountPrivacy,
   setAutoExecutionEnabled,
   setAutoUpdateEnabled,
@@ -164,8 +164,8 @@ export function SettingsView() {
     currencies().map((c) => ({ value: c.code, title: `${c.code} · ${c.name}` }));
 
   const localeItems = () => [
-    { value: "zh-CN", title: t("common.language.zh") },
-    { value: "en-US", title: t("common.language.en") },
+    { value: "zh-Hans", title: t("common.language.zh") },
+    { value: "en", title: t("common.language.en") },
     { value: "system", title: t("common.language.followSystem") },
   ];
 

@@ -1,7 +1,7 @@
 import { cleanup, effect, Scroll, Text, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { LedgerReports } from "../../api";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { onLedgerEvent } from "../../state/referenceStore";
 import { showShortcutHints } from "../../state/responsive";
 import { currentRoute, groupMoreIdOf, navigate, replaceRoute } from "../../state/router";

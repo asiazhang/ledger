@@ -11,7 +11,14 @@ import {
 } from "./src/api";
 import { parseManualPeriod, msToIsoDate, isoDateToMs } from "./src/dateUtils";
 import { errorCodeOf, errorMessage } from "./src/errors";
-import { setLocale, t } from "./src/i18n";
+import { setLocale, t } from "nsh/i18n";
+import {
+  hydrateAppStore,
+  localeSetting,
+  resetAppStore,
+  setLocalePreference,
+} from "./src/state/appStore";
+import { saveLocal } from "./src/state/storage";
 import {
   AMOUNT_PRIVACY_MASK,
   amountPrivacyEnabled,
@@ -129,8 +136,9 @@ function createReadyModules(overrides?: Record<string, unknown>) {
 }
 
 test("renders desktop shell, toggles theme reactively, toggles locale and privacy mask", async () => {
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
   const app = await open("./App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -160,12 +168,15 @@ test("renders desktop shell, toggles theme reactively, toggles locale and privac
 });
 
 test("i18n and error code mapping resolve shared locale messages", () => {
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
   expect(t("common.nav.transactions")).toBe("交易");
   expect(errorCodeOf({ code: "loan.not-found", params: ["L-1"] })).toBe("loan.not-found");
   expect(errorMessage({ code: "loan.not-found", params: ["L-1"] })).toBe("贷款不存在: L-1");
+  expect(
+    errorMessage({ code: "loan.payment-account-currency-mismatch", params: ["CNY", "USD", "x"] }),
+  ).toBe("默认扣款账户币种（CNY）与贷款币种（USD）不一致: x");
 
-  setLocale("en-US");
+  setLocale("en");
   expect(t("common.nav.transactions")).toBe("Transactions");
   expect(errorMessage({ code: "loan.not-found", params: ["L-1"] })).toBe(
     "Loan does not exist: L-1",
@@ -175,17 +186,37 @@ test("i18n and error code mapping resolve shared locale messages", () => {
   expect(errorMessage({ code: "loan.not-found", params: [], message: "fallback" })).toBe(
     "fallback",
   );
-  setLocale("zh-CN");
+  expect(errorMessage({ code: "loan.unknown-code", params: ["L-1"] })).toBe("[object Object]");
+  setLocale("zh-Hans");
+});
+
+test("旧语言偏好 zh-CN/en-US 启动时映射为 zh-Hans/en", () => {
+  setLocalePreference("en");
+  saveLocal("locale_setting", "zh-CN");
+  hydrateAppStore();
+  expect(localeSetting()).toBe("zh-Hans");
+  expect(t("common.nav.transactions")).toBe("交易");
+
+  setLocalePreference("zh-Hans");
+  saveLocal("locale_setting", "en-US");
+  hydrateAppStore();
+  expect(localeSetting()).toBe("en");
+  expect(t("common.nav.transactions")).toBe("Transactions");
+
+  setLocalePreference("system");
+  expect(localeSetting()).toBe("system");
+  resetAppStore();
+  expect(localeSetting()).toBe("zh-Hans");
 });
 
 test("money utilities preserve integer cents semantics and privacy mask", () => {
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
   amountPrivacyEnabled.set(false);
   expect(formatCentsDisplay(12800)).toBe("¥128");
   expect(formatCentsDisplay(1234500)).toBe("¥1,2345");
   expect(formatCentsFixed(12850)).toBe("¥128.50");
   expect(formatCentsFixed(1234567)).toBe("¥1,2345.67");
-  expect(formatCentsFixed(1234567, "¥", "en-US")).toBe("¥12,345.67");
+  expect(formatCentsFixed(1234567, "¥", "en")).toBe("¥12,345.67");
   expect(centsToInputText(12805)).toBe("128.05");
   expect(parseYuanToCents("¥1,234.56")).toEqual({ ok: true, cents: 123456 });
   expect(parseYuanToCents("1.234").ok).toBe(false);
@@ -273,7 +304,7 @@ test("nshm api layer supports latest-wins, cancellation, and coded AppError mapp
   expect(first).toEqual({ stale: true });
   expect(second).toEqual({ stale: false, value: "second" });
 
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
   const unbooted = await callNative(() => LedgerAccounts.listAccounts());
   expect(unbooted.ok).toBe(false);
   if (!unbooted.ok) {
@@ -291,10 +322,10 @@ test("nshm api layer supports latest-wins, cancellation, and coded AppError mapp
   );
   expect(autoUpdateUnbooted.ok).toBe(false);
 
-  setLocale("en-US");
+  setLocale("en");
   const normalized = normalizeNativeError({ code: "runtime.not-initialized", message: "fallback" });
   expect(normalized.code).toBe("runtime.not-initialized");
   expect(normalized.message).toBe("Native backend is not initialized; call bootstrap first");
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
   expect(typeof LedgerRuntime.appBuildInfo()).toBe("object");
 });

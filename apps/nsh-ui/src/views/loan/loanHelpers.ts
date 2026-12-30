@@ -1,4 +1,4 @@
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { accountById, currencyByCode } from "../../state/referenceStore";
 import type { Currency, Loan, ReconcileAnomalyCode } from "../../types";
 

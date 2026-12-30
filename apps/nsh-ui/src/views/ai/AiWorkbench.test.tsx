@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
+import { setLocale } from "nsh/i18n";
 import { resetOverlays } from "../../overlayRegistry";
 import { resetActiveAgentGuard } from "../../state/activeAgentGuard";
 import { resetAppStore } from "../../state/appStore";
@@ -62,7 +62,7 @@ function resetAllState() {
   resetActiveAgentGuard();
   resetAgentStore();
   clearAllToasts();
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
 }
 
 function createEventBusMock() {
@@ -520,6 +520,7 @@ test("ai route renders workbench and manages session create, resume, and rail co
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
   const app = await open("./AiWorkbenchTestApp.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,
@@ -562,6 +563,7 @@ test("ai session overflow menu renames and deletes sessions", async () => {
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
   const app = await open("./AiWorkbenchTestApp.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,
@@ -607,6 +609,7 @@ test("ai workbench guides new session on tool switch, updates model and thinking
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
   const app = await open("./AiWorkbenchTestApp.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,
@@ -664,6 +667,7 @@ test("ai composer stages attachments via popover, removes chips, sends, and stop
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
   const app = await open("./AiWorkbenchTestApp.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,
@@ -724,6 +728,7 @@ test("ai workbench handles streaming, redacted tool cards, and permission reques
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
   const app = await open("./AiWorkbenchTestApp.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,
@@ -812,6 +817,7 @@ test("write approval cards wire allow, deny, allow_all_for_session, timeout stat
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
   const app = await open("./AiWorkbenchTestApp.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,
@@ -903,6 +909,7 @@ test("api status modal shows local API status without external access or startup
   const mock = createWorkbenchMock();
 
   const app = await open("./AiWorkbenchTestApp.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,
@@ -931,6 +938,7 @@ test("settings ai tab manages tool enablement, custom path, refresh models, and 
   const mock = createWorkbenchMock();
 
   const app = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,
@@ -987,6 +995,7 @@ test("active agent work prompts confirmation on both book switch and window clos
   });
 
   const app = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,
@@ -1170,6 +1179,7 @@ test("ai workbench groups consecutive thinking and tools, renders markdown, and 
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
   const app = await open("./AiWorkbenchTestApp.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,
@@ -1273,6 +1283,7 @@ test("ai model dropdown and context usage meter helpers and UI flow", async () =
   const mock = createWorkbenchMock({ initialSessions: [existing] });
 
   const app = await open("./AiWorkbenchTestApp.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,
@@ -1422,6 +1433,7 @@ test("clicking historical session loads stored transcript lazily and handles res
   });
 
   const app = await open("./AiWorkbenchTestApp.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1280,
     height: 820,

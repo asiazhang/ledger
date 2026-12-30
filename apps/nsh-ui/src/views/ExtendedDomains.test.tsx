@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../i18n";
+import { setLocale } from "nsh/i18n";
 import { resetOverlays } from "../overlayRegistry";
 import { resetAppStore } from "../state/appStore";
 import { resetBookStore } from "../state/bookStore";
@@ -61,7 +61,7 @@ function resetAllState() {
   resetShortcutState();
   resetDesktopState();
   clearAllToasts();
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
 }
 
 function createExtendedMock() {
@@ -291,6 +291,7 @@ function createExtendedMock() {
 }
 
 test("scheduled helpers classify tabs, zero execution, and status toggles", () => {
+  resetAllState();
   expect(isScheduledTab("subscriptions")).toBe(true);
   expect(isScheduledTab("installments")).toBe(true);
   expect(isScheduledTab("transfers")).toBe(true);
@@ -451,6 +452,7 @@ test("pension helpers enforce ADR-0146 presets, unfinished draft isolation, and 
 test("extended views navigate cleanly and cover spend panel, pension resume, AI status, and settings failure echoing", async () => {
   resetAllState();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -607,6 +609,7 @@ test("SettingsDataTab restarts backend before success feedback across encryption
   };
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -743,6 +746,7 @@ test("PensionSetupView city preset combobox supports Chinese, province, initials
   };
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -894,6 +898,7 @@ test("PensionSetupView validates controls inline without popping a toast for fle
   };
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -1032,6 +1037,7 @@ test("ScheduledPlanModal adapts create forms for subscription, installment auto-
   };
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,

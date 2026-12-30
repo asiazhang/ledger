@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
-import { t } from "../i18n";
+import { t } from "nsh/i18n";
 import {
   bookSwitchAgentConfirmOpen,
   bookSwitchAgentTarget,
@@ -30,7 +30,6 @@ export function ActiveAgentBookSwitchModal() {
         >
           {t("ai.confirmSwitch.content", {
             sessions: bookSwitchAgentWork().active_sessions,
-            approvals: bookSwitchAgentWork().pending_approvals,
             name: bookSwitchAgentTarget()?.name ?? "",
           })}
         </Text>

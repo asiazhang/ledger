@@ -1,0 +1,128 @@
+{
+  "physicalAssets": {
+    "newButton": "New Asset",
+    "holdingTotal": "Holding Total",
+    "holdingTotalTip": "In-holding assets' current valuations converted to your base currency and summed; counted in net worth. Disposed assets are excluded, and valuations never refresh automatically — update them manually.",
+    "holdingTotalTipAria": "Holding total details",
+    "listTitle": "Assets",
+    "emptyGuide": "No physical assets yet. Click \"New Asset\" to start a valuation file for your valuables",
+    "emptyDisposedGuide": "No disposed physical assets yet.",
+    "emptyAllGuide": "No physical assets yet.",
+    "emptySearchGuide": "No matching physical assets",
+    "searchPlaceholder": "Search asset name",
+    "statusFilterAria": "Filter assets by status",
+    "columns": {
+      "name": "Name",
+      "valuation": "Current Value",
+      "valuationDate": "Valued At",
+      "purchaseDate": "Purchase Date",
+      "purchasePrice": "Purchase Price",
+      "status": "Status",
+      "disposal": "Disposal",
+      "actions": "Actions"
+    },
+    "valuationAge": {
+      "today": "today",
+      "daysAgo": "%{n}d ago",
+      "staleTitle": "Valuation last updated %{n} days ago; update manually if needed"
+    },
+    "actions": {
+      "updateValuation": "Update Value",
+      "edit": "Edit",
+      "dispose": "Dispose",
+      "disposeInfo": "Disposal Info",
+      "delete": "Delete"
+    },
+    "deleteConfirm": "After deletion the asset leaves the list and totals; data and valuation history are kept (soft delete). Delete?",
+    "status": {
+      "all": "All",
+      "holding": "Holding",
+      "disposed": "Disposed"
+    },
+    "valuation": {
+      "title": "Update Valuation",
+      "label": {
+        "asset": "Asset",
+        "currentValuation": "Current Value",
+        "amount": "Value",
+        "date": "Valued At"
+      },
+      "placeholder": {
+        "amount": "e.g. 800000",
+        "date": "Select valuation date"
+      },
+      "dateHint": "Empty = today; each update appends a history row, old values are kept",
+      "msg": {
+        "amountRequired": "Value amount is required",
+        "amountInvalid": "Value must be greater than 0",
+        "currencyRequired": "Please select a currency"
+      }
+    },
+    "dispose": {
+      "title": "Dispose Asset",
+      "titleInfo": "Disposal Info",
+      "label": {
+        "asset": "Asset",
+        "currentValuation": "Current Value",
+        "purchaseDate": "Purchase Date",
+        "date": "Disposal Date",
+        "price": "Disposal Price (optional)"
+      },
+      "placeholder": {
+        "date": "Select disposal date",
+        "price": "e.g. 600000"
+      },
+      "dateHint": "After disposal the asset leaves the holding list and totals; the archive stays reviewable via the Disposed filter. The disposal price is a plain record and never enters any totals",
+      "zeroHint": "Empty disposal price = not recorded; 0 = zero recovery (e.g. gifted or scrapped)",
+      "msg": {
+        "dateRequired": "Please select a disposal date",
+        "priceInvalid": "Disposal price cannot be negative",
+        "currencyRequired": "Please select a currency"
+      }
+    },
+    "form": {
+      "title": "New Physical Asset",
+      "titleEdit": "Edit Physical Asset",
+      "label": {
+        "name": "Name",
+        "valuation": "Current Value",
+        "purchaseDate": "Purchase Date",
+        "purchasePrice": "Purchase Price"
+      },
+      "placeholder": {
+        "name": "e.g. house, car, piano",
+        "valuation": "e.g. 800000",
+        "currency": "Currency",
+        "purchaseDate": "Select purchase date (optional)",
+        "purchasePrice": "e.g. 120000"
+      },
+      "msg": {
+        "nameRequired": "Asset name is required",
+        "valuationRequired": "Current value is required",
+        "valuationInvalid": "Current value must be greater than 0",
+        "valuationCurrencyRequired": "Please select a currency",
+        "purchaseInvalid": "Purchase price must be greater than 0",
+        "purchaseCurrencyRequired": "Please select a purchase currency",
+        "clearPurchaseConfirm": "Clear the purchase price? The original purchase price cannot be restored afterwards.",
+        "clearPurchaseConfirmPositive": "Clear it"
+      },
+      "valuationHint": "The initial valuation is dated today; use Update Valuation after creation to add historical values.",
+      "purchaseHint": "Purchase price and date are archive records only; they never enter the holding total.",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "msg": {
+      "created": "Asset created",
+      "updated": "Asset updated",
+      "valuationUpdated": "Valuation updated",
+      "disposed": "Asset disposed",
+      "disposeUpdated": "Disposal info updated",
+      "deleted": "Asset deleted",
+      "deleteFailed": "Delete failed: %{msg}",
+      "saveFailed": "Save failed: %{msg}"
+    },
+    "validation": {
+      "nameRequired": "Enter asset name"
+    }
+  }
+}

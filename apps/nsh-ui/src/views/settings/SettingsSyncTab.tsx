@@ -14,7 +14,7 @@ import { AppDialog, Field } from "../../components";
 import { reportAppError } from "../../state/desktop";
 import { restartBackendAndProbe } from "../../state/encryptionGate";
 import { toastSuccess, toastWarning } from "../../state/toast";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import {
   computeNextCheckpointGeneration,
   formatIsoMinute,

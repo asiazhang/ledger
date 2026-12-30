@@ -12,7 +12,7 @@ import {
 } from "../../state/referenceStore";
 import { toastSuccess } from "../../state/toast";
 import type { ScheduledKind, ScheduledTransactionWithExt } from "../../types";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { AutoExecStatusIcon } from "./AutoExecStatusIcon";
 import { PlanDetailModal } from "./PlanDetailModal";
 import {

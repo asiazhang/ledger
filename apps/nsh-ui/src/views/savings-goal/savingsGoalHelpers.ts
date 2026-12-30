@@ -1,4 +1,4 @@
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type { Account, Currency, SavingsGoalProgress } from "../../types";
 

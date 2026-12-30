@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
+import { setLocale } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
 import { resetOverlays } from "../../overlayRegistry";
 import type { Account, BudgetProgress, Category, SavingsGoalProgress } from "../../types";
@@ -42,7 +42,7 @@ function resetAllState() {
   resetDesktopState();
   resetCoreDomainState();
   clearAllToasts();
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
 }
 
 function createPlanningMock() {
@@ -371,6 +371,7 @@ test("BudgetView supports create, edit period/amount, delete, and past-year read
   resetAllState();
   const mock = createPlanningMock();
   const app = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,
@@ -423,6 +424,7 @@ test("SavingsGoalsView supports create, edit, archive, unarchive conflict, delet
   resetAllState();
   const mock = createPlanningMock();
   const app = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1280,

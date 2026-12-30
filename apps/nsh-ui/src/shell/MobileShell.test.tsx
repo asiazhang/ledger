@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../i18n";
+import { setLocale } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK } from "../money";
 import { resetOverlays } from "../overlayRegistry";
 import { resetAppStore } from "../state/appStore";
@@ -30,7 +30,7 @@ function resetAllState() {
   resetDesktopState();
   resetCoreDomainState();
   clearAllToasts();
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
 }
 
 function createMobileMockModules() {
@@ -218,6 +218,7 @@ test("840dp single breakpoint switches cleanly between desktop shell and mobile 
   resetAllState();
   const mock = createMobileMockModules();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 840,
@@ -244,6 +245,7 @@ test("android mobile shell renders drawer without desktop-only views, handles ba
   txFilterPeriod.set("2026-12");
   const mock = createMobileMockModules();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "android",
     width: 390,
@@ -358,6 +360,7 @@ test("restored desktop-only ai route renders read-only notice on mobile with bac
   resetAllState();
   const mock = createMobileMockModules();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "android",
     width: 390,

@@ -1,7 +1,7 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerCrossBook } from "../../api";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type { CrossBookBookStatus, CrossBookInvestmentSummary } from "../../types";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
@@ -120,10 +120,10 @@ export function CrossBookSummaryView() {
               <Each of={TOTAL_SPECS} key={(spec) => spec.key}>
                 {(spec) => {
                   const item = spec();
-                  const label = () => t(`crossBook.totals.${item.key}`);
+                  const label = () => t(`crossBook.totals.${item.key}` as TranslationKey);
                   const tipText = () =>
                     t("investments.concepts.tipTemplate", {
-                      body: t(item.tipKey),
+                      body: t(item.tipKey as TranslationKey),
                       scope: t("investments.concepts.scopeCrossBook"),
                     });
                   return (

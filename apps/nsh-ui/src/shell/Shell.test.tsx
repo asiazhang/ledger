@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../i18n";
+import { setLocale } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK } from "../money";
 import { resetOverlays } from "../overlayRegistry";
 import { resetAppStore } from "../state/appStore";
@@ -52,7 +52,7 @@ function resetAllState() {
   resetShortcutState();
   resetDesktopState();
   clearAllToasts();
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
 }
 
 function createMockModules(opts?: {
@@ -334,6 +334,7 @@ test("forgot passphrase reset requires typing 重置 before enabling confirm", a
   let resetCalls = 0;
   const mockModules = createMockModules({ phase: "locked", passphrase: "ledger-pass" });
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -379,6 +380,7 @@ test("forgot passphrase reset requires typing 重置 before enabling confirm", a
 test("encrypted unlock flow enters shell, loads reference data, navigates, and enforces shortcut suppression", async () => {
   resetAllState();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -462,6 +464,7 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
 test("startup failure screen adapts channels by error code", async () => {
   resetAllState();
   const driftApp = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -475,6 +478,7 @@ test("startup failure screen adapts channels by error code", async () => {
 
   resetAllState();
   const aheadApp = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -552,6 +556,7 @@ test("unified numeric tab shortcuts switch level-1 (1-9) and level-2 (alt+1-9) t
   };
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -666,6 +671,7 @@ test("demo book entry creates and resets the demo book", async () => {
 test("closing scheduled hides subscriptions, installments, and transfers from sidebar and more button", async () => {
   resetAllState();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,

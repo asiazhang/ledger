@@ -1,6 +1,6 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { currencyByCode } from "../../state/referenceStore";
 import { navigate } from "../../state/router";

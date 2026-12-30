@@ -1,6 +1,6 @@
 import { Text, View } from "nsh";
 import { Area, Grid, Line, Plot, PlotAxis } from "nsh/base/plot";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
 import { isDarkColorScheme } from "../../theme";
 import type { NetWorthTrendPoint, NetWorthTrendReport } from "../../types";

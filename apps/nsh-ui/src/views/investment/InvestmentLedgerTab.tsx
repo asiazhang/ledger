@@ -1,7 +1,7 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../../api";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { formatAmount, formatPrice, formatQuantity } from "../../money";
 import { activeTheme, kindSemanticColor } from "../../theme";
 import type {

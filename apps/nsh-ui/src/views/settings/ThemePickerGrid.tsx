@@ -3,7 +3,7 @@ import { Button } from "nsh/base";
 import { setThemePreference, themePreference } from "../../state/appStore";
 import { isMobileTier } from "../../state/responsive";
 import { THEME_PRESETS, type ThemePaletteTokens, type ThemePresetDefinition } from "../../theme";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 
 function MiniThemeSketch(props: { tokens: ThemePaletteTokens }) {
   return (

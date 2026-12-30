@@ -1,4 +1,4 @@
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
 import { loadLocal, removeLocal, saveLocal } from "../../state/storage";
 import type {

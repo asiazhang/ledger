@@ -5,7 +5,7 @@ import { onLedgerEvent } from "../../state/referenceStore";
 import { reportAppError } from "../../state/desktop";
 import { loadLocal, saveLocal } from "../../state/storage";
 import { toastError, toastSuccess } from "../../state/toast";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import {
   AGENT_APPROVAL_REQUEST_EVENT,
   AGENT_EVENT_NAME,

@@ -11,7 +11,7 @@ import {
   SingleSelect,
   UnifiedPeriodPicker,
 } from "../../components";
-import { vt as t } from "../viewText";
+import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
@@ -240,13 +240,15 @@ export function ScheduledPlanModal(props: {
 
   const interestModeItems = () =>
     INTEREST_INPUT_MODES.map((m) => ({
-      title: t(INTEREST_MODE_META[m].modeKey),
+      title: t(INTEREST_MODE_META[m].modeKey as TranslationKey),
       value: m,
     }));
 
-  const interestModeLabel = () => t(INTEREST_MODE_META[interestInputMode()].labelKey);
+  const interestModeLabel = () =>
+    t(INTEREST_MODE_META[interestInputMode()].labelKey as TranslationKey);
 
-  const interestModePlaceholder = () => t(INTEREST_MODE_META[interestInputMode()].placeholderKey);
+  const interestModePlaceholder = () =>
+    t(INTEREST_MODE_META[interestInputMode()].placeholderKey as TranslationKey);
 
   const resolvedInstallment = () =>
     resolveInstallmentTotals(

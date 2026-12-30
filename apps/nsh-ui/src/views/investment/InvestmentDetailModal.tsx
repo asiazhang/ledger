@@ -1,7 +1,7 @@
 import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../../api";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { formatAmount, formatPrice, formatQuantity } from "../../money";
 import type {
   InvestmentTransactionRow,

@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { setLocale } from "../../i18n";
+import { setLocale } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled } from "../../money";
 import { resetOverlays } from "../../overlayRegistry";
 import {
@@ -72,7 +72,7 @@ function resetAllState() {
   clearAllToasts();
   resetReportsSession();
   amountPrivacyEnabled.set(false);
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
 }
 
 function cat(
@@ -597,6 +597,7 @@ test("ReportsView overview, breakdown, balance sheet, drilldowns, and privacy ma
   resetAllState();
   const mock = createMockReportsBackend();
   const app = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -696,6 +697,7 @@ test("BalanceSheetTab shows error and recovers on retry", async () => {
   resetAllState();
   const mock = createMockReportsBackend({ failBalanceSheetOnce: true });
   const app = await open("../../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,

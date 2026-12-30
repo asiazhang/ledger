@@ -1,7 +1,7 @@
 import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, DataTable, type DataTableColumn } from "nsh/base";
 import { LedgerBudget, LedgerReports } from "../../api";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
 import {
   BUDGET_PERIODS,

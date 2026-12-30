@@ -1,7 +1,7 @@
 import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerSavingsGoal } from "../../api";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import type { SavingsGoal, SavingsGoalProgress } from "../../types";
 import { AppDialog, Field, MoneyInput, UnifiedPeriodPicker } from "../../components";
 import { reportAppError } from "../../state/desktop";

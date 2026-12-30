@@ -2,7 +2,7 @@ import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerLoan } from "../../api";
 import { ActionIcon, AppDialog, SingleSelect } from "../../components";
-import { vt as t } from "../viewText";
+import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { accountById, categoryPath, fundingCandidateAccounts } from "../../state/referenceStore";
@@ -170,7 +170,7 @@ export function LoanDetailView() {
     acting.set(true);
     try {
       await work();
-      toastSuccess(t(successKey));
+      toastSuccess(t(successKey as TranslationKey));
       await load(loanId());
     } catch (err) {
       reportAppError(err);

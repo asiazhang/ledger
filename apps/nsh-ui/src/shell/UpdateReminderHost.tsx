@@ -27,7 +27,7 @@ import {
   updateUrl,
   updateVersion,
 } from "../state/appUpdate";
-import { vt as t } from "../views/viewText";
+import { t } from "nsh/i18n";
 
 function parseNotePoints(raw: string | null): string[] {
   if (!raw) return [];

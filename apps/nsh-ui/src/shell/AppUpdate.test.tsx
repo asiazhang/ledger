@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import type { AppUpdate, ShellInfo, UpdateProgress } from "nsh/updater";
-import { setLocale } from "../i18n";
+import { setLocale } from "nsh/i18n";
 import { createOverlayToken, resetOverlays } from "../overlayRegistry";
 import { markUpdateReminded, resetAppStore, updateRemindedVersion } from "../state/appStore";
 import {
@@ -38,7 +38,7 @@ function resetAllState() {
   resetShortcutState();
   resetDesktopState();
   clearAllToasts();
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
 }
 
 function createBaseMock(overrides?: {
@@ -172,6 +172,7 @@ test("startup silent check is blocked when autoUpdateEnabled is false", async ()
   let runtimeEnabled = true;
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1200,
     height: 760,
@@ -228,6 +229,7 @@ test("installAndRestart and installOnQuit require createPreUpdateBackup and abor
   };
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -342,6 +344,7 @@ test("UpdateReminderHost offers startup update, defers behind an open popover, a
   };
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1200,
     height: 760,
@@ -373,6 +376,7 @@ test("UpdateReminderHost offers startup update, defers behind an open popover, a
 test("linux non-appimage shows release-page even when shellInfo has a version", async () => {
   resetAllState();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -412,6 +416,7 @@ test("linux non-appimage shows release-page even when shellInfo has a version", 
 test("android with apkSelfUpdate enabled uses updater surface", async () => {
   resetAllState();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "android",
     width: 1200,
@@ -457,6 +462,7 @@ test("post-install modal displays persisted release notes once after upgrade", a
 
   const base = createBaseMock();
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,
@@ -490,6 +496,7 @@ test("runtime isAutoUpdateEnabled=false blocks silent startup check even when UI
   let checkCalls = 0;
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1200,
     height: 760,
@@ -526,6 +533,7 @@ test("canInstall=false update opens release URL instead of calling downloadUpdat
   const externalUrl = "https://github.com/asiazhang/ledger/releases/tag/v0.13.0";
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     clock: {},
     platform: "linux",
     width: 1200,

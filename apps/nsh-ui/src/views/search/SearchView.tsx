@@ -2,7 +2,7 @@ import { cleanup, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
 import { LedgerTransactions } from "../../api";
 import { UnifiedPeriodPicker } from "../../components";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount, formatCount, parseYuanToCents } from "../../money";
 import type { Transaction, TransactionSearchResult, TransactionSearchSummary } from "../../types";
 import {
@@ -186,7 +186,7 @@ export function SearchView(props: { debounceMs?: number }) {
       return {
         id: tx.id,
         date: tx.date,
-        kind: t(meta?.labelKey ?? "transactions.kind.expense"),
+        kind: t((meta?.labelKey ?? "transactions.kind.expense") as TranslationKey),
         amount: `${meta?.sign ?? ""}${formatAmount(tx.amount_cents, cur)}`,
         account:
           tx.kind === "transfer" && tx.to_account_id

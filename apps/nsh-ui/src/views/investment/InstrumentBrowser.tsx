@@ -1,7 +1,7 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerSync } from "../../api";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { formatPrice } from "../../money";
 import {
   INSTRUMENT_PRICE_CHANNELS,
@@ -29,7 +29,7 @@ function enumLabel(
   allowed: readonly string[],
   value: string,
 ): string {
-  return allowed.includes(value) ? t(`investments.${domain}.${value}`) : value;
+  return allowed.includes(value) ? t(`investments.${domain}.${value}` as TranslationKey) : value;
 }
 
 export function InstrumentBrowser() {
