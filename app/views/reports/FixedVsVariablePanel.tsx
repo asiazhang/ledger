@@ -4,6 +4,7 @@ import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../../money";
 import { baseCurrency, currencyByCode } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import { PlotKpiCell, PlotLegendDot, PlotTooltipCard } from "../../components/PlotParts";
 import {
   axisAmountFormatter,
@@ -166,7 +167,11 @@ export function FixedVsVariablePanel(props: {
             }}
             tooltipContent={renderTooltip()}
             tooltipPlacement="pointer"
-            style={{ height: 220, marginLeft: 56, marginRight: 16, marginBottom: 26 }}
+            style={
+              isPhoneTier()
+                ? { height: 220, marginLeft: 44, marginRight: 8, marginBottom: 24 }
+                : { height: 220, marginLeft: 56, marginRight: 16, marginBottom: 26 }
+            }
           >
             <Grid y={yTicks()} style={{ stroke: chartPalette().grid, strokeWidth: 1 }} />
             <Bar
@@ -185,7 +190,7 @@ export function FixedVsVariablePanel(props: {
               tickValues={yTicks()}
               format={axisAmountFormatter(amountPrivacyEnabled())}
               labelStyle={{
-                width: 52,
+                width: isPhoneTier() ? 40 : 52,
                 paddingRight: 6,
                 textAlign: "right",
                 fontSize: 11,

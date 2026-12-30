@@ -16,6 +16,7 @@ import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import type { SubscriptionSpendOverview, SubscriptionSpendRow } from "../../types";
 import { isZeroExecutionActive, statusBadgeClass, statusLabel } from "./scheduledHelpers";
 
@@ -209,7 +210,11 @@ export function SubscriptionSpendPanel(_props: { refreshTick?: () => number }) {
                   xScale={{ type: "band", paddingInner: 0.28, paddingOuter: 0.14 }}
                   yScale={{ type: "linear", domain: yDomain() }}
                   accessibilityLabel={plotA11yLabel(t("scheduled.spend.title"), list.length)}
-                  style={{ height: 200, marginLeft: 56, marginRight: 16, marginBottom: 24 }}
+                  style={
+                    isPhoneTier()
+                      ? { height: 200, marginLeft: 44, marginRight: 8, marginBottom: 24 }
+                      : { height: 200, marginLeft: 56, marginRight: 16, marginBottom: 24 }
+                  }
                 >
                   <Grid y={yTicks()} style={{ stroke: palette.grid, strokeWidth: 1 }} />
                   <Bar
@@ -222,7 +227,7 @@ export function SubscriptionSpendPanel(_props: { refreshTick?: () => number }) {
                     tickValues={yTicks()}
                     format={axisAmountFormatter(amountPrivacyEnabled())}
                     labelStyle={{
-                      width: 52,
+                      width: isPhoneTier() ? 40 : 52,
                       paddingRight: 6,
                       textAlign: "right",
                       fontSize: 11,

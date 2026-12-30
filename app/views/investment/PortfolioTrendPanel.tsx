@@ -18,6 +18,7 @@ import { InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { signedLinearDomain } from "../dashboard/dashboardHelpers";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import {
   TREND_RANGE_PRESETS,
   toTrendChartPoints,
@@ -206,7 +207,11 @@ export function PortfolioTrendPanel() {
                       t("investments.trend.chartAria", { count: plotData().length }),
                       plotData().length,
                     )}
-                    style={{ height: 280, marginLeft: 56, marginRight: 20, marginBottom: 26 }}
+                    style={
+                      isPhoneTier()
+                        ? { height: 280, marginLeft: 44, marginRight: 10, marginBottom: 24 }
+                        : { height: 280, marginLeft: 56, marginRight: 20, marginBottom: 26 }
+                    }
                   >
                     <Grid y={ticks()} style={{ stroke: palette().grid, strokeWidth: 1 }} />
                     <Area
@@ -220,7 +225,7 @@ export function PortfolioTrendPanel() {
                       tickValues={ticks()}
                       format={axisAmountFormatter(masked())}
                       labelStyle={{
-                        width: 52,
+                        width: isPhoneTier() ? 40 : 52,
                         paddingRight: 6,
                         textAlign: "right",
                         fontSize: 10,

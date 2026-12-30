@@ -5,7 +5,8 @@ import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../../money";
 import { baseCurrency, currencyByCode } from "../../state/referenceStore";
 import { PlotTooltipCard } from "../../components/PlotParts";
-import { chartPalette, formatChartAmount, plotA11yLabel } from "../../components/plot";
+import { chartPalette, formatChartAmount, plotA11yLabel, withAlpha } from "../../components/plot";
+import { isPhoneTier, isTabletPortraitTier } from "../../state/responsive";
 import { isSankeyNodeDrillable } from "./chartHelpers";
 import type { CashFlowSankeyReport, SankeyNode } from "../../types";
 
@@ -58,6 +59,26 @@ function nodeFillClass(node: SankeyDatum): string {
       return "fill-amber-500";
     case "category":
       return node.side === "inflow" ? "fill-emerald-600" : "fill-rose-400";
+  }
+}
+
+function nodeBarColor(node: SankeyNode): string {
+  const pal = chartPalette();
+  switch (node.node_type) {
+    case "dividend":
+    case "surplus":
+      return pal.income;
+    case "deficit":
+      return pal.expense;
+    case "net_refund":
+      return pal.refund;
+    case "uncategorized":
+    case "other":
+      return pal.muted;
+    case "pool":
+      return pal.warning;
+    case "category":
+      return node.side === "inflow" ? pal.income : pal.expense;
   }
 }
 
@@ -147,6 +168,14 @@ export function CashFlowSankeyPanel(props: {
     return Math.max(280, maxRows * 38 + 32);
   };
 
+  const sankeyHorizontalMargin = () => (isTabletPortraitTier() ? 76 : 120);
+
+  const shareBarWidthPct = (amount: number) => {
+    const pool = props.report().pool_total_cents;
+    if (pool <= 0) return 0;
+    return Math.max(0, Math.min(100, (amount / pool) * 100));
+  };
+
   const handleNodePress = (datum: SankeyDatum | undefined) => {
     if (!datum || !datum.sourceNode || !datum.drillable) return;
     props.onDrilldown(datum.sourceNode);
@@ -189,6 +218,57 @@ export function CashFlowSankeyPanel(props: {
   const visibleInflows = () => props.report().inflows.filter((n) => n.amount_cents > 0);
   const visibleOutflows = () => props.report().outflows.filter((n) => n.amount_cents > 0);
 
+  const renderMobileSection = (title: string, nodes: () => SankeyNode[]) => (
+    <View class="w-full gap-1.5">
+      <Text class="text-[11px] font-semibold text-muted-foreground">{title}</Text>
+      <View class="w-full gap-1.5">
+        <Each of={nodes()} key={(n) => n.id}>
+          {(node) => {
+            const drillable = () => isSankeyNodeDrillable(node());
+            const color = () => nodeBarColor(node());
+            return (
+              <Button
+                testID={`sankey-node-${node().id}`}
+                disabled={!drillable()}
+                class={`w-full min-h-[48px] px-2.5 py-2 rounded-[8px] border flex-col items-stretch justify-center gap-1.5 ${
+                  drillable()
+                    ? "border-border bg-background hover:bg-accent"
+                    : "border-border/50 bg-background/50 opacity-80"
+                }`}
+                onPress={() => {
+                  if (drillable()) props.onDrilldown(node());
+                }}
+              >
+                <View class="w-full flex-row items-center justify-between gap-2">
+                  <Text class="text-[12px] font-medium text-foreground truncate flex-1 text-left">
+                    {nodeLabelText(node())}
+                  </Text>
+                  <Text class="text-[12px] text-foreground tabular-nums shrink-0">
+                    {formatAmount(node().amount_cents, currency())}
+                  </Text>
+                  <Text class="text-[11px] text-muted-foreground tabular-nums shrink-0">
+                    {formatSharePct(node().amount_cents, amountPrivacyEnabled())}
+                  </Text>
+                </View>
+                <View class="w-full h-2 rounded-full bg-muted overflow-hidden">
+                  <View
+                    testID={`sankey-bar-${node().id}`}
+                    style={{
+                      width: `${shareBarWidthPct(node().amount_cents)}%`,
+                      height: 8,
+                      borderRadius: 4,
+                      backgroundImage: `linear-gradient(to right, ${withAlpha(color(), 0.45)}, ${color()})`,
+                    }}
+                  />
+                </View>
+              </Button>
+            );
+          }}
+        </Each>
+      </View>
+    </View>
+  );
+
   return (
     <View
       testID="cash-flow-sankey-card"
@@ -216,145 +296,169 @@ export function CashFlowSankeyPanel(props: {
             })}
           </Text>
 
-          <View
-            testID="sankey-plot-press-wrap"
-            role="button"
-            onPress={() => {
-              const idx = hoveredIndex();
-              if (idx !== null) {
-                handleNodePress(graph().nodes[idx]);
-              }
-            }}
+          <If
+            when={!isPhoneTier()}
+            else={
+              <View testID="sankey-mobile-bars" class="w-full gap-3">
+                {renderMobileSection(t("reports.sankey.inflowsTitle"), visibleInflows)}
+                {renderMobileSection(t("reports.sankey.outflowsTitle"), visibleOutflows)}
+              </View>
+            }
           >
-            <Plot
-              testID="cash-flow-sankey-plot"
-              data={graph().nodes}
-              accessibilityLabel={plotA11yLabel(t("reports.sankey.title"), graph().nodes.length)}
-              onHoverChange={(ev) => {
-                hoveredIndex.set(ev.index);
-              }}
-              tooltipContent={renderTooltip()}
-              tooltipPlacement="pointer"
-              style={{ height: chartHeight(), marginTop: 28, marginLeft: 120, marginRight: 120 }}
-            >
-              <Sankey
-                links={graph().links}
-                nodeWidth={16}
-                nodePadding={10}
-                nodeAlign="justify"
-                nodeCornerRadius={3}
-                minLinkWidth={2}
-                hoverDim={0.72}
-                nodeClass={(d: SankeyDatum) => nodeFillClass(d)}
-                linkClass="fill-foreground/15"
-                nodeLabel={(d: SankeyDatum) => d.label}
-                valueLabel={makeValueLabel(amountPrivacyEnabled(), symbol())}
-                nodeLabelStyle={{ fontSize: 11, color: chartPalette().muted, paddingHorizontal: 6 }}
-                valueLabelStyle={{ fontSize: 11, color: chartPalette().text }}
-              />
-            </Plot>
-          </View>
+            <View class="gap-3">
+              <View
+                testID="sankey-plot-press-wrap"
+                role="button"
+                onPress={() => {
+                  const idx = hoveredIndex();
+                  if (idx !== null) {
+                    handleNodePress(graph().nodes[idx]);
+                  }
+                }}
+              >
+                <Plot
+                  testID="cash-flow-sankey-plot"
+                  data={graph().nodes}
+                  accessibilityLabel={plotA11yLabel(
+                    t("reports.sankey.title"),
+                    graph().nodes.length,
+                  )}
+                  onHoverChange={(ev) => {
+                    hoveredIndex.set(ev.index);
+                  }}
+                  tooltipContent={renderTooltip()}
+                  tooltipPlacement="pointer"
+                  style={{
+                    height: chartHeight(),
+                    marginTop: 28,
+                    marginLeft: sankeyHorizontalMargin(),
+                    marginRight: sankeyHorizontalMargin(),
+                  }}
+                >
+                  <Sankey
+                    links={graph().links}
+                    nodeWidth={16}
+                    nodePadding={10}
+                    nodeAlign="justify"
+                    nodeCornerRadius={3}
+                    minLinkWidth={2}
+                    hoverDim={0.72}
+                    nodeClass={(d: SankeyDatum) => nodeFillClass(d)}
+                    linkClass="fill-foreground/15"
+                    nodeLabel={(d: SankeyDatum) => d.label}
+                    valueLabel={makeValueLabel(amountPrivacyEnabled(), symbol())}
+                    nodeLabelStyle={{
+                      fontSize: 11,
+                      color: chartPalette().muted,
+                      paddingHorizontal: 6,
+                    }}
+                    valueLabelStyle={{ fontSize: 11, color: chartPalette().text }}
+                  />
+                </Plot>
+              </View>
 
-          <View
-            testID="sankey-detail"
-            class="min-h-[24px] flex-row flex-wrap items-center justify-between gap-2 rounded-[8px] bg-background/60 px-3 py-1.5 border border-border/60"
-          >
-            <If
-              when={activeNode() !== null}
-              else={
-                <Text class="text-[11px] text-muted-foreground">
-                  {t("reports.sankey.drillableHint")}
-                </Text>
-              }
-            >
-              {() => {
-                const n = activeNode() as SankeyDatum;
-                const masked = amountPrivacyEnabled();
-                return (
-                  <View class="flex-1 flex-row flex-wrap items-center justify-between gap-2">
-                    <Text class="text-[12px] text-foreground tabular-nums">
-                      {t("reports.sankey.tooltip", {
-                        label: n.label,
-                        amount: formatChartAmount(n.amountCents, masked, symbol()),
-                        pct: formatSharePct(n.amountCents, masked),
-                      })}
-                    </Text>
+              <View
+                testID="sankey-detail"
+                class="min-h-[24px] flex-row flex-wrap items-center justify-between gap-2 rounded-[8px] bg-background/60 px-3 py-1.5 border border-border/60"
+              >
+                <If
+                  when={activeNode() !== null}
+                  else={
                     <Text class="text-[11px] text-muted-foreground">
-                      {n.drillable
-                        ? t("reports.sankey.drillableHint")
-                        : t("reports.sankey.nonDrillableHint")}
+                      {t("reports.sankey.drillableHint")}
                     </Text>
+                  }
+                >
+                  {() => {
+                    const n = activeNode() as SankeyDatum;
+                    const masked = amountPrivacyEnabled();
+                    return (
+                      <View class="flex-1 flex-row flex-wrap items-center justify-between gap-2">
+                        <Text class="text-[12px] text-foreground tabular-nums">
+                          {t("reports.sankey.tooltip", {
+                            label: n.label,
+                            amount: formatChartAmount(n.amountCents, masked, symbol()),
+                            pct: formatSharePct(n.amountCents, masked),
+                          })}
+                        </Text>
+                        <Text class="text-[11px] text-muted-foreground">
+                          {n.drillable
+                            ? t("reports.sankey.drillableHint")
+                            : t("reports.sankey.nonDrillableHint")}
+                        </Text>
+                      </View>
+                    );
+                  }}
+                </If>
+              </View>
+
+              <View class="flex-row flex-wrap gap-4" testID="sankey-node-chips">
+                <View class="flex-1 min-w-[220px] gap-1.5">
+                  <Text class="text-[11px] font-semibold text-muted-foreground">
+                    {t("reports.sankey.inflowsTitle")}
+                  </Text>
+                  <View class="flex-row flex-wrap gap-1.5">
+                    <Each of={visibleInflows()} key={(n) => n.id}>
+                      {(node) => {
+                        const drillable = () => isSankeyNodeDrillable(node());
+                        return (
+                          <Button
+                            testID={`sankey-node-${node().id}`}
+                            disabled={!drillable()}
+                            class={`h-7 px-2.5 rounded-full border flex-row items-center gap-1.5 justify-center ${
+                              drillable()
+                                ? "border-border bg-background hover:bg-accent"
+                                : "border-border/50 bg-background/50 opacity-70"
+                            }`}
+                            onPress={() => {
+                              if (drillable()) props.onDrilldown(node());
+                            }}
+                          >
+                            <Text class="text-[11px] text-foreground">{nodeLabelText(node())}</Text>
+                            <Text class="text-[11px] text-muted-foreground tabular-nums">
+                              {formatAmount(node().amount_cents, currency())}
+                            </Text>
+                          </Button>
+                        );
+                      }}
+                    </Each>
                   </View>
-                );
-              }}
-            </If>
-          </View>
+                </View>
 
-          <View class="flex-row flex-wrap gap-4" testID="sankey-node-chips">
-            <View class="flex-1 min-w-[220px] gap-1.5">
-              <Text class="text-[11px] font-semibold text-muted-foreground">
-                {t("reports.sankey.inflowsTitle")}
-              </Text>
-              <View class="flex-row flex-wrap gap-1.5">
-                <Each of={visibleInflows()} key={(n) => n.id}>
-                  {(node) => {
-                    const drillable = () => isSankeyNodeDrillable(node());
-                    return (
-                      <Button
-                        testID={`sankey-node-${node().id}`}
-                        disabled={!drillable()}
-                        class={`h-7 px-2.5 rounded-full border flex-row items-center gap-1.5 justify-center ${
-                          drillable()
-                            ? "border-border bg-background hover:bg-accent"
-                            : "border-border/50 bg-background/50 opacity-70"
-                        }`}
-                        onPress={() => {
-                          if (drillable()) props.onDrilldown(node());
-                        }}
-                      >
-                        <Text class="text-[11px] text-foreground">{nodeLabelText(node())}</Text>
-                        <Text class="text-[11px] text-muted-foreground tabular-nums">
-                          {formatAmount(node().amount_cents, currency())}
-                        </Text>
-                      </Button>
-                    );
-                  }}
-                </Each>
+                <View class="flex-1 min-w-[220px] gap-1.5">
+                  <Text class="text-[11px] font-semibold text-muted-foreground">
+                    {t("reports.sankey.outflowsTitle")}
+                  </Text>
+                  <View class="flex-row flex-wrap gap-1.5">
+                    <Each of={visibleOutflows()} key={(n) => n.id}>
+                      {(node) => {
+                        const drillable = () => isSankeyNodeDrillable(node());
+                        return (
+                          <Button
+                            testID={`sankey-node-${node().id}`}
+                            disabled={!drillable()}
+                            class={`h-7 px-2.5 rounded-full border flex-row items-center gap-1.5 justify-center ${
+                              drillable()
+                                ? "border-border bg-background hover:bg-accent"
+                                : "border-border/50 bg-background/50 opacity-70"
+                            }`}
+                            onPress={() => {
+                              if (drillable()) props.onDrilldown(node());
+                            }}
+                          >
+                            <Text class="text-[11px] text-foreground">{nodeLabelText(node())}</Text>
+                            <Text class="text-[11px] text-muted-foreground tabular-nums">
+                              {formatAmount(node().amount_cents, currency())}
+                            </Text>
+                          </Button>
+                        );
+                      }}
+                    </Each>
+                  </View>
+                </View>
               </View>
             </View>
-
-            <View class="flex-1 min-w-[220px] gap-1.5">
-              <Text class="text-[11px] font-semibold text-muted-foreground">
-                {t("reports.sankey.outflowsTitle")}
-              </Text>
-              <View class="flex-row flex-wrap gap-1.5">
-                <Each of={visibleOutflows()} key={(n) => n.id}>
-                  {(node) => {
-                    const drillable = () => isSankeyNodeDrillable(node());
-                    return (
-                      <Button
-                        testID={`sankey-node-${node().id}`}
-                        disabled={!drillable()}
-                        class={`h-7 px-2.5 rounded-full border flex-row items-center gap-1.5 justify-center ${
-                          drillable()
-                            ? "border-border bg-background hover:bg-accent"
-                            : "border-border/50 bg-background/50 opacity-70"
-                        }`}
-                        onPress={() => {
-                          if (drillable()) props.onDrilldown(node());
-                        }}
-                      >
-                        <Text class="text-[11px] text-foreground">{nodeLabelText(node())}</Text>
-                        <Text class="text-[11px] text-muted-foreground tabular-nums">
-                          {formatAmount(node().amount_cents, currency())}
-                        </Text>
-                      </Button>
-                    );
-                  }}
-                </Each>
-              </View>
-            </View>
-          </View>
+          </If>
         </View>
       </If>
     </View>
