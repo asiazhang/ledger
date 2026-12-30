@@ -3,6 +3,7 @@
 - 状态：已接受
 - 日期：2026-12-30
 - 关联：ADR-0088（移动端适配）、ADR-0105（交易写入协议与接缝）、ADR-0125（异步运行时与锁预算）、ADR-0146（养老规划域）、ADR-0155（NSH TSX UI 架构）、ADR-0157（全量退役 Tauri）、ADR-0160（单轴扁平主题）
+- 坐标注记（#2764 仓根迁移后）：本文旧坐标 `apps/nsh-ui/` 的现役落点为仓根 `app/`（`nsh.json`、`ext/`、`locales/`、`assets/` 置于仓根）；`src/tui/` → `app/tui/`，`src/state/`、`src/api.ts`、`src/money.ts`、`src/errors.ts` → `app/` 下同名路径，`theme.json` → `app/theme.json`，`ext/ledger-native/` → `/ext/ledger-native/`。决策实质不变。
 
 ## 背景
 

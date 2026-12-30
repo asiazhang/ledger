@@ -430,7 +430,7 @@ jobs:
   # ext/ledger-native/target（三段构建共用同一物理目录）。
   # 缓存不用 Swatinem/rust-cache（issue #2678）：其保存清理只保留 ext workspace 包图
   # 的产物，headless runner 图特有包（nsh-testing/quickjs 等）被整体剔除，稳态仍
-  # 全量重编 ~12m。改用 actions/cache 原样保住整个 target + apps/nsh-ui/.nsh
+  # 全量重编 ~12m。改用 actions/cache 原样保住整个 target + .nsh 与 app/.nsh
   # （锁定 nsh 生成的 rust-describe 与 headless runner Cargo.lock，防止 crates.io
   # 任意补丁发布导致 proc-macro2 等根依赖漂移并击穿整个 target 缓存）+
   # registry(index/cache) + git/db（跳过冗余 registry/src 与 git/checkouts，控住
@@ -463,7 +463,7 @@ jobs:
       CARGO_PROFILE_DEV_OPT_LEVEL: "0"
       CARGO_INCREMENTAL: "0"
       RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
-      CARGO_TARGET_DIR: ${{ github.workspace }}/apps/nsh-ui/ext/ledger-native/target
+      CARGO_TARGET_DIR: ${{ github.workspace }}/ext/ledger-native/target
     steps:
       - uses: actions/checkout@v7
 
@@ -511,12 +511,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: |
-            apps/nsh-ui/ext/ledger-native/target
-            apps/nsh-ui/.nsh
+            ext/ledger-native/target
+            .nsh
+            app/.nsh
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: nsh-ui-target-v4-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-${{ hashFiles('apps/nsh-ui/ext/ledger-native/Cargo.lock', 'apps/nsh-ui/ext/ledger-native/Cargo.toml', 'backend/crates/app-core/Cargo.toml', 'apps/nsh-ui/nsh.json', 'apps/nsh-ui/nsh.lock', '.cargo/config.toml') }}
+          key: nsh-ui-target-v4-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-${{ hashFiles('ext/ledger-native/Cargo.lock', 'ext/ledger-native/Cargo.toml', 'backend/crates/app-core/Cargo.toml', 'nsh.json', 'nsh.lock', '.cargo/config.toml') }}
           restore-keys: |
             nsh-ui-target-v4-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-
             nsh-ui-target-v3-opt0-dev0-mold-inc0-${{ steps.rustc-hash.outputs.version }}-
@@ -536,27 +537,25 @@ jobs:
           "$HOME/.nsh/bin/nsh" --version
 
       - name: NSH 原生扩展格式检查（ledger-native）
-        run: cargo fmt --manifest-path apps/nsh-ui/ext/ledger-native/Cargo.toml --all --check
+        run: cargo fmt --manifest-path ext/ledger-native/Cargo.toml --all --check
 
       - name: NSH 原生扩展 Clippy 检查（ledger-native）
-        working-directory: apps/nsh-ui/ext/ledger-native
+        working-directory: ext/ledger-native
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: NSH UI 类型与结构检查（nsh check）
-        working-directory: apps/nsh-ui
         run: nsh check
 
       - name: NSH UI 测试（含 ledger-native Rust 单测）
-        working-directory: apps/nsh-ui
         run: |
           nsh test
 
       - name: 修剪 stale 缓存单元并打印缓存体积（仅 main，精确未命中时）
         if: "github.ref == 'refs/heads/main' && steps.nsh-ui-cache.outputs.cache-hit != 'true'"
         run: |
-          du -sh apps/nsh-ui/ext/ledger-native/target 2>/dev/null || true
+          du -sh ext/ledger-native/target 2>/dev/null || true
           marker="${RUNNER_TEMP:-/tmp}/nsh-cache-atime-marker"
-          roots="apps/nsh-ui/ext/ledger-native/target/debug/build apps/nsh-ui/ext/ledger-native/target/describe/build"
+          roots="ext/ledger-native/target/debug/build ext/ledger-native/target/describe/build"
           prune_ok=true
           probe=".atime-probe-$$"
           touch "$probe"; touch -a -d @0 "$probe"; cat "$probe" >/dev/null
@@ -589,12 +588,12 @@ jobs:
               "$@" || prune_ok=false
               echo "强制读 $label 后：$(count_kept)"
             }
-            run_forced clippy cargo clippy --manifest-path apps/nsh-ui/ext/ledger-native/Cargo.toml --workspace --all-targets -- -D warnings
-            run_forced check cargo check --manifest-path apps/nsh-ui/ext/ledger-native/Cargo.toml --workspace --all-targets
-            run_forced test-no-run cargo test --manifest-path apps/nsh-ui/ext/ledger-native/Cargo.toml --workspace --no-run
-            run_forced test-proj cargo build --manifest-path apps/nsh-ui/.nsh/rust/Cargo.toml -p nsh-app-ledger-native-test
-            run_forced describe-profile cargo build --profile describe --manifest-path apps/nsh-ui/.nsh/rust-describe/Cargo.toml -p nsh-app-ledger-native-describe
-            run_forced describe-dev cargo build --manifest-path apps/nsh-ui/.nsh/rust/Cargo.toml -p nsh-app-ledger-native-describe
+            run_forced clippy cargo clippy --manifest-path ext/ledger-native/Cargo.toml --workspace --all-targets -- -D warnings
+            run_forced check cargo check --manifest-path ext/ledger-native/Cargo.toml --workspace --all-targets
+            run_forced test-no-run cargo test --manifest-path ext/ledger-native/Cargo.toml --workspace --no-run
+            run_forced test-proj cargo build --manifest-path .nsh/rust/Cargo.toml -p nsh-app-ledger-native-test
+            run_forced describe-profile cargo build --profile describe --manifest-path .nsh/rust-describe/Cargo.toml -p nsh-app-ledger-native-describe
+            run_forced describe-dev cargo build --manifest-path .nsh/rust/Cargo.toml -p nsh-app-ledger-native-describe
             if [ "$prune_ok" = "true" ]; then
               total=0; stale_list=$(mktemp)
               for root in $roots; do
@@ -618,20 +617,21 @@ jobs:
             fi
           fi
           rm -rf \
-            apps/nsh-ui/ext/ledger-native/target/debug/incremental \
-            apps/nsh-ui/ext/ledger-native/target/tmp \
-            apps/nsh-ui/ext/ledger-native/target/debug/examples \
-            apps/nsh-ui/.nsh/test/last-failed.json
+            ext/ledger-native/target/debug/incremental \
+            ext/ledger-native/target/tmp \
+            ext/ledger-native/target/debug/examples \
+            .nsh/test/last-failed.json
           du -sh \
-            apps/nsh-ui/ext/ledger-native/target \
-            apps/nsh-ui/.nsh \
+            ext/ledger-native/target \
+            .nsh \
+            app/.nsh \
             ~/.cargo/registry/index \
             ~/.cargo/registry/cache \
             ~/.cargo/git/db 2>/dev/null || true
           du -sh \
-            apps/nsh-ui/ext/ledger-native/target/* \
-            apps/nsh-ui/ext/ledger-native/target/debug/* 2>/dev/null | sort -hr | head -n 20 || true
-          find apps/nsh-ui/ext/ledger-native/target/debug -maxdepth 2 -type f -printf '%s\t%p\n' 2>/dev/null \
+            ext/ledger-native/target/* \
+            ext/ledger-native/target/debug/* 2>/dev/null | sort -hr | head -n 20 || true
+          find ext/ledger-native/target/debug -maxdepth 2 -type f -printf '%s\t%p\n' 2>/dev/null \
             | sort -nr | head -n 15 | numfmt --to=iec --field=1 || true
 
       - name: 保存 NSH UI 构建缓存（仅 main，精确未命中时）
@@ -639,8 +639,9 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: |
-            apps/nsh-ui/ext/ledger-native/target
-            apps/nsh-ui/.nsh
+            ext/ledger-native/target
+            .nsh
+            app/.nsh
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
@@ -681,7 +682,7 @@ jobs:
   #   未配置 APPLE_CERT_P12 时回退 ad-hoc 签名（--sign "-"，仍产出 .tar.gz 与 .dmg）
   #   并显式打印跳过提示。Windows Authenticode 代码签名暂缓（同 ADR-0124）。
   # - NSH 更新签名私钥（NSH_SIGNING_PRIVATE_KEY）与平台代码签名正交，须离线备份
-  #   （对应公钥烧入 apps/nsh-ui/nsh.json 的 updater.publicKey，已发行客户端不可换锁，
+  #   （对应公钥烧入 nsh.json 的 updater.publicKey，已发行客户端不可换锁，
   #   ADR-0124 §3）；tag 发布缺少该 secret 直接失败。
   # - 发布后人工真机抽检清单（与 #2656 延后项衔接，CI 无 GUI 会话无法断言）：
   #   1. macOS Gatekeeper / notarization：`spctl --assess --type open -vv <dmg>` accepted、
@@ -707,29 +708,29 @@ jobs:
             os: ubuntu-latest
             artifact: nsh-openledger-linux-x64
             paths: |
-              apps/nsh-ui/.nsh/out/Ledger-x86_64.AppImage
-              apps/nsh-ui/.nsh/out/Ledger-*-linux-x86_64.tar.gz
-              apps/nsh-ui/.nsh/out/*.deb
+              .nsh/out/Ledger-x86_64.AppImage
+              .nsh/out/Ledger-*-linux-x86_64.tar.gz
+              .nsh/out/*.deb
           - platform: macos
             label: macOS arm64
             os: macos-latest
             artifact: nsh-openledger-macos-arm64
             paths: |
-              apps/nsh-ui/.nsh/out/Ledger-*-macos-aarch64.tar.gz
-              apps/nsh-ui/.nsh/out/Ledger-*-macos-aarch64.dmg
+              .nsh/out/Ledger-*-macos-aarch64.tar.gz
+              .nsh/out/Ledger-*-macos-aarch64.dmg
           - platform: windows
             label: Windows x64
             os: windows-latest
             artifact: nsh-openledger-windows-x64
             paths: |
-              apps/nsh-ui/.nsh/out/Ledger-*-windows-x86_64.zip
-              apps/nsh-ui/.nsh/out/*.exe
+              .nsh/out/Ledger-*-windows-x86_64.zip
+              .nsh/out/*.exe
           - platform: android
             label: Android arm64
             os: ubuntu-latest
             artifact: nsh-openledger-android-arm64
             paths: |
-              apps/nsh-ui/.nsh/out/Ledger-*-android-aarch64.apk
+              .nsh/out/Ledger-*-android-aarch64.apk
     steps:
       - uses: actions/checkout@v7
 
@@ -743,7 +744,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/nsh-ui/ext/ledger-native
+          workspaces: ext/ledger-native
 
       - name: 安装 Linux 系统依赖（nsh GTK4 构建所需）
         if: runner.os == 'Linux' && matrix.platform != 'android'
@@ -841,11 +842,11 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          NSH_VER=$(node -p "require('./apps/nsh-ui/nsh.json').version")
+          NSH_VER=$(node -p "require('./nsh.json').version")
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             VER="${TAG#v}"
             if [ "$VER" != "$NSH_VER" ]; then
-              echo "✗ tag 版本 ($VER) 与 apps/nsh-ui/nsh.json 版本 ($NSH_VER) 不一致"
+              echo "✗ tag 版本 ($VER) 与 nsh.json 版本 ($NSH_VER) 不一致"
               exit 1
             fi
           else
@@ -865,7 +866,6 @@ jobs:
 
       - name: 构建 NSH Linux AppImage、更新归档与 deb
         if: runner.os == 'Linux' && matrix.platform != 'android'
-        working-directory: apps/nsh-ui
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
@@ -875,7 +875,6 @@ jobs:
 
       - name: 构建与签名 NSH Android arm64 APK
         if: matrix.platform == 'android'
-        working-directory: apps/nsh-ui
         env:
           ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -945,7 +944,6 @@ jobs:
 
       - name: 构建 NSH macOS arm64 应用与更新归档
         if: runner.os == 'macOS'
-        working-directory: apps/nsh-ui
         run: |
           SIGN_ARG="${MACOS_SIGN_IDENTITY:--}"
           if [ "$SIGN_ARG" = "-" ]; then
@@ -963,7 +961,6 @@ jobs:
 
       - name: 校验签名、公证 .app 与生成 DMG（macOS NSH）
         if: runner.os == 'macOS'
-        working-directory: apps/nsh-ui
         env:
           APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -1024,7 +1021,6 @@ jobs:
 
       - name: 构建 NSH Windows 更新归档与安装包
         if: runner.os == 'Windows'
-        working-directory: apps/nsh-ui
         run: |
           nsh package --target windows
           ls -lh .nsh/out/
@@ -1135,7 +1131,7 @@ jobs:
           [ ${#ANDROID_ARCHIVES[@]} -eq 1 ] || { echo "✗ NSH Android APK 归档缺失或不唯一：${ANDROID_ARCHIVES[*]}"; exit 1; }
           ARCHIVES=("${LINUX_ARCHIVES[0]}" "${MACOS_ARCHIVES[0]}" "${WINDOWS_ARCHIVES[0]}" "${ANDROID_ARCHIVES[0]}")
           nsh update-manifest \
-            --entry apps/nsh-ui \
+            --entry . \
             --key "$KEY_FILE" \
             --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}" \
             --notes "$NOTES_FILE" \
@@ -1156,7 +1152,7 @@ jobs:
             }
             const sigText = fs.readFileSync("release/latest.json.sig", "utf8").trim();
             if (!sigText) throw new Error("latest.json.sig 为空");
-            const nshConfig = JSON.parse(fs.readFileSync("apps/nsh-ui/nsh.json", "utf8"));
+            const nshConfig = JSON.parse(fs.readFileSync("nsh.json", "utf8"));
             const pubRaw = Buffer.from(nshConfig.updater.publicKey.trim(), "base64");
             const spkiPrefix = Buffer.from("302a300506032b6570032100", "hex");
             const pubKey = crypto.createPublicKey({
@@ -1166,7 +1162,7 @@ jobs:
             });
             const framed = Buffer.concat([Buffer.from("nsh-updater-manifest\0"), manifestBytes]);
             if (!crypto.verify(null, framed, pubKey, Buffer.from(sigText, "base64"))) {
-              throw new Error("latest.json.sig 无法通过 apps/nsh-ui/nsh.json updater.publicKey 验签");
+              throw new Error("latest.json.sig 无法通过 nsh.json updater.publicKey 验签");
             }
             console.log("✓ nsh-latest.json 四端条目（含 Android arm64）与 Ed25519 签名校验通过");
           '

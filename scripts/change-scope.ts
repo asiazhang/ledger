@@ -63,8 +63,16 @@ export function bucketsForPath(path: string): GateBucket[] | null {
     return ["ci"];
   }
   if (normalized.startsWith("backend/")) return ["backend"];
-  if (normalized.startsWith("apps/nsh-ui/ext/")) return ["backend", "nsh-ui"];
-  if (normalized.startsWith("apps/nsh-ui/")) return ["nsh-ui"];
+  if (normalized.startsWith("ext/")) return ["backend", "nsh-ui"];
+  if (
+    normalized.startsWith("app/") ||
+    normalized.startsWith("locales/") ||
+    normalized.startsWith("assets/") ||
+    normalized === "nsh.json" ||
+    normalized === "nsh.lock"
+  ) {
+    return ["nsh-ui"];
+  }
   if (FRONTEND_ROOT_FILES.includes(normalized) || normalized.startsWith("packages/")) {
     return ["frontend"];
   }

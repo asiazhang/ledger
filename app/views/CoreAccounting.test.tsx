@@ -607,7 +607,7 @@ test("transactions view supports create, funding split validation, edit, refund,
   resetAllState();
   txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -667,7 +667,7 @@ test("transactions view supports create, funding split validation, edit, refund,
 test("search view guards IME composition, validates amount range, and locates transaction", async () => {
   resetAllState();
   const mock = createCoreBackendMock();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -710,7 +710,7 @@ test("search view guards IME composition, validates amount range, and locates tr
 test("accounts and merchants views support create, adjust, archive, credit profile, and duplicate error", async () => {
   resetAllState();
   const mock = createCoreBackendMock();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -771,7 +771,7 @@ test("transactions view covers transfer, edit failure draft preservation, single
   resetAllState();
   txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock({ rejectUpdate: true });
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -850,7 +850,7 @@ test("transactions view covers transfer, edit failure draft preservation, single
 test("transactions view ESC resets filters after table or combobox focus", async () => {
   resetAllState();
   const mock = createCoreBackendMock();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -922,7 +922,7 @@ test("black-hole transfer resolves name without leaking hidden account into filt
     }),
   );
 
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     platform: "linux",
     width: 1280,

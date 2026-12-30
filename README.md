@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="apps/nsh-ui/assets/icon.svg" alt="开源记账 OpenLedger 图标" width="88" height="88" />
+<img src="assets/icon.svg" alt="开源记账 OpenLedger 图标" width="88" height="88" />
 
 # 开源记账 · OpenLedger
 
@@ -99,11 +99,10 @@
 git clone git@github.com:asiazhang/ledger.git
 cd ledger
 pnpm install
-cd apps/nsh-ui
 nsh build --release
 ```
 
-构建产物输出到 `apps/nsh-ui/.nsh/out/`（也可直接运行 `./scripts/build.sh`）；本地开发运行可执行 `cd apps/nsh-ui && nsh run`。
+构建产物输出到 `.nsh/out/`（也可直接运行 `./scripts/build.sh`）；本地开发运行可执行 `nsh run`。
 
 > 需要本机安装 Rust 工具链、Node.js、pnpm（版本由 `package.json` 的 `packageManager` 字段锁定）与 `nsh` CLI（CI 版本见 `.github/workflows/build.yml`）。Linux 构建另需 GTK4 等系统依赖（见 `.github/docker/backend-ci.Dockerfile`）。开发命令与架构约定见 [AGENTS.md](AGENTS.md) 与 [docs/](docs/)。
 

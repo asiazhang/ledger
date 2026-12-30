@@ -171,7 +171,7 @@ test("startup silent check is blocked when autoUpdateEnabled is false", async ()
   let checkCalls = 0;
   let runtimeEnabled = true;
 
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     platform: "linux",
     width: 1200,
@@ -228,7 +228,7 @@ test("installAndRestart and installOnQuit require createPreUpdateBackup and abor
     shell: false,
   };
 
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -343,7 +343,7 @@ test("UpdateReminderHost offers startup update, defers behind an open popover, a
     shell: false,
   };
 
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     platform: "linux",
     width: 1200,
@@ -375,7 +375,7 @@ test("UpdateReminderHost offers startup update, defers behind an open popover, a
 
 test("linux non-appimage shows release-page even when shellInfo has a version", async () => {
   resetAllState();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -415,7 +415,7 @@ test("linux non-appimage shows release-page even when shellInfo has a version", 
 
 test("android with apkSelfUpdate enabled uses updater surface", async () => {
   resetAllState();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "android",
@@ -461,7 +461,7 @@ test("post-install modal displays persisted release notes once after upgrade", a
   ]);
 
   const base = createBaseMock();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -495,7 +495,7 @@ test("runtime isAutoUpdateEnabled=false blocks silent startup check even when UI
   resetAllState();
   let checkCalls = 0;
 
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     platform: "linux",
     width: 1200,
@@ -532,7 +532,7 @@ test("canInstall=false update opens release URL instead of calling downloadUpdat
   let downloadCalls = 0;
   const externalUrl = "https://github.com/asiazhang/ledger/releases/tag/v0.13.0";
 
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",

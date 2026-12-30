@@ -1,30 +1,30 @@
 import { cleanup, effect, mount, Text, View } from "nsh";
 import { isAvailable as isDesktopAvailable, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { DesktopShell } from "./src/shell/DesktopShell";
-import { MobileShell } from "./src/shell/MobileShell";
-import { StartupFailureScreen } from "./src/shell/StartupFailureScreen";
-import { ToastHost } from "./src/shell/ToastHost";
-import { UnlockScreen } from "./src/shell/UnlockScreen";
-import { UpdateReminderHost } from "./src/shell/UpdateReminderHost";
-import { WindowCloseModal } from "./src/shell/WindowCloseModal";
-import { hydrateAppStore } from "./src/state/appStore";
-import { refreshBooks } from "./src/state/bookStore";
-import { hydrateTransactionPrefs } from "./src/state/coreDomain";
-import { handleMainWindowClose, setupDesktopLifecycle } from "./src/state/desktop";
-import { bootstrapAndProbe, gatePhase } from "./src/state/encryptionGate";
-import { hydrateFeatureToggles } from "./src/state/featureToggles";
-import { setupMobileBackHandler } from "./src/state/mobile";
+import { DesktopShell } from "./shell/DesktopShell";
+import { MobileShell } from "./shell/MobileShell";
+import { StartupFailureScreen } from "./shell/StartupFailureScreen";
+import { ToastHost } from "./shell/ToastHost";
+import { UnlockScreen } from "./shell/UnlockScreen";
+import { UpdateReminderHost } from "./shell/UpdateReminderHost";
+import { WindowCloseModal } from "./shell/WindowCloseModal";
+import { hydrateAppStore } from "./state/appStore";
+import { refreshBooks } from "./state/bookStore";
+import { hydrateTransactionPrefs } from "./state/coreDomain";
+import { handleMainWindowClose, setupDesktopLifecycle } from "./state/desktop";
+import { bootstrapAndProbe, gatePhase } from "./state/encryptionGate";
+import { hydrateFeatureToggles } from "./state/featureToggles";
+import { setupMobileBackHandler } from "./state/mobile";
 import {
   refreshReferenceData,
   startReferencePushSync,
   stopReferencePushSync,
-} from "./src/state/referenceStore";
-import { isMobileTier, safeAreaPaddingStyle } from "./src/state/responsive";
-import { restoreLastView } from "./src/state/router";
-import { registerGlobalShortcuts } from "./src/state/shortcuts";
-import { hydrateSidebarOrder } from "./src/state/sidebarOrder";
-import { hydrateStorage } from "./src/state/storage";
+} from "./state/referenceStore";
+import { isMobileTier, safeAreaPaddingStyle } from "./state/responsive";
+import { restoreLastView } from "./state/router";
+import { registerGlobalShortcuts } from "./state/shortcuts";
+import { hydrateSidebarOrder } from "./state/sidebarOrder";
+import { hydrateStorage } from "./state/storage";
 
 export function LedgerAppRoot() {
   const disposeLifecycle = isDesktopAvailable ? setupDesktopLifecycle() : () => {};

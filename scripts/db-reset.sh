@@ -107,5 +107,4 @@ if [ -n "$OTHER_DIRS" ]; then
 fi
 
 echo "▶ 启动开发环境"
-cd apps/nsh-ui
 exec nsh run

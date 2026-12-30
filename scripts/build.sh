@@ -1,4 +1,4 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")/../apps/nsh-ui"
+cd "$(dirname "$0")/.."
 exec nsh build --release

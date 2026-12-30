@@ -175,12 +175,12 @@ export function scanUiSource(relPath: string, content: string): UiCopyViolation[
 }
 
 export function scanUiCopy(repoRoot: string): UiCopyViolation[] {
-  const localesDir = join(repoRoot, "apps", "nsh-ui", "locales");
-  const srcDir = join(repoRoot, "apps", "nsh-ui", "src");
+  const localesDir = join(repoRoot, "locales");
+  const srcDir = join(repoRoot, "app");
   const violations: UiCopyViolation[] = [];
 
   if (existsSync(localesDir)) {
-    const localeFiles = walkTextFiles(localesDir, "apps/nsh-ui/locales", {
+    const localeFiles = walkTextFiles(localesDir, "locales", {
       extensions: LOCALE_EXTENSIONS,
       skipDirs: SKIP_DIRS,
     });
@@ -190,7 +190,7 @@ export function scanUiCopy(repoRoot: string): UiCopyViolation[] {
   }
 
   if (existsSync(srcDir)) {
-    const srcFiles = walkTextFiles(srcDir, "apps/nsh-ui/src", {
+    const srcFiles = walkTextFiles(srcDir, "app", {
       extensions: SOURCE_EXTENSIONS,
       skipDirs: SKIP_DIRS,
     });

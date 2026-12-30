@@ -389,9 +389,9 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     const nshUiBlock = /^ {2}nsh-ui:\n([\s\S]*?)(?=^ {2}[A-Za-z_]|(?![\s\S]))/m.exec(content)?.[1];
     expect(
       nshUiBlock ?? "",
-      "nsh-ui clippy 步骤应限定 working-directory 为 apps/nsh-ui/ext/ledger-native",
+      "nsh-ui clippy 步骤应限定 working-directory 为 ext/ledger-native",
     ).toMatch(
-      /working-directory:\s*apps\/nsh-ui\/ext\/ledger-native\s*\n\s*run:\s*cargo clippy --workspace --all-targets -- -D warnings/,
+      /working-directory:\s*ext\/ledger-native\s*\n\s*run:\s*cargo clippy --workspace --all-targets -- -D warnings/,
     );
   });
 

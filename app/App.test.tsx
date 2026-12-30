@@ -8,17 +8,17 @@ import {
   createCancelToken,
   createLatestWins,
   normalizeNativeError,
-} from "./src/api";
-import { parseManualPeriod, msToIsoDate, isoDateToMs } from "./src/dateUtils";
-import { errorCodeOf, errorMessage } from "./src/errors";
+} from "./api";
+import { parseManualPeriod, msToIsoDate, isoDateToMs } from "./dateUtils";
+import { errorCodeOf, errorMessage } from "./errors";
 import { setLocale, t } from "nsh/i18n";
 import {
   hydrateAppStore,
   localeSetting,
   resetAppStore,
   setLocalePreference,
-} from "./src/state/appStore";
-import { saveLocal } from "./src/state/storage";
+} from "./state/appStore";
+import { saveLocal } from "./state/storage";
 import {
   AMOUNT_PRIVACY_MASK,
   amountPrivacyEnabled,
@@ -27,14 +27,14 @@ import {
   formatCentsDisplay,
   formatCentsFixed,
   parseYuanToCents,
-} from "./src/money";
+} from "./money";
 import {
   closeTopOverlay,
   createOverlayToken,
   hasOpenOverlay,
   openOverlayNames,
   resetOverlays,
-} from "./src/overlayRegistry";
+} from "./overlayRegistry";
 
 function createReadyModules(overrides?: Record<string, unknown>) {
   return {

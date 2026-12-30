@@ -228,7 +228,7 @@ export interface ExtCrateEntry {
 export const EXT_CRATES: readonly ExtCrateEntry[] = [
   {
     name: "ledger-native",
-    dir: "apps/nsh-ui/ext/ledger-native",
+    dir: "ext/ledger-native",
     layer: CRATE_LAYER.SHELL,
   },
 ];

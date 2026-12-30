@@ -48,6 +48,12 @@ coverage
 # 根目录 Rust 构建产物（cargo 在仓库根运行时产生）
 /target/
 
+# NSH 构建产物与缓存（仓根 .nsh/，含生成 tsconfig 与 out/）
+.nsh/
+
+# ext/ledger-native 独立 workspace 的 target（仓根 /target/ 不覆盖此处）
+/ext/ledger-native/target/
+
 # Additional OS files
 Thumbs.db
 

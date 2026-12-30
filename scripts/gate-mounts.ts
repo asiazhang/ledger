@@ -343,15 +343,14 @@ export const GATE_MOUNTS: readonly GateMount[] = [
       "cargo",
       "fmt",
       "--manifest-path",
-      "apps/nsh-ui/ext/ledger-native/Cargo.toml",
+      "ext/ledger-native/Cargo.toml",
       "--all",
       "--check",
     ],
     hosts: [
       {
         file: CI_WORKFLOW_FILE,
-        prefix:
-          "run: cargo fmt --manifest-path apps/nsh-ui/ext/ledger-native/Cargo.toml --all --check",
+        prefix: "run: cargo fmt --manifest-path ext/ledger-native/Cargo.toml --all --check",
         where: ".github/workflows/build.yml nsh-ui job",
       },
     ],
@@ -362,7 +361,7 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     name: "NSH 原生扩展 Clippy 检查（ledger-native clippy）",
     refs: "issue #2712 / spec #2706",
     command: ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
-    cwd: "apps/nsh-ui/ext/ledger-native",
+    cwd: "ext/ledger-native",
     hosts: [
       {
         file: CI_WORKFLOW_FILE,
@@ -377,7 +376,6 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     name: "NSH UI 检查（nsh check）",
     refs: "issue #2646 / ADR-0155",
     command: ["nsh", "check"],
-    cwd: "apps/nsh-ui",
     hosts: [
       {
         file: CI_WORKFLOW_FILE,

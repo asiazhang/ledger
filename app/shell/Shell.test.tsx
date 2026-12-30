@@ -333,7 +333,7 @@ test("forgot passphrase reset requires typing 重置 before enabling confirm", a
   resetAllState();
   let resetCalls = 0;
   const mockModules = createMockModules({ phase: "locked", passphrase: "ledger-pass" });
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -379,7 +379,7 @@ test("forgot passphrase reset requires typing 重置 before enabling confirm", a
 
 test("encrypted unlock flow enters shell, loads reference data, navigates, and enforces shortcut suppression", async () => {
   resetAllState();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -463,7 +463,7 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
 
 test("startup failure screen adapts channels by error code", async () => {
   resetAllState();
-  const driftApp = await open("../../App.tsx", {
+  const driftApp = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -477,7 +477,7 @@ test("startup failure screen adapts channels by error code", async () => {
   expect(driftApp.shows("id:failure-reset-open")).toBe(true);
 
   resetAllState();
-  const aheadApp = await open("../../App.tsx", {
+  const aheadApp = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -555,7 +555,7 @@ test("unified numeric tab shortcuts switch level-1 (1-9) and level-2 (alt+1-9) t
     },
   };
 
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",
@@ -634,7 +634,7 @@ test("demo book entry creates and resets the demo book", async () => {
     },
   };
 
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     clock: {},
     platform: "linux",
     width: 1200,
@@ -670,7 +670,7 @@ test("demo book entry creates and resets the demo book", async () => {
 
 test("closing scheduled hides subscriptions, installments, and transfers from sidebar and more button", async () => {
   resetAllState();
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
     platform: "linux",

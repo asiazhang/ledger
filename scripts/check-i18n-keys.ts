@@ -280,8 +280,7 @@ function errorTemplateKeys(localesDir: string, tag: string): string[] {
 }
 
 function main(): void {
-  const localesDir =
-    process.argv[2] ?? fileURLToPath(new URL("../apps/nsh-ui/locales", import.meta.url));
+  const localesDir = process.argv[2] ?? fileURLToPath(new URL("../locales", import.meta.url));
   const rustRoot = process.argv[3] ?? fileURLToPath(new URL("../backend", import.meta.url));
   const { sourceLocale, locales, failures, placeholderMismatches, legacyPlaceholders } =
     compareLocalesDir(localesDir);

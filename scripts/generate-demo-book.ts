@@ -24,7 +24,7 @@ const DEFAULT_SOURCE = join(
   "com.zhangheng.ledger",
   "ledger.db",
 );
-const OUTPUT = join(ROOT, "apps", "nsh-ui", "ext", "ledger-native", "assets", "demo_ledger.db.gz");
+const OUTPUT = join(ROOT, "ext", "ledger-native", "assets", "demo_ledger.db.gz");
 
 const sourceIndex = process.argv.indexOf("--source");
 const source =

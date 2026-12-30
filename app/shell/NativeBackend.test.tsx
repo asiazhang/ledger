@@ -87,7 +87,7 @@ test("connects to real nshm backend with temp ledger, pushes events, and renders
   stopPush();
   stopReferencePushSync();
 
-  const app = await open("../../App.tsx", {
+  const app = await open("../App.tsx", {
     locale: "zh-Hans",
     platform: "linux",
     width: 1200,

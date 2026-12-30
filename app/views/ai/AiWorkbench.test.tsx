@@ -937,7 +937,7 @@ test("settings ai tab manages tool enablement, custom path, refresh models, and 
   resetAllState();
   const mock = createWorkbenchMock();
 
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     platform: "linux",
     width: 1280,
@@ -994,7 +994,7 @@ test("active agent work prompts confirmation on both book switch and window clos
     activeWork: { active_sessions: 1, pending_approvals: 2, has_work: true },
   });
 
-  const app = await open("../../../App.tsx", {
+  const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     platform: "linux",
     width: 1280,

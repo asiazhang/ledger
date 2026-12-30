@@ -118,8 +118,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       selectForPaths(["scripts/change-scope.ts", "backend/crates/accounts/src/lib.rs"]).buckets,
     ).toContain("backend");
     expect(
-      selectForPaths(["scripts/gate-mounts.ts", "apps/nsh-ui/ext/ledger-native/src/lib.rs"])
-        .buckets,
+      selectForPaths(["scripts/gate-mounts.ts", "ext/ledger-native/src/lib.rs"]).buckets,
     ).toContain("backend");
     const buildYmlAlone = selectForPaths([".github/workflows/build.yml"]);
     expect(buildYmlAlone.full).toBe(false);
@@ -212,10 +211,13 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
 
   it("场景11：nsh-ui 界面仅归 [nsh-ui]，ext 原生归 [backend, nsh-ui]（#2660 / #2646）", () => {
     for (const path of [
-      "apps/nsh-ui/App.tsx",
-      "apps/nsh-ui/src/money.ts",
-      "apps/nsh-ui/theme.json",
-      "apps/nsh-ui/nsh.json",
+      "app/App.tsx",
+      "app/money.ts",
+      "app/theme.json",
+      "locales/common.en.json",
+      "assets/icon.svg",
+      "nsh.lock",
+      "nsh.json",
     ]) {
       const selection = selectForPaths([path]);
       expect(selection.full, `不应全量回退: ${path}`).toBe(false);
@@ -242,7 +244,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       expect(selection.gates, `不应含后端结构门: ${path}`).not.toContain("check-structure");
       expect(bucketForPath(path), `bucketForPath 应为 nsh-ui: ${path}`).toBe("nsh-ui");
     }
-    const extSelection = selectForPaths(["apps/nsh-ui/ext/ledger-native/src/lib.rs"]);
+    const extSelection = selectForPaths(["ext/ledger-native/src/lib.rs"]);
     expect(extSelection.full).toBe(false);
     expect(extSelection.buckets).toEqual(["backend", "nsh-ui"]);
     expect(extSelection.gates).toContain("nsh-cargo-fmt");
@@ -250,8 +252,8 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(extSelection.gates).toContain("nsh-check");
     expect(extSelection.gates).toContain("check-comment-gate");
     expect(extSelection.gates).toContain("clippy");
-    expect(bucketForPath("apps/nsh-ui/ext/ledger-native/src/lib.rs")).toBe("backend");
-    expect(bucketForPath("apps/nsh-ui/ext/ledger-native/Cargo.toml")).toBe("backend");
+    expect(bucketForPath("ext/ledger-native/src/lib.rs")).toBe("backend");
+    expect(bucketForPath("ext/ledger-native/Cargo.toml")).toBe("backend");
     expect(selectForPaths(["packages/theme/src/theme.ts"]).gates).not.toContain("nsh-check");
   });
 
