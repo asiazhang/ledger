@@ -226,12 +226,13 @@ mod tests {
     }
 
     #[test]
-    fn probes_all_four_providers_from_path_and_pi_managed_dir() {
+    fn probes_all_five_providers_from_path_and_pi_managed_dir() {
         let root = temp_dir("all");
         let path_dir = root.join("bin");
         let home_dir = root.join("home");
         let codex = write_executable(&path_dir, "codex");
         let claude = write_executable(&path_dir, "claude");
+        let agy = write_executable(&path_dir, "agy");
         let dsh = write_executable(&home_dir.join(".local/bin"), "dsh");
         let pi = write_executable(&home_dir.join(".pi/agent/bin"), "pi");
 
@@ -264,6 +265,16 @@ mod tests {
         assert_eq!(dsh_status.availability, AgentAvailability::Available);
         assert_eq!(dsh_status.executable_path, Some(dsh));
         assert_eq!(dsh_status.source, Some(ExecutableSource::CommonDir));
+
+        let agy_status = probe_provider_with_env(
+            AgentProvider::Agy,
+            None,
+            Some(path_dir.as_os_str()),
+            Some(&home_dir),
+        );
+        assert_eq!(agy_status.availability, AgentAvailability::Available);
+        assert_eq!(agy_status.executable_path, Some(agy));
+        assert_eq!(agy_status.source, Some(ExecutableSource::Path));
 
         let pi_status = probe_provider_with_env(
             AgentProvider::Pi,

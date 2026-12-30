@@ -17,9 +17,9 @@ mod desktop {
 
     use ledger_app_core::agent::{
         AgentAdapter, AgentAttachment, AgentEvent, AgentEventSink, AgentManager, AgentProvider,
-        AgentSessionRecord, ApprovalMode, ClaudeAdapter, CodexAdapter, CreateSessionInput,
-        DshAdapter, PermissionDecision, PiAdapter, ProviderStatus, SessionSandbox, SessionStore,
-        StartSessionParams,
+        AgentSessionRecord, AgyAdapter, ApprovalMode, ClaudeAdapter, CodexAdapter,
+        CreateSessionInput, DshAdapter, PermissionDecision, PiAdapter, ProviderStatus,
+        SessionSandbox, SessionStore, StartSessionParams,
     };
     use ledger_app_core::api_server::{
         API_SERVER_BIND_ADDR, SessionWriteMode, WriteApprovalDecision, WriteApprovalRequest,
@@ -68,6 +68,7 @@ mod desktop {
         manager.register_adapter(Arc::new(PiAdapter::new()));
         manager.register_adapter(Arc::new(ClaudeAdapter::new()));
         manager.register_adapter(Arc::new(DshAdapter::new()));
+        manager.register_adapter(Arc::new(AgyAdapter::new()));
     }
 
     fn load_provider_overrides(prefs_path: &Path) -> BTreeMap<String, String> {

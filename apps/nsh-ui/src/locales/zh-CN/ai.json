@@ -183,13 +183,15 @@
       "codex": "请安装 Codex CLI（例如：npm i -g @openai/codex），或在上方指定可执行文件路径。",
       "pi": "请安装 Pi CLI（例如：npm i -g @mariozechner/pi-coding-agent），或在上方指定可执行文件路径。",
       "claude": "请安装 Claude Code CLI（例如：npm i -g @anthropic-ai/claude-code），或在上方指定可执行文件路径。",
-      "dsh": "请安装 DSH CLI，并确认支持 ACP 模式，或在上方指定可执行文件路径。"
+      "dsh": "请安装 DSH CLI，并确认支持 ACP 模式，或在上方指定可执行文件路径。",
+      "agy": "请安装反重力 Antigravity CLI（agy），或在上方指定可执行文件路径。"
     },
     "loginGuide": {
       "codex": "请在终端运行 codex login 完成登录认证后点击重新探测。",
       "pi": "请在终端运行 pi 配置 API Key 或登录认证后点击重新探测。",
       "claude": "请在终端运行 claude login 完成登录认证后点击重新探测。",
-      "dsh": "请先完成 DSH 登录认证后点击重新探测。"
+      "dsh": "请先完成 DSH 登录认证后点击重新探测。",
+      "agy": "请在终端运行 agy login 完成登录（Google 账号）后点击重新探测。"
     }
   },
   "confirmSwitch": {

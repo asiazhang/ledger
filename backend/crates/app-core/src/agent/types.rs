@@ -12,14 +12,16 @@ pub enum AgentProvider {
     Pi,
     Claude,
     Dsh,
+    Agy,
 }
 
 impl AgentProvider {
-    pub const ALL: [AgentProvider; 4] = [
+    pub const ALL: [AgentProvider; 5] = [
         AgentProvider::Codex,
         AgentProvider::Pi,
         AgentProvider::Claude,
         AgentProvider::Dsh,
+        AgentProvider::Agy,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -28,6 +30,7 @@ impl AgentProvider {
             AgentProvider::Pi => "pi",
             AgentProvider::Claude => "claude",
             AgentProvider::Dsh => "dsh",
+            AgentProvider::Agy => "agy",
         }
     }
 
@@ -51,6 +54,7 @@ impl FromStr for AgentProvider {
             "pi" => Ok(AgentProvider::Pi),
             "claude" => Ok(AgentProvider::Claude),
             "dsh" => Ok(AgentProvider::Dsh),
+            "agy" => Ok(AgentProvider::Agy),
             other => Err(AppError::codedp(
                 "agent.provider-unknown",
                 format!("未知的 Agent Provider: {other}"),
@@ -346,6 +350,7 @@ mod tests {
             (AgentProvider::Pi, "pi"),
             (AgentProvider::Claude, "claude"),
             (AgentProvider::Dsh, "dsh"),
+            (AgentProvider::Agy, "agy"),
         ] {
             assert_eq!(provider.as_str(), expected);
             assert_eq!(provider.binary_name(), expected);
