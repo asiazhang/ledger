@@ -157,6 +157,7 @@ impl StdioProcess {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        crate::agent::process_group::configure_process_group(&mut command);
 
         let mut child = command.spawn().map_err(|err| {
             if err.kind() == std::io::ErrorKind::NotFound {
@@ -328,8 +329,13 @@ impl StdioProcess {
         self.shutdown_requested.store(true, Ordering::SeqCst);
         self.close_stdin();
 
-        if self.is_alive() {
-            send_sigterm_if_unix(self.pid);
+        {
+            let mut guard = self.child.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.try_wait().ok().flatten().is_none() {
+                crate::agent::process_group::send_sigterm_group_if_unix(self.pid);
+            } else {
+                self.alive.store(false, Ordering::SeqCst);
+            }
         }
 
         let deadline = tokio::time::Instant::now() + grace_timeout;
@@ -342,9 +348,11 @@ impl StdioProcess {
 
         let child = Arc::clone(&self.child);
         let alive = Arc::clone(&self.alive);
+        let pid = self.pid;
         tokio::task::spawn_blocking(move || {
             let mut guard = child.lock().unwrap_or_else(|e| e.into_inner());
             if guard.try_wait().ok().flatten().is_none() {
+                crate::agent::process_group::send_sigkill_group_if_unix(pid);
                 let _ = guard.kill();
                 let _ = guard.wait();
             }
@@ -369,26 +377,11 @@ impl Drop for StdioProcess {
         self.close_stdin();
         let mut guard = self.child.lock().unwrap_or_else(|e| e.into_inner());
         if guard.try_wait().ok().flatten().is_none() {
+            crate::agent::process_group::send_sigkill_group_if_unix(self.pid);
             let _ = guard.kill();
             let _ = guard.wait();
         }
         self.alive.store(false, Ordering::SeqCst);
-    }
-}
-
-fn send_sigterm_if_unix(pid: u32) {
-    #[cfg(unix)]
-    {
-        let _ = Command::new("kill")
-            .args(["-TERM", &pid.to_string()])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = pid;
     }
 }
 

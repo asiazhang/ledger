@@ -988,7 +988,7 @@ test("settings ai tab manages tool enablement, custom path, refresh models, and 
   expect(app.shows("id:settings-ai-model-toggle-dsh-dsh-m2")).toBe(false);
 });
 
-test("active agent work prompts confirmation on both book switch and window close", async () => {
+test("active agent work prompts on book switch and silently tears down on window close", async () => {
   resetAllState();
   const mock = createWorkbenchMock({
     activeWork: { active_sessions: 1, pending_approvals: 2, has_work: true },
@@ -1026,16 +1026,12 @@ test("active agent work prompts confirmation on both book switch and window clos
   expect(mock.switchBookCalls).toEqual(["b2"]);
 
   await app.quitRequest();
-  await app.waitFor("id:window-close-modal");
-  await app.waitFor("id:window-close-agent-warning");
-  await app.press("id:window-close-cancel");
-  await app.waitUntil(() => !app.shows("id:window-close-modal"));
-  expect(mock.getPrepareExitCalls()).toBe(0);
+  expect(app.shows("id:window-close-modal")).toBe(false);
+  await app.waitUntil(() => mock.getPrepareExitCalls() === 1);
 
   await app.quitRequest();
-  await app.waitFor("id:window-close-modal");
-  await app.press("id:window-close-confirm");
-  await app.waitUntil(() => mock.getPrepareExitCalls() === 1);
+  expect(app.shows("id:window-close-modal")).toBe(false);
+  expect(mock.getPrepareExitCalls()).toBe(1);
 });
 
 test("aiTimeline helpers group consecutive activities, summarize curl tools, and check scroll proximity", () => {

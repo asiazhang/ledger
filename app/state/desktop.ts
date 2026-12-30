@@ -3,17 +3,12 @@ import { Application, FileDialog, Window, isAvailable } from "nsh/desktop";
 import { LedgerRuntime } from "../api";
 import { errorMessage } from "../errors";
 import { t } from "nsh/i18n";
-import type { ActiveAgentWork } from "../types";
-import { EMPTY_AGENT_WORK, checkActiveAgentWorkRaw } from "./activeAgentGuard";
 import { toastError } from "./toast";
 
-export type WindowCloseConfirmReason = "unsaved" | "agent" | "both";
-
 export const windowCloseConfirmOpen = signal(false);
-export const windowCloseConfirmReason = signal<WindowCloseConfirmReason>("unsaved");
-export const windowCloseAgentWork = signal<ActiveAgentWork>(EMPTY_AGENT_WORK);
 
 let closeConfirmResolver: ((accepted: boolean) => void) | null = null;
+let prepareExitPromise: Promise<void> | null = null;
 const dirtyCheckers = new Set<() => boolean>();
 
 export function registerDirtyChecker(check: () => boolean): () => void {
@@ -38,41 +33,12 @@ export function settleWindowCloseConfirm(accepted: boolean): void {
 }
 
 export function requestWindowCloseConfirmation(): Promise<boolean> {
-  const unsaved = hasUnsavedChanges();
-  const workRaw = checkActiveAgentWorkRaw();
-
-  const openWith = (work: ActiveAgentWork): Promise<boolean> => {
-    const hasAgent = work.has_work;
-    if (!unsaved && !hasAgent) return Promise.resolve(true);
-    if (closeConfirmResolver) return Promise.resolve(false);
-    windowCloseAgentWork.set(work);
-    windowCloseConfirmReason.set(unsaved && hasAgent ? "both" : hasAgent ? "agent" : "unsaved");
-    windowCloseConfirmOpen.set(true);
-    return new Promise<boolean>((resolve) => {
-      closeConfirmResolver = resolve;
-    });
-  };
-
-  if (workRaw instanceof Promise) {
-    if (unsaved) {
-      if (closeConfirmResolver) return Promise.resolve(false);
-      windowCloseAgentWork.set(EMPTY_AGENT_WORK);
-      windowCloseConfirmReason.set("unsaved");
-      windowCloseConfirmOpen.set(true);
-      void workRaw.then((work) => {
-        if (work.has_work && windowCloseConfirmOpen()) {
-          windowCloseAgentWork.set(work);
-          windowCloseConfirmReason.set("both");
-        }
-      });
-      return new Promise<boolean>((resolve) => {
-        closeConfirmResolver = resolve;
-      });
-    }
-    return workRaw.then(openWith);
-  }
-
-  return openWith(workRaw);
+  if (!hasUnsavedChanges()) return Promise.resolve(true);
+  if (closeConfirmResolver) return Promise.resolve(false);
+  windowCloseConfirmOpen.set(true);
+  return new Promise<boolean>((resolve) => {
+    closeConfirmResolver = resolve;
+  });
 }
 
 export async function handleMainWindowClose(): Promise<void> {
@@ -82,10 +48,14 @@ export async function handleMainWindowClose(): Promise<void> {
   Application.quit();
 }
 
-export async function prepareExitSafe(): Promise<void> {
-  try {
-    await LedgerRuntime.prepareExit();
-  } catch {}
+export function prepareExitSafe(): Promise<void> {
+  if (prepareExitPromise) return prepareExitPromise;
+  prepareExitPromise = (async () => {
+    try {
+      await LedgerRuntime.prepareExit();
+    } catch {}
+  })();
+  return prepareExitPromise;
 }
 
 export function reportAppError(err: unknown, context?: string): string {
@@ -167,8 +137,7 @@ export async function pickSaveBackupFile(
 
 export function resetDesktopState(): void {
   windowCloseConfirmOpen.set(false);
-  windowCloseConfirmReason.set("unsaved");
-  windowCloseAgentWork.set(EMPTY_AGENT_WORK);
   closeConfirmResolver = null;
+  prepareExitPromise = null;
   dirtyCheckers.clear();
 }
