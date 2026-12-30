@@ -1,14 +1,51 @@
 {
   "settings": {
     "tabs": {
+      "appearance": "外观与偏好",
+      "currency": "币种与汇率",
+      "features": "功能与自动化",
+      "categories": "分类管理",
+      "backup": "备份",
+      "sync": "同步",
+      "encryption": "加密",
+      "location": "存储位置",
+      "repair": "数据修复",
+      "ai": "AI 工具",
+      "about": "关于与诊断",
       "general": "通用",
-      "categories": "分类",
       "currencies": "币种",
       "data": "数据",
-      "scheduled": "自动执行",
-      "features": "功能",
-      "ai": "AI",
-      "about": "关于"
+      "scheduled": "自动执行"
+    },
+    "groups": {
+      "preferences": "偏好",
+      "reference": "参考数据",
+      "data": "数据与安全",
+      "system": "系统"
+    },
+    "scope": {
+      "device": "本机",
+      "book": "账本级 · 随同步一致"
+    },
+    "mobile": {
+      "back": "返回设置"
+    },
+    "descriptions": {
+      "appearance": "界面主题、语言与金额隐私模式。",
+      "currency": "区分账本级本位币基准与本机展示币种偏好，并手动同步当期汇率。",
+      "features": "管理可选功能模块入口与定时计划自动执行开关。",
+      "categories": "维护支出与收入二级分类及排序。",
+      "backup": "配置自动备份、手动备份、更新前备份与历史还原。",
+      "sync": "配置 S3 兼容同步通道、执行多端同步与检查点操作。",
+      "encryption": "管理数据库主口令加密与本机自动解锁。",
+      "location": "查看或搬迁当前活动账本的数据存储目录。",
+      "repair": "审计账户余额缓存一致性并自动修复漂移。",
+      "ai": "配置本机 AI 工具接入、启用状态与模型白名单。",
+      "about": "查看应用版本、检查更新、调整日志等级与管理演示账本。"
+    },
+    "currentBook": {
+      "title": "当前账本",
+      "hint": "切换、新建与重命名请在主侧栏左上角账本入口操作。"
     },
     "categories": {
       "kindExpense": "支出",

@@ -1005,15 +1005,21 @@ test("active agent work prompts confirmation on both book switch and window clos
   });
 
   await app.waitFor("id:desktop-shell");
-  await app.press("id:nav-item-settings");
-  await app.waitFor("id:settings-view");
+  await app.press("id:book-entry");
+  await app.waitFor("text:旅行账本");
   await app.press("text:旅行账本");
+  await app.waitFor("id:book-switch-confirm");
+  await app.press("id:book-switch-confirm");
   await app.waitFor("id:agent-book-switch-modal");
   await app.press("id:agent-book-switch-cancel");
   await app.waitUntil(() => !app.shows("id:agent-book-switch-modal"));
   expect(mock.switchBookCalls).toEqual([]);
 
+  await app.press("id:book-entry");
+  await app.waitFor("text:旅行账本");
   await app.press("text:旅行账本");
+  await app.waitFor("id:book-switch-confirm");
+  await app.press("id:book-switch-confirm");
   await app.waitFor("id:agent-book-switch-modal");
   await app.press("id:agent-book-switch-confirm");
   await app.waitUntil(() => mock.switchBookCalls.length === 1);

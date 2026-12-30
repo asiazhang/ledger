@@ -1,14 +1,51 @@
 {
   "settings": {
     "tabs": {
-      "general": "General",
+      "appearance": "Appearance",
+      "currency": "Currency & FX",
+      "features": "Features & Auto",
       "categories": "Categories",
+      "backup": "Backup",
+      "sync": "Sync",
+      "encryption": "Encryption",
+      "location": "Storage Location",
+      "repair": "Data Repair",
+      "ai": "AI Tools",
+      "about": "About & Diagnostics",
+      "general": "General",
       "currencies": "Currencies",
       "data": "Data",
-      "scheduled": "Auto Execution",
-      "features": "Features",
-      "ai": "AI",
-      "about": "About"
+      "scheduled": "Auto Execution"
+    },
+    "groups": {
+      "preferences": "Preferences",
+      "reference": "Reference Data",
+      "data": "Data & Security",
+      "system": "System"
+    },
+    "scope": {
+      "device": "This device",
+      "book": "Book-level · synced"
+    },
+    "mobile": {
+      "back": "Back to Settings"
+    },
+    "descriptions": {
+      "appearance": "Theme preset, language, and amount privacy mode.",
+      "currency": "Separate the synced book base currency from this device's display currency and refresh rates.",
+      "features": "Control optional module entries and scheduled auto-execution.",
+      "categories": "Manage expense and income categories and ordering.",
+      "backup": "Configure automatic backup, manual backup, pre-update backup, and restore.",
+      "sync": "Configure an S3-compatible sync channel, sync now, and manage checkpoints.",
+      "encryption": "Manage database passphrase encryption and local auto-unlock.",
+      "location": "View or relocate the active book's data directory.",
+      "repair": "Audit cached account balances and rebuild drifted rows.",
+      "ai": "Configure local AI tool connections, enablement, and model allowlists.",
+      "about": "App version, updates, log level, and demo book shortcut."
+    },
+    "currentBook": {
+      "title": "Current Book",
+      "hint": "Switch, create, or rename books from the book menu at the top of the sidebar."
     },
     "categories": {
       "kindExpense": "Expense",

@@ -30,7 +30,7 @@ export function AutoExecStatusIcon() {
         </Tooltip>
       }
       onPress={() => {
-        navigate("settings", { tab: "scheduled" });
+        navigate("settings", { tab: "features" });
       }}
     >
       <ActionIcon name="clock" tone={() => (enabled() ? "success" : "warning")} size={14} />

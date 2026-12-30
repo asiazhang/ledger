@@ -1,6 +1,6 @@
 import { signal, Text, View } from "nsh";
-import { Button, Input, Switch } from "nsh/base";
-import { LedgerBackup, LedgerEncryption } from "../../api";
+import { Button, Input } from "nsh/base";
+import { LedgerBackup, LedgerEncryption, LedgerRuntime } from "../../api";
 import { errorCodeOf, errorMessage } from "../../errors";
 import type {
   AutoBackupState,
@@ -8,7 +8,7 @@ import type {
   BackupMetaSummary,
   EncryptionStatus,
 } from "../../types";
-import { Field } from "../../components";
+import { ActionIcon, Field } from "../../components";
 import { RestoreConfirmModal, type RestorePreviewMeta } from "../../shell/RestoreConfirmModal";
 import { backupDir, backupMaxCount, setBackupDir, setBackupMaxCount } from "../../state/appStore";
 import {
@@ -21,6 +21,7 @@ import { restartBackendAndProbe, restoreFromBackupFile } from "../../state/encry
 import { toastSuccess, toastWarning } from "../../state/toast";
 import { t } from "nsh/i18n";
 import { formatByteSize, formatIsoMinute } from "./settingsDataHelpers";
+import { SettingsSwitch } from "./SettingsSwitch";
 
 const BACKUP_PASSPHRASE_REQUIRED = "backup.passphrase-required";
 
@@ -35,6 +36,7 @@ export function SettingsBackupTab() {
   const backupKeepDraft = signal(String(backupMaxCount()));
   const backupBusy = signal(false);
   const refreshing = signal(false);
+  const preUpdateStatus = signal<string | null>(null);
 
   const restorePath = signal<string | null>(null);
   const restorePreview = signal<RestorePreviewMeta | null>(null);
@@ -256,6 +258,24 @@ export function SettingsBackupTab() {
     }
   };
 
+  const handlePreUpdateBackup = async () => {
+    preUpdateStatus.set(null);
+    backupErrorMsg.set(null);
+    try {
+      let version = "0.12.0";
+      try {
+        const info = LedgerRuntime.appBuildInfo() as Record<string, unknown>;
+        if (info?.version) version = String(info.version);
+      } catch {}
+      await LedgerRuntime.createPreUpdateBackup(version);
+      preUpdateStatus.set(t("settings.update.installBackupNote"));
+      toastSuccess(t("settings.update.installBackupNote"));
+      await Promise.all([loadBackupState(), loadBackups()]);
+    } catch (err) {
+      preUpdateStatus.set(reportAppError(err));
+    }
+  };
+
   return (
     <View class="gap-3">
       <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
@@ -267,11 +287,12 @@ export function SettingsBackupTab() {
             <Text class="text-[12px] text-muted-foreground">
               {t("settings.data.backup.autoSwitchLabel")}
             </Text>
-            <Switch
+            <SettingsSwitch
               testID="settings-auto-backup-switch"
-              checked={backupState()?.enabled ?? false}
-              onChange={(e: { checked: boolean }) => {
-                void toggleAutoBackup(Boolean(e.checked));
+              checked={() => backupState()?.enabled ?? false}
+              accessibilityLabel={t("settings.data.backup.autoSwitchLabel")}
+              onChange={(next) => {
+                void toggleAutoBackup(next);
               }}
             />
           </View>
@@ -405,7 +426,20 @@ export function SettingsBackupTab() {
           >
             <Text class="text-[12px] text-foreground">{t("settings.data.backup.pruneNow")}</Text>
           </Button>
+          <Button
+            testID="settings-pre-update-backup"
+            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+            onPress={() => {
+              void handlePreUpdateBackup();
+            }}
+          >
+            <ActionIcon name="download" tone="foreground" size={13} />
+            <Text class="text-[12px] text-foreground">{t("settings.about.preUpdateBackup")}</Text>
+          </Button>
         </View>
+        <If when={preUpdateStatus() !== null}>
+          <Text class="text-[12px] text-muted-foreground">{preUpdateStatus()}</Text>
+        </If>
       </View>
 
       <View

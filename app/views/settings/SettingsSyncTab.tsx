@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Button, Input, Switch } from "nsh/base";
+import { Button, Input } from "nsh/base";
 import { LedgerSyncChannel } from "../../api";
 import { errorMessage } from "../../errors";
 import type {
@@ -20,6 +20,7 @@ import {
   formatIsoMinute,
   formatSizeMb,
 } from "./settingsDataHelpers";
+import { SettingsSwitch } from "./SettingsSwitch";
 
 export function SettingsSyncTab() {
   const syncStatus = signal<SyncStatus | null>(null);
@@ -413,9 +414,10 @@ export function SettingsSyncTab() {
       <View class="flex-row flex-wrap items-center justify-between gap-2">
         <View class="flex-row items-center gap-2">
           <Text class="text-[12px] text-foreground">{t("settings.data.sync.pathStyleLabel")}</Text>
-          <Switch
-            checked={syncPathStyle()}
-            onChange={(e: { checked: boolean }) => syncPathStyle.set(Boolean(e.checked))}
+          <SettingsSwitch
+            checked={syncPathStyle}
+            accessibilityLabel={t("settings.data.sync.pathStyleLabel")}
+            onChange={(next) => syncPathStyle.set(next)}
           />
         </View>
         <If when={Boolean(syncStatus()?.library_encrypted)}>
