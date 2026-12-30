@@ -42,6 +42,10 @@ secret-service = { version = "6", features = ["crypto-rust"] }
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
+ndk-context = "0.1.1"
+
 [dev-dependencies]
 tokio = { version = "1", features = ["macros"] }
 ledger-test-support = { path = "../test-support" }

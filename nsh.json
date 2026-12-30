@@ -42,6 +42,13 @@
     "url": "https://github.com/asiazhang/ledger/releases/latest/download/nsh-latest.json",
     "publicKey": "vyJQA00Igd71C92L1pxjd5hfs46xvhrtvS0nAtFQV38="
   },
+  "android": {
+    "permissions": ["USE_BIOMETRIC", { "name": "USE_FINGERPRINT", "maxSdkVersion": 28 }],
+    "libraries": ["android/libs/ledger-keystore.jar"],
+    "application": [
+      "<provider android:name=\"com.zhangheng.ledger.security.LedgerLifecycleProvider\" android:authorities=\"${applicationId}.ledger-lifecycle\" android:exported=\"false\" android:initOrder=\"100\"/>"
+    ]
+  },
   "dependencies": {
     "ledger-native": {
       "path": "ext/ledger-native"

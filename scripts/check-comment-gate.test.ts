@@ -145,8 +145,8 @@ describe("check-comment-gate", () => {
     expect(r.status).toBe(0);
     expect(r.output).toContain("注释零容忍通过");
     expect(r.output).toContain("33 键、0 行注释");
-    expect(r.output).toContain("SAFETY 豁免 2 行");
-    expect(r.output).toContain("shebang 豁免 11 行");
+    expect(r.output).toContain("SAFETY 豁免 4 行");
+    expect(r.output).toContain("shebang 豁免 12 行");
     expect(r.output).toContain("compile_fail 载体豁免 12 行");
     expect(r.output).toContain("ADR-0145");
     expect(r.output).not.toContain("基线已写入");
