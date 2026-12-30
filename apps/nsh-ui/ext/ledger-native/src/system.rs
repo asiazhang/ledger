@@ -1190,7 +1190,7 @@ mod tests {
     use crate::support::{AGENT_APPROVAL_REQUEST_EVENT, NativeEventBus};
     use axum::body::Body;
     use axum::http::{Method, Request, StatusCode};
-    use ledger_app_core::api_server::build_router;
+    use ledger_app_core::api_server::{SessionWriteMode, build_router};
     use ledger_app_core::runtime::{AppPaths, AppRuntime, BootPhase};
     use std::fs;
     use std::sync::Arc;
@@ -1230,6 +1230,9 @@ mod tests {
             .session_tokens
             .set_active_book_fingerprint(Some("fp-lock-test".to_owned()));
         let token = app_rt.session_tokens.issue("sess-lock-1", "fp-lock-test");
+        app_rt
+            .session_tokens
+            .set_write_mode("sess-lock-1", SessionWriteMode::Confirm);
 
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
