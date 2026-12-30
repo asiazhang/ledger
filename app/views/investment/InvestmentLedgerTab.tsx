@@ -1,5 +1,5 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
-import { Button, DataTable, type DataTableColumn } from "nsh/base";
+import { Button, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../../api";
 import { t } from "nsh/i18n";
 import { formatAmount, formatPrice, formatQuantity } from "../../money";
@@ -11,7 +11,12 @@ import type {
   TransactionKind,
   TransactionTrade,
 } from "../../types";
-import { AppDialog, SingleSelect, UnifiedPeriodPicker } from "../../components";
+import {
+  AppDialog,
+  ScrollableDataTable,
+  SingleSelect,
+  UnifiedPeriodPicker,
+} from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
 import {
   KIND_META,
@@ -535,7 +540,7 @@ export function InvestmentLedgerTab() {
       </If>
 
       <View class="flex-1 min-h-[260px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
           testID="investment-ledger-table"
           columns={columns}
           data={tableData()}

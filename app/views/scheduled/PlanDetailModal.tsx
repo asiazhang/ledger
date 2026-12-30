@@ -1,7 +1,7 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
-import { Button, DataTable, type DataTableColumn } from "nsh/base";
+import { Button, type DataTableColumn } from "nsh/base";
 import { LedgerScheduled } from "../../api";
-import { AppDialog } from "../../components";
+import { AppDialog, ScrollableDataTable } from "../../components";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
@@ -281,7 +281,7 @@ export function PlanDetailModal(props: {
             </If>
           </View>
           <View class="h-[280px]">
-            <DataTable
+            <ScrollableDataTable
               columns={columns()}
               data={rows()}
               rowHeight={34}

@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerInsurer } from "../../api";
-import { AppDialog, Field, matchLabel } from "../../components";
+import { AppDialog, Field, ScrollableDataTable, matchLabel } from "../../components";
 import { t } from "nsh/i18n";
 import { reportAppError } from "../../state/desktop";
 import { insurers, refreshReferenceKinds } from "../../state/referenceStore";
@@ -144,7 +144,7 @@ export function InsurerManager() {
       </View>
 
       <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
           columns={columns()}
           data={rows()}
           rowHeight={36}

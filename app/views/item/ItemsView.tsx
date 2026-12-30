@@ -1,7 +1,14 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerItem } from "../../api";
-import { AppDialog, Field, MoneyInput, SingleSelect, matchLabel } from "../../components";
+import {
+  AppDialog,
+  Field,
+  MoneyInput,
+  ScrollableDataTable,
+  SingleSelect,
+  matchLabel,
+} from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount, formatCount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
@@ -389,7 +396,7 @@ export function ItemsView() {
       </If>
 
       <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
           columns={columns()}
           data={rows()}
           rowHeight={36}

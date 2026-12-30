@@ -1,11 +1,11 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
-import { Button, DataTable, type DataTableColumn } from "nsh/base";
+import { Button, type DataTableColumn } from "nsh/base";
 import { LedgerSavingsGoal } from "../../api";
 import { errorCodeOf } from "../../errors";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
 import type { SavingsGoal, SavingsGoalProgress } from "../../types";
-import { ActionIcon, AppDialog } from "../../components";
+import { ActionIcon, AppDialog, ScrollableDataTable } from "../../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
@@ -697,7 +697,7 @@ export function SavingsGoalsView() {
                       retryTestID="savings-goal-retry"
                     />
                   </If>
-                  <DataTable
+                  <ScrollableDataTable
                     testID="savings-goals-table"
                     columns={activeColumns}
                     data={toRows(activeGoals())}
@@ -751,7 +751,7 @@ export function SavingsGoalsView() {
                     </View>
                     <If when={archivedExpanded()}>
                       <View class="border-t border-border/70">
-                        <DataTable
+                        <ScrollableDataTable
                           testID="savings-goals-archived-table"
                           columns={archivedColumns}
                           data={toRows(archivedGoals())}

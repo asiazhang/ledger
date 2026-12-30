@@ -1,9 +1,10 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, DataTable, type DataTableColumn } from "nsh/base";
+import { Button, type DataTableColumn } from "nsh/base";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
 import { LedgerScheduled } from "../../api";
 import {
   PlotKpiCell,
+  ScrollableDataTable,
   axisAmountFormatter,
   categoryAxisLabelFormatter,
   chartPalette,
@@ -245,7 +246,7 @@ export function SubscriptionSpendPanel(_props: { refreshTick?: () => number }) {
           </View>
 
           <View testID="spend-rows" class="h-[180px]">
-            <DataTable
+            <ScrollableDataTable
               columns={columns()}
               data={tableRows()}
               rowHeight={34}

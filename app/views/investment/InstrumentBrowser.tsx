@@ -1,5 +1,5 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerSync } from "../../api";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatPrice } from "../../money";
@@ -12,7 +12,7 @@ import {
   type InstrumentListResult,
   type MarketType,
 } from "../../types";
-import { AppDialog, SingleSelect } from "../../components";
+import { AppDialog, ScrollableDataTable, SingleSelect } from "../../components";
 import { SlotAlert } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
@@ -340,7 +340,7 @@ export function InstrumentBrowser() {
       </If>
 
       <View class="rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
           testID="instruments-data-table"
           columns={columns}
           data={tableData()}

@@ -1,7 +1,14 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerPolicy } from "../../api";
-import { AppDialog, Field, MoneyInput, SingleSelect, matchLabel } from "../../components";
+import {
+  AppDialog,
+  Field,
+  MoneyInput,
+  ScrollableDataTable,
+  SingleSelect,
+  matchLabel,
+} from "../../components";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
@@ -383,7 +390,8 @@ export function PoliciesView() {
       </If>
 
       <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <DataTable
+        <ScrollableDataTable
+          testID="policies-data-table"
           columns={columns()}
           data={rows()}
           rowHeight={36}

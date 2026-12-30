@@ -1,5 +1,5 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerSync } from "../../api";
 import { t } from "nsh/i18n";
 import { formatAmount, formatPrice, formatQuantity } from "../../money";
@@ -10,7 +10,7 @@ import type {
   InstrumentListResult,
   MoneyWeightedReturnSummary,
 } from "../../types";
-import { SingleSelect } from "../../components";
+import { ScrollableDataTable, SingleSelect } from "../../components";
 import { DashboardCard, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { PortfolioStatsCards } from "../dashboard/PortfolioStatsCards";
 import { reportAppError } from "../../state/desktop";
@@ -498,7 +498,7 @@ export function HoldingsOverview() {
               when={filteredRows().length === 0}
               else={
                 <View class="gap-2">
-                  <DataTable
+                  <ScrollableDataTable
                     testID="holdings-data-table"
                     columns={columns()}
                     data={tableData()}

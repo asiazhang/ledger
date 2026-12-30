@@ -1158,3 +1158,88 @@ test("installment interest helpers preserve ADR-0159 split invariant across inpu
   expect(splitInstallmentSchedule(3000, 3000, 3)).toBe(null);
   expect(splitInstallmentSchedule(3000, -1, 3)).toBe(null);
 });
+
+test("PoliciesView stays contained and scrolls horizontally at 360x780 and 600x900 on touch", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const samplePolicy: Policy = {
+    id: "pol-1",
+    insurer_id: "ins1",
+    policy_number: "PN-2026-001",
+    product_name: "终身重疾险",
+    start_date: "2025-01-01",
+    end_date: "2055-01-01",
+    coverage_amount_cents: 50_000_000,
+    coverage_currency_code: "CNY",
+    note: null,
+    is_deleted: false,
+    created_at: "2025-01-01T00:00:00Z",
+    updated_at: "2025-01-01T00:00:00Z",
+    version: 1,
+    device_id: "dev1",
+  };
+  const nativeMock = mock["ledger-native"] as Record<string, unknown>;
+  nativeMock["LedgerPolicy.listPolicies"] = async () => [samplePolicy];
+  nativeMock["LedgerPolicy.listPolicyStats"] = async () => [
+    {
+      policy_id: "pol-1",
+      native_currency: "CNY",
+      total_paid_native_cents: 1_200_000,
+      total_inflow_native_cents: 0,
+      last_paid_date: "2026-01-01",
+      paid_count: 2,
+    },
+  ];
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:group-more-assets");
+  await app.waitFor("id:more-tab-policies");
+  await app.press("id:more-tab-policies");
+  await app.waitFor("id:policies-view");
+  await app.waitFor("text:PN-2026-001");
+
+  await app.setViewport(360, 780);
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:policies-data-table-scroll");
+
+  const phoneScroll = app.layout("id:policies-data-table-scroll")!;
+  expect(phoneScroll.x).toBeGreaterThanOrEqual(0);
+  expect(phoneScroll.x + phoneScroll.width).toBeLessThanOrEqual(360.5);
+  const phoneTable = app.layout("id:policies-data-table")!;
+  expect(phoneTable.width).toBeGreaterThan(phoneScroll.width);
+
+  await app.drag("id:policies-data-table-scroll", { x: -300, y: 0 });
+  await app.scroll("id:policies-data-table-scroll", 600);
+  await app.waitUntil(() => {
+    const op = app.layout("id:policies-data-table >> text:操作");
+    return Boolean(op && !op.clipped && op.x + op.width <= 360.5);
+  });
+
+  await app.setViewport(600, 900);
+  await app.waitUntil(() => {
+    const box = app.layout("id:policies-data-table-scroll");
+    return Boolean(box && box.width > 500);
+  });
+  const tabletScroll = app.layout("id:policies-data-table-scroll")!;
+  expect(tabletScroll.x).toBeGreaterThanOrEqual(0);
+  expect(tabletScroll.x + tabletScroll.width).toBeLessThanOrEqual(600.5);
+  const tabletTable = app.layout("id:policies-data-table")!;
+  expect(tabletTable.width).toBeGreaterThan(tabletScroll.width);
+
+  await app.scroll("id:policies-data-table-scroll", -600);
+  await app.drag("id:policies-data-table-scroll", { x: -550, y: 0 });
+  await app.waitUntil(() => {
+    const op = app.layout("id:policies-data-table >> text:操作");
+    return Boolean(op && !op.clipped && op.x + op.width <= 600.5);
+  });
+});
