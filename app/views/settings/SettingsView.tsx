@@ -1,9 +1,10 @@
-import { cleanup, Scroll, signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { cleanup, createMotion, Easing, motions, Scroll, signal, Text, View } from "nsh";
+import { Button, Tab, Tabs } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { LedgerRuntime, LedgerSettings, LedgerSync } from "../../api";
 import { ActionIcon, Field, SingleSelect } from "../../components";
+import { errorMessage } from "../../errors";
 import { amountPrivacyEnabled } from "../../money";
 import {
   autoExecutionEnabled,
@@ -54,7 +55,7 @@ import { isMobileTier, showShortcutHints } from "../../state/responsive";
 import { currentRoute, currentRouteName, replaceRoute } from "../../state/router";
 import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
-import type { AppBuildInfo } from "../../types";
+import type { AppBuildInfo, ExchangeRateSyncReport } from "../../types";
 import { CategoryManagerPanel } from "../categories/CategoryManager";
 import { FeatureIcon } from "./FeatureIcon";
 import { SettingsAiTab } from "./SettingsAiTab";
@@ -102,6 +103,50 @@ export function normalizeSettingsTab(raw: unknown): SettingsTab | null {
   return LEGACY_TAB_ALIASES[raw] ?? null;
 }
 
+function SpinningRefreshIcon(props: {
+  tone: "onPrimary" | "foreground";
+  size: number;
+  testID?: string;
+}) {
+  const motion = createMotion({
+    enter: {
+      ...motions.spin,
+      duration: 900,
+      easing: Easing.linear,
+      iterations: "infinite",
+    },
+  });
+  cleanup(() => {
+    motion.stop();
+  });
+  return (
+    <View
+      testID={props.testID}
+      class="shrink-0"
+      style={{ width: props.size, height: props.size, transform: motion.transform }}
+    >
+      <ActionIcon name="refresh" tone={props.tone} size={props.size} />
+    </View>
+  );
+}
+
+function RefreshIcon(props: {
+  tone: "onPrimary" | "foreground";
+  spinning: () => boolean;
+  size?: number;
+  testID?: string;
+}) {
+  const size = () => props.size ?? 13;
+  return (
+    <If
+      when={props.spinning()}
+      else={<ActionIcon name="refresh" tone={props.tone} size={size()} />}
+    >
+      <SpinningRefreshIcon tone={props.tone} size={size()} testID={props.testID} />
+    </If>
+  );
+}
+
 function SettingsSectionHeader(props: { tab: SettingsTab }) {
   return (
     <View class="gap-0.5">
@@ -115,9 +160,37 @@ function SettingsSectionHeader(props: { tab: SettingsTab }) {
   );
 }
 
+type FxSyncStatus = {
+  tone: "success" | "muted" | "error";
+  text: string;
+};
+
+export function resolveFxSyncStatus(report: unknown): FxSyncStatus {
+  const persist = (report as Partial<ExchangeRateSyncReport> | null | undefined)?.persist;
+  if (!persist || typeof persist !== "object") {
+    return { tone: "success", text: t("settings.fxSync.done") };
+  }
+  const points = typeof persist.points === "number" ? persist.points : 0;
+  const pairs = typeof persist.pairs === "number" ? persist.pairs : 0;
+  if (points === 0 && pairs === 0) {
+    return { tone: "muted", text: t("settings.fxSync.noForeign") };
+  }
+  if (points > 0 && persist.earliest && persist.latest) {
+    return {
+      tone: "success",
+      text: t("settings.fxSync.ok", {
+        points,
+        earliest: persist.earliest,
+        latest: persist.latest,
+      }),
+    };
+  }
+  return { tone: "success", text: t("settings.fxSync.done") };
+}
+
 export function SettingsView() {
   const fxSyncing = signal(false);
-  const fxStatus = signal<string | null>(null);
+  const fxStatus = signal<FxSyncStatus | null>(null);
   const buildInfo = signal<AppBuildInfo | null>(null);
   const featureGridWidth = signal(0);
   const mobileDetailOpen = signal(normalizeSettingsTab(currentRoute().query?.tab) !== null);
@@ -240,11 +313,14 @@ export function SettingsView() {
     fxSyncing.set(true);
     fxStatus.set(null);
     try {
-      await LedgerSync.syncExchangeRates();
-      fxStatus.set(t("settings.fxSync.action"));
-      toastSuccess(t("settings.fxSync.action"));
+      const report = await LedgerSync.syncExchangeRates();
+      fxStatus.set(resolveFxSyncStatus(report));
     } catch (err) {
-      fxStatus.set(reportAppError(err));
+      const msg = errorMessage(err);
+      try {
+        LedgerRuntime.logFrontendError(msg);
+      } catch {}
+      fxStatus.set({ tone: "error", text: msg });
     } finally {
       fxSyncing.set(false);
     }
@@ -268,7 +344,7 @@ export function SettingsView() {
 
       <If when={activeTab() !== "categories"}>
         <Scroll class="flex-1 min-h-0">
-          <View class="w-full max-w-[780px] gap-3.5 pb-6">
+          <View class="w-full gap-3.5 pb-6">
             <SettingsSectionHeader tab={activeTab()} />
 
             <If when={activeTab() === "appearance"}>
@@ -325,7 +401,7 @@ export function SettingsView() {
             <If when={activeTab() === "currency"}>
               <View class="rounded-[12px] border border-border bg-card p-4 gap-3">
                 <View class="flex-row flex-wrap gap-3">
-                  <View class="w-[240px] gap-1">
+                  <View class="flex-1 min-w-[220px] gap-1">
                     <View class="flex-row items-center gap-1.5">
                       <Text class="text-[12px] font-medium text-muted-foreground">
                         {t("settings.appearance.baseCurrency")}
@@ -341,7 +417,7 @@ export function SettingsView() {
                       }}
                     />
                   </View>
-                  <View class="w-[240px] gap-1">
+                  <View class="flex-1 min-w-[220px] gap-1">
                     <View class="flex-row items-center gap-1.5">
                       <Text class="text-[12px] font-medium text-muted-foreground">
                         {t("settings.appearance.displayCurrency")}
@@ -356,23 +432,57 @@ export function SettingsView() {
                     />
                   </View>
                 </View>
-                <View class="flex-row flex-wrap items-center gap-3 pt-3 border-t border-border/60">
-                  <Button
-                    testID="settings-sync-fx-btn"
-                    class="h-8 px-3 rounded-[8px] bg-primary flex-row items-center justify-center gap-1.5"
-                    disabled={fxSyncing()}
-                    onPress={() => {
-                      void handleSyncFx();
-                    }}
-                  >
-                    <ActionIcon name="refresh" tone="onPrimary" size={13} />
-                    <Text class="text-[12px] text-primary-foreground">
-                      {fxSyncing() ? t("settings.logs.loading") : t("settings.fxSync.action")}
+                <View class="gap-2.5 pt-3 border-t border-border/60">
+                  <View class="gap-1">
+                    <View class="flex-row flex-wrap items-center justify-between gap-2">
+                      <Text class="text-[13px] font-medium text-foreground">
+                        {t("settings.fxSync.title")}
+                      </Text>
+                      <Text
+                        testID="settings-sync-fx-source"
+                        class="text-[11px] text-muted-foreground"
+                      >
+                        {t("settings.fxSync.source")}
+                      </Text>
+                    </View>
+                    <Text class="text-[12px] leading-[1.5] text-muted-foreground">
+                      {t("settings.fxSync.hint")}
                     </Text>
-                  </Button>
-                  <If when={fxStatus() !== null}>
-                    <Text class="text-[12px] text-muted-foreground">{fxStatus()}</Text>
-                  </If>
+                  </View>
+                  <View class="flex-row flex-wrap items-center gap-3">
+                    <Button
+                      testID="settings-sync-fx-btn"
+                      class="h-8 px-3 rounded-[8px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-70"
+                      disabled={fxSyncing()}
+                      onPress={() => {
+                        void handleSyncFx();
+                      }}
+                    >
+                      <RefreshIcon
+                        tone="onPrimary"
+                        spinning={fxSyncing}
+                        size={13}
+                        testID="settings-sync-fx-spinner"
+                      />
+                      <Text class="text-[12px] text-primary-foreground">
+                        {fxSyncing() ? t("settings.logs.loading") : t("settings.fxSync.action")}
+                      </Text>
+                    </Button>
+                    <If when={fxStatus() !== null}>
+                      <Text
+                        testID="settings-sync-fx-status"
+                        class={`text-[12px] ${
+                          fxStatus()!.tone === "error"
+                            ? "text-destructive"
+                            : fxStatus()!.tone === "success"
+                              ? "text-success"
+                              : "text-muted-foreground"
+                        }`}
+                      >
+                        {fxStatus()!.text}
+                      </Text>
+                    </If>
+                  </View>
                 </View>
               </View>
             </If>
@@ -539,12 +649,17 @@ export function SettingsView() {
                         <Button
                           testID="update-check-btn"
                           disabled={updateManualCheck().kind === "checking"}
-                          class="h-8 px-3 rounded-[8px] border border-border bg-card flex-row items-center justify-center gap-1.5"
+                          class="h-8 px-3 rounded-[8px] border border-border bg-card flex-row items-center justify-center gap-1.5 disabled:opacity-70"
                           onPress={() => {
                             void checkUpdatesManually();
                           }}
                         >
-                          <ActionIcon name="refresh" tone="foreground" size={13} />
+                          <RefreshIcon
+                            tone="foreground"
+                            spinning={() => updateManualCheck().kind === "checking"}
+                            size={13}
+                            testID="update-check-spinner"
+                          />
                           <Text class="text-[12px] text-foreground">
                             {t("settings.update.checkNow")}
                           </Text>
@@ -789,10 +904,15 @@ export function SettingsView() {
           <View class="flex-1 min-h-0 flex-row gap-4">
             <View
               testID="settings-sidebar"
-              class="w-[176px] shrink-0 border-r border-border pr-2.5 min-h-0"
+              class="w-[176px] shrink-0 border-r border-border min-h-0"
             >
-              <Scroll class="flex-1 min-h-0">
-                <View class="gap-3.5 pb-4">
+              <Scroll class="flex-1 min-h-0 pl-2 pr-2.5">
+                <Tabs
+                  orientation="vertical"
+                  accessibilityLabel={t("common.nav.settings")}
+                  class="gap-3.5 pb-4"
+                  indicatorClass="-left-1 w-[2px] rounded-full bg-primary"
+                >
                   <Each of={visibleGroups()} key={(g) => g.id}>
                     {(group) => (
                       <View class="gap-1">
@@ -804,19 +924,20 @@ export function SettingsView() {
                             const selected = () => activeTab() === tab();
                             const hint = () => tabShortcutFor(tab());
                             return (
-                              <Button
+                              <Tab
                                 testID={`settings-tab-${tab()}`}
+                                accessibilityLabel={t(`settings.tabs.${tab()}`)}
                                 selected={selected()}
-                                class={`h-8 w-full px-2.5 rounded-[7px] flex-row items-center justify-between gap-1.5 ${
-                                  selected() ? "bg-primary/12" : "hover:bg-accent/60"
+                                class={`h-8 w-full px-2.5 rounded-[8px] flex-row items-center justify-between gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
+                                  selected() ? "bg-accent/60" : "hover:bg-accent/40"
                                 }`}
                                 onPress={() => setTab(tab())}
                               >
                                 <Text
                                   class={`text-[12.5px] truncate ${
                                     selected()
-                                      ? "font-semibold text-primary"
-                                      : "text-muted-foreground"
+                                      ? "font-semibold text-foreground"
+                                      : "text-secondary-foreground"
                                   }`}
                                 >
                                   {t(`settings.tabs.${tab()}`)}
@@ -824,20 +945,22 @@ export function SettingsView() {
                                 <If when={showShortcutHints() && hint() !== null}>
                                   <Text
                                     class={`text-[10px] whitespace-nowrap shrink-0 ${
-                                      selected() ? "text-primary/75" : "text-muted-foreground/70"
+                                      selected()
+                                        ? "text-muted-foreground"
+                                        : "text-muted-foreground/70"
                                     }`}
                                   >
                                     {hint()}
                                   </Text>
                                 </If>
-                              </Button>
+                              </Tab>
                             );
                           }}
                         </Each>
                       </View>
                     )}
                   </Each>
-                </View>
+                </Tabs>
               </Scroll>
             </View>
 

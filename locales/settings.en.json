@@ -537,6 +537,8 @@
       "title": "Sync exchange rates",
       "hint": "Sync current and historical reference rates from the ECB (auto-syncs daily, or trigger manually here). Reference rates are for conversion display only and never alter recorded original-currency amounts.",
       "action": "Sync now",
+      "source": "Source: European Central Bank (ecb.europa.eu)",
+      "done": "Exchange rates synced",
       "ok": "Synced %{points} rate samples (covering %{earliest} to %{latest})",
       "stageFetching": "Reading exchange-rate file…",
       "stagePersisting": "Parsed %{days} days, writing…",
