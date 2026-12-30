@@ -956,3 +956,109 @@ test("black-hole transfer resolves name without leaking hidden account into filt
   await app.waitFor("id:tx-detail-dialog");
   await app.waitFor("text:招商储蓄 → 无(CNY)");
 });
+
+test("ModalCard adapts CategoryManager (680px) and account dialogs across 360px / 600px / 1200px viewports", async () => {
+  resetAllState();
+  const mock = createCoreBackendMock();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-transactions");
+  await app.waitFor("id:view-transactions");
+  await app.waitFor("id:tx-categories-open-btn");
+
+  await app.press("id:tx-categories-open-btn");
+  await app.waitFor("id:category-manager-dialog-card");
+  await app.waitFor("id:category-search-input");
+  const desktopCard = app.layout("id:category-manager-dialog-card");
+  expect(desktopCard!.width).toBe(680);
+  expect(desktopCard!.height).toBeGreaterThan(200);
+  expect(desktopCard!.height).toBeLessThan(760);
+
+  await app.setViewport(360, 780);
+  await app.waitUntil(() => app.layout("id:category-manager-dialog-card")?.width === 360);
+  const phoneCard = app.layout("id:category-manager-dialog-card");
+  expect(phoneCard).not.toBe(null);
+  expect(phoneCard!.x).toBe(0);
+  expect(phoneCard!.y).toBe(0);
+  expect(phoneCard!.width).toBe(360);
+  expect(phoneCard!.height).toBe(780);
+  const phoneSearch = app.layout("id:category-search-input");
+  expect(phoneSearch).not.toBe(null);
+  expect(phoneSearch!.x + phoneSearch!.width).toBeLessThanOrEqual(360);
+  expect(phoneSearch!.y).toBeGreaterThanOrEqual(68);
+
+  await app.waitFor("id:category-edit-btn-c1");
+  await app.press("id:category-edit-btn-c1");
+  await app.waitFor("id:category-edit-dialog-card");
+  const phoneEditCard = app.layout("id:category-edit-dialog-card");
+  expect(phoneEditCard!.width).toBe(360);
+  expect(phoneEditCard!.height).toBe(780);
+  expect(phoneEditCard!.x).toBe(0);
+
+  await app.setViewport(600, 900);
+  await app.waitUntil(() => app.layout("id:category-edit-dialog-card")?.width === 400);
+  const tabletEditCard = app.layout("id:category-edit-dialog-card");
+  expect(Math.abs(tabletEditCard!.x - (600 - 400) / 2)).toBeLessThanOrEqual(1);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:category-edit-dialog"));
+
+  await app.waitFor("id:category-delete-btn-c1");
+  await app.press("id:category-delete-btn-c1");
+  await app.waitFor("id:category-delete-dialog-card");
+  const tabletConfirmCard = app.layout("id:category-delete-dialog-card");
+  expect(tabletConfirmCard!.width).toBe(380);
+  expect(tabletConfirmCard!.height).toBeGreaterThan(100);
+  expect(tabletConfirmCard!.height).toBeLessThan(900);
+  expect(Math.abs(tabletConfirmCard!.x - (600 - 380) / 2)).toBeLessThanOrEqual(1);
+
+  await app.setViewport(360, 780);
+  await app.waitUntil(() => app.layout("id:category-delete-dialog-card")?.width === 360);
+  const phoneConfirmCard = app.layout("id:category-delete-dialog-card");
+  expect(phoneConfirmCard!.width).toBe(360);
+  expect(phoneConfirmCard!.height).toBe(780);
+  expect(phoneConfirmCard!.x).toBe(0);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:category-delete-dialog"));
+
+  await app.setViewport(600, 900);
+  await app.waitUntil(() => app.layout("id:category-manager-dialog-card")?.width === 568);
+  const tabletCard = app.layout("id:category-manager-dialog-card");
+  expect(tabletCard!.width).toBeLessThanOrEqual(600 - 32);
+  expect(tabletCard!.width).toBe(568);
+  expect(Math.abs(tabletCard!.x - (600 - tabletCard!.width) / 2)).toBeLessThanOrEqual(1);
+  expect(tabletCard!.height).toBeLessThan(900);
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:category-manager-dialog"));
+
+  await app.setViewport(1200, 760);
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-accounts");
+  await app.waitFor("id:view-accounts");
+  await app.waitFor("id:account-edit-a1");
+  await app.press("id:account-edit-a1");
+  await app.waitFor("id:account-edit-dialog-card");
+  expect(app.layout("id:account-edit-dialog-card")?.width).toBe(440);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:account-edit-dialog"));
+
+  await app.waitFor("id:account-delete-a1");
+  await app.press("id:account-delete-a1");
+  await app.waitFor("id:account-delete-dialog-card");
+  const desktopConfirmCard = app.layout("id:account-delete-dialog-card");
+  expect(desktopConfirmCard!.width).toBe(400);
+  expect(desktopConfirmCard!.height).toBeGreaterThan(100);
+  expect(desktopConfirmCard!.height).toBeLessThan(760);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:account-delete-dialog"));
+});

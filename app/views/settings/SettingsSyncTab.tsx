@@ -10,7 +10,7 @@ import type {
   SyncCheckpointPublished,
   SyncStatus,
 } from "../../types";
-import { AppDialog, Field } from "../../components";
+import { AppDialog, Field, ModalCard } from "../../components";
 import { reportAppError } from "../../state/desktop";
 import { restartBackendAndProbe } from "../../state/encryptionGate";
 import { toastSuccess, toastWarning } from "../../state/toast";
@@ -535,7 +535,11 @@ export function SettingsSyncTab() {
         }}
         closeOnEscape={!syncBusy()}
       >
-        <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+        <ModalCard
+          testID="settings-sync-publish-confirm-modal-card"
+          width={440}
+          contentClass="p-5 gap-3.5"
+        >
           <Text class="text-[16px] font-semibold text-card-foreground">
             {t("settings.data.sync.publishConfirmTitle")}
           </Text>
@@ -575,7 +579,7 @@ export function SettingsSyncTab() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
 
       <AppDialog
@@ -587,7 +591,11 @@ export function SettingsSyncTab() {
         }}
         closeOnEscape={!bootstrapping()}
       >
-        <View class="w-[460px] rounded-[12px] border border-border bg-card p-5 gap-3.5 shadow-2xl">
+        <ModalCard
+          testID="settings-sync-bootstrap-modal-card"
+          width={460}
+          contentClass="p-5 gap-3.5"
+        >
           <Text class="text-[16px] font-semibold text-card-foreground">
             {t("settings.data.sync.bootstrapModalTitle")}
           </Text>
@@ -698,7 +706,7 @@ export function SettingsSyncTab() {
               </Text>
             </Button>
           </View>
-        </View>
+        </ModalCard>
       </AppDialog>
     </View>
   );
