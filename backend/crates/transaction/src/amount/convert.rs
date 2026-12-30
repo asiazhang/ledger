@@ -23,6 +23,7 @@ impl rusqlite::types::FromSql for FxRateSource {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl utoipa::PartialSchema for FxRateSource {
     fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::Schema> {
         utoipa::openapi::RefOr::T(utoipa::openapi::Schema::Object(
@@ -37,6 +38,7 @@ impl utoipa::PartialSchema for FxRateSource {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl utoipa::ToSchema for FxRateSource {}
 
 impl serde::Serialize for FxRateSource {

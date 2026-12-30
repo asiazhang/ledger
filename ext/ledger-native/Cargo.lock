@@ -1847,7 +1847,6 @@ dependencies = [
  "rusqlite",
  "serde",
  "tracing",
- "utoipa",
 ]
 
 [[package]]

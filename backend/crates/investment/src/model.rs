@@ -1,6 +1,8 @@
 use rusqlite::types::{FromSql, FromSqlError, ToSql, ToSqlOutput, ValueRef};
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::openapi::{ObjectBuilder, RefOr, Schema, Type};
+#[cfg(feature = "openapi")]
 use utoipa::{PartialSchema, ToSchema};
 
 use super::backfill::TrendBackfillStatus;
@@ -44,6 +46,7 @@ impl<'de> Deserialize<'de> for InstrumentType {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl PartialSchema for InstrumentType {
     fn schema() -> RefOr<Schema> {
         RefOr::T(Schema::Object(
@@ -58,6 +61,7 @@ impl PartialSchema for InstrumentType {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl ToSchema for InstrumentType {}
 
 impl ToSql for InstrumentType {
@@ -72,7 +76,8 @@ impl FromSql for InstrumentType {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct Instrument {
     pub id: String,
     pub symbol: String,
@@ -117,8 +122,9 @@ pub struct InstrumentListFilter {
     pub anchor_id: Option<String>,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
-#[schema(description = "标的列表分页结果。")]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(feature = "openapi", schema(description = "标的列表分页结果。"))]
 pub struct InstrumentListResult {
     pub items: Vec<Instrument>,
     #[doc = "满足过滤条件的总条数（用于分页条）。"]
@@ -153,7 +159,8 @@ pub struct AddStockInstrumentResult {
     pub price_written: bool,
 }
 
-#[derive(Debug, Serialize, Clone, ToSchema)]
+#[derive(Debug, Serialize, Clone)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct TransactionTrade {
     pub instrument_id: String,
     pub symbol: String,
@@ -164,7 +171,8 @@ pub struct TransactionTrade {
     pub fee_cents: Option<i64>,
 }
 
-#[derive(Debug, Serialize, Clone, ToSchema)]
+#[derive(Debug, Serialize, Clone)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct TransactionConvert {
     pub out_instrument_id: String,
     pub out_symbol: String,
@@ -201,7 +209,8 @@ impl FromRow for TransactionConvert {
     }
 }
 
-#[derive(Debug, Serialize, Clone, ToSchema)]
+#[derive(Debug, Serialize, Clone)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct TransactionSplit {
     pub instrument_id: String,
     pub symbol: String,

@@ -4,12 +4,14 @@ use std::str::FromStr;
 use chrono::{Datelike, NaiveDate};
 use rusqlite::types::{FromSql, FromSqlError, ToSql, ToSqlOutput, ValueRef};
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
 use ledger_infra::db::query::FromRow;
 use ledger_infra::error::AppError;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum BudgetPeriod {
     Monthly,
@@ -55,7 +57,8 @@ impl FromSql for BudgetPeriod {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct Budget {
     pub id: String,
     pub category_id: String,
@@ -69,7 +72,8 @@ pub struct Budget {
     pub is_deleted: bool,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct BudgetInput {
     pub category_id: String,
     pub period: Option<BudgetPeriod>,
@@ -77,7 +81,8 @@ pub struct BudgetInput {
     pub start_date: String,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct BudgetUpdateInput {
     pub amount_cents: i64,
     #[serde(default)]
@@ -107,7 +112,8 @@ pub(crate) fn resolve_review_year(today: NaiveDate, year: Option<i32>) -> Result
     Ok(y)
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct BudgetProgress {
     pub budget: Budget,
     pub category_name: String,
@@ -116,7 +122,8 @@ pub struct BudgetProgress {
     pub over_budget: bool,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct BudgetAnnualSummary {
     pub annual_budget_total_cents: i64,
     pub spent_cents: i64,

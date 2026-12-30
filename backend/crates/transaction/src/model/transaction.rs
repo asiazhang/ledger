@@ -1,10 +1,12 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
 use crate::amount::{FxRateSource, TransactionKind};
 use ledger_infra::db::query::FromRow;
 
-#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct Transaction {
     pub id: String,
     #[doc = "交易类型枚举（serde 小写字符串序列化，wire 与裸 String 一致）。"]
@@ -48,9 +50,13 @@ pub struct Transaction {
     pub convert: Option<ConvertFields>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[schema(
-    description = "出资项读回条目（issue #1860 / ADR-0138）：分解行随交易读回，按顺序位稳定排序。"
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(
+        description = "出资项读回条目（issue #1860 / ADR-0138）：分解行随交易读回，按顺序位稳定排序。"
+    )
 )]
 pub struct TransactionFunding {
     #[doc = "出资账户 id。"]
@@ -63,9 +69,13 @@ pub struct TransactionFunding {
     pub derived: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[schema(
-    description = "购买项读回条目（issue #1882 / ADR-0138 决策 9/10）：带购买项的 expense 随交易读回，按顺序位（对账单顺序）稳定排序。"
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(
+        description = "购买项读回条目（issue #1882 / ADR-0138 决策 9/10）：带购买项的 expense 随交易读回，按顺序位（对账单顺序）稳定排序。"
+    )
 )]
 pub struct TransactionPurchase {
     #[doc = "商品名称（源单原文）。"]
@@ -78,9 +88,13 @@ pub struct TransactionPurchase {
     pub unit_price_cents: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-#[schema(
-    description = "基金转换扩展（ADR-0099）：一笔 convert 两腿的标的、份额与两侧确认金额。\n\n行金额锚点（`transactions.amount_cents`）= 服务端按 FIFO 消耗算出的**结转成本**，不是确认单金额；两侧确认金额存本扩展（展示与多腿分摊口径的输入）。"
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(
+        description = "基金转换扩展（ADR-0099）：一笔 convert 两腿的标的、份额与两侧确认金额。\n\n行金额锚点（`transactions.amount_cents`）= 服务端按 FIFO 消耗算出的**结转成本**，不是确认单金额；两侧确认金额存本扩展（展示与多腿分摊口径的输入）。"
+    )
 )]
 pub struct ConvertFields {
     #[doc = "转入标的。"]
@@ -95,9 +109,13 @@ pub struct ConvertFields {
     pub in_amount_cents: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[schema(
-    description = "交易来源类型闭集（spec #704 / issue #706，词汇表「来源列」）：定时计划三形态 / 保单 / 物品 / 标的 / 贷款。wire 为 camelCase 字符串（与前端词表同字面）。"
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(
+        description = "交易来源类型闭集（spec #704 / issue #706，词汇表「来源列」）：定时计划三形态 / 保单 / 物品 / 标的 / 贷款。wire 为 camelCase 字符串（与前端词表同字面）。"
+    )
 )]
 #[serde(rename_all = "camelCase")]
 pub enum TransactionSourceKind {
@@ -117,8 +135,12 @@ pub enum TransactionSourceKind {
     Loan,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[schema(description = "来源状态闭集（spec #704，可空字段）：`None` = 无状态标注。")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(description = "来源状态闭集（spec #704，可空字段）：`None` = 无状态标注。")
+)]
 #[serde(rename_all = "camelCase")]
 pub enum TransactionSourceStatus {
     #[doc = "已取消（计划，#707 接线）。"]
@@ -129,9 +151,13 @@ pub enum TransactionSourceStatus {
     Deleted,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-#[schema(
-    description = "交易行来源（spec #704 / issue #706）：展示名 + 可空状态，随行返回供来源列渲染。"
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(
+        description = "交易行来源（spec #704 / issue #706）：展示名 + 可空状态，随行返回供来源列渲染。"
+    )
 )]
 pub struct TransactionSource {
     #[doc = "来源类型（七类闭集）。"]
@@ -144,8 +170,12 @@ pub struct TransactionSource {
     pub status: Option<TransactionSourceStatus>,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq, Eq, ToSchema)]
-#[schema(description = "交易搜索全量命中集的本位币口径汇总（与当前页无关，同读事务内计算）。")]
+#[derive(Debug, Default, Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(description = "交易搜索全量命中集的本位币口径汇总（与当前页无关，同读事务内计算）。")
+)]
 pub struct TransactionSearchSummary {
     #[doc = "净收入（本位币整数分）：income + dividend，复用 Measure::IncomeNet。"]
     pub income_net_cents: i64,
@@ -159,8 +189,12 @@ pub struct TransactionSearchSummary {
     pub sell_cents: i64,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
-#[schema(description = "交易搜索分页结果（服务端分页）。")]
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(description = "交易搜索分页结果（服务端分页）。")
+)]
 pub struct TransactionSearchResult {
     #[doc = "匹配交易（当前页）。"]
     pub items: Vec<Transaction>,
@@ -170,7 +204,8 @@ pub struct TransactionSearchResult {
     pub summary: TransactionSearchSummary,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct TransactionListResult {
     pub items: Vec<Transaction>,
     #[doc = "满足过滤条件的未删除交易总数（用于分页条）。"]

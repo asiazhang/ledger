@@ -379,3 +379,24 @@ test("restored desktop-only ai route renders read-only notice on mobile with bac
   await app.waitFor("id:dashboard-view");
   expect(app.texts("id:page-title")).toEqual(["概览"]);
 });
+
+test("narrow desktop window keeps ai route reachable instead of blocking by width", async () => {
+  resetAllState();
+  const mock = createMobileMockModules();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 600,
+    height: 760,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("ai") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  expect(app.shows("id:mobile-desktop-only-notice")).toBe(false);
+  await app.press("id:mobile-menu-btn");
+  await app.waitFor("id:mobile-nav-drawer");
+  expect(app.shows("id:mobile-nav-item-ai")).toBe(true);
+});

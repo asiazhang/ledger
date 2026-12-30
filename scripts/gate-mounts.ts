@@ -129,6 +129,54 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     ],
   },
   {
+    id: "cargo-check-app-core",
+    triggers: ["backend"],
+    name: "Rust gate-off 编译检查（ledger-app-core 默认双关）",
+    refs: "ADR-0163",
+    command: ["cargo", "check", "--no-default-features", "-p", "ledger-app-core"],
+    cwd: "backend",
+    lane: "cargo",
+    hosts: [
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: cargo check --no-default-features -p ledger-app-core",
+        where: ".github/workflows/build.yml backend-lint job",
+      },
+    ],
+  },
+  {
+    id: "cargo-check-app-core-api-server",
+    triggers: ["backend"],
+    name: "Rust 单开编译检查（ledger-app-core api-server）",
+    refs: "ADR-0163",
+    command: ["cargo", "check", "-p", "ledger-app-core", "--features", "api-server"],
+    cwd: "backend",
+    lane: "cargo",
+    hosts: [
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: cargo check -p ledger-app-core --features api-server",
+        where: ".github/workflows/build.yml backend-lint job",
+      },
+    ],
+  },
+  {
+    id: "cargo-check-app-core-local-agent",
+    triggers: ["backend"],
+    name: "Rust 单开编译检查（ledger-app-core local-agent）",
+    refs: "ADR-0163",
+    command: ["cargo", "check", "-p", "ledger-app-core", "--features", "local-agent"],
+    cwd: "backend",
+    lane: "cargo",
+    hosts: [
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: cargo check -p ledger-app-core --features local-agent",
+        where: ".github/workflows/build.yml backend-lint job",
+      },
+    ],
+  },
+  {
     id: "cargo-fmt",
     triggers: ["backend"],
     name: "Rust 格式检查（cargo fmt）",

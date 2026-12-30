@@ -2,7 +2,9 @@ use super::fund::is_six_digit_code;
 use super::market::{Market, QuoteMarket};
 use super::model::InstrumentType;
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::openapi::{ObjectBuilder, RefOr, Schema, Type};
+#[cfg(feature = "openapi")]
 use utoipa::{PartialSchema, ToSchema};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +40,7 @@ impl std::fmt::Display for PriceChannel {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl PartialSchema for PriceChannel {
     fn schema() -> RefOr<Schema> {
         RefOr::T(Schema::Object(
@@ -52,6 +55,7 @@ impl PartialSchema for PriceChannel {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl ToSchema for PriceChannel {}
 
 pub fn derive_quote_market(

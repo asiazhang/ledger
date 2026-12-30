@@ -1,11 +1,16 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
 use crate::amount::TransactionKind;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
-#[schema(
-    description = "证券扩展行的来源口径（issue #1343 / ADR-0115 修订）：投资域词汇「期初存量」的契约投影。\n\n- `trade`：真实成交（默认，也是缺省值）；\n- `opening`：期初存量——补记（持仓初始化）落进来的存量持仓，真实建仓时点未知。它不是当日真实入金，资金加权收益率据此把该标的判为「年化不适用」，改给未年化收益率。\n\n仅 buy 可携带（行为层准入守卫拒绝其余 kind）；wire 形态为小写字符串，与 `security_transactions.origin` 的取值一一对应。"
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(
+        description = "证券扩展行的来源口径（issue #1343 / ADR-0115 修订）：投资域词汇「期初存量」的契约投影。\n\n- `trade`：真实成交（默认，也是缺省值）；\n- `opening`：期初存量——补记（持仓初始化）落进来的存量持仓，真实建仓时点未知。它不是当日真实入金，资金加权收益率据此把该标的判为「年化不适用」，改给未年化收益率。\n\n仅 buy 可携带（行为层准入守卫拒绝其余 kind）；wire 形态为小写字符串，与 `security_transactions.origin` 的取值一一对应。"
+    )
 )]
 #[serde(rename_all = "snake_case")]
 pub enum SecurityOrigin {
@@ -23,9 +28,13 @@ impl SecurityOrigin {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[schema(
-    description = "出资项分解条目（issue #1860 / ADR-0138）：`TransactionInput.funding` / `UpdateTransactionInput.funding` 的条目类型，也是同步命令归一化行随行的分解载荷（`NormalizedTransaction.funding`）——同一契约三处消费，只增不改。wire 形态：`{account_id, amount_cents, label?}`。"
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(
+        description = "出资项分解条目（issue #1860 / ADR-0138）：`TransactionInput.funding` / `UpdateTransactionInput.funding` 的条目类型，也是同步命令归一化行随行的分解载荷（`NormalizedTransaction.funding`）——同一契约三处消费，只增不改。wire 形态：`{account_id, amount_cents, label?}`。"
+    )
 )]
 pub struct TransactionFundingInput {
     #[doc = "出资账户 id：准入与 `account_id` 同口径（存在、未软删、币种与交易一致、不折算），无账户类型闭集（credit / debt 可出资，白条场景）。允许同一账户多条出资项（预售定金 + 尾款靠标签区分）。"]
@@ -36,9 +45,13 @@ pub struct TransactionFundingInput {
     pub label: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-#[schema(
-    description = "购买项条目（issue #1882 / ADR-0138 决策 9/10）：`TransactionInput.purchases` / `UpdateTransactionInput.purchases` 的条目类型，也是同步命令归一化行随行的购买项载荷（`NormalizedTransaction.purchases`）——同一契约三处消费，只增不改。wire 形态：`{name, quantity, category_id?, unit_price_cents?}`；数组顺序即对账单顺序（用户可见语义），落库顺序位与读回顺序都按数组序。"
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(
+        description = "购买项条目（issue #1882 / ADR-0138 决策 9/10）：`TransactionInput.purchases` / `UpdateTransactionInput.purchases` 的条目类型，也是同步命令归一化行随行的购买项载荷（`NormalizedTransaction.purchases`）——同一契约三处消费，只增不改。wire 形态：`{name, quantity, category_id?, unit_price_cents?}`；数组顺序即对账单顺序（用户可见语义），落库顺序位与读回顺序都按数组序。"
+    )
 )]
 pub struct TransactionPurchaseInput {
     #[doc = "商品名称（必填，源单原文）：购买项行自承载商品名，不写进交易备注。"]
@@ -50,7 +63,8 @@ pub struct TransactionPurchaseInput {
     #[doc = "商品单价（可选，整数分，≥ 0）：源单只给订单总额时**留空（不提交），不猜不编造**；价格存而不显示、不进任何金额与折算口径、不与实付勾稽。"]
     pub unit_price_cents: Option<i64>,
 }
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct TransactionInput {
     #[doc = "交易类型枚举（serde 小写字符串反序列化）。非法 kind 在反序列化阶段报 400（请求体格式错误，见 batch 端点描述）；合法值 wire 与裸 String 一致。"]
     pub kind: TransactionKind,
@@ -105,9 +119,13 @@ pub struct TransactionInput {
     pub idempotency_key: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
-#[schema(
-    description = "交易修改请求体（`PUT /api/v1/transactions/{id}`）。\n\n与 `TransactionInput` 的唯一差异是不含 `idempotency_key`：幂等键不可编辑，只在导入时落定，编辑不改变导入身份（修改后重跑同批导入仍按同键去重、不产生重复）。buy/sell 仍需 `instrument_id`/`quantity`/`price_cents`/`fee_cents`；convert 的就地修改（全字段替换）同样需 `instrument_id`/`quantity`/`to_instrument_id`/`to_quantity`/`out_amount_cents`/`in_amount_cents`/`fee_cents`（kind 变更仍被拒，见 `behavior::update`）。"
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(
+        description = "交易修改请求体（`PUT /api/v1/transactions/{id}`）。\n\n与 `TransactionInput` 的唯一差异是不含 `idempotency_key`：幂等键不可编辑，只在导入时落定，编辑不改变导入身份（修改后重跑同批导入仍按同键去重、不产生重复）。buy/sell 仍需 `instrument_id`/`quantity`/`price_cents`/`fee_cents`；convert 的就地修改（全字段替换）同样需 `instrument_id`/`quantity`/`to_instrument_id`/`to_quantity`/`out_amount_cents`/`in_amount_cents`/`fee_cents`（kind 变更仍被拒，见 `behavior::update`）。"
+    )
 )]
 pub struct UpdateTransactionInput {
     pub kind: TransactionKind,
@@ -195,7 +213,8 @@ impl From<UpdateTransactionInput> for TransactionInput {
     }
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct CreateTransactionResult {
     pub success: bool,
     pub duplicate: bool,
@@ -203,13 +222,15 @@ pub struct CreateTransactionResult {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct DeleteTransactionResult {
     pub deleted_id: String,
     pub cascaded_sell_ids: Vec<String>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct TransactionBatchInput {
     pub transactions: Vec<TransactionInput>,
     #[serde(default = "default_dedup")]

@@ -1,9 +1,11 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
 use ledger_infra::db::query::FromRow;
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct Policy {
     pub id: String,
     pub insurer_id: String,
@@ -42,7 +44,8 @@ impl FromRow for Policy {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct PolicyInput {
     pub insurer_id: String,
     pub policy_number: String,
@@ -71,7 +74,8 @@ impl FromRow for PolicySourceDisplay {
     }
 }
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct PolicyStats {
     pub policy_id: String,
     pub native_currency: String,

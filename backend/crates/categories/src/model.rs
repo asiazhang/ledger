@@ -1,9 +1,11 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
 use ledger_infra::db::query::FromRow;
 
-#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct Category {
     pub id: String,
     pub name: String,
@@ -18,7 +20,8 @@ pub struct Category {
     pub is_deleted: bool,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct CategoryInput {
     pub name: String,
     pub kind: String,
@@ -26,7 +29,8 @@ pub struct CategoryInput {
     pub icon: Option<String>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct CategoryUpdateInput {
     pub name: Option<String>,
     #[serde(default, deserialize_with = "ledger_infra::serde_util::double_option")]

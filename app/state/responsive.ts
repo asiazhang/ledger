@@ -1,4 +1,5 @@
 import { keyboardFrame, platform, safeArea, windowSize } from "nsh";
+import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import type { ViewStyle } from "nsh";
 import type { RouteName } from "./router";
 
@@ -25,7 +26,7 @@ export function showShortcutHints(): boolean {
 }
 
 export function isDesktopOnlyRoute(name: RouteName): boolean {
-  return DESKTOP_ONLY_ROUTES.has(name);
+  return !isDesktopAvailable && DESKTOP_ONLY_ROUTES.has(name);
 }
 
 function effectiveBottomInset(): number {

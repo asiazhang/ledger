@@ -154,7 +154,15 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
         .map((entry) => entry.id)
         .sort(),
       "cargo 串行车道成员集变化（增删车道门须同步编排器与本文预期）",
-    ).toEqual(["cargo-check-infra", "cargo-fmt", "clippy", "rustdoc-infra"]);
+    ).toEqual([
+      "cargo-check-app-core",
+      "cargo-check-app-core-api-server",
+      "cargo-check-app-core-local-agent",
+      "cargo-check-infra",
+      "cargo-fmt",
+      "clippy",
+      "rustdoc-infra",
+    ]);
   });
 
   it("CI 步骤 ↔ 登记按宿主投影双向全等（删步骤即红、删登记条目即红）", () => {
@@ -272,6 +280,9 @@ describe("守门挂载登记（删除即变红，issue #1682）", () => {
     const jobLevelOnly = new Set([
       "clippy",
       "cargo-check-infra",
+      "cargo-check-app-core",
+      "cargo-check-app-core-api-server",
+      "cargo-check-app-core-local-agent",
       "cargo-fmt",
       "rustdoc-infra",
       "nsh-cargo-fmt",

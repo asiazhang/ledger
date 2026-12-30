@@ -413,6 +413,15 @@ jobs:
       - name: gate-off 编译门（ledger-infra 默认 feature）
         run: cargo check -p ledger-infra
 
+      - name: gate-off 编译门（ledger-app-core 默认双关）
+        run: cargo check --no-default-features -p ledger-app-core
+
+      - name: 单开编译门（ledger-app-core api-server）
+        run: cargo check -p ledger-app-core --features api-server
+
+      - name: 单开编译门（ledger-app-core local-agent）
+        run: cargo check -p ledger-app-core --features local-agent
+
       # 基础设施 rustdoc 门禁（issue #1139）：intra-doc link 漂移等 rustdoc 告警
       # 不被 clippy/fmt 拦截，单独用 cargo doc -D warnings 清零。范围锁定
       # ledger-infra（首装归零的 crate，--no-deps 只 rustdoc 本 crate，增量成本低）；
