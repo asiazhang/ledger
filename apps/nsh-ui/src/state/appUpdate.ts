@@ -1,4 +1,4 @@
-import { openUrl, signal } from "nsh";
+import { locale, openUrl, signal } from "nsh";
 import {
   checkForUpdate,
   downloadUpdate,
@@ -11,7 +11,6 @@ import {
 } from "nsh/updater";
 import { LedgerRuntime } from "../api";
 import { errorMessage } from "../errors";
-import { currentLocale } from "../i18n";
 import { hasOpenOverlay } from "../overlayRegistry";
 import {
   autoUpdateEnabled,
@@ -250,7 +249,7 @@ export async function runSilentUpdateCheck(): Promise<AppUpdate | null> {
   if (updateSurface() !== "updater") return null;
   if (!autoUpdateEnabled() || !(await isRuntimeAutoUpdateEnabled())) return null;
   try {
-    const update = await checkForUpdate({ locale: currentLocale() });
+    const update = await checkForUpdate({ locale: locale() });
     if (update) {
       offerUpdate(update);
     }
@@ -280,7 +279,7 @@ export async function checkUpdatesManually(): Promise<void> {
   if (updateSurface() !== "updater" || updateManualCheck().kind === "checking") return;
   updateManualCheck.set({ kind: "checking" });
   try {
-    const update = await checkForUpdate({ locale: currentLocale() });
+    const update = await checkForUpdate({ locale: locale() });
     if (update && update.version) {
       updateManualCheck.set({
         kind: "available",

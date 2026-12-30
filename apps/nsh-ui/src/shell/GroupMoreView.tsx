@@ -1,7 +1,7 @@
 import { cleanup, computed, Text, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { isAvailable as isDesktopAvailable, Menu } from "nsh/desktop";
-import { t } from "../i18n";
+import { t } from "nsh/i18n";
 import { isFeatureClosed } from "../state/featureToggles";
 import { showShortcutHints } from "../state/responsive";
 import {

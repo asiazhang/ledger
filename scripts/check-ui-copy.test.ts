@@ -17,7 +17,7 @@ describe("check-ui-copy", () => {
 
   it("拦截 locale JSON 中的 ADR / 追踪编号 / 内部工程术语", () => {
     const violations = scanLocaleJson(
-      "apps/nsh-ui/src/locales/zh-CN/reports.json",
+      "apps/nsh-ui/locales/reports.zh-Hans.json",
       JSON.stringify({
         balanceSheet: {
           tooltip: "与首页净资产严格对齐（ADR-0020）",
@@ -47,7 +47,7 @@ describe("check-ui-copy", () => {
   it("放行英文常规表述、插值占位符及含子串的非违规词", () => {
     const violations = [
       ...scanLocaleJson(
-        "apps/nsh-ui/src/locales/en-US/settings.json",
+        "apps/nsh-ui/locales/settings.en.json",
         JSON.stringify({
           address: "Shipping Address",
           reconcile: "Reconciliation Issue",
@@ -57,9 +57,9 @@ describe("check-ui-copy", () => {
         }),
       ),
       ...scanLocaleJson(
-        "apps/nsh-ui/src/locales/zh-CN/settings.json",
+        "apps/nsh-ui/locales/settings.zh-Hans.json",
         JSON.stringify({
-          restorePreviewSchema: "数据结构版本：v{schema}（本机期望 v{expected}）",
+          restorePreviewSchema: "数据结构版本：v%{schema}（本机期望 v%{expected}）",
         }),
       ),
     ];

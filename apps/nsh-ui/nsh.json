@@ -1,5 +1,6 @@
 {
   "name": "Ledger",
+  "localizedNames": { "zh-Hans": "开源记账" },
   "id": "com.zhangheng.ledger",
   "version": "0.20.0",
   "build": 1,
@@ -14,7 +15,6 @@
   },
   "application": { "quitMode": "lastWindowClosed" },
   "singleInstance": true,
-  "locales": ["zh-CN"],
   "capabilities": {
     "application": true,
     "windows": { "kinds": ["normal"], "max": 1 },

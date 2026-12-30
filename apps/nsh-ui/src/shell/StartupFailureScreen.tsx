@@ -3,7 +3,7 @@ import { Button } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
 import { RestoreConfirmModal } from "./RestoreConfirmModal";
 import { errorMessage } from "../errors";
-import { t } from "../i18n";
+import { t } from "nsh/i18n";
 import { pickBackupFile } from "../state/desktop";
 import {
   bootErrorCode,

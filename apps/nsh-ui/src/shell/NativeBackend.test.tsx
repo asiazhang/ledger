@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import { LedgerAccounts, LedgerBook, LedgerEncryption, LedgerRuntime } from "../api";
-import { setLocale } from "../i18n";
+import { setLocale } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK } from "../money";
 import { resetOverlays } from "../overlayRegistry";
 import { resetAppStore } from "../state/appStore";
@@ -33,7 +33,7 @@ function resetAllState() {
   resetEncryptionGateState();
   resetShortcutState();
   clearAllToasts();
-  setLocale("zh-CN");
+  setLocale("zh-Hans");
 }
 
 test("connects to real nshm backend with temp ledger, pushes events, and renders live shell", async () => {
@@ -88,6 +88,7 @@ test("connects to real nshm backend with temp ledger, pushes events, and renders
   stopReferencePushSync();
 
   const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
     platform: "linux",
     width: 1200,
     height: 760,

@@ -1,6 +1,6 @@
 import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { AppDialog } from "../../components";
 
 export function SavingsGoalGuideModal(props: {
@@ -49,7 +49,9 @@ export function SavingsGoalGuideModal(props: {
               <Each of={rules} key={(k) => k}>
                 {(key) => (
                   <View class="rounded-[8px] border border-border/70 bg-secondary/30 px-3 py-2">
-                    <Text class="text-[12px] text-foreground leading-[18px]">{t(key())}</Text>
+                    <Text class="text-[12px] text-foreground leading-[18px]">
+                      {t(key() as TranslationKey)}
+                    </Text>
                   </View>
                 )}
               </Each>

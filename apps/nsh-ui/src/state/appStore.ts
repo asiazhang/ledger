@@ -1,11 +1,6 @@
-import { setColorScheme, signal } from "nsh";
+import { locale, setColorScheme, signal } from "nsh";
+import { setLocale as setI18nLocale } from "nsh/i18n";
 import { LedgerRuntime, LedgerScheduled } from "../api";
-import {
-  currentLocale,
-  setLocale as setI18nLocale,
-  type Locale,
-  type LocaleSetting,
-} from "../i18n";
 import { amountPrivacyEnabled } from "../money";
 import {
   applyNshThemePreset,
@@ -17,6 +12,15 @@ import {
   type ThemePresetId,
 } from "../theme";
 import { loadLocal, saveLocal } from "./storage";
+
+export type LocaleSetting = "zh-Hans" | "en" | "system";
+
+export function normalizeLocaleSetting(value: unknown): LocaleSetting | null {
+  if (value === "zh-Hans" || value === "zh-CN") return "zh-Hans";
+  if (value === "en" || value === "en-US") return "en";
+  if (value === "system") return "system";
+  return null;
+}
 
 const APPEARANCE_KEY = "appearance";
 const LAST_DARK_THEME_KEY = "last_dark_theme";
@@ -40,7 +44,7 @@ export interface UpdatePostInstallInfo {
 
 export const themePreference = signal<ThemePresetId>("system");
 export const lastDarkTheme = signal<DarkThemePresetId>("dark");
-export const localeSetting = signal<LocaleSetting>("zh-CN");
+export const localeSetting = signal<LocaleSetting>("zh-Hans");
 export const sidebarCollapsed = signal(false);
 export const rememberPassphrase = signal(false);
 export const backupDir = signal("");
@@ -52,9 +56,9 @@ export const updateSeenVersion = signal<string | null>(null);
 export const updatePostInstall = signal<UpdatePostInstallInfo | null>(null);
 export const defaultCurrency = signal("CNY");
 
-function resolveLocale(setting: LocaleSetting): Locale {
+function resolveLocale(setting: LocaleSetting): string | null {
   if (setting === "system") {
-    return currentLocale();
+    return null;
   }
   return setting;
 }
@@ -80,8 +84,8 @@ export function hydrateAppStore(): void {
   } else {
     applyThemeSelection("system");
   }
-  const savedLocale = loadLocal<LocaleSetting | null>(LOCALE_KEY, null);
-  if (savedLocale === "zh-CN" || savedLocale === "en-US" || savedLocale === "system") {
+  const savedLocale = normalizeLocaleSetting(loadLocal<unknown>(LOCALE_KEY, null));
+  if (savedLocale !== null) {
     localeSetting.set(savedLocale);
     setI18nLocale(resolveLocale(savedLocale));
   }
@@ -145,7 +149,7 @@ export function setLocalePreference(next: LocaleSetting): void {
 }
 
 export function toggleLocale(): void {
-  setLocalePreference(currentLocale() === "zh-CN" ? "en-US" : "zh-CN");
+  setLocalePreference(locale().startsWith("zh") ? "en" : "zh-Hans");
 }
 
 export function setAmountPrivacy(enabled: boolean): void {
@@ -222,8 +226,8 @@ export function setDefaultCurrency(code: string): void {
 export function resetAppStore(): void {
   themePreference.set("system");
   lastDarkTheme.set("dark");
-  localeSetting.set("zh-CN");
-  setI18nLocale("zh-CN");
+  localeSetting.set("zh-Hans");
+  setI18nLocale("zh-Hans");
   amountPrivacyEnabled.set(false);
   sidebarCollapsed.set(false);
   rememberPassphrase.set(false);

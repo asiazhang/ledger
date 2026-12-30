@@ -1,4 +1,4 @@
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { pad2 } from "../../dateUtils";
 import type { ReportDateRange } from "../../types";
 
@@ -226,7 +226,7 @@ export function formatPeriodLabel(p: NaturalPeriod): string {
     return t("quickTimeRange.periodLabel.year", { year });
   }
   const namesKey = p.unit === "month" ? "monthNames" : "quarterNames";
-  const name = t(`quickTimeRange.periodLabel.${namesKey}.${p.index + 1}`);
+  const name = t(`quickTimeRange.periodLabel.${namesKey}.${p.index + 1}` as TranslationKey);
   const key = p.unit === "month" ? "month" : "quarter";
   return t(`quickTimeRange.periodLabel.${key}`, { year, name });
 }

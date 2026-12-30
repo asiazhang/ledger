@@ -2,7 +2,7 @@ import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerLoan } from "../../api";
 import { AppDialog, Field, MoneyInput, SingleSelect } from "../../components";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
@@ -108,9 +108,7 @@ export function LoanPayModal(props: {
       }}
     >
       <View class="w-[440px] rounded-[12px] border border-border bg-card p-5 gap-3 shadow-2xl">
-        <Text class="text-[15px] font-semibold text-card-foreground">
-          {t("loans.pay.title", { n: props.occurrence()?.period_number ?? 0 })}
-        </Text>
+        <Text class="text-[15px] font-semibold text-card-foreground">{t("loans.pay.title")}</Text>
         <If when={errorText() !== null}>
           <Text class="text-[12px] text-destructive">{errorText()}</Text>
         </If>
@@ -472,11 +470,7 @@ export function LoanPrepayModal(props: {
         <If when={preview() !== null}>
           <View class="rounded-[8px] border border-info/40 bg-info/10 p-3 gap-1">
             <Text class="text-[12px] text-foreground tabular-nums">
-              {t("loans.prepay.previewSaved", {
-                saved: formatAmount(preview()!.interest_saved_vs_now_cents, props.currency()),
-                balance: formatAmount(preview()!.new_balance_cents, props.currency()),
-                periods: preview()!.remaining_periods,
-              })}
+              {t("loans.prepay.previewSaved")}
             </Text>
           </View>
         </If>

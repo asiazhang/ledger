@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { maskNonCode, readDirEntries, RUST_EXTENSIONS, walkTextFiles } from "./gate-primitives.ts";
 
-export const SOURCE_LOCALE_DIR = "zh-CN";
+export const SOURCE_LOCALE_TAG = "zh-Hans";
 
 export function flattenKeys(obj: unknown, prefix = ""): string[] {
   const keys: string[] = [];
@@ -38,15 +38,93 @@ export function diffKeySets(
   };
 }
 
-export function collectLocaleKeys(dir: string): string[] {
-  const keys: string[] = [];
-  for (const entry of readDirEntries(dir)) {
-    if (!entry.name.endsWith(".json")) continue;
-    const domain = entry.name.slice(0, -".json".length);
-    const parsed: unknown = JSON.parse(readFileSync(join(dir, entry.name), "utf-8"));
-    keys.push(...flattenKeys(parsed, domain));
+export interface LocaleFileEntry {
+  domain: string;
+  tag: string;
+  parsed: unknown;
+}
+
+export function collectLocaleFiles(dir: string): LocaleFileEntry[] {
+  const out: LocaleFileEntry[] = [];
+  const visit = (current: string): void => {
+    for (const entry of readDirEntries(current)) {
+      const abs = join(current, entry.name);
+      if (entry.isDirectory) {
+        visit(abs);
+        continue;
+      }
+      if (!entry.name.endsWith(".json")) continue;
+      const stem = entry.name.slice(0, -".json".length);
+      const dot = stem.lastIndexOf(".");
+      if (dot <= 0) continue;
+      const domain = stem.slice(0, dot);
+      const tag = stem.slice(dot + 1);
+      const parsed: unknown = JSON.parse(readFileSync(abs, "utf-8"));
+      out.push({ domain, tag, parsed });
+    }
+  };
+  visit(dir);
+  return out;
+}
+
+export function flattenMessages(obj: unknown, prefix = ""): Map<string, string> {
+  const out = new Map<string, string>();
+  if (obj === null || typeof obj !== "object" || Array.isArray(obj)) return out;
+  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    const path = prefix ? `${prefix}.${k}` : k;
+    if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+      for (const [childKey, childValue] of flattenMessages(v, path)) out.set(childKey, childValue);
+    } else if (typeof v === "string") {
+      out.set(path, v);
+    }
   }
-  return keys.sort();
+  return out;
+}
+
+function unwrapDomain(parsed: unknown, domain: string): unknown {
+  if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+    const record = parsed as Record<string, unknown>;
+    if (domain in record && record[domain] !== null && typeof record[domain] === "object") {
+      return record[domain];
+    }
+  }
+  return parsed;
+}
+
+export function collectLocaleMessagesByTag(dir: string): Map<string, Map<string, string>> {
+  const byTag = new Map<string, Map<string, string>>();
+  for (const file of collectLocaleFiles(dir)) {
+    const messages = flattenMessages(unwrapDomain(file.parsed, file.domain), file.domain);
+    const existing = byTag.get(file.tag) ?? new Map<string, string>();
+    for (const [k, v] of messages) existing.set(k, v);
+    byTag.set(file.tag, existing);
+  }
+  return byTag;
+}
+
+export function placeholderNames(template: string): string[] {
+  return [...template.matchAll(/%\{([^}]+)\}/g)].map((m) => m[1] ?? "").sort();
+}
+
+export interface PlaceholderMismatch {
+  locale: string;
+  key: string;
+  expected: string[];
+  actual: string[];
+}
+
+export function collectLegacyPlaceholders(dir: string): string[] {
+  const failures: string[] = [];
+  for (const file of collectLocaleFiles(dir)) {
+    const messages = flattenMessages(unwrapDomain(file.parsed, file.domain), file.domain);
+    for (const [key, template] of messages) {
+      const withoutNew = template.replace(/%\{[^}]+\}/g, "");
+      if (/\{(?:[A-Za-z_][A-Za-z0-9_]*|\d+)\}/.test(withoutNew)) {
+        failures.push(`${file.tag}:${key}`);
+      }
+    }
+  }
+  return failures.sort();
 }
 
 const CODED_CALL_RE = /\b(codedp_not_found|coded_not_found|codedp|coded)\s*\(/g;
@@ -155,49 +233,82 @@ export interface CompareResult {
   sourceLocale: string;
   locales: string[];
   failures: LocaleFailure[];
+  placeholderMismatches: PlaceholderMismatch[];
+  legacyPlaceholders: string[];
 }
 
 export function compareLocalesDir(localesDir: string): CompareResult {
-  const dirs = readDirEntries(localesDir)
-    .filter((e) => e.isDirectory)
-    .map((e) => e.name);
-  const sourceKeys = collectLocaleKeys(join(localesDir, SOURCE_LOCALE_DIR));
+  const byTag = collectLocaleMessagesByTag(localesDir);
+  const locales = [...byTag.keys()].sort();
+  const sourceMessages = byTag.get(SOURCE_LOCALE_TAG) ?? new Map<string, string>();
+  const sourceKeys = [...sourceMessages.keys()].sort();
   const failures: LocaleFailure[] = [];
-  for (const locale of dirs) {
-    if (locale === SOURCE_LOCALE_DIR) continue;
-    const diff = diffKeySets(sourceKeys, collectLocaleKeys(join(localesDir, locale)));
+  const placeholderMismatches: PlaceholderMismatch[] = [];
+  for (const locale of locales) {
+    if (locale === SOURCE_LOCALE_TAG) continue;
+    const messages = byTag.get(locale) ?? new Map<string, string>();
+    const otherKeys = [...messages.keys()].sort();
+    const diff = diffKeySets(sourceKeys, otherKeys);
     if (diff.sourceOnly.length > 0 || diff.otherOnly.length > 0) {
       failures.push({ locale, ...diff });
     }
+    for (const key of sourceKeys) {
+      const other = messages.get(key);
+      if (other === undefined) continue;
+      const expected = placeholderNames(sourceMessages.get(key) ?? "");
+      const actual = placeholderNames(other);
+      if (expected.join(",") !== actual.join(",")) {
+        placeholderMismatches.push({ locale, key, expected, actual });
+      }
+    }
   }
-  return { sourceLocale: SOURCE_LOCALE_DIR, locales: dirs, failures };
+  return {
+    sourceLocale: SOURCE_LOCALE_TAG,
+    locales,
+    failures,
+    placeholderMismatches,
+    legacyPlaceholders: collectLegacyPlaceholders(localesDir),
+  };
+}
+
+function errorTemplateKeys(localesDir: string, tag: string): string[] {
+  for (const file of collectLocaleFiles(localesDir)) {
+    if (file.domain === "errors" && file.tag === tag) {
+      return flattenKeys(unwrapDomain(file.parsed, "errors"));
+    }
+  }
+  return [];
 }
 
 function main(): void {
   const localesDir =
-    process.argv[2] ?? fileURLToPath(new URL("../apps/nsh-ui/src/locales", import.meta.url));
+    process.argv[2] ?? fileURLToPath(new URL("../apps/nsh-ui/locales", import.meta.url));
   const rustRoot = process.argv[3] ?? fileURLToPath(new URL("../backend", import.meta.url));
-  const { sourceLocale, locales, failures } = compareLocalesDir(localesDir);
-  if (failures.length === 0) {
-    console.log(
-      `✅ i18n key 全等：${locales.join(" / ")} 各语言 key 集合与源语言 ${sourceLocale} 全等`,
-    );
-  } else {
+  const { sourceLocale, locales, failures, placeholderMismatches, legacyPlaceholders } =
+    compareLocalesDir(localesDir);
+  if (failures.length > 0 || placeholderMismatches.length > 0 || legacyPlaceholders.length > 0) {
     for (const f of failures) {
       console.error(`✗ locale「${f.locale}」与源语言「${sourceLocale}」key 集合不一致：`);
       for (const key of f.sourceOnly) console.error(`  - 缺失：${key}`);
       for (const key of f.otherOnly) console.error(`  - 多余：${key}`);
     }
+    for (const m of placeholderMismatches) {
+      console.error(
+        `✗ locale「${m.locale}」key「${m.key}」占位符不一致：期望 %{${m.expected.join("},%{")}}，实际 %{${m.actual.join("},%{")}}`,
+      );
+    }
+    for (const item of legacyPlaceholders) {
+      console.error(`✗ 旧占位符残留（应为 %{name}）：${item}`);
+    }
     process.exit(1);
   }
+  console.log(
+    `✅ i18n key 全等：${locales.join(" / ")} 各语言 key 集合与源语言 ${sourceLocale} 全等（含 %{name} 占位符一致校验）`,
+  );
 
   const { codes, unresolvedCallSites } = collectRustCodedErrorCodes(rustRoot);
-  const zhErrors = flattenKeys(
-    JSON.parse(readFileSync(join(localesDir, "zh-CN", "errors.json"), "utf-8")) as unknown,
-  );
-  const enErrors = flattenKeys(
-    JSON.parse(readFileSync(join(localesDir, "en-US", "errors.json"), "utf-8")) as unknown,
-  );
+  const zhErrors = errorTemplateKeys(localesDir, SOURCE_LOCALE_TAG);
+  const enErrors = errorTemplateKeys(localesDir, "en");
   const missing = [...diffCodedCoverage(codes, zhErrors), ...diffCodedCoverage(codes, enErrors)];
   if (missing.length > 0) {
     console.error(
@@ -211,7 +322,7 @@ function main(): void {
       ? `（另有 ${unresolvedCallSites} 处动态码构造点无法静态枚举，漏报方向安全）`
       : "";
   console.log(
-    `✅ 码化错误模板覆盖：${codes.length} 个码化错误码在 zh-CN/en-US errors.json 均有模板${unresolvedNote}`,
+    `✅ 码化错误模板覆盖：${codes.length} 个码化错误码在 zh-Hans/en errors.*.json 均有模板${unresolvedNote}`,
   );
 }
 

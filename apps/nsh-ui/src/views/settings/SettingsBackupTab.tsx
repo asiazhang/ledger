@@ -19,7 +19,7 @@ import {
 } from "../../state/desktop";
 import { restartBackendAndProbe, restoreFromBackupFile } from "../../state/encryptionGate";
 import { toastSuccess, toastWarning } from "../../state/toast";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { formatByteSize, formatIsoMinute } from "./settingsDataHelpers";
 
 const BACKUP_PASSPHRASE_REQUIRED = "backup.passphrase-required";

@@ -1,6 +1,6 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { LedgerInvestment } from "../../api";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
 import { activeTheme, pnlSemanticColor } from "../../theme";
 import type { InvestmentOverview } from "../../types";
@@ -190,7 +190,7 @@ export function InvestmentOverviewPanel() {
                           <InfoTip
                             name={row.testID}
                             text={t("investments.concepts.tipTemplate", {
-                              body: t(row.tipKey),
+                              body: t(row.tipKey as TranslationKey),
                               scope: t("investments.concepts.scopeOverview"),
                             })}
                             ariaLabel={t("investments.concepts.tipAria", { concept: row.label })}

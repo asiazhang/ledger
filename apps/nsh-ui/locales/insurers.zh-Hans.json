@@ -1,0 +1,20 @@
+{
+  "insurers": {
+    "columns": {
+      "actions": "操作",
+      "name": "名称"
+    },
+    "createTitle": "新建保险公司",
+    "deleteConfirm": "确认删除该保险公司？相关保单仍会显示其名称。",
+    "editTitle": "编辑保险公司",
+    "emptyGuide": "暂无保险公司，点击右上角添加。",
+    "msg": {
+      "created": "已添加保险公司",
+      "deleted": "已删除保险公司",
+      "nameRequired": "请输入保险公司名称",
+      "updated": "已更新保险公司"
+    },
+    "newButton": "新建保司",
+    "searchPlaceholder": "搜索保险公司（名称/拼音）"
+  }
+}

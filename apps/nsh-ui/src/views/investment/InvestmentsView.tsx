@@ -1,7 +1,7 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button, Tab, Tabs } from "nsh/base";
 import { LedgerInvestment } from "../../api";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import type { PriceStaleness } from "../../types";
 import { onLedgerEvent } from "../../state/referenceStore";
 import { showShortcutHints } from "../../state/responsive";
@@ -122,7 +122,7 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
                       active() ? "text-primary font-semibold" : "text-muted-foreground"
                     }`}
                   >
-                    {t(item.labelKey)}
+                    {t(item.labelKey as TranslationKey)}
                   </Text>
                   <If when={showShortcutHints() && hint() !== null}>
                     <Text

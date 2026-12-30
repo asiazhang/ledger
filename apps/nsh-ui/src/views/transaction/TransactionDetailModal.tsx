@@ -2,7 +2,7 @@ import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerTransactions } from "../../api";
 import { AppDialog } from "../../components";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type { Transaction, TransactionOrderSummary } from "../../types";
 import { KIND_META, supportsRowEdit } from "../../state/coreDomain";
@@ -113,7 +113,8 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
                     }`}
                   >
                     {t(
-                      KIND_META[props.transaction()!.kind]?.labelKey ?? "transactions.kind.expense",
+                      (KIND_META[props.transaction()!.kind]?.labelKey ??
+                        "transactions.kind.expense") as TranslationKey,
                     )}
                   </Text>
                 </View>

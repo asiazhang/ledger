@@ -1,5 +1,5 @@
 import { Text, View } from "nsh";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
 import { activeTheme, pnlSemanticColor } from "../../theme";
 import { currencyByCode } from "../../state/referenceStore";
@@ -65,8 +65,11 @@ export function PortfolioStatsCards(props: {
             }
             return pnlSemanticColor(cents, activeTheme());
           };
-          const conceptLabel = () => t(item.labelKey);
-          const tipLines = () => [t(item.tipKey), t("investments.concepts.scopeWholeLedger")];
+          const conceptLabel = () => t(item.labelKey as TranslationKey);
+          const tipLines = () => [
+            t(item.tipKey as TranslationKey),
+            t("investments.concepts.scopeWholeLedger"),
+          ];
 
           return (
             <View testID={testId} class="flex-1 min-w-[112px] gap-1">

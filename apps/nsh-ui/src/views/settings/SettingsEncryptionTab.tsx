@@ -14,7 +14,7 @@ import {
   syncRememberCache,
 } from "../../state/encryptionGate";
 import { toastSuccess, toastWarning } from "../../state/toast";
-import { vt as t } from "../viewText";
+import { t, type TranslationKey } from "nsh/i18n";
 import {
   PASSPHRASE_MIN_LENGTH,
   assessPassphraseStrengthLocal,
@@ -58,7 +58,7 @@ function StrengthMeter(props: { testID: string; value: () => string }) {
             />
           </View>
           <Text class={`text-[11px] font-medium ${STRENGTH_COLOR[assessment()!.tier].text}`}>
-            {t(STRENGTH_COLOR[assessment()!.tier].key)}
+            {t(STRENGTH_COLOR[assessment()!.tier].key as TranslationKey)}
           </Text>
         </View>
         <Text class="text-[11px] text-muted-foreground">

@@ -2,7 +2,7 @@ import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, DataTable, Input, type DataTableColumn } from "nsh/base";
 import { LedgerItem } from "../../api";
 import { AppDialog, Field, MoneyInput, SingleSelect, matchLabel } from "../../components";
-import { vt as t } from "../viewText";
+import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount, formatCount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
@@ -351,7 +351,7 @@ export function ItemsView() {
                         active() ? "text-primary font-medium" : "text-foreground"
                       }`}
                     >
-                      {t(STATUS_FILTER_LABEL_KEY[s()])}
+                      {t(STATUS_FILTER_LABEL_KEY[s()] as TranslationKey)}
                     </Text>
                     <If when={showShortcutHints()}>
                       <Text

@@ -1,6 +1,6 @@
-import { cleanup, Scroll, Text, View } from "nsh";
+import { cleanup, locale, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { currentLocale, t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import {
   AMOUNT_PRIVACY_MASK,
   amountPrivacyEnabled,
@@ -79,10 +79,9 @@ export function DashboardView() {
 
   const monthlyTitle = () => {
     const now = new Date();
-    const month =
-      currentLocale() === "zh-CN"
-        ? `${now.getMonth() + 1}月`
-        : new Intl.DateTimeFormat("en-US", { month: "short" }).format(now);
+    const month = locale().startsWith("zh")
+      ? `${now.getMonth() + 1}月`
+      : new Intl.DateTimeFormat("en", { month: "short" }).format(now);
     return t("dashboard.titles.monthlyWithMonth", { month });
   };
   const budgetTitle = () => t("dashboard.titles.budgetWithYear", { year: range().year });
@@ -686,7 +685,7 @@ export function DashboardView() {
                     <StageBadge
                       testID="financial-freedom-stage"
                       tone={freedomStage()!.tone}
-                      label={t(freedomStage()!.labelKey)}
+                      label={t(freedomStage()!.labelKey as TranslationKey)}
                     />
                   </If>
                 }
@@ -853,7 +852,8 @@ export function DashboardView() {
                         scheduledData()!.breakdown.length > 0
                           ? ` · ${scheduledData()!
                               .breakdown.map(
-                                (entry) => `${t(scheduledKindLabelKey(entry.kind))} ${entry.count}`,
+                                (entry) =>
+                                  `${t(scheduledKindLabelKey(entry.kind) as TranslationKey)} ${entry.count}`,
                               )
                               .join(" · ")}`
                           : ""
@@ -897,7 +897,7 @@ export function DashboardView() {
                                   overdue ? "text-destructive" : "text-muted-foreground"
                                 }`}
                               >
-                                {`${item.date} · ${item.note ?? t(scheduledKindLabelKey(item.kind))} ${formatAmount(
+                                {`${item.date} · ${item.note ?? t(scheduledKindLabelKey(item.kind) as TranslationKey)} ${formatAmount(
                                   item.amountCents,
                                   currencyByCode(item.currencyCode),
                                 )}${

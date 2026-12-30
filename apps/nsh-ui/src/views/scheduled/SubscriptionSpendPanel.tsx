@@ -12,7 +12,7 @@ import {
   plotA11yLabel,
   softBarFill,
 } from "../../components";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";

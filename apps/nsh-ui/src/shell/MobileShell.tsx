@@ -1,6 +1,6 @@
-import { computed, Keyboard, Scroll, signal, Text, View, windowSize } from "nsh";
+import { computed, Keyboard, locale, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, Sheet } from "nsh/base";
-import { currentLocale, t } from "../i18n";
+import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../money";
 import { isDarkColorScheme } from "../theme";
 import { AppIcon } from "../components";
@@ -300,7 +300,7 @@ export function MobileShell() {
                 }}
               >
                 <Text class="text-[13px] font-medium text-secondary-foreground">
-                  {currentLocale() === "zh-CN" ? t("common.language.en") : t("common.language.zh")}
+                  {locale().startsWith("zh") ? t("common.language.en") : t("common.language.zh")}
                 </Text>
               </Button>
             </View>

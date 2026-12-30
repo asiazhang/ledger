@@ -2,7 +2,7 @@ import { effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import type { AgentProvider, ProviderStatus } from "../../types";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import {
   allCandidateModelsForProvider,
   orderedProviderStatuses,

@@ -10,7 +10,7 @@ import {
 } from "nsh";
 import { Button, TextView, type TextViewClasses } from "nsh/base";
 import { toastError, toastSuccess } from "../../state/toast";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import {
   activeSessionId,
   approvalsForSession,
@@ -205,7 +205,10 @@ function ActivityGroupView(props: { group: () => ActivityGroupBlock }) {
   const counts = () => props.group().counts;
   const isRunning = () => counts().runningCount > 0 || counts().streamingThinking;
   const hasError = () => counts().errorCount > 0;
-  const summaryLabel = () => formatActivitySummary(counts(), (k, p) => t(k, p));
+  const summaryLabel = () =>
+    formatActivitySummary(counts(), (k, p) =>
+      (t as (key: string, options?: Record<string, unknown>) => string)(k, p),
+    );
 
   const dotClass = () => {
     if (hasError()) return "bg-destructive";

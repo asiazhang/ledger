@@ -3,7 +3,7 @@ import { Button, Tooltip } from "nsh/base";
 import { ActionIcon } from "../../components";
 import { autoExecutionEnabled } from "../../state/appStore";
 import { navigate } from "../../state/router";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 
 export function AutoExecStatusIcon() {
   const enabled = () => autoExecutionEnabled();

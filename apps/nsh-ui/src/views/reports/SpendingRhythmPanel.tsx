@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
 import { baseCurrency, currencyByCode } from "../../state/referenceStore";
 import { PlotKpiCell, PlotTooltipCard } from "../../components/PlotParts";
@@ -44,7 +44,7 @@ export function SpendingRhythmPanel(props: {
   const weekdayData = (): WeekdayPoint[] =>
     props.report().weekday_rows.map((r) => ({
       weekday: r.weekday,
-      label: t(`reports.rhythm.weekdays.${r.weekday}`),
+      label: t(`reports.rhythm.weekdays.${r.weekday}` as TranslationKey),
       amount_cents:
         props.weekdayMode() === "avg"
           ? Math.round(r.amount_cents / Math.max(1, r.day_count))

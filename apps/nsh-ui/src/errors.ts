@@ -1,4 +1,9 @@
-import { currentLocale, hasMessageKey, rawMessage, t } from "./i18n";
+import { t, type TranslationKey } from "nsh/i18n";
+
+const tDynamic = t as (
+  key: string,
+  options?: { locale?: string; [name: string]: unknown },
+) => string;
 
 function extractCode(e: unknown): { code: string; params: string[] } | null {
   if (typeof e !== "object" || e === null) return null;
@@ -13,19 +18,17 @@ export function errorCodeOf(e: unknown): string | null {
   return extractCode(e)?.code ?? null;
 }
 
-function placeholderArity(key: string): number {
-  const raw = rawMessage(key, currentLocale());
-  if (typeof raw !== "string") return 0;
-  const indices = [...raw.matchAll(/\{(\d+)\}/g)].map((m) => Number(m[1]));
-  return indices.length > 0 ? Math.max(...indices) + 1 : 0;
-}
-
 export function errorMessage(e: unknown): string {
   const coded = extractCode(e);
   if (coded) {
-    const key = `errors.${coded.code}`;
-    if (hasMessageKey(key, currentLocale()) && coded.params.length >= placeholderArity(key)) {
-      return coded.params.length > 0 ? t(key, coded.params) : t(key);
+    const key = `errors.${coded.code}` as TranslationKey;
+    const params: Record<string, unknown> = {};
+    coded.params.forEach((value, index) => {
+      params[String(index)] = value;
+    });
+    const probe = tDynamic(key, { ...params, locale: "zh-Hans" });
+    if (probe !== `zh-Hans.${key}` && !probe.includes("%{")) {
+      return tDynamic(key, params);
     }
   }
   if (typeof e === "string") return e;

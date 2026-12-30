@@ -1,7 +1,7 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Grid, Line, Plot, PlotAxis, PlotLabel } from "nsh/base/plot";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../../money";
 import { baseCurrency, currencyByCode } from "../../state/referenceStore";
 import { PlotKpiCell, PlotLegendDot, PlotTooltipCard } from "../../components/PlotParts";

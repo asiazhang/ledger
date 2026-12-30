@@ -1,0 +1,92 @@
+{
+  "dashboard": {
+    "netWorth": {
+      "label": "净资产",
+      "viewAccounts": "查看账户明细",
+      "tooltipAria": "净资产口径说明",
+      "tooltip": "账户余额 + 持仓市值 + 实物资产 − 负债。不含隐藏/黑洞账户及缺价缺汇持仓；外币按最新汇率折算本位币。"
+    },
+    "monthly": {
+      "title": "本月收支",
+      "income": "收入",
+      "netExpense": "净支出",
+      "net": "结余",
+      "note": "净支出已抵减本月退款；收入不含卖出回款。",
+      "noteTip": "净支出 = 支出 − 退款；结余 = 收入 − 净支出（不含投资买卖）。",
+      "noteTipAria": "本月收支口径说明"
+    },
+    "investment": {
+      "title": "投资概览",
+      "empty": "暂无持仓",
+      "mappingTruncated": "持仓标的映射可能不完整：已投资标的数量超过前端取数上限，仅取了部分标的。"
+    },
+    "freedom": {
+      "title": "财务自由度",
+      "stageAccumulation": "积累期",
+      "stageApproaching": "接近自由",
+      "stageFree": "财务自由",
+      "tooltipAria": "计算口径说明",
+      "formula": "自由度 = 可投资资产 × 3% ÷ 年度预算",
+      "numeratorBreakdown": "可投资资产：持仓市值 + 投资账户余额（不含生活现金与负债）",
+      "denominatorBreakdown": "年度预算：月度预算 × 12 + 年度预算",
+      "extractionRate": "按 3% 提取率计算，≥ 100% 即财务自由",
+      "zeroDenominator": "设置预算后解锁财务自由度",
+      "goSetupBudget": "去设置预算",
+      "retry": "重试",
+      "numeratorLabel": "可投资资产 %{amount}",
+      "denominatorLabel": "年度预算总额 %{amount}",
+      "coverageYears": "可覆盖 %{years} 年"
+    },
+    "emptyGuide": {
+      "title": "先建个账户，开始记账",
+      "hint": "这本账本还是空的：先建一个账户，再记下第一笔交易。",
+      "createAccount": "先建账户",
+      "createTransaction": "记第一笔"
+    },
+    "scheduledReminders": {
+      "title": "定时计划提醒",
+      "viewPlans": "查看计划 ›",
+      "activeCount": "%{count} 个活跃计划",
+      "projectedMonth": "订阅预计每月",
+      "thisMonth": "订阅本月",
+      "upcomingTitle": "已逾期与未来 30 天到期",
+      "upcomingEmpty": "暂无已逾期或未来 30 天内到期的计划",
+      "failedCount": "%{count} 期失败",
+      "empty": "暂无活跃定时计划",
+      "kindSubscription": "订阅",
+      "kindInstallment": "分期",
+      "kindScheduledTransfer": "定时转账"
+    },
+    "savingsSummary": {
+      "title": "攒钱目标",
+      "viewGoals": "查看目标 ›",
+      "activeCount": "%{count} 个进行中目标",
+      "saved": "已存",
+      "target": "目标合计",
+      "empty": "暂无进行中攒钱目标"
+    },
+    "drill": {
+      "viewAccounts": "查看账户 ›",
+      "viewTransactions": "查看交易 ›",
+      "viewInvestments": "查看投资 ›",
+      "viewBudget": "查看预算 ›"
+    },
+    "titles": {
+      "monthlyWithMonth": "本月收支 · %{month}",
+      "budgetWithYear": "本年度预算 · %{year}"
+    },
+    "budgetGuide": {
+      "hint": "未设置年度预算，设置后即可查看本年度预算与支出进度。"
+    },
+    "netWorthCard": {
+      "totalAssets": "总资产",
+      "totalLiabilities": "总负债",
+      "trendEmpty": "暂无净资产走势数据",
+      "trendMissing": "历史缺料：缺价 %{prices} 个 · 缺汇率 %{fx} 个采样已跳过",
+      "trendAria": "近期净资产走势图，共 %{count} 个采样点"
+    },
+    "monthlyPrev": {
+      "vsPrevMonth": "较上月 %{amount}"
+    }
+  }
+}

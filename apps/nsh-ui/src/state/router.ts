@@ -1,5 +1,5 @@
 import { computed, signal, type Accessor } from "nsh";
-import { t } from "../i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { isClosableFeature, isFeatureClosed, type ClosableFeatureId } from "./featureToggles";
 import {
   groupOfView,
@@ -272,7 +272,7 @@ export function isSubRoute(): boolean {
 }
 
 export function viewLabel(name: string): string {
-  return t(`common.nav.${name}`);
+  return t(`common.nav.${name}` as TranslationKey);
 }
 
 export function pageTitle(): string {

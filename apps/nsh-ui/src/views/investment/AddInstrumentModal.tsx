@@ -2,7 +2,7 @@ import { cleanup, effect, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerInvestment } from "../../api";
 import { errorCodeOf } from "../../errors";
-import { t } from "../../i18n";
+import { t } from "nsh/i18n";
 import { formatPrice } from "../../money";
 import type {
   AddFundResult,

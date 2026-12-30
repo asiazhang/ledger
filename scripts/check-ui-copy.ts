@@ -104,13 +104,13 @@ function collectJsonStrings(value: unknown, path: string, out: Array<[string, st
   }
 }
 
-const PLACEHOLDER_RE = /\{[A-Za-z_][A-Za-z0-9_]*\}/g;
+const PLACEHOLDER_RE = /%\{[^}]+\}|\{[^}]+\}/g;
 
 export function scanLocaleJson(relPath: string, content: string): UiCopyViolation[] {
   const parsed: unknown = JSON.parse(content);
   const strings: Array<[string, string]> = [];
   collectJsonStrings(parsed, "", strings);
-  const isZhLocale = relPath.includes("/locales/zh-CN/") || relPath.startsWith("locales/zh-CN/");
+  const isZhLocale = /(^|\/)zh-Hans(?:\.|\/)/.test(relPath);
   const violations: UiCopyViolation[] = [];
   for (const [keyPath, text] of strings) {
     violations.push(...checkText(relPath, keyPath, text.replace(PLACEHOLDER_RE, ""), isZhLocale));
@@ -175,12 +175,12 @@ export function scanUiSource(relPath: string, content: string): UiCopyViolation[
 }
 
 export function scanUiCopy(repoRoot: string): UiCopyViolation[] {
-  const localesDir = join(repoRoot, "apps", "nsh-ui", "src", "locales");
+  const localesDir = join(repoRoot, "apps", "nsh-ui", "locales");
   const srcDir = join(repoRoot, "apps", "nsh-ui", "src");
   const violations: UiCopyViolation[] = [];
 
   if (existsSync(localesDir)) {
-    const localeFiles = walkTextFiles(localesDir, "apps/nsh-ui/src/locales", {
+    const localeFiles = walkTextFiles(localesDir, "apps/nsh-ui/locales", {
       extensions: LOCALE_EXTENSIONS,
       skipDirs: SKIP_DIRS,
     });

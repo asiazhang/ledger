@@ -1,6 +1,6 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { vt as t } from "../viewText";
+import { t } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatAmount } from "../../money";
 import { currencyByCode } from "../../state/referenceStore";
 import type { PensionEstimate, PensionProfileInput } from "../../types";
