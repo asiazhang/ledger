@@ -15,7 +15,10 @@
       "removeConfirmPositive": "Remove",
       "loadFailed": "Failed to load books",
       "retry": "Retry",
-      "empty": "No books"
+      "empty": "No books",
+      "createDemo": "Create demo book",
+      "resetDemo": "Reset demo book",
+      "demoBadge": "Demo"
     },
     "fallback": {
       "title": "Book registry problem; fell back to the default book"
@@ -44,7 +47,9 @@
       "renamed": "Renamed to “%{name}”",
       "removed": "Book “%{name}” removed; files remain on disk",
       "switching": "Switching to “%{name}”; reloading the app",
-      "registered": "Registered book “%{name}”"
+      "registered": "Registered book “%{name}”",
+      "demoCreated": "Demo book “%{name}” created; switch to it to explore all modules",
+      "demoReset": "Demo book restored to its initial data"
     },
     "register": {
       "pickTitle": "Choose an existing book directory"
