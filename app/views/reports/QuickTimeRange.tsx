@@ -123,8 +123,8 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
 
   return (
     <View testID={prefix()} class="flex-row flex-wrap items-center justify-between gap-2">
-      <View class="flex-row flex-wrap items-center gap-1.5">
-        <View class="flex-row items-center rounded-[8px] border border-border bg-card p-0.5 gap-0.5">
+      <View class="flex-row flex-wrap items-center gap-1.5 min-w-0 max-w-full">
+        <View class="flex-row flex-wrap items-center rounded-[8px] border border-border bg-card p-0.5 gap-0.5 max-w-full">
           <Each of={presets()} key={(p) => p}>
             {(preset) => {
               const selected = () => activePreset() === preset();
@@ -140,7 +140,7 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
                   }}
                 >
                   <Text
-                    class={`text-[12px] ${
+                    class={`text-[12px] whitespace-nowrap ${
                       selected() ? "text-primary font-semibold" : "text-foreground"
                     }`}
                   >

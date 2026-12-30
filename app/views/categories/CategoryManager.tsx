@@ -464,7 +464,7 @@ export function CategoryManagerPanel() {
         </Button>
       </View>
 
-      <View class="flex-row flex-wrap items-center justify-between gap-2">
+      <View class="flex-row flex-wrap items-center justify-between gap-2 min-w-0">
         <Input
           testID="category-search-input"
           value={searchTerm()}
@@ -474,7 +474,7 @@ export function CategoryManagerPanel() {
             searchTerm.set(String(e.value ?? e.text ?? ""));
           }}
         />
-        <Text class="text-[11px] text-muted-foreground">
+        <Text class="text-[11px] text-muted-foreground min-w-0">
           同级同名会提示拦截；改名不影响历史交易归属。
         </Text>
       </View>

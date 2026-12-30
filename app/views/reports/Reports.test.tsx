@@ -717,3 +717,57 @@ test("BalanceSheetTab shows error and recovers on retry", async () => {
   await app.waitFor("id:balance-sheet-summary");
   expect(app.texts("id:balance-sheet-net-worth").join(" ")).toContain("¥");
 });
+
+test("ReportsView hides shortcut hints and keeps tabs and quick range within narrow viewports", async () => {
+  resetAllState();
+  const mock = createMockReportsBackend();
+  const app = await open("../../App.tsx", {
+    locale: "en",
+    clock: {},
+    platform: "linux",
+    width: 360,
+    height: 780,
+    storage: { locale_setting: JSON.stringify("en") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.press("id:mobile-menu-btn");
+  await app.waitFor("id:mobile-nav-item-reports");
+  await app.press("id:mobile-nav-item-reports");
+  await app.waitFor("id:view-reports");
+  await app.waitFor("id:quick-range");
+  await app.waitFor("id:reports-tabs");
+
+  expect(app.texts("id:quick-range-preset-month")).toEqual(["This month"]);
+  expect(app.texts("id:quick-range-preset-quarter")).toEqual(["This quarter"]);
+  expect(app.texts("id:quick-range-preset-year")).toEqual(["This year"]);
+  expect(app.texts("id:quick-range-prev")).toEqual(["‹"]);
+  expect(app.texts("id:quick-range-next")).toEqual(["›"]);
+  expect(app.texts("id:reports-tabs").join(" ")).not.toContain("h / l");
+
+  const phoneQuickRange = app.layout("id:quick-range");
+  const phoneTabs = app.layout("id:reports-tabs");
+  const phonePresetLast = app.layout("id:quick-range-preset-lastYear");
+  expect(phoneQuickRange).not.toBeNull();
+  expect(phoneTabs).not.toBeNull();
+  expect(phonePresetLast).not.toBeNull();
+  expect(phoneQuickRange!.x + phoneQuickRange!.width).toBeLessThanOrEqual(360);
+  expect(phoneTabs!.x + phoneTabs!.width).toBeLessThanOrEqual(360);
+  expect(phonePresetLast!.x + phonePresetLast!.width).toBeLessThanOrEqual(360);
+
+  await app.setViewport(600, 900);
+  await app.waitUntil(() => (app.layout("id:reports-tabs")?.width ?? 0) >= 500);
+  const tabletQuickRange = app.layout("id:quick-range");
+  const tabletTabs = app.layout("id:reports-tabs");
+  expect(tabletQuickRange!.x + tabletQuickRange!.width).toBeLessThanOrEqual(600);
+  expect(tabletTabs!.x + tabletTabs!.width).toBeLessThanOrEqual(600);
+
+  await app.setViewport(1200, 760);
+  await app.waitFor("id:desktop-shell");
+  await app.waitUntil(() => app.texts("id:quick-range-prev").join(" ").includes(","));
+  expect(app.texts("id:quick-range-next").join(" ")).toContain(".");
+  expect(app.texts("id:quick-range-preset-month").join(" ")).toContain("This month");
+  expect(app.texts("id:quick-range-preset-month").join(" ")).not.toBe("This month");
+  expect(app.texts("id:reports-tabs").join(" ")).toContain("h / l");
+});
