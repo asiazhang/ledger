@@ -4,9 +4,11 @@ use std::str::FromStr;
 use ledger_infra::error::AppError;
 use rusqlite::types::{FromSql, FromSqlError, ToSql, ToSqlOutput, ValueRef};
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SavingsGoalStatus {
     Active,
@@ -52,7 +54,8 @@ impl FromSql for SavingsGoalStatus {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct SavingsGoal {
     pub id: String,
     pub name: String,
@@ -69,7 +72,8 @@ pub struct SavingsGoal {
     pub is_deleted: bool,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct SavingsGoalInput {
     pub name: String,
     pub target_amount_cents: i64,
@@ -80,7 +84,8 @@ pub struct SavingsGoalInput {
     pub account_ids: Vec<String>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct SavingsGoalUpdateInput {
     pub name: String,
     pub target_amount_cents: i64,
@@ -89,14 +94,16 @@ pub struct SavingsGoalUpdateInput {
     #[serde(default)]
     pub account_ids: Vec<String>,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SavingsGoalPaceSource {
     Plan,
     Manual,
 }
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct SavingsGoalProgress {
     pub goal: SavingsGoal,
     pub saved_cents: i64,

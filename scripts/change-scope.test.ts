@@ -21,6 +21,9 @@ const FRONTEND_GATES = [
 const BACKEND_GATES = [
   "clippy",
   "cargo-check-infra",
+  "cargo-check-app-core",
+  "cargo-check-app-core-api-server",
+  "cargo-check-app-core-local-agent",
   "cargo-fmt",
   "rustdoc-infra",
   "check-versions",

@@ -1,4 +1,5 @@
 use rusqlite::{Connection, OptionalExtension};
+#[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
 use ledger_infra::db::query::{FromRow, query_all};
@@ -9,7 +10,8 @@ use ledger_sync_protocol::device::device_id;
 
 use super::command::{InsurerCommand, record_insurer_local};
 
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone, ToSchema)]
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct Insurer {
     pub id: String,
     pub name: String,
@@ -20,12 +22,14 @@ pub struct Insurer {
     pub is_deleted: bool,
 }
 
-#[derive(Debug, serde::Deserialize, ToSchema)]
+#[derive(Debug, serde::Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct InsurerInput {
     pub name: String,
 }
 
-#[derive(Debug, serde::Deserialize, ToSchema)]
+#[derive(Debug, serde::Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct InsurerUpdateInput {
     pub name: Option<String>,
 }

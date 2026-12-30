@@ -7,7 +7,28 @@ publish = false
 
 [features]
 default = []
-api-server = ["dep:axum", "dep:tower-http", "dep:utoipa", "dep:getrandom", "dep:sha2", "dep:regex", "ledger-infra/http"]
+api-server = [
+  "dep:axum",
+  "dep:tower-http",
+  "dep:utoipa",
+  "dep:getrandom",
+  "dep:sha2",
+  "dep:regex",
+  "ledger-infra/http",
+  "ledger-accounts/openapi",
+  "ledger-budget/openapi",
+  "ledger-categories/openapi",
+  "ledger-currencies/openapi",
+  "ledger-investment/openapi",
+  "ledger-item/openapi",
+  "ledger-merchants/openapi",
+  "ledger-pension/openapi",
+  "ledger-physical-asset/openapi",
+  "ledger-policy/openapi",
+  "ledger-savings-goal/openapi",
+  "ledger-transaction/openapi",
+]
+local-agent = []
 test-utils = ["ledger-infra/test-utils"]
 
 [dependencies]

@@ -5,9 +5,11 @@ use ledger_infra::db::query::FromRow;
 use ledger_infra::error::AppError;
 use rusqlite::types::{FromSql, FromSqlError, ToSql, ToSqlOutput, ValueRef};
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum AccountType {
     Cash,
@@ -71,7 +73,8 @@ impl FromSql for AccountType {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct Account {
     pub id: String,
     pub name: String,
@@ -96,7 +99,8 @@ pub struct Account {
     pub due_day: Option<i64>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct AccountInput {
     pub name: String,
     #[serde(rename = "type")]
@@ -109,9 +113,13 @@ pub struct AccountInput {
     pub due_day: Option<i64>,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
-#[schema(
-    description = "账户编辑入参（IPC `update_account` / HTTP `PUT /api/v1/accounts/{id}`）。`type` 不可改：账户类型参与 kind→符号矩阵（余额方向），改动会重写历史交易的余额归属（ADR-0026 同期决策，Q3）；`initial_balance_cents` 不在此改，归余额调整（见参考数据与设置域 BalanceAdjustment）。"
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[cfg_attr(
+    feature = "openapi",
+    schema(
+        description = "账户编辑入参（IPC `update_account` / HTTP `PUT /api/v1/accounts/{id}`）。`type` 不可改：账户类型参与 kind→符号矩阵（余额方向），改动会重写历史交易的余额归属（ADR-0026 同期决策，Q3）；`initial_balance_cents` 不在此改，归余额调整（见参考数据与设置域 BalanceAdjustment）。"
+    )
 )]
 pub struct AccountUpdateInput {
     pub name: Option<String>,
@@ -190,20 +198,23 @@ impl CreditTerms {
     }
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct AccountBalanceAdjustInput {
     pub target_balance_cents: i64,
     pub date: String,
     pub note: Option<String>,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct AccountBalance {
     pub account: Account,
     pub balance_cents: i64,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct BalanceCacheDrift {
     pub account_id: String,
     pub account_name: String,
@@ -211,7 +222,8 @@ pub struct BalanceCacheDrift {
     pub actual_cents: i64,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct BalanceCacheAudit {
     pub accounts_checked: usize,
     pub drifts: Vec<BalanceCacheDrift>,

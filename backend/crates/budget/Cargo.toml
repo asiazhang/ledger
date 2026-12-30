@@ -5,6 +5,9 @@ description = "Ledger 预算域 crate：预算 CRUD、周期口径与当前周�
 edition = "2024"
 publish = false
 
+[features]
+openapi = ["dep:utoipa"]
+
 [dependencies]
 ledger-infra = { path = "../infra" }
 ledger-sync-protocol = { path = "../sync-protocol" }
@@ -12,7 +15,7 @@ ledger-transaction = { path = "../transaction" }
 chrono = "0.4.45"
 rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl", "trace"] }
 serde = { version = "1", features = ["derive"] }
-utoipa = { version = "6", features = ["axum_extras"] }
+utoipa = { version = "6", optional = true }
 
 [dev-dependencies]
 ledger-test-support = { path = "../test-support" }

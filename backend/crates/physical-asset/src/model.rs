@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::openapi::{ObjectBuilder, RefOr, Schema, Type};
+#[cfg(feature = "openapi")]
 use utoipa::{PartialSchema, ToSchema};
 
 use ledger_infra::db::query::FromRow;
@@ -48,6 +50,7 @@ impl<'de> Deserialize<'de> for PhysicalAssetStatus {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl PartialSchema for PhysicalAssetStatus {
     fn schema() -> RefOr<Schema> {
         RefOr::T(Schema::Object(
@@ -60,6 +63,7 @@ impl PartialSchema for PhysicalAssetStatus {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl ToSchema for PhysicalAssetStatus {}
 
 impl rusqlite::types::FromSql for PhysicalAssetStatus {
@@ -114,7 +118,8 @@ impl FromRow for AssetRecord {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct PhysicalAsset {
     pub id: String,
     pub name: String,
@@ -137,7 +142,8 @@ pub struct PhysicalAsset {
     pub native_currency: String,
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct PhysicalAssetInput {
     pub name: String,
     pub purchase_date: Option<String>,
@@ -148,7 +154,8 @@ pub struct PhysicalAssetInput {
     pub initial_valuation_date: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct PhysicalAssetUpdateInput {
     pub name: String,
     pub purchase_date: Option<String>,
@@ -156,21 +163,24 @@ pub struct PhysicalAssetUpdateInput {
     pub purchase_currency_code: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct PhysicalAssetValuationInput {
     pub amount_cents: Option<i64>,
     pub currency_code: Option<String>,
     pub valuation_date: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct PhysicalAssetDisposeInput {
     pub disposal_date: Option<String>,
     pub disposal_price_cents: Option<i64>,
     pub disposal_currency_code: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct PhysicalAssetList {
     pub assets: Vec<PhysicalAsset>,
     pub holding_total_native_cents: i64,

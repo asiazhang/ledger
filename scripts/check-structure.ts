@@ -1359,6 +1359,66 @@ function checkCrateBoundaries(backendDir: string): string[] {
           "移除该依赖即变红",
       );
     }
+    if (declaredProductionDependencyNames(memberManifest).includes("tower-http")) {
+      problems.push(
+        `✗ 移动端能力裁剪守门：域侧成员 ${crateDir} 生产依赖直接声明 tower-http\n` +
+          "    tower-http 只许壳层 api-server 按需启用（ADR-0163），移除该依赖即变红",
+      );
+    }
+    const depsSection = manifestSection(memberManifest, "dependencies") ?? "";
+    const utoipaLine = depsSection.split("\n").find((l) => /^\s*utoipa\s*=/.test(l));
+    if (utoipaLine !== undefined) {
+      if (!utoipaLine.includes("optional = true")) {
+        problems.push(
+          `✗ 移动端能力裁剪守门：${crateDir} 的 utoipa 依赖未声明 optional = true\n` +
+            `    ${utoipaLine.trim()}\n` +
+            "    非 optional 会无条件编入移动端（ADR-0163），改为 optional 并挂 openapi feature",
+        );
+      }
+      if (utoipaLine.includes("axum_extras")) {
+        problems.push(
+          `✗ 移动端能力裁剪守门：${crateDir} 的 utoipa 不得启用 axum_extras\n` +
+            `    ${utoipaLine.trim()}\n` +
+            "    域 crate 仅使用 ToSchema / openapi builder（ADR-0163），移除 axum_extras",
+        );
+      }
+      const openapiLine = manifestSection(memberManifest, "features")
+        ?.split("\n")
+        .find((l) => /^\s*openapi\s*=/.test(l));
+      if (openapiLine === undefined || !openapiLine.includes("dep:utoipa")) {
+        problems.push(
+          `✗ 移动端能力裁剪守门：${crateDir} [features] 缺 \`openapi = ["dep:utoipa"]\`（ADR-0163）`,
+        );
+      }
+      if (defaultFeaturesInclude(memberManifest, "openapi")) {
+        problems.push(
+          `✗ 移动端能力裁剪守门：${crateDir} [features] default 不得包含 openapi（ADR-0163）`,
+        );
+      }
+    }
+  }
+
+  const appCoreManifestPath = join(backendDir, "crates", "app-core", "Cargo.toml");
+  if (existsSync(appCoreManifestPath)) {
+    const appCoreManifest = readFileSync(appCoreManifestPath, "utf8");
+    const appCoreDeps = manifestSection(appCoreManifest, "dependencies") ?? "";
+    for (const dep of ["utoipa", "axum", "tower-http"]) {
+      const depLine = appCoreDeps.split("\n").find((l) => new RegExp(`^\\s*${dep}\\s*=`).test(l));
+      if (depLine !== undefined && !depLine.includes("optional = true")) {
+        problems.push(
+          `✗ 移动端能力裁剪守门：ledger-app-core 的 ${dep} 未声明 optional = true\n` +
+            `    ${depLine.trim()}\n` +
+            "    默认 feature 须保持零 utoipa/axum/tower-http（ADR-0163）",
+        );
+      }
+    }
+    for (const feat of ["api-server", "local-agent"]) {
+      if (defaultFeaturesInclude(appCoreManifest, feat)) {
+        problems.push(
+          `✗ 移动端能力裁剪守门：ledger-app-core [features] default 不得包含 ${feat}（ADR-0163）`,
+        );
+      }
+    }
   }
 
   problems.push(...checkReleaseAuxBinFeatureGate(backendDir, rootManifest));
@@ -1883,6 +1943,7 @@ function main(): void {
       `· 当期入口调用方闭集 ${CONVERT_CURRENT_CALLERS.length} 成员全在册（白名单外即红，ADR-0011 / #1692）` +
       `· test_utils 生产编译门（cfg 门 + 生产依赖不启用 test-utils，#1132）` +
       `· http 投影 feature 门（axum optional + impl cfg 门 + default 不含 http + 域侧不启用，#1133）` +
+      `· 移动端能力裁剪守门（域 crate utoipa optional 无 axum_extras + app-core 默认零 utoipa/axum/tower-http，ADR-0163）` +
       `· 发布包辅助二进制 feature 门（根包非主 bin 须声明非默认 required-features，#2228）` +
       `· EXT_CRATES ${EXT_CRATES.length} 个（外部 crate 路径存在性、包名与层级，SHELL 须 path 依赖 backend/，不入 backend workspace，#2731）`,
   );

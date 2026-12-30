@@ -1,6 +1,8 @@
 use rusqlite::types::{FromSql, FromSqlError, ToSql, ToSqlOutput, ValueRef};
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::openapi::{ObjectBuilder, RefOr, Schema, Type};
+#[cfg(feature = "openapi")]
 use utoipa::{PartialSchema, ToSchema};
 
 use ledger_infra::closed_set::closed_set;
@@ -39,6 +41,7 @@ impl<'de> Deserialize<'de> for Market {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl PartialSchema for Market {
     fn schema() -> RefOr<Schema> {
         RefOr::T(Schema::Object(
@@ -53,6 +56,7 @@ impl PartialSchema for Market {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl ToSchema for Market {}
 
 impl ToSql for Market {

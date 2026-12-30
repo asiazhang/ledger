@@ -1,6 +1,8 @@
 use ledger_infra::db::query::FromRow;
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::openapi::{ObjectBuilder, RefOr, Schema, Type};
+#[cfg(feature = "openapi")]
 use utoipa::{PartialSchema, ToSchema};
 
 macro_rules! domain_enum {
@@ -44,6 +46,7 @@ macro_rules! domain_enum {
             }
         }
 
+        #[cfg(feature = "openapi")]
         impl PartialSchema for $name {
             fn schema() -> RefOr<Schema> {
                 RefOr::T(Schema::Object(
@@ -56,6 +59,7 @@ macro_rules! domain_enum {
             }
         }
 
+        #[cfg(feature = "openapi")]
         impl ToSchema for $name {}
 
         impl rusqlite::types::FromSql for $name {
@@ -109,7 +113,8 @@ domain_enum!(
     (ReducePayment, "reduce_payment")
 );
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct Loan {
     pub id: String,
     pub name: String,
@@ -154,7 +159,8 @@ impl FromRow for Loan {
     }
 }
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct LoanOccurrence {
     pub id: String,
     pub loan_id: String,
@@ -252,7 +258,8 @@ pub struct CreateLoanPreview {
     pub periods: i64,
 }
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct LoanRateChange {
     pub id: String,
     pub loan_id: String,
@@ -283,7 +290,8 @@ impl FromRow for LoanRateChange {
     }
 }
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct LoanPrepayment {
     pub id: String,
     pub loan_id: String,

@@ -23,6 +23,7 @@ import {
 import {
   FIRST_VIEW,
   LAST_VIEW,
+  PENULTIMATE_VIEW,
   sidebarContainment,
   sidebarGroups,
   type ContainableViewName,
@@ -273,6 +274,9 @@ export function MobileShell() {
               </Each>
 
               <View class="gap-1 pt-2 border-t border-border/60">
+                <If when={!isDesktopOnlyRoute(PENULTIMATE_VIEW)}>
+                  <DrawerNavItem name={PENULTIMATE_VIEW} onSelect={selectRoute} />
+                </If>
                 <DrawerNavItem name={LAST_VIEW} onSelect={selectRoute} />
               </View>
             </View>

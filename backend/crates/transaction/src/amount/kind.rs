@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::openapi::{ObjectBuilder, RefOr, Schema, Type};
+#[cfg(feature = "openapi")]
 use utoipa::{PartialSchema, ToSchema};
 
 use ledger_infra::closed_set::closed_set;
@@ -28,6 +30,7 @@ impl rusqlite::types::FromSql for TransactionKind {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl PartialSchema for TransactionKind {
     fn schema() -> RefOr<Schema> {
         RefOr::T(Schema::Object(
@@ -42,6 +45,7 @@ impl PartialSchema for TransactionKind {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl ToSchema for TransactionKind {}
 
 impl Serialize for TransactionKind {

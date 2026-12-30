@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "openapi")]
 use utoipa::openapi::RefOr;
+#[cfg(feature = "openapi")]
 use utoipa::openapi::schema::{ObjectBuilder, Schema, Type};
+#[cfg(feature = "openapi")]
 use utoipa::{PartialSchema, ToSchema};
 
 use ledger_infra::db::query::FromRow;
@@ -47,6 +50,7 @@ impl<'de> Deserialize<'de> for ItemStatus {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl PartialSchema for ItemStatus {
     fn schema() -> RefOr<Schema> {
         RefOr::T(Schema::Object(
@@ -59,6 +63,7 @@ impl PartialSchema for ItemStatus {
     }
 }
 
+#[cfg(feature = "openapi")]
 impl ToSchema for ItemStatus {}
 
 impl rusqlite::types::FromSql for ItemStatus {
@@ -68,7 +73,8 @@ impl rusqlite::types::FromSql for ItemStatus {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct Item {
     pub id: String,
     pub name: String,
@@ -111,7 +117,8 @@ impl FromRow for Item {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct ItemInput {
     pub name: String,
     pub purchase_date: String,
@@ -121,13 +128,15 @@ pub struct ItemInput {
     pub purchase_transaction_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct ItemDisposeInput {
     pub disposal_date: String,
     pub residual_value_cents: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct ItemWithDailyCost {
     #[serde(flatten)]
     pub item: Item,
@@ -155,7 +164,8 @@ impl FromRow for ItemSourceDisplay {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct ItemDailyCost {
     pub used_days: i64,
     pub numerator_cents: i64,
