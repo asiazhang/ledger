@@ -400,3 +400,273 @@ test("narrow desktop window keeps ai route reachable instead of blocking by widt
   await app.waitFor("id:mobile-nav-drawer");
   expect(app.shows("id:mobile-nav-item-ai")).toBe(true);
 });
+
+test("toolbars, tabs, pagination bars, and InfoTip stay within 360x780 and 600x900 viewports in English", async () => {
+  resetAllState();
+  const base = createMobileMockModules();
+  const sampleLoan = {
+    id: "l1",
+    name: "Very Long Mortgage Loan Name For Narrow Viewport Testing",
+    debt_account_id: "a1",
+    default_payment_account_id: "a2",
+    interest_category_id: "c1",
+    repayment_method: "equal_payment",
+    initial_principal_cents: 100_000_000,
+    annual_rate_bps: 380,
+    total_periods: 360,
+    repayment_day: 15,
+    first_repayment_date: "2026-01-15",
+    status: "active",
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    version: 1,
+    device_id: "test",
+    is_deleted: false,
+  };
+  const modules = {
+    "ledger-native": {
+      ...base.modules["ledger-native"],
+      "LedgerLoan.listLoans": async () => [
+        {
+          loan: sampleLoan,
+          current_annual_rate_bps: 380,
+          remaining_principal_cents: 95_000_000,
+          next_due_date: "2027-01-15",
+          next_planned_payment_cents: 465_000,
+          paid_principal_cents: 5_000_000,
+          paid_interest_cents: 3_000_000,
+          has_anomaly: true,
+        },
+      ],
+      "LedgerLoan.getLoan": async () => ({
+        loan: sampleLoan,
+        current_annual_rate_bps: 380,
+        occurrences: [],
+        rate_changes: [],
+        prepayments: [],
+        reconciliation: {
+          anomalous_occurrences: [],
+          anomalous_prepayments: [],
+          debt_balance_cents: -95_000_000,
+          pending_principal_cents: 95_000_000,
+          balance_deviation_cents: 0,
+          balance_deviates: false,
+        },
+        remaining_principal_cents: 95_000_000,
+      }),
+      "LedgerCrossBook.crossBookInvestmentSummary": async () => ({
+        target_currency: "CNY",
+        converted: true,
+        market_value_cents: 15_000_000,
+        unrealized_pnl_cents: 1_000_000,
+        cumulative_pnl_cents: 1_500_000,
+        investable_assets_cents: 20_000_000,
+        books: [
+          {
+            id: "b1",
+            name: "Primary Household Long Term Investment Portfolio Book Name",
+            status: "included",
+          },
+        ],
+      }),
+      "LedgerPension.getPensionProfile": async () => ({
+        profile: null,
+        recent_monthly_income_reference_cents: 1_500_000,
+        recent_monthly_expense_reference_cents: 800_000,
+      }),
+      "LedgerPension.estimatePension": async () => null,
+      "LedgerTransactions.searchTransactions": async () => ({
+        items: [],
+        total: 0,
+        summary: {
+          income_net_cents: 0,
+          expense_net_cents: 0,
+          transfer_cents: 0,
+          buy_cents: 0,
+          sell_cents: 0,
+        },
+      }),
+    },
+  };
+
+  const assertFitsViewport = (id: string, maxWidth: number) => {
+    const rect = app.layout(`id:${id}`);
+    expect(rect).not.toBeNull();
+    expect(rect!.x + rect!.width).toBeLessThanOrEqual(maxWidth + 0.5);
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "en",
+    clock: {},
+    platform: "linux",
+    width: 360,
+    height: 780,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("dashboard"),
+      locale_setting: JSON.stringify("en"),
+    },
+    modules,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:net-worth-info");
+  await app.press("id:net-worth-info");
+  await app.waitFor("id:infotip-content-net-worth");
+  assertFitsViewport("infotip-content-net-worth", 360);
+  await app.keyboard.press("escape");
+
+  await app.press("id:mobile-menu-btn");
+  await app.waitFor("id:mobile-nav-item-search");
+  await app.press("id:mobile-nav-item-search");
+  await app.waitFor("id:view-search");
+  expect(app.texts("id:search-prev-page").join(" ")).not.toContain("[");
+  expect(app.texts("id:search-next-page").join(" ")).not.toContain("]");
+  assertFitsViewport("search-prev-page", 360);
+  assertFitsViewport("search-next-page", 360);
+  assertFitsViewport("search-total-indicator", 360);
+
+  await app.setViewport(600, 900);
+  await app.waitUntil(() => (app.layout("id:view-search")?.width ?? 0) >= 500);
+  assertFitsViewport("search-total-indicator", 600);
+
+  await app.setViewport(1200, 760);
+  await app.waitFor("id:desktop-shell");
+  await app.waitUntil(() => app.texts("id:search-prev-page").join(" ").includes("["));
+  expect(app.texts("id:search-next-page").join(" ")).toContain("]");
+
+  await app.setViewport(360, 780);
+  await app.waitFor("id:mobile-shell");
+
+  await app.press("id:mobile-menu-btn");
+  await app.waitFor("id:mobile-nav-item-subscriptions");
+  await app.press("id:mobile-nav-item-subscriptions");
+  await app.waitFor("id:group-more-view-bookkeeping");
+  assertFitsViewport("group-more-view-bookkeeping", 360);
+  await app.waitFor("id:scheduled-view-subscriptions");
+  assertFitsViewport("scheduled-create-btn", 360);
+
+  await app.press("id:more-tab-loans");
+  await app.waitFor("id:loans-view");
+  await app.waitFor("id:loan-card-l1");
+  assertFitsViewport("loan-create-open", 360);
+  assertFitsViewport("loan-card-l1", 360);
+  assertFitsViewport("loan-open-l1", 360);
+
+  await app.press("id:loan-open-l1");
+  await app.waitFor("id:loan-detail-view");
+  assertFitsViewport("loan-detail-view", 360);
+  assertFitsViewport("loan-back-btn", 360);
+
+  await app.setViewport(600, 900);
+  await app.waitUntil(() => (app.layout("id:loan-detail-view")?.width ?? 0) >= 500);
+  assertFitsViewport("loan-detail-view", 600);
+});
+
+test("pension setup, cross-book summary, and category manager fit within 360x780 and 600x900", async () => {
+  resetAllState();
+  const base = createMobileMockModules();
+  const modules = {
+    "ledger-native": {
+      ...base.modules["ledger-native"],
+      "LedgerCrossBook.crossBookInvestmentSummary": async () => ({
+        target_currency: "CNY",
+        converted: true,
+        market_value_cents: 15_000_000,
+        unrealized_pnl_cents: 1_000_000,
+        cumulative_pnl_cents: 1_500_000,
+        investable_assets_cents: 20_000_000,
+        books: [
+          {
+            id: "b1",
+            name: "Primary Household Long Term Investment Portfolio Book Name",
+            status: "included",
+          },
+        ],
+      }),
+      "LedgerPension.getPensionProfile": async () => ({
+        profile: null,
+        recent_monthly_income_reference_cents: 1_500_000,
+        recent_monthly_expense_reference_cents: 800_000,
+      }),
+      "LedgerPension.estimatePension": async () => null,
+    },
+  };
+
+  const assertFits = (app: Awaited<ReturnType<typeof open>>, id: string, maxWidth: number) => {
+    const rect = app.layout(`id:${id}`);
+    expect(rect).not.toBeNull();
+    expect(rect!.x + rect!.width).toBeLessThanOrEqual(maxWidth + 0.5);
+  };
+
+  const pensionApp = await open("../App.tsx", {
+    locale: "en",
+    clock: {},
+    platform: "linux",
+    width: 360,
+    height: 780,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("pensionSetup"),
+      locale_setting: JSON.stringify("en"),
+    },
+    modules,
+  });
+  await pensionApp.waitFor("id:pension-setup-wizard");
+  assertFits(pensionApp, "pension-setup-wizard", 360);
+  assertFits(pensionApp, "pension-wizard-back", 360);
+  assertFits(pensionApp, "pension-methodology-btn", 360);
+  await pensionApp.setViewport(600, 900);
+  await pensionApp.waitUntil(
+    () => (pensionApp.layout("id:pension-setup-wizard")?.width ?? 0) >= 500,
+  );
+  assertFits(pensionApp, "pension-setup-wizard", 600);
+
+  resetAllState();
+  const crossBookApp = await open("../App.tsx", {
+    locale: "en",
+    clock: {},
+    platform: "linux",
+    width: 360,
+    height: 780,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("cross-book-summary"),
+      locale_setting: JSON.stringify("en"),
+    },
+    modules,
+  });
+  await crossBookApp.waitFor("id:cross-book-books-card");
+  await crossBookApp.waitFor("id:summary-book-b1");
+  assertFits(crossBookApp, "cross-book-books-card", 360);
+  assertFits(crossBookApp, "cross-book-refresh", 360);
+  assertFits(crossBookApp, "summary-book-b1", 360);
+  await crossBookApp.setViewport(600, 900);
+  await crossBookApp.waitUntil(
+    () => (crossBookApp.layout("id:cross-book-books-card")?.width ?? 0) >= 500,
+  );
+  assertFits(crossBookApp, "cross-book-books-card", 600);
+  assertFits(crossBookApp, "summary-book-b1", 600);
+
+  resetAllState();
+  const settingsApp = await open("../App.tsx", {
+    locale: "en",
+    clock: {},
+    platform: "linux",
+    width: 360,
+    height: 780,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("settings"),
+      locale_setting: JSON.stringify("en"),
+    },
+    modules,
+  });
+  await settingsApp.waitFor("id:settings-view");
+  await settingsApp.press("id:settings-tab-categories");
+  await settingsApp.waitFor("id:category-search-input");
+  assertFits(settingsApp, "category-search-input", 360);
+  await settingsApp.setViewport(600, 900);
+  await settingsApp.waitUntil(() => (settingsApp.layout("id:category-manager")?.width ?? 0) >= 500);
+  assertFits(settingsApp, "category-search-input", 600);
+});

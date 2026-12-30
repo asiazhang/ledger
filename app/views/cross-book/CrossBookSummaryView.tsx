@@ -160,16 +160,20 @@ export function CrossBookSummaryView() {
                 </Text>
               }
               extra={
-                <View class="flex-row items-center gap-2">
-                  <Text class="text-[12px] text-muted-foreground">{currencyNote()}</Text>
+                <View class="flex-row flex-wrap items-center gap-2 min-w-0 max-w-full">
+                  <Text class="text-[12px] text-muted-foreground min-w-0 flex-1">
+                    {currencyNote()}
+                  </Text>
                   <Button
                     testID="cross-book-refresh"
-                    class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+                    class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent shrink-0 items-center justify-center"
                     onPress={() => {
                       void load();
                     }}
                   >
-                    <Text class="text-[11px] text-secondary-foreground">{t("common.retry")}</Text>
+                    <Text class="text-[11px] text-secondary-foreground whitespace-nowrap">
+                      {t("common.retry")}
+                    </Text>
                   </Button>
                 </View>
               }
@@ -182,27 +186,29 @@ export function CrossBookSummaryView() {
                     return (
                       <View
                         testID={`summary-book-${book.id}`}
-                        class="flex-row items-center justify-between gap-2 py-2 border-b border-border/40"
+                        class="flex-row flex-wrap items-center justify-between gap-2 py-2 border-b border-border/40 min-w-0"
                       >
-                        <View class="flex-row items-center gap-2">
-                          <Text class="text-[13px] font-medium text-foreground">{book.name}</Text>
+                        <View class="flex-row items-center gap-2 flex-1 min-w-0">
+                          <Text class="text-[13px] font-medium text-foreground min-w-0 truncate">
+                            {book.name}
+                          </Text>
                           <If when={included}>
-                            <View class="px-2 h-5 rounded-full bg-primary/12 border border-primary/30 justify-center">
-                              <Text class="text-[11px] text-primary">
+                            <View class="px-2 h-5 rounded-full bg-primary/12 border border-primary/30 shrink-0 justify-center">
+                              <Text class="text-[11px] text-primary whitespace-nowrap">
                                 {t("crossBook.activeTag")}
                               </Text>
                             </View>
                           </If>
                         </View>
                         <View
-                          class={`px-2.5 h-5 rounded-full border justify-center ${
+                          class={`px-2.5 h-5 rounded-full border shrink-0 justify-center ${
                             included
                               ? "bg-success/12 border-success/30"
                               : "bg-warning/12 border-warning/30"
                           }`}
                         >
                           <Text
-                            class={`text-[11px] font-medium ${
+                            class={`text-[11px] font-medium whitespace-nowrap ${
                               included ? "text-success" : "text-warning"
                             }`}
                           >

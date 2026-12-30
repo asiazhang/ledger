@@ -25,6 +25,7 @@ import {
   merchantById,
   referenceVersion,
 } from "../../state/referenceStore";
+import { showShortcutHints } from "../../state/responsive";
 import { currentRoute, navigate } from "../../state/router";
 import { onPaginationShortcut } from "../../state/shortcuts";
 import { TransactionDetailModal } from "../transaction/TransactionDetailModal";
@@ -263,7 +264,7 @@ export function SearchView(props: { debounceMs?: number }) {
     <View testID="view-search" class="flex-1 min-h-0 gap-2.5 pb-3">
       <View class="rounded-[12px] border border-border bg-card p-3.5 gap-2.5">
         <View class="flex-row flex-wrap items-center gap-2">
-          <View class="flex-1 min-w-[260px] flex-row items-center h-9 rounded-[6px] border border-border/80 bg-background px-2.5 gap-1.5 focus-within:border-primary/70">
+          <View class="flex-1 min-w-[180px] flex-row items-center h-9 rounded-[6px] border border-border/80 bg-background px-2.5 gap-1.5 focus-within:border-primary/70">
             <Input
               testID="search-keyword-input"
               value={searchKeyword()}
@@ -482,8 +483,8 @@ export function SearchView(props: { debounceMs?: number }) {
           }
         />
 
-        <View class="px-3.5 py-2 border-t border-border/70 bg-background/50 flex-row items-center justify-between gap-2">
-          <View class="flex-row items-center gap-2">
+        <View class="px-3.5 py-2 border-t border-border/70 bg-background/50 flex-row flex-wrap items-center justify-between gap-2">
+          <View class="flex-row flex-wrap items-center gap-2">
             <Button
               testID="search-prev-page"
               disabled={searchPage() <= 1}
@@ -493,7 +494,9 @@ export function SearchView(props: { debounceMs?: number }) {
                 void executeSearch(true);
               }}
             >
-              <Text class="text-[11px] text-foreground whitespace-nowrap">上一页 [</Text>
+              <Text class="text-[11px] text-foreground whitespace-nowrap">
+                {showShortcutHints() ? "上一页 [" : "上一页"}
+              </Text>
             </Button>
             <Text
               testID="search-page-indicator"
@@ -510,7 +513,9 @@ export function SearchView(props: { debounceMs?: number }) {
                 void executeSearch(true);
               }}
             >
-              <Text class="text-[11px] text-foreground whitespace-nowrap">下一页 ]</Text>
+              <Text class="text-[11px] text-foreground whitespace-nowrap">
+                {showShortcutHints() ? "下一页 ]" : "下一页"}
+              </Text>
             </Button>
           </View>
           <Text testID="search-total-indicator" class="text-[11px] text-muted-foreground">
