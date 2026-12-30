@@ -6,6 +6,7 @@ import { AppDialog, Field, ModalCard } from "../../components";
 import { formatAmount } from "../../money";
 import { pickFolder, reportAppError } from "../../state/desktop";
 import { accountById, baseCurrency, currencyByCode } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import { t } from "nsh/i18n";
 
 export function SettingsLocationSection() {
@@ -342,30 +343,70 @@ export function SettingsRepairSection() {
                   testID="settings-audit-drift-table"
                   class="rounded-[8px] border border-border overflow-hidden"
                 >
-                  <View class="flex-row items-center bg-muted/60 px-3 py-2 border-b border-border gap-2">
-                    <Text class="flex-1 text-[11px] font-medium text-muted-foreground">
-                      {t("settings.data.balanceCache.columns.account")}
-                    </Text>
-                    <Text class="w-[140px] text-right text-[11px] font-medium text-muted-foreground">
-                      {t("settings.data.balanceCache.columns.cached")}
-                    </Text>
-                    <Text class="w-[140px] text-right text-[11px] font-medium text-muted-foreground">
-                      {t("settings.data.balanceCache.columns.actual")}
-                    </Text>
-                  </View>
-                  <Each of={auditResult()?.drifts ?? []} key={(d) => d.account_id}>
-                    {(d) => (
-                      <View class="flex-row items-center px-3 py-2 border-b border-border/60 gap-2">
-                        <Text class="flex-1 text-[12px] text-foreground">{d().account_name}</Text>
-                        <Text class="w-[140px] text-right text-[12px] tabular-nums text-muted-foreground">
-                          {formatAuditCents(d().account_id, d().cached_cents)}
-                        </Text>
-                        <Text class="w-[140px] text-right text-[12px] tabular-nums font-medium text-foreground">
-                          {formatAuditCents(d().account_id, d().actual_cents)}
-                        </Text>
+                  <If
+                    when={isPhoneTier()}
+                    else={
+                      <View>
+                        <View
+                          testID="settings-audit-drift-header"
+                          class="flex-row items-center bg-muted/60 px-3 py-2 border-b border-border gap-2"
+                        >
+                          <Text class="flex-1 min-w-0 text-[11px] font-medium text-muted-foreground truncate">
+                            {t("settings.data.balanceCache.columns.account")}
+                          </Text>
+                          <Text class="w-[136px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
+                            {t("settings.data.balanceCache.columns.cached")}
+                          </Text>
+                          <Text class="w-[136px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
+                            {t("settings.data.balanceCache.columns.actual")}
+                          </Text>
+                        </View>
+                        <Each of={auditResult()?.drifts ?? []} key={(d) => d.account_id}>
+                          {(d) => (
+                            <View class="flex-row items-center px-3 py-2 border-b border-border/60 gap-2">
+                              <Text class="flex-1 min-w-0 text-[12px] text-foreground truncate">
+                                {d().account_name}
+                              </Text>
+                              <Text class="w-[136px] shrink-0 text-right text-[12px] tabular-nums text-muted-foreground">
+                                {formatAuditCents(d().account_id, d().cached_cents)}
+                              </Text>
+                              <Text class="w-[136px] shrink-0 text-right text-[12px] tabular-nums font-medium text-foreground">
+                                {formatAuditCents(d().account_id, d().actual_cents)}
+                              </Text>
+                            </View>
+                          )}
+                        </Each>
                       </View>
-                    )}
-                  </Each>
+                    }
+                  >
+                    <Each of={auditResult()?.drifts ?? []} key={(d) => d.account_id}>
+                      {(d) => (
+                        <View class="px-3 py-2.5 border-b border-border/60 gap-1.5">
+                          <Text class="text-[13px] font-medium text-foreground">
+                            {d().account_name}
+                          </Text>
+                          <View class="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1 min-w-0">
+                            <View class="flex-row items-center gap-1 min-w-0">
+                              <Text class="text-[11px] text-muted-foreground shrink-0">
+                                {t("settings.data.balanceCache.columns.cached")}
+                              </Text>
+                              <Text class="text-[12px] tabular-nums text-muted-foreground">
+                                {formatAuditCents(d().account_id, d().cached_cents)}
+                              </Text>
+                            </View>
+                            <View class="flex-row items-center gap-1 min-w-0">
+                              <Text class="text-[11px] text-muted-foreground shrink-0">
+                                {t("settings.data.balanceCache.columns.actual")}
+                              </Text>
+                              <Text class="text-[12px] tabular-nums font-medium text-foreground">
+                                {formatAuditCents(d().account_id, d().actual_cents)}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+                      )}
+                    </Each>
+                  </If>
                 </View>
               </View>
             }

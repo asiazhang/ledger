@@ -270,54 +270,96 @@ export function SpendingRhythmPanel(props: {
               </View>
             </View>
 
-            <View testID="top-expense-table" class="gap-1">
-              <View class="flex-row items-center px-2 py-1.5 border-b border-border gap-3">
-                <Text class="w-[96px] text-[11px] font-medium text-muted-foreground">
-                  {t("reports.rhythm.columns.date")}
-                </Text>
-                <Text class="w-[120px] text-[11px] font-medium text-muted-foreground">
-                  {t("reports.rhythm.columns.category")}
-                </Text>
-                <Text class="w-[130px] text-[11px] font-medium text-muted-foreground">
-                  {t("reports.rhythm.columns.merchant")}
-                </Text>
-                <Text class="flex-1 text-[11px] font-medium text-muted-foreground">
-                  {t("reports.rhythm.columns.note")}
-                </Text>
-                <Text class="w-[100px] text-right text-[11px] font-medium text-muted-foreground">
-                  {t("reports.rhythm.columns.amount")}
-                </Text>
-              </View>
-              <Each of={props.report().top_expenses} key={(r) => r.transaction_id}>
-                {(row) => (
-                  <Button
-                    testID={`top-expense-row-${row().transaction_id}`}
-                    class="flex-row items-center px-2 py-2 rounded-[8px] hover:bg-accent gap-3"
-                    onPress={() => {
-                      props.onDrilldown(row());
-                    }}
-                  >
-                    <Text class="w-[96px] text-[12px] text-muted-foreground tabular-nums">
-                      {row().date}
-                    </Text>
-                    <Text class="w-[120px] text-[12px] text-foreground truncate">
-                      {row().category_name}
-                    </Text>
-                    <Text class="w-[130px] text-[12px] text-muted-foreground truncate">
-                      {row().merchant_name ?? "—"}
-                    </Text>
-                    <Text class="flex-1 text-[12px] text-muted-foreground truncate">
-                      {row().note ?? "—"}
-                    </Text>
-                    <Text
-                      testID="top-expense-amount"
-                      class="w-[100px] text-right text-[12px] font-medium text-foreground tabular-nums"
+            <View testID="top-expense-table" class={isPhoneTier() ? "gap-2" : "gap-1"}>
+              <If
+                when={isPhoneTier()}
+                else={
+                  <View class="gap-1">
+                    <View
+                      testID="top-expense-table-header"
+                      class="flex-row items-center px-2 py-1.5 border-b border-border gap-2"
                     >
-                      {formatAmount(row().net_amount_cents, currency())}
-                    </Text>
-                  </Button>
-                )}
-              </Each>
+                      <Text class="w-[84px] shrink-0 text-[11px] font-medium text-muted-foreground">
+                        {t("reports.rhythm.columns.date")}
+                      </Text>
+                      <Text class="w-[88px] shrink-0 text-[11px] font-medium text-muted-foreground truncate">
+                        {t("reports.rhythm.columns.category")}
+                      </Text>
+                      <Text class="w-[88px] shrink-0 text-[11px] font-medium text-muted-foreground truncate">
+                        {t("reports.rhythm.columns.merchant")}
+                      </Text>
+                      <Text class="flex-1 min-w-0 text-[11px] font-medium text-muted-foreground truncate">
+                        {t("reports.rhythm.columns.note")}
+                      </Text>
+                      <Text class="w-[88px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
+                        {t("reports.rhythm.columns.amount")}
+                      </Text>
+                    </View>
+                    <Each of={props.report().top_expenses} key={(r) => r.transaction_id}>
+                      {(row) => (
+                        <Button
+                          testID={`top-expense-row-${row().transaction_id}`}
+                          class="flex-row items-center px-2 py-2 rounded-[8px] hover:bg-accent gap-2"
+                          onPress={() => {
+                            props.onDrilldown(row());
+                          }}
+                        >
+                          <Text class="w-[84px] shrink-0 text-[12px] text-muted-foreground tabular-nums">
+                            {row().date}
+                          </Text>
+                          <Text class="w-[88px] shrink-0 text-[12px] text-foreground truncate text-left">
+                            {row().category_name}
+                          </Text>
+                          <Text class="w-[88px] shrink-0 text-[12px] text-muted-foreground truncate text-left">
+                            {row().merchant_name ?? "—"}
+                          </Text>
+                          <Text class="flex-1 min-w-0 text-[12px] text-muted-foreground truncate text-left">
+                            {row().note ?? "—"}
+                          </Text>
+                          <Text
+                            testID="top-expense-amount"
+                            class="w-[88px] shrink-0 text-right text-[12px] font-medium text-foreground tabular-nums"
+                          >
+                            {formatAmount(row().net_amount_cents, currency())}
+                          </Text>
+                        </Button>
+                      )}
+                    </Each>
+                  </View>
+                }
+              >
+                <Each of={props.report().top_expenses} key={(r) => r.transaction_id}>
+                  {(row) => (
+                    <Button
+                      testID={`top-expense-row-${row().transaction_id}`}
+                      class="w-full flex-col items-stretch gap-1 px-3 py-2.5 rounded-[8px] border border-border/70 bg-background/50 active:bg-accent"
+                      onPress={() => {
+                        props.onDrilldown(row());
+                      }}
+                    >
+                      <View class="flex-row items-center justify-between gap-2 min-w-0">
+                        <Text class="flex-1 min-w-0 text-[13px] font-medium text-foreground truncate text-left">
+                          {row().category_name}
+                        </Text>
+                        <Text
+                          testID="top-expense-amount"
+                          class="shrink-0 text-[13px] font-semibold text-foreground tabular-nums"
+                        >
+                          {formatAmount(row().net_amount_cents, currency())}
+                        </Text>
+                      </View>
+                      <View class="flex-row items-center justify-between gap-2 min-w-0">
+                        <Text class="flex-1 min-w-0 text-[11px] text-muted-foreground truncate text-left">
+                          {[row().merchant_name, row().note].filter(Boolean).join(" · ") || "—"}
+                        </Text>
+                        <Text class="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                          {row().date}
+                        </Text>
+                      </View>
+                    </Button>
+                  )}
+                </Each>
+              </If>
             </View>
           </View>
         </View>

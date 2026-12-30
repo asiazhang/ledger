@@ -220,77 +220,136 @@ export function FixedVsVariablePanel(props: {
                 </View>
               }
             >
-              <View testID="fixed-sources-table" class="gap-1">
-                <View class="flex-row items-center px-2 py-1.5 border-b border-border gap-3">
-                  <Text class="flex-1 text-[11px] font-medium text-muted-foreground">
-                    {t("reports.fixedVsVariable.columns.source")}
-                  </Text>
-                  <Text class="w-[100px] text-[11px] font-medium text-muted-foreground">
-                    {t("reports.fixedVsVariable.columns.category")}
-                  </Text>
-                  <Text class="w-[90px] text-right text-[11px] font-medium text-muted-foreground">
-                    {t("reports.fixedVsVariable.columns.gross")}
-                  </Text>
-                  <Text class="w-[90px] text-right text-[11px] font-medium text-muted-foreground">
-                    {t("reports.fixedVsVariable.columns.refund")}
-                  </Text>
-                  <Text class="w-[90px] text-right text-[11px] font-medium text-muted-foreground">
-                    {t("reports.fixedVsVariable.columns.net")}
-                  </Text>
-                  <Text class="w-[48px] text-right text-[11px] font-medium text-muted-foreground">
-                    {t("reports.fixedVsVariable.columns.count")}
-                  </Text>
-                </View>
-                <Each
-                  of={props.report().sources}
-                  key={(row) => `${row.source_kind}:${row.source_id}`}
-                >
-                  {(row) => (
-                    <Button
-                      testID={`fixed-source-row-${row().source_id}`}
-                      class="flex-row items-center px-2 py-2 rounded-[8px] hover:bg-accent gap-3"
-                      onPress={() => {
-                        props.onDrilldown(row());
-                      }}
-                    >
-                      <View class="flex-1 flex-row items-center gap-1.5 min-w-0">
-                        <View
-                          class={`px-1.5 py-0.5 rounded-[4px] ${sourceBadgeClass(row().source_kind)}`}
-                        >
-                          <Text class="text-[10px] font-medium">
-                            {t(`reports.fixedVsVariable.sourceKinds.${row().source_kind}`)}
-                          </Text>
-                        </View>
-                        <Text
-                          testID="fixed-source-name"
-                          class="text-[13px] text-foreground truncate"
-                        >
-                          {row().source_name}
+              <View testID="fixed-sources-table" class={isPhoneTier() ? "gap-2" : "gap-1"}>
+                <If
+                  when={isPhoneTier()}
+                  else={
+                    <View class="gap-1">
+                      <View
+                        testID="fixed-sources-header"
+                        class="flex-row items-center px-2 py-1.5 border-b border-border gap-2"
+                      >
+                        <Text class="flex-1 min-w-0 text-[11px] font-medium text-muted-foreground truncate">
+                          {t("reports.fixedVsVariable.columns.source")}
+                        </Text>
+                        <Text class="w-[72px] shrink-0 text-[11px] font-medium text-muted-foreground truncate">
+                          {t("reports.fixedVsVariable.columns.category")}
+                        </Text>
+                        <Text class="w-[80px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
+                          {t("reports.fixedVsVariable.columns.gross")}
+                        </Text>
+                        <Text class="w-[76px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
+                          {t("reports.fixedVsVariable.columns.refund")}
+                        </Text>
+                        <Text class="w-[80px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
+                          {t("reports.fixedVsVariable.columns.net")}
+                        </Text>
+                        <Text class="w-[36px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
+                          {t("reports.fixedVsVariable.columns.count")}
                         </Text>
                       </View>
-                      <Text class="w-[100px] text-[12px] text-muted-foreground truncate">
-                        {row().category_name}
-                      </Text>
-                      <Text class="w-[90px] text-right text-[12px] text-foreground tabular-nums">
-                        {formatAmount(row().gross_expense_cents, currency())}
-                      </Text>
-                      <Text class="w-[90px] text-right text-[12px] text-muted-foreground tabular-nums">
-                        {row().refund_cents > 0
-                          ? `-${formatAmount(row().refund_cents, currency())}`
-                          : "—"}
-                      </Text>
-                      <Text
-                        testID="fixed-source-net"
-                        class="w-[90px] text-right text-[12px] font-medium text-foreground tabular-nums"
+                      <Each
+                        of={props.report().sources}
+                        key={(row) => `${row.source_kind}:${row.source_id}`}
                       >
-                        {formatAmount(row().net_expense_cents, currency())}
-                      </Text>
-                      <Text class="w-[48px] text-right text-[12px] text-muted-foreground tabular-nums">
-                        {String(row().transaction_count)}
-                      </Text>
-                    </Button>
-                  )}
-                </Each>
+                        {(row) => (
+                          <Button
+                            testID={`fixed-source-row-${row().source_id}`}
+                            class="flex-row items-center px-2 py-2 rounded-[8px] hover:bg-accent gap-2"
+                            onPress={() => {
+                              props.onDrilldown(row());
+                            }}
+                          >
+                            <View class="flex-1 flex-row items-center gap-1.5 min-w-0">
+                              <View
+                                class={`shrink-0 px-1.5 py-0.5 rounded-[4px] ${sourceBadgeClass(row().source_kind)}`}
+                              >
+                                <Text class="text-[10px] font-medium">
+                                  {t(`reports.fixedVsVariable.sourceKinds.${row().source_kind}`)}
+                                </Text>
+                              </View>
+                              <Text
+                                testID="fixed-source-name"
+                                class="flex-1 min-w-0 text-[13px] text-foreground truncate text-left"
+                              >
+                                {row().source_name}
+                              </Text>
+                            </View>
+                            <Text class="w-[72px] shrink-0 text-[12px] text-muted-foreground truncate text-left">
+                              {row().category_name}
+                            </Text>
+                            <Text class="w-[80px] shrink-0 text-right text-[12px] text-foreground tabular-nums truncate">
+                              {formatAmount(row().gross_expense_cents, currency())}
+                            </Text>
+                            <Text class="w-[76px] shrink-0 text-right text-[12px] text-muted-foreground tabular-nums truncate">
+                              {row().refund_cents > 0
+                                ? `-${formatAmount(row().refund_cents, currency())}`
+                                : "—"}
+                            </Text>
+                            <Text
+                              testID="fixed-source-net"
+                              class="w-[80px] shrink-0 text-right text-[12px] font-medium text-foreground tabular-nums truncate"
+                            >
+                              {formatAmount(row().net_expense_cents, currency())}
+                            </Text>
+                            <Text class="w-[36px] shrink-0 text-right text-[12px] text-muted-foreground tabular-nums">
+                              {String(row().transaction_count)}
+                            </Text>
+                          </Button>
+                        )}
+                      </Each>
+                    </View>
+                  }
+                >
+                  <Each
+                    of={props.report().sources}
+                    key={(row) => `${row.source_kind}:${row.source_id}`}
+                  >
+                    {(row) => (
+                      <Button
+                        testID={`fixed-source-row-${row().source_id}`}
+                        class="w-full flex-col items-stretch gap-1.5 px-3 py-2.5 rounded-[8px] border border-border/70 bg-background/50 active:bg-accent"
+                        onPress={() => {
+                          props.onDrilldown(row());
+                        }}
+                      >
+                        <View class="flex-row items-center justify-between gap-2 min-w-0">
+                          <View class="flex-1 flex-row items-center gap-1.5 min-w-0">
+                            <View
+                              class={`shrink-0 px-1.5 py-0.5 rounded-[4px] ${sourceBadgeClass(row().source_kind)}`}
+                            >
+                              <Text class="text-[10px] font-medium">
+                                {t(`reports.fixedVsVariable.sourceKinds.${row().source_kind}`)}
+                              </Text>
+                            </View>
+                            <Text
+                              testID="fixed-source-name"
+                              class="flex-1 min-w-0 text-[13px] font-medium text-foreground truncate text-left"
+                            >
+                              {row().source_name}
+                            </Text>
+                          </View>
+                          <Text
+                            testID="fixed-source-net"
+                            class="shrink-0 text-[13px] font-semibold text-foreground tabular-nums"
+                          >
+                            {formatAmount(row().net_expense_cents, currency())}
+                          </Text>
+                        </View>
+                        <View class="flex-row flex-wrap items-center justify-between gap-x-2 gap-y-0.5 min-w-0">
+                          <Text class="min-w-0 text-[11px] text-muted-foreground truncate text-left">
+                            {`${row().category_name} · ${String(row().transaction_count)}`}
+                          </Text>
+                          <Text class="text-[11px] text-muted-foreground tabular-nums">
+                            {row().refund_cents > 0
+                              ? `${t("reports.fixedVsVariable.columns.gross")} ${formatAmount(row().gross_expense_cents, currency())} · ${t("reports.fixedVsVariable.columns.refund")} -${formatAmount(row().refund_cents, currency())}`
+                              : `${t("reports.fixedVsVariable.columns.gross")} ${formatAmount(row().gross_expense_cents, currency())}`}
+                          </Text>
+                        </View>
+                      </Button>
+                    )}
+                  </Each>
+                </If>
               </View>
             </If>
           </View>
