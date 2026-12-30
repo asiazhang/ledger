@@ -1,5 +1,5 @@
 import { effect, Scroll, signal, Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Button, Input, Tab, Tabs } from "nsh/base";
 import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import type { AgentProvider, ProviderStatus } from "../../types";
 import { t } from "nsh/i18n";
@@ -446,47 +446,54 @@ export function SettingsAiTab() {
       </View>
 
       <View class="gap-3">
-        <View testID="settings-ai-tool-list" class="flex-row flex-wrap items-center gap-1.5">
-          <Each of={orderedProviderStatuses()} key={(item) => item.provider}>
-            {(item) => {
-              const selected = () => activeProvider() === item().provider;
-              const enabled = () => providerConfigFor(item().provider)?.enabled ?? true;
-              return (
-                <Button
-                  testID={`settings-ai-tool-item-${item().provider}`}
-                  class={`h-8 rounded-[8px] px-3 flex-row items-center justify-center gap-2 border ${
-                    selected()
-                      ? "bg-primary/12 border-primary/40"
-                      : "border-border bg-card hover:bg-accent/60"
-                  }`}
-                  onPress={() => activeProvider.set(item().provider)}
-                >
-                  <View
-                    class={`w-2 h-2 rounded-full shrink-0 ${
-                      enabled() ? statusDotClass(item().availability) : "bg-muted-foreground/45"
+        <Scroll horizontal scrollbar={false} class="w-full min-w-0 border-b border-border">
+          <Tabs
+            testID="settings-ai-tool-list"
+            orientation="horizontal"
+            accessibilityLabel={t("settings.ai.title")}
+            class="flex-row items-center gap-1"
+            indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+          >
+            <Each of={orderedProviderStatuses()} key={(item) => item.provider}>
+              {(item) => {
+                const selected = () => activeProvider() === item().provider;
+                const enabled = () => providerConfigFor(item().provider)?.enabled ?? true;
+                return (
+                  <Tab
+                    testID={`settings-ai-tool-item-${item().provider}`}
+                    selected={selected()}
+                    class={`h-9 rounded-t-[6px] px-3 shrink-0 flex-row items-center justify-center gap-2 ${
+                      selected() ? "" : "hover:bg-accent/60"
                     }`}
-                  />
-                  <Text
-                    class={`text-[12.5px] whitespace-nowrap ${
-                      selected()
-                        ? "font-semibold text-foreground"
-                        : enabled()
-                          ? "text-foreground"
-                          : "text-muted-foreground"
-                    }`}
+                    onPress={() => activeProvider.set(item().provider)}
                   >
-                    {providerDisplayName(item().provider)}
-                  </Text>
-                  <If when={!enabled()}>
-                    <Text class="text-[10px] text-muted-foreground shrink-0">
-                      {t("settings.ai.disabledShort")}
+                    <View
+                      class={`w-2 h-2 rounded-full shrink-0 ${
+                        enabled() ? statusDotClass(item().availability) : "bg-muted-foreground/45"
+                      }`}
+                    />
+                    <Text
+                      class={`text-[12.5px] whitespace-nowrap ${
+                        selected()
+                          ? "font-semibold text-primary"
+                          : enabled()
+                            ? "text-muted-foreground"
+                            : "text-muted-foreground/70"
+                      }`}
+                    >
+                      {providerDisplayName(item().provider)}
                     </Text>
-                  </If>
-                </Button>
-              );
-            }}
-          </Each>
-        </View>
+                    <If when={!enabled()}>
+                      <Text class="text-[10px] text-muted-foreground shrink-0">
+                        {t("settings.ai.disabledShort")}
+                      </Text>
+                    </If>
+                  </Tab>
+                );
+              }}
+            </Each>
+          </Tabs>
+        </Scroll>
 
         <ToolDetailPanel provider={() => activeProvider()} />
       </View>

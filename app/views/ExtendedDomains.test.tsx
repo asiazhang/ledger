@@ -285,7 +285,10 @@ function createExtendedMock() {
       "LedgerSyncChannel.setSyncChannelConfig": async () => {
         throw { code: "sync-channel.endpoint-insecure", message: "必须使用 https" };
       },
-      "LedgerSync.syncExchangeRates": async () => ({ updated: 0 }),
+      "LedgerSync.syncExchangeRates": async () => ({
+        full_backfilled: false,
+        persist: { pairs: 0, points: 0, earliest: null, latest: null, manual_protected: 0 },
+      }),
     },
   };
 }

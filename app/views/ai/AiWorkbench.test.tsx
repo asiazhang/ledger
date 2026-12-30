@@ -952,9 +952,13 @@ test("settings ai tab manages tool enablement, custom path, refresh models, and 
   await app.waitFor("id:settings-tab-ai");
   await app.press("id:settings-tab-ai");
   await app.waitFor("id:settings-ai-tab");
+  expect(app.accessibility("id:settings-ai-tool-item-codex")?.role).toBe("tab");
+  expect(app.accessibility("id:settings-ai-tool-item-codex")?.selected).toBe(true);
 
   await app.press("id:settings-ai-tool-item-pi");
   await app.waitFor("id:ai-provider-guide-pi");
+  expect(app.accessibility("id:settings-ai-tool-item-pi")?.selected).toBe(true);
+  expect(app.accessibility("id:settings-ai-tool-item-codex")?.selected).toBe(false);
   await app.type("id:ai-provider-path-pi", "/opt/custom/pi");
   await app.press("id:ai-provider-save-pi");
   await app.waitUntil(() => mock.overrideCalls.length === 1);

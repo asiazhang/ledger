@@ -537,6 +537,8 @@
       "title": "同步汇率",
       "hint": "从欧洲央行同步当期与历史参考汇率（每日自动同步，也可手动触发）。参考汇率只用于折算展示，不改写原币金额。",
       "action": "立即同步",
+      "source": "数据来源：欧洲央行（ecb.europa.eu）",
+      "done": "汇率同步完成",
       "ok": "同步完成：%{points} 条汇率数据（覆盖 %{earliest} 至 %{latest}）",
       "stageFetching": "正在读取汇率文件…",
       "stagePersisting": "已解析 %{days} 天，正在写入…",

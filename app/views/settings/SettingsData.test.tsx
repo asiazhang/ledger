@@ -9,7 +9,7 @@ import { resetEncryptionGateState } from "../../state/encryptionGate";
 import { resetFeatureToggles } from "../../state/featureToggles";
 import { resetReferenceStore } from "../../state/referenceStore";
 import { resetRouter } from "../../state/router";
-import { normalizeSettingsTab } from "./SettingsView";
+import { normalizeSettingsTab, resolveFxSyncStatus } from "./SettingsView";
 import { resetShortcutState } from "../../state/shortcuts";
 import { resetSidebarOrder } from "../../state/sidebarOrder";
 import { resetStorageCache } from "../../state/storage";
@@ -965,12 +965,22 @@ test("settings sidebar replaces nested tabs, relocates controls, and preserves l
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-settings");
   await app.waitFor("id:settings-sidebar");
+  expect(app.accessibility("id:settings-tab-appearance")?.role).toBe("tab");
+  expect(app.accessibility("id:settings-tab-appearance")?.selected).toBe(true);
   expect(app.shows("id:settings-data-tab")).toBe(false);
   expect(app.shows("id:settings-books-card")).toBe(false);
   expect(app.shows("id:settings-theme-grid")).toBe(true);
+  const viewBox = app.layout("id:settings-view");
+  const gridBox = app.layout("id:settings-theme-grid");
+  expect(viewBox).not.toBeNull();
+  expect(gridBox).not.toBeNull();
+  expect(viewBox!.x + viewBox!.width - (gridBox!.x + gridBox!.width)).toBeLessThanOrEqual(20);
 
   await app.press("id:settings-tab-currency");
   await app.waitFor("id:settings-sync-fx-btn");
+  expect(app.texts("id:settings-sync-fx-source")[0]).toContain("ecb.europa.eu");
+  expect(app.accessibility("id:settings-tab-currency")?.selected).toBe(true);
+  expect(app.accessibility("id:settings-tab-appearance")?.selected).toBe(false);
 
   await app.press("id:settings-tab-features");
   await app.waitFor("id:settings-auto-exec-card");
@@ -1085,4 +1095,120 @@ test("balance cache drift table stacks cleanly at 360x780 and fits without overf
   await app.waitFor("id:settings-audit-drift-header");
   assertFitsViewport("settings-audit-drift-table", 600);
   assertFitsViewport("settings-audit-drift-header", 600);
+});
+
+test("currency tab shows ECB sync source and formats sync results instead of echoing button label", async () => {
+  resetAllState();
+  expect(
+    resolveFxSyncStatus({
+      full_backfilled: false,
+      persist: { pairs: 0, points: 0, earliest: null, latest: null, manual_protected: 0 },
+    }),
+  ).toEqual({
+    tone: "muted",
+    text: "无任何外币账户，无外币业务，无需同步。",
+  });
+  expect(
+    resolveFxSyncStatus({
+      full_backfilled: true,
+      persist: {
+        pairs: 2,
+        points: 120,
+        earliest: "2024-01-01",
+        latest: "2026-12-27",
+        manual_protected: 0,
+      },
+    }),
+  ).toEqual({
+    tone: "success",
+    text: "同步完成：120 条汇率数据（覆盖 2024-01-01 至 2026-12-27）",
+  });
+  expect(
+    resolveFxSyncStatus({
+      full_backfilled: false,
+      persist: { pairs: 1, points: 10, earliest: null, latest: null, manual_protected: 0 },
+    }),
+  ).toEqual({
+    tone: "success",
+    text: "汇率同步完成",
+  });
+
+  let mode: "ok" | "skip" | "error" = "ok";
+  let releaseOk: (() => void) | null = null;
+  const okGate = new Promise<void>((resolve) => {
+    releaseOk = resolve;
+  });
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: createBaseMock({
+      native: {
+        "LedgerSync.syncExchangeRates": async () => {
+          if (mode === "error") {
+            throw { code: "fx.sync-in-progress", message: "已有汇率同步在进行，请稍后再试" };
+          }
+          if (mode === "skip") {
+            return {
+              full_backfilled: false,
+              persist: { pairs: 0, points: 0, earliest: null, latest: null, manual_protected: 0 },
+            };
+          }
+          await okGate;
+          return {
+            full_backfilled: true,
+            persist: {
+              pairs: 2,
+              points: 120,
+              earliest: "2024-01-01",
+              latest: "2026-12-27",
+              manual_protected: 0,
+            },
+          };
+        },
+      },
+    }),
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-currency");
+  await app.waitFor("id:settings-sync-fx-source");
+  expect(app.texts("id:settings-sync-fx-source")[0]).toContain("欧洲央行");
+  expect(
+    app.shows(
+      "text:从欧洲央行同步当期与历史参考汇率（每日自动同步，也可手动触发）。参考汇率只用于折算展示，不改写原币金额。",
+    ),
+  ).toBe(true);
+  expect(app.shows("id:settings-sync-fx-spinner")).toBe(false);
+
+  await app.press("id:settings-sync-fx-btn");
+  await app.waitFor("id:settings-sync-fx-spinner");
+  expect(app.enabled("id:settings-sync-fx-btn")).toBe(false);
+  releaseOk!();
+  await app.waitFor("id:settings-sync-fx-status");
+  expect(app.shows("id:settings-sync-fx-spinner")).toBe(false);
+  expect(app.texts("id:settings-sync-fx-status")[0]).toBe(
+    "同步完成：120 条汇率数据（覆盖 2024-01-01 至 2026-12-27）",
+  );
+  expect(app.texts("id:settings-sync-fx-status")[0]).not.toBe("立即同步");
+  expect(app.shows("id:toast-success")).toBe(false);
+
+  mode = "skip";
+  await app.press("id:settings-sync-fx-btn");
+  await app.waitUntil(() =>
+    (app.texts("id:settings-sync-fx-status")[0] ?? "").includes("无任何外币账户"),
+  );
+  expect(app.shows("id:toast-success")).toBe(false);
+
+  mode = "error";
+  await app.press("id:settings-sync-fx-btn");
+  await app.waitUntil(() =>
+    (app.texts("id:settings-sync-fx-status")[0] ?? "").includes("已有汇率同步在进行"),
+  );
+  expect(app.shows("id:toast-error")).toBe(false);
 });
