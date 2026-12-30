@@ -35,7 +35,7 @@
 - **Rust 测试三层权威与前端测试**：域行为归域单测、壳行为归 API 集成测试、跨模块用户旅程归 e2e BDD；NSH UI 测试归 `nsh test`（仓根执行，入口在 `app/`），守门脚本测试归 `bun test scripts/`，BDD world 只保存跨步骤读写的状态（判据与接线证明见 ADR-0087）。
 - **全入口核对与同根因排查**：改动引入「所有入口都必须遵循」的约束时，用 `rg` 枚举全部调用点并逐一核对，交付报告附核对清单；修复缺陷后，用 `rg` 检索同一根因的其他实例并逐一核对。
 - **接线型验收判据**：拆票或补判据时，接线 / 时机 / 入口型 ticket 须含「删除即变红」负向条目（断言对准用户可观察结果，不对准线程或函数调用形状；本机 CI 不构建分支以源码扫描守门替代）；领域逻辑型不加。
-- **编译加速归口 kache**：依赖仓库根 `.kache.toml` 的 `preserve_incremental` 与共享 store，不另行配置 `RUSTC_WRAPPER`、`KACHE_DISABLED` 等环境变量方案。
+- **编译加速归口 huacnlee cargo fork（仅本机）**：本机以 fork 的共享构建目录承担跨 worktree 复用与增量保留；仓库不配置 kache 与编译加速 wrapper（`.kache.toml`、`KACHE_BASE_DIR` 已移除，CI 从未使用），未装 fork 的机器与 CI 走原版 cargo。
 - **`/implement` 工作流**：先在 GitHub 认领 issue（见 `docs/agents/issue-tracker.md`），再建独立 git worktree 并在其中完成编辑、验证与提交——编辑锚点一律取自 worktree 内读取，不复用主仓锚点；开工与提交前各在主仓跑一次 `git status --porcelain`，发现非预期脏改先停下报告；提交前通读完整 diff；推送分支并主动创建 PR（PR 为交付终点，不自行合并）；worktree 缺前端依赖时先运行 `pnpm install`。
 - **只读与研究纪律**：只读审查不修改、不提交；研究任务是否写入文档，以用户要求和对应 skill 为准。
 - **发布边界判断**：修改迁移、AI API 契约、数据模型或准备发布前，先判断当前提交相对最新 tag 的发布边界；无可用 tag 时先报告无法判断，不擅自当作已发布或未发布。已发布 AI API 契约与数据模型只增不改；已发布迁移的就地修改须在迁移文件头部注明对应 `CHANGELOG.md` 条目，并在 `CHANGELOG.md` 对应版本或 `Unreleased` 下增加 BREAKING 条目。

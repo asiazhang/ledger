@@ -55,7 +55,6 @@ export function bucketsForPath(path: string): GateBucket[] | null {
     return ["docs"];
   }
   if (
-    normalized === ".kache.toml" ||
     normalized === ".run-release.json" ||
     normalized.startsWith(".github/") ||
     normalized.startsWith(".cargo/")
