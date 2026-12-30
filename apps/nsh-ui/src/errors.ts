@@ -26,8 +26,11 @@ export function errorMessage(e: unknown): string {
     coded.params.forEach((value, index) => {
       params[String(index)] = value;
     });
-    const probe = tDynamic(key, { ...params, locale: "zh-Hans" });
-    if (probe !== `zh-Hans.${key}` && !probe.includes("%{")) {
+    const resolvedIn = (tag: string): boolean => {
+      const probe = tDynamic(key, { ...params, locale: tag });
+      return probe !== `${tag}.${key}` && !probe.includes("%{");
+    };
+    if (resolvedIn("zh-Hans") && resolvedIn("en")) {
       return tDynamic(key, params);
     }
   }

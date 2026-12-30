@@ -104,7 +104,7 @@ function collectJsonStrings(value: unknown, path: string, out: Array<[string, st
   }
 }
 
-const PLACEHOLDER_RE = /%\{[^}]+\}|\{[^}]+\}/g;
+const PLACEHOLDER_RE = /%\{[^}]+\}|\{[A-Za-z_][A-Za-z0-9_]*\}|\{\d+\}/g;
 
 export function scanLocaleJson(relPath: string, content: string): UiCopyViolation[] {
   const parsed: unknown = JSON.parse(content);

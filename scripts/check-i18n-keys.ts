@@ -113,14 +113,13 @@ export interface PlaceholderMismatch {
   actual: string[];
 }
 
-export function collectLegacyPlaceholders(dir: string): string[] {
+export function collectLegacyPlaceholders(byTag: Map<string, Map<string, string>>): string[] {
   const failures: string[] = [];
-  for (const file of collectLocaleFiles(dir)) {
-    const messages = flattenMessages(unwrapDomain(file.parsed, file.domain), file.domain);
+  for (const [tag, messages] of byTag) {
     for (const [key, template] of messages) {
       const withoutNew = template.replace(/%\{[^}]+\}/g, "");
       if (/\{(?:[A-Za-z_][A-Za-z0-9_]*|\d+)\}/.test(withoutNew)) {
-        failures.push(`${file.tag}:${key}`);
+        failures.push(`${tag}:${key}`);
       }
     }
   }
@@ -267,7 +266,7 @@ export function compareLocalesDir(localesDir: string): CompareResult {
     locales,
     failures,
     placeholderMismatches,
-    legacyPlaceholders: collectLegacyPlaceholders(localesDir),
+    legacyPlaceholders: collectLegacyPlaceholders(byTag),
   };
 }
 

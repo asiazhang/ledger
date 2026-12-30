@@ -88,6 +88,8 @@ export function hydrateAppStore(): void {
   if (savedLocale !== null) {
     localeSetting.set(savedLocale);
     setI18nLocale(resolveLocale(savedLocale));
+  } else {
+    setI18nLocale(resolveLocale(localeSetting()));
   }
   amountPrivacyEnabled.set(loadLocal<boolean>(PRIVACY_KEY, false));
   sidebarCollapsed.set(loadLocal<boolean>(SIDEBAR_COLLAPSED_KEY, false));
