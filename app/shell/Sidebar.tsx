@@ -4,6 +4,7 @@ import { Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../money";
 import { sidebarCollapsed, toggleAmountPrivacy, toggleSidebarCollapsed } from "../state/appStore";
+import { updateSidebarBadgeVisible } from "../state/appUpdate";
 import { closedFeatures, isFeatureClosed } from "../state/featureToggles";
 import { showShortcutHints } from "../state/responsive";
 import {
@@ -95,6 +96,7 @@ function NavRow(props: {
 }) {
   const isActive = () => activeNavKey() === props.name;
   const key = () => props.shortcutMap().get(props.name) ?? null;
+  const showUpdateDot = () => props.name === "settings" && updateSidebarBadgeVisible();
 
   return (
     <Tab
@@ -115,12 +117,18 @@ function NavRow(props: {
       <If
         when={!props.collapsed()}
         else={
-          <View class="w-5 h-5 items-center justify-center shrink-0">
+          <View class="relative w-5 h-5 items-center justify-center shrink-0">
             <NavIcon
               name={() => props.name}
               tone={() => (isActive() ? "primary" : "muted")}
               size={16}
             />
+            <If when={showUpdateDot()}>
+              <View
+                testID="nav-settings-update-dot"
+                class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary"
+              />
+            </If>
           </View>
         }
       >
@@ -139,6 +147,12 @@ function NavRow(props: {
           >
             {viewLabel(props.name)}
           </Text>
+          <If when={showUpdateDot()}>
+            <View
+              testID="nav-settings-update-dot"
+              class="w-2 h-2 rounded-full bg-primary shrink-0"
+            />
+          </If>
         </View>
         <If when={showShortcutHints() && key() !== null}>
           <Text class="text-[11px] text-muted-foreground/70 shrink-0">

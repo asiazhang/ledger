@@ -19,12 +19,14 @@ import {
 } from "../../state/appStore";
 import {
   checkUpdatesManually,
+  confirmInstallAndRestart,
   initAppUpdate,
   openUpdateReleasePage,
   reopenUpdateFlow,
   startUpdateDownload,
   updateDownloadPercent,
   updateFlowError,
+  updateInstalling,
   updateInstallOnQuitPending,
   updateManualCheck,
   updateModalOpen,
@@ -655,16 +657,40 @@ export function SettingsView() {
                                 })}
                           </Text>
                           <If when={updateInstallOnQuitPending()}>
-                            <Text class="text-[12px] text-primary">
-                              {t("settings.update.installOnQuitPending")}
+                            <Text
+                              testID="settings-install-on-quit-pending"
+                              class="text-[12px] text-primary"
+                            >
+                              {autoUpdateEnabled()
+                                ? t("settings.update.installOnQuitPending")
+                                : t("settings.update.installOnQuitStillPending", {
+                                    version: updateVersion() ?? "",
+                                  })}
                             </Text>
                           </If>
                           <If when={updateFlowError() !== null}>
-                            <Text class="text-[12px] text-destructive">
+                            <Text
+                              testID="update-card-flow-error"
+                              class="text-[12px] text-destructive"
+                            >
                               {updateFlowError() ?? ""}
                             </Text>
                           </If>
                           <View class="flex-row items-center gap-2">
+                            <If when={updateStage() === "downloaded"}>
+                              <Button
+                                testID="update-card-install-now-btn"
+                                disabled={updateInstalling()}
+                                class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+                                onPress={() => {
+                                  void confirmInstallAndRestart();
+                                }}
+                              >
+                                <Text class="text-[12px] font-medium text-primary-foreground">
+                                  {t("settings.update.upgradeNow")}
+                                </Text>
+                              </Button>
+                            </If>
                             <Button
                               testID="update-resume-btn"
                               class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
