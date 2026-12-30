@@ -3,6 +3,7 @@ import { Button, Sheet } from "nsh/base";
 import { currentLocale, t } from "../i18n";
 import { amountPrivacyEnabled } from "../money";
 import { isDarkColorScheme } from "../theme";
+import { AppIcon } from "../components";
 import { useOverlay } from "../components/useOverlay";
 import { toggleAmountPrivacy, toggleLocale, toggleTheme } from "../state/appStore";
 import { isFeatureClosed } from "../state/featureToggles";
@@ -214,7 +215,7 @@ export function MobileShell() {
         >
           <View class="px-3 py-2 flex-row items-center justify-between gap-2 border-b border-border/60 shrink-0">
             <View class="flex-row items-center gap-2 min-w-0 flex-1 px-1">
-              <View class="w-2.5 h-2.5 rounded-full bg-primary shrink-0" />
+              <AppIcon size={22} />
               <Text class="text-[16px] font-semibold text-card-foreground truncate">
                 {t("common.app.name")}
               </Text>

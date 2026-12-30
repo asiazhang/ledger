@@ -3,7 +3,7 @@
   "id": "com.zhangheng.ledger",
   "version": "0.20.0",
   "build": 1,
-  "icon": "assets/icon.png",
+  "icon": "assets/icon.svg",
   "theme": "theme.json",
   "appearance": "system",
   "updater": {

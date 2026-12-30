@@ -32,7 +32,7 @@ import {
 } from "../state/sidebarOrder";
 import { BookSidebarEntry } from "./BookSidebarEntry";
 import { EyeIcon } from "./EyeIcon";
-import { ActionIcon, NavIcon } from "../components";
+import { ActionIcon, AppIcon, NavIcon } from "../components";
 
 function openSortContextMenu(name: ContainableViewName, at?: { x: number; y: number }): void {
   const gid = groupOfView(name);
@@ -200,7 +200,7 @@ export function Sidebar() {
       >
         <View class="px-3 pt-3 pb-2 flex-row items-center justify-between gap-1.5 border-b border-border/60">
           <View class="flex-row items-center gap-2 min-w-0 flex-1">
-            <View class="w-2.5 h-2.5 rounded-full bg-primary shrink-0" />
+            <AppIcon size={20} />
             <Text class="text-[15px] font-semibold text-card-foreground truncate">
               {t("common.app.name")}
             </Text>

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="apps/nsh-ui/assets/icon.png" alt="开源记账 OpenLedger 图标" width="88" height="88" />
+<img src="apps/nsh-ui/assets/icon.svg" alt="开源记账 OpenLedger 图标" width="88" height="88" />
 
 # 开源记账 · OpenLedger
 
