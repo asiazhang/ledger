@@ -59,7 +59,7 @@ function createMockModules(opts?: {
   phase?: "ready" | "locked" | "failed";
   errorCode?: string | null;
   passphrase?: string;
-  books?: { id: string; name: string; dir: string }[];
+  books?: { id: string; name: string; dir: string; kind?: string | null }[];
 }) {
   let phase = opts?.phase ?? "ready";
   const secret = opts?.passphrase ?? "s3cr3t";
@@ -596,6 +596,71 @@ test("unified numeric tab shortcuts switch level-1 (1-9) and level-2 (alt+1-9) t
   await app.waitFor("id:settings-data-tab");
   await app.keyboard.press("alt+2");
   await app.waitFor("text:数据存储位置");
+});
+
+test("demo book entry creates and resets the demo book", async () => {
+  resetAllState();
+  const bookList: { id: string; name: string; dir: string; kind?: string | null }[] = [
+    { id: "b1", name: "家庭账本", dir: "/tmp/b1" },
+  ];
+  let createCalls = 0;
+  let resetCalls = 0;
+  const base = createMockModules();
+  const modules = {
+    ...base,
+    "ledger-native": {
+      ...base["ledger-native"],
+      "LedgerBook.listBooks": async () => ({
+        books: [...bookList],
+        active_id: "b1",
+        mutable: true,
+        fallback_reason: null,
+      }),
+      "LedgerBook.createDemoBook": async () => {
+        createCalls += 1;
+        const created = { id: "demo-1", name: "演示账本", dir: "/tmp/demo-1", kind: "demo" };
+        bookList.push(created);
+        return created;
+      },
+      "LedgerBook.resetDemoBook": async () => {
+        resetCalls += 1;
+        return bookList.find((b) => b.kind === "demo");
+      },
+    },
+  };
+
+  const app = await open("../../App.tsx", {
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "dark",
+    modules,
+  });
+  await app.waitFor("id:dashboard-view");
+
+  await app.press("id:book-entry");
+  await app.waitFor("id:book-demo-btn");
+  expect(app.texts("id:book-demo-btn")).toEqual(["创建演示账本"]);
+  expect(createCalls).toBe(0);
+
+  await app.press("id:book-demo-btn");
+  await app.waitFor("id:book-demo-badge-demo-1");
+  expect(app.texts("id:book-demo-badge-demo-1")).toEqual(["演示"]);
+  expect(app.texts("id:book-demo-btn")).toEqual(["重置演示账本"]);
+  expect(createCalls).toBe(1);
+
+  await app.press("id:book-demo-btn");
+  await app.waitUntil(() => resetCalls === 1);
+  expect(createCalls).toBe(1);
+
+  await app.press("id:book-entry");
+  await app.waitUntil(() => !app.shows("id:book-demo-btn"));
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-demo-book-btn");
+  expect(app.texts("id:settings-demo-book-btn")).toEqual(["重置演示账本"]);
+  await app.press("id:settings-demo-book-btn");
+  await app.waitUntil(() => resetCalls === 2);
 });
 
 test("closing scheduled hides subscriptions, installments, and transfers from sidebar and more button", async () => {

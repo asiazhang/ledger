@@ -32,7 +32,17 @@ import {
   updateSurface,
   updateVersion,
 } from "../../state/appUpdate";
-import { activeBookId, books, createBook, refreshBooks, switchBook } from "../../state/bookStore";
+import {
+  activeBookId,
+  books,
+  createBook,
+  createDemoBook,
+  demoBook,
+  demoBusy,
+  refreshBooks,
+  resetDemoBook,
+  switchBook,
+} from "../../state/bookStore";
 import { reportAppError } from "../../state/desktop";
 import { CLOSABLE_FEATURES, isFeatureClosed, setFeatureClosed } from "../../state/featureToggles";
 import {
@@ -177,6 +187,15 @@ export function SettingsView() {
     }
   };
 
+  const handleDemoBook = async () => {
+    if (demoBusy()) return;
+    if (demoBook() === null) {
+      await createDemoBook();
+    } else {
+      await resetDemoBook();
+    }
+  };
+
   const handleChangeBaseCurrency = async (code: string) => {
     try {
       await LedgerSettings.setBaseCurrency(code);
@@ -314,6 +333,18 @@ export function SettingsView() {
               >
                 <ActionIcon name="plus" tone="onPrimary" size={13} />
                 <Text class="text-[12px] text-primary-foreground">{t("books.panel.new")}</Text>
+              </Button>
+              <Button
+                testID="settings-demo-book-btn"
+                disabled={demoBusy()}
+                class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center disabled:opacity-40"
+                onPress={() => {
+                  void handleDemoBook();
+                }}
+              >
+                <Text class="text-[12px] text-foreground">
+                  {demoBook() === null ? t("books.panel.createDemo") : t("books.panel.resetDemo")}
+                </Text>
               </Button>
             </View>
           </View>

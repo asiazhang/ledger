@@ -2,6 +2,7 @@ export interface Book {
   id: string;
   name: string;
   dir: string;
+  kind?: string | null;
 }
 
 export interface BookListInfo {

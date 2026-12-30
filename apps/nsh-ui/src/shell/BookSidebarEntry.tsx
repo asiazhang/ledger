@@ -15,7 +15,11 @@ import {
   booksLoading,
   booksMutable,
   createBook,
+  createDemoBook,
+  demoBook,
+  demoBusy,
   refreshBooks,
+  resetDemoBook,
   registerExistingBook,
   removeBook,
   renameBook,
@@ -91,6 +95,15 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
     await removeBook(target);
     removing.set(false);
     removeTarget.set(null);
+  };
+
+  const handleDemoBook = async () => {
+    if (demoBusy() || !booksMutable()) return;
+    if (demoBook() === null) {
+      await createDemoBook();
+    } else {
+      await resetDemoBook();
+    }
   };
 
   const handleRegisterExisting = async () => {
@@ -214,6 +227,16 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
                     <Text class="text-[13px] text-foreground truncate">{book().name}</Text>
                   </Button>
                   <View class="flex-row items-center gap-1 shrink-0">
+                    <If when={book().kind === "demo"}>
+                      <View
+                        testID={`book-demo-badge-${book().id}`}
+                        class="px-1.5 py-0.5 rounded-full bg-secondary"
+                      >
+                        <Text class="text-[11px] font-medium text-muted-foreground">
+                          {t("books.panel.demoBadge")}
+                        </Text>
+                      </View>
+                    </If>
                     <If when={book().id === activeBookId()}>
                       <View class="px-1.5 py-0.5 rounded-full bg-primary/15">
                         <Text class="text-[11px] font-medium text-primary">
@@ -265,6 +288,18 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
               }}
             >
               <Text class="text-[12px] text-foreground">{t("books.panel.new")}</Text>
+            </Button>
+            <Button
+              testID="book-demo-btn"
+              disabled={!booksMutable() || demoBusy()}
+              class="h-8 w-full rounded-[6px] border border-border border-dashed items-center justify-center hover:bg-accent disabled:opacity-40"
+              onPress={() => {
+                void handleDemoBook();
+              }}
+            >
+              <Text class="text-[12px] text-foreground">
+                {demoBook() === null ? t("books.panel.createDemo") : t("books.panel.resetDemo")}
+              </Text>
             </Button>
             <If when={isDesktopAvailable}>
               <Button

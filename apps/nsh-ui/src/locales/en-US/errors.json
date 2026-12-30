@@ -135,7 +135,12 @@
     "dir-not-directory": "The chosen path is not a directory: {0}",
     "dir-outside-data-root": "The chosen directory is outside the current data directory; registration refused: {0}",
     "dir-empty": "The chosen directory is empty and is not a book directory: {0}",
-    "not-ledger-dir": "The chosen directory is not a book directory: ledger.db not found ({0})"
+    "not-ledger-dir": "The chosen directory is not a book directory: ledger.db not found ({0})",
+    "demo-already-exists": "The demo book already exists; remove or reset it first",
+    "demo-active": "Switch to another book before resetting the demo book",
+    "demo-not-found": "The demo book does not exist; create it first",
+    "demo-snapshot-corrupt": "The demo book snapshot is unusable: {0}",
+    "demo-snapshot-version": "The demo book snapshot version does not match this app: {0}"
   },
   "sync": {
     "fund-not-found": "fund code {0} not found, please verify and retry",

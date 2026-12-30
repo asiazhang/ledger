@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::hooks::bootstrap_runtime_hooks;
 use crate::logger;
 use ledger_backup::BackupRuntimeContext;
+use ledger_infra::db::book_registry;
 use ledger_infra::db::boot::{
     BOOT_DB_NORMALIZE_FAILED, BOOT_DB_UNREADABLE, BootDisposition, BootFailureGate, BootPlan,
 };
@@ -333,22 +334,31 @@ impl AppRuntime {
         })
     }
 
+    fn active_book_is_demo(&self) -> bool {
+        self.current_boot()
+            .and_then(|boot| boot.registry)
+            .and_then(|registry| registry.active().map(book_registry::is_demo_book))
+            .unwrap_or(false)
+    }
+
     pub fn start_core_background_services(&self) {
         let Ok(state) = self.db_state() else {
             return;
         };
-        ledger_backup::start_scheduler_with(BackupRuntimeContext {
-            write_handle: state.write_handle(),
-            encryption_gate: self.gate.clone(),
-            boot_failure_gate: self.boot_gate.clone(),
-            package_version: self.app_version.clone(),
-        });
-        ledger_sync_engine::start_triggers_with(SyncTriggerContext {
-            conn: Arc::clone(&state.conn),
-            encryption_gate: self.gate.clone(),
-            boot_failure_gate: self.boot_gate.clone(),
-            emitter: Arc::clone(&self.emitter) as Arc<dyn ledger_infra::events::SignalEmitter>,
-        });
+        if !self.active_book_is_demo() {
+            ledger_backup::start_scheduler_with(BackupRuntimeContext {
+                write_handle: state.write_handle(),
+                encryption_gate: self.gate.clone(),
+                boot_failure_gate: self.boot_gate.clone(),
+                package_version: self.app_version.clone(),
+            });
+            ledger_sync_engine::start_triggers_with(SyncTriggerContext {
+                conn: Arc::clone(&state.conn),
+                encryption_gate: self.gate.clone(),
+                boot_failure_gate: self.boot_gate.clone(),
+                emitter: Arc::clone(&self.emitter) as Arc<dyn ledger_infra::events::SignalEmitter>,
+            });
+        }
         let lane_ctx = LaneContext {
             write_handle: state.write_handle(),
             encryption_gate: self.gate.clone(),
@@ -392,6 +402,9 @@ impl AppRuntime {
     }
 
     pub fn prepare_exit(&self) {
+        if self.active_book_is_demo() {
+            return;
+        }
         if let Ok(sync_ctx) = self.sync_trigger_context() {
             ledger_sync_engine::flush_pending_write_round_with_ctx(sync_ctx);
         }

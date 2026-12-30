@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 use serde::Serialize;
 
-use ledger_infra::db::book_registry::Book;
+use ledger_infra::db::book_registry::{Book, is_demo_book};
 use ledger_infra::db::data_location::DB_FILE_NAME;
 use ledger_infra::db::encryption::DbFileKind;
 use ledger_infra::db::encryption::probe_file_kind;
@@ -69,6 +69,16 @@ pub fn read_active_book_and_merge(
 ) -> Result<CrossBookInvestmentSummary> {
     ensure_transaction(conn, || {
         readings.push(read_book_investment(conn)?);
+        merge_book_readings(readings, rows, conn)
+    })
+}
+
+pub fn merge_book_readings(
+    readings: Vec<BookInvestmentReading>,
+    rows: Vec<CrossBookBookRow>,
+    conn: &Connection,
+) -> Result<CrossBookInvestmentSummary> {
+    ensure_transaction(conn, || {
         let target_currency = amount::default_currency_code(conn)?;
         let totals = merge_readings(&readings, &target_currency, &mut |cents, currency| {
             amount::convert_to_native_current(conn, cents, currency)
@@ -152,6 +162,9 @@ pub fn collect_other_books(
     let mut rows = Vec::with_capacity(books.len());
     let mut readings = Vec::new();
     for book in books {
+        if is_demo_book(book) {
+            continue;
+        }
         if book.id == active_id {
             rows.push(CrossBookBookRow {
                 id: book.id.clone(),

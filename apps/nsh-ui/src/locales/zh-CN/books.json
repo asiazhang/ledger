@@ -14,7 +14,10 @@
     "removeConfirmPositive": "移除",
     "loadFailed": "账本清单读取失败",
     "retry": "重试",
-    "empty": "暂无账本"
+    "empty": "暂无账本",
+    "createDemo": "创建演示账本",
+    "resetDemo": "重置演示账本",
+    "demoBadge": "演示"
   },
   "fallback": {
     "title": "账本注册表异常，已回退默认账本"
@@ -43,7 +46,9 @@
     "renamed": "已重命名为「{name}」",
     "removed": "已移除账本「{name}」，文件仍保留在磁盘",
     "switching": "正在切换到「{name}」，应用即将重载",
-    "registered": "已登记账本「{name}」"
+    "registered": "已登记账本「{name}」",
+    "demoCreated": "已创建演示账本「{name}」，切换后即可浏览各模块效果",
+    "demoReset": "演示账本已恢复为初始数据"
   },
   "register": {
     "pickTitle": "选择已有账本目录"

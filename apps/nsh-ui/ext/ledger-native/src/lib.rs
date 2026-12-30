@@ -1,6 +1,7 @@
 mod accounts;
 mod agent;
 mod analytics;
+mod demo;
 mod investment;
 mod planning;
 mod records;

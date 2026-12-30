@@ -52,11 +52,13 @@ fn new_format_registry_roundtrips_books_and_active() {
         id: new_uuid(),
         name: "默认账本".into(),
         dir: dir.join("books").join("a"),
+        kind: None,
     };
     let book_b = Book {
         id: new_uuid(),
         name: "副业".into(),
         dir: dir.join("books").join("b"),
+        kind: None,
     };
     let registry = BookRegistry {
         active_id: book_b.id.clone(),
@@ -82,6 +84,7 @@ fn registry_write_lands_new_format_shape_without_legacy_field() {
         id: "book-1".into(),
         name: "默认账本".into(),
         dir: dir.join("books").join("main"),
+        kind: None,
     };
     let registry = BookRegistry {
         active_id: book.id.clone(),
@@ -110,6 +113,7 @@ fn registry_write_replaces_atomically_without_temp_leftovers() {
         id: new_uuid(),
         name: name.into(),
         dir: dir.join(name),
+        kind: None,
     };
     let book_a = make_book("a");
     let first = BookRegistry {
@@ -240,6 +244,7 @@ fn write_registry_rejects_corrupt_registry_state() {
         id: "a".into(),
         name: "A".into(),
         dir: PathBuf::from("/data/a"),
+        kind: None,
     };
     let dangling = BookRegistry {
         active_id: "zzz".into(),
@@ -263,6 +268,7 @@ fn write_registry_rejects_corrupt_registry_state() {
                 id: "b".into(),
                 name: "B".into(),
                 dir: book.dir.clone(),
+                kind: None,
             },
         ],
         pending_relocation: None,
@@ -275,6 +281,7 @@ fn write_registry_rejects_corrupt_registry_state() {
             id: "a".into(),
             name: String::new(),
             dir: PathBuf::from("/data/a"),
+            kind: None,
         }],
         pending_relocation: None,
 
@@ -493,6 +500,7 @@ fn pending_relocation_roundtrips_through_file() {
         id: "m".into(),
         name: "默认账本".into(),
         dir: dir.join("books").join("m"),
+        kind: None,
     };
     let from = dir.join("elsewhere");
     let mut registry = BookRegistry {
@@ -712,6 +720,49 @@ fn register_existing_rejects_missing_file_and_outside_root_without_writes() {
     let err = register_existing_book_entry(&dir, &outside).unwrap_err();
     assert!(err.is_code("book.dir-outside-data-root"), "实际 {err:?}");
     assert!(!dir.join(REGISTRY_FILE_NAME).exists());
+}
+
+#[test]
+fn demo_kind_round_trips_and_old_entries_default_to_normal() {
+    let dir = temp_dir("demo-kind");
+    let created = create_book_entry_with_kind(&dir, "演示账本", Some(DEMO_BOOK_KIND)).unwrap();
+    assert_eq!(created.kind.as_deref(), Some(DEMO_BOOK_KIND));
+    let registry = read_registry_resolved(&dir);
+    assert!(is_demo_book(registry.demo_book().unwrap()));
+    assert_eq!(find_demo_book(&dir).unwrap().unwrap().id, created.id);
+    let raw = std::fs::read_to_string(dir.join(REGISTRY_FILE_NAME)).unwrap();
+    assert!(raw.contains("\"kind\": \"demo\""));
+
+    let legacy = temp_dir("demo-kind-legacy");
+    let legacy_json = serde_json::json!({
+        "version": 1,
+        "books": [{"id": "a", "name": "默认账本", "dir": dir.to_string_lossy()}],
+        "active": "a"
+    })
+    .to_string();
+    write_raw(&legacy, &legacy_json);
+    let resolved = read_registry_resolved(&legacy);
+    assert_eq!(resolved.books.len(), 1);
+    assert_eq!(resolved.books[0].kind, None);
+    assert!(!is_demo_book(&resolved.books[0]));
+    assert!(resolved.demo_book().is_none());
+}
+
+#[test]
+fn duplicate_demo_kind_is_rejected() {
+    let dir = temp_dir("demo-kind-duplicate");
+    let book = create_book_entry(&dir, "默认账本").unwrap();
+    let raw = serde_json::json!({
+        "version": 1,
+        "books": [
+            {"id": "a", "name": "默认账本", "dir": book.dir.to_string_lossy(), "kind": "demo"},
+            {"id": "b", "name": "演示账本", "dir": dir.join("books").join("b").to_string_lossy(), "kind": "demo"}
+        ],
+        "active": "a"
+    })
+    .to_string();
+    write_raw(&dir, &raw);
+    assert!(matches!(read_registry(&dir), RegistryRead::Corrupt(_)));
 }
 
 fn read_registry_resolved(dir: &Path) -> BookRegistry {
