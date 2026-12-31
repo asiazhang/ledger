@@ -52,8 +52,10 @@ GitHub 的 issue 和 PR 共享编号空间，单独的 `#42` 可能是任一类�
 issue 进入实际开发（`/implement` 开工）时必须先认领，使「open + 有 assignee」成为「开发中」的唯一标记；用户随时可用 `gh issue list --state open --assignee @me` 查看开发中的 issue。
 
 - **认领**: `gh issue edit <n> --add-assignee @me`，在开始编码前完成（与会话中的其他写操作相比应尽量靠前）。
-- **PR 创建后在 issue 上评论 PR 链接**，把「开发中」与「已交付待合并」区分开；PR 正文写 `Closes #<n>`，人工合并后 issue 自动关闭。
-- agent 不自行合并、不自行关闭；认领不做移除。
+- **默认本地交付**：分支本地提交即交付终点，在交付报告中说明分支、commit 与验证结果；不自动推送、不合入 `main`、不主动创建 PR。未合入主干前不自行关闭 issue，认领不做移除。
+- **显式要求提 PR 时**：PR 创建后在 issue 上评论 PR 链接，把「开发中」与「已交付待合并」区分开；PR 正文写 `Closes #<n>`，合并后 issue 自动关闭。
+- **已合入主干时**：对应的 issue 默认关闭——PR 路径靠 `Closes #<n>` 自动关闭；非 PR 路径合入 `main` 后运行 `gh issue close <n> --comment "..."`（附合入 commit SHA）关闭。
+- agent 不自行合并。
 
 ## 当 skill 说“获取相关 ticket”
 
