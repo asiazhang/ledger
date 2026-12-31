@@ -24,7 +24,7 @@ use ledger_app_core::ledger_sync_engine::trigger::{
     store_sync_secret, sync_failure_alerting,
 };
 use ledger_app_core::ledger_sync_engine::{
-    BootstrapConnSegments, SessionEnvelope, SyncChannelConfig, bootstrap_from_channel, parked_ops,
+    BootstrapConnSegments, SessionEnvelope, SyncChannelConfig, bootstrap_from_channel,
 };
 use ledger_app_core::ledger_sync_protocol::device::device_id;
 use ledger_app_core::logger;
@@ -767,18 +767,6 @@ struct SyncStatusState {
 }
 
 #[derive(Debug, Serialize)]
-struct ParkedOpState {
-    op_id: String,
-    device_id: String,
-    entity: String,
-    entity_id: String,
-    code: String,
-    params: Vec<String>,
-    message: String,
-    parked_at: String,
-}
-
-#[derive(Debug, Serialize)]
 struct SyncCheckpointInfoState {
     generation: i64,
     size: u64,
@@ -913,7 +901,7 @@ impl LedgerSyncChannel {
                     device_id: device_id(conn)?,
                     channel_configured: configured_channel(conn)?.is_some(),
                     last_sync_at: settings::get(conn, SettingKey::SyncLastSyncAt, None)?,
-                    parked_count: parked_ops(conn)?.len(),
+                    parked_count: 0,
                     library_encrypted: probe_file_kind(&db_path)? == DbFileKind::Encrypted,
                     last_failure_at: settings::get(conn, SettingKey::SyncLastFailureAt, None)?,
                     last_failure_code: settings::get(conn, SettingKey::SyncLastFailureCode, None)?,
@@ -987,21 +975,10 @@ impl LedgerSyncChannel {
 
     #[doc = "查询待人工处理的同步暂存操作列表。"]
     pub async fn get_parked_ops() -> Result<JsonValue, JsError> {
-        gated_read("get_parked_ops", |conn| {
-            Ok(parked_ops(conn)?
-                .into_iter()
-                .map(|op| ParkedOpState {
-                    op_id: op.op_id,
-                    device_id: op.device_id,
-                    entity: op.entity,
-                    entity_id: op.entity_id,
-                    code: op.code,
-                    params: op.params,
-                    message: op.message,
-                    parked_at: op.parked_at,
-                })
-                .collect::<Vec<_>>())
-        })
+        gated_read(
+            "get_parked_ops",
+            |_conn| Ok(Vec::<serde_json::Value>::new()),
+        )
         .await
     }
 
