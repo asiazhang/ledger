@@ -1,28 +1,27 @@
-# ADR-0161: 交互式终端界面（TUI）收口于 `apps/nsh-ui/` 同工程壳层
+# ADR-0161: 交互式终端界面（TUI）收口于 `app/` 同工程壳层
 
-- 状态：已接受
+- 状态：已接受（**待落地**：仓内尚未创建 `app/tui/` / `TuiShell`，若放弃请移入 tombstone）
 - 日期：2026-12-30
-- 关联：ADR-0088（移动端适配）、ADR-0105（交易写入协议与接缝）、ADR-0125（异步运行时与锁预算）、ADR-0146（养老规划域）、ADR-0155（NSH TSX UI 架构）、ADR-0157（全量退役 Tauri）、ADR-0160（单轴扁平主题）
-- 坐标注记（#2764 仓根迁移后）：本文旧坐标 `apps/nsh-ui/` 的现役落点为仓根 `app/`（`nsh.json`、`ext/`、`locales/`、`assets/` 置于仓根）；`src/tui/` → `app/tui/`，`src/state/`、`src/api.ts`、`src/money.ts`、`src/errors.ts` → `app/` 下同名路径，`theme.json` → `app/theme.json`，`ext/ledger-native/` → `/ext/ledger-native/`。决策实质不变。
+- 关联：ADR-0088（移动端适配）、ADR-0105（交易写入协议与接缝）、ADR-0125（异步运行时与锁预算）、ADR-0146（养老规划域）、ADR-0157（全量退役 Tauri 与 NSH 仓根布局）、ADR-0160（单轴扁平主题）
 
 ## 背景
 
-`nsh 0.11.1` 原生支持 `--target tui`（底层基于 `ratatui` 字符网格渲染，`idiom` 为 `"terminal"`，`os()` 为宿主系统），可将 TSX 应用直接运行与打包为终端交互界面。用户希望在命令行中获得一个精简、键盘优先的 Ledger 使用入口，覆盖核心日常记账与养老规划。
+`nsh`（现 `>=0.12.0, <0.13`）原生支持 `--target tui`（底层基于 `ratatui` 字符网格渲染，`idiom` 为 `"terminal"`，`os()` 为宿主系统），可将 TSX 应用直接运行与打包为终端交互界面。用户希望在命令行中获得一个精简、键盘优先的 Ledger 使用入口，覆盖核心日常记账与养老规划。
 
 同时存在几项已核实的约束：
 
-- `apps/nsh-ui/` 采用 `nsh init --template mixed` 结构，`ext/ledger-native/` 进程内直调 `ledger-app-core`，且 `CONTEXT-MAP.md` 约定前端源码统一收口在 `apps/nsh-ui/`。
+- 仓根采用 `nsh init --template mixed` 结构，`ext/ledger-native/` 进程内直调 `ledger-app-core`，且 `CONTEXT-MAP.md` 约定前端源码统一收口在仓根 `app/`。
 - NSH TUI 的内置诊断快捷键占用 `Ctrl+H` 前缀（`C-h p` 切换性能栏、`C-h e` 切换日志面板），与现有 `PRIVACY_TOGGLE_ALT_SHORTCUT`（`ctrl+h`）直接冲突。
 - 现有 `responsive.ts` 以 `windowSize().width < 840` 判定移动端；在 `80×24` 终端与默认 `8×16` points/cell 下逻辑宽度为 `640`，若不先按终端形态分流会误入 `MobileShell`。
 - `LedgerRuntime.bootstrap` 与 `bootstrapAndProbe` 已支持 `{ startApiServer: false }`；`PensionView` 与 `PensionAlertsStrip` 不依赖 `nsh/base/plot`，适合纯字符网格呈现。
-- `scripts/check-frontend-structure.ts` 要求 `apps/nsh-ui/src/` 下的新目录使用 kebab-case（如 `src/tui/`）。
+- `scripts/check-frontend-structure.ts` 要求 `app/` 下的新目录使用 kebab-case（如 `app/tui/`）。
 
 ## 决策
 
 1. **交互形态与统一术语（TUI）**：
    - 首期仅交付基于 `nsh --target tui`（`ratatui`）的**交互式终端界面（统一称 TUI）**，不包含 `ledger tx add` 这类非交互参数式 CLI 子命令。
 2. **同工程增设 `TuiShell`（复用单一核心来源）**：
-   - 在现有 `apps/nsh-ui/` 内新建 `src/tui/` 与 `TuiShell`，直接复用 `ext/ledger-native/`、`src/state/`、`src/api.ts`、`src/money.ts`、`locales/`（`nsh/i18n`）、`src/errors.ts` 与 `theme.json`，不另建平行目录 `apps/nsh-tui/`。
+   - 在现有 `app/` 内新建 `app/tui/` 与 `TuiShell`，直接复用 `ext/ledger-native/`、`app/state/`、`app/api.ts`、`app/money.ts`、`locales/`（`nsh/i18n`）、`app/errors.ts` 与 `app/theme.json`，不另建平行工程。
    - 入口分流时**先判 `platform.idiom === "terminal"`** 进入 `TuiShell`，再走桌面/移动断点判断，并绕开 `nsh/desktop`（`Window`、`Application`、`FileDialog`、`Menu`）。
 3. **数据共享与运行时边界**：
    - TUI 默认直连现有桌面端同一数据目录（`nsh_core::data_dir()` 对应的 `ledger.db` 与 `data_location.json`），不另建隔离库。
@@ -35,7 +34,7 @@
    - **交易流水（增/删/改）**：浏览、关键字搜索、基础筛选，以及单腿 `expense` / `income` / `transfer` 快速新增、编辑与删除（删除前统一二次确认，严守整数分口径与既有交易写入接缝）。列表中遇到资金拆账（`fundings`）、商品明细（`purchases`）、退款（`refund`）、投资交易或带业务来源引用的交易时，**允许完整查看详情，禁止 TUI 简化表单直接编辑**，提示回桌面端修改以守住多腿与溯源不变量。
    - **账户（只读）**：账户列表、余额与归档状态。
    - **预算（只读）**：当期进度概览。
-   - **养老规划（完整试算 + 字段保真编辑保存）**：完整展示试算结果、覆盖率刻度、养老缺口、风险提示与方法说明；编辑表单复用 `pensionHelpers.ts`（含「未完成配置」本地草稿、`profileToInput` 与校验常量）及 `cityAvgWages.ts` 参保城市社平快填、灵活就业续交选项，**字段完整保真**以防止在终端保存时静默丢失桌面端已配置参数（显式保存照常写入多端同步 OpLog）。关联储蓄目标仅支持多选绑定既有 `active` 目标；缺口处仅提示文本，暂不提供新建储蓄目标跳转。
+   - **养老规划（完整试算 + 字段保真编辑保存）**：完整展示试算结果、覆盖率刻度、养老缺口、风险提示与方法说明；编辑表单复用 `pensionHelpers.ts`（含「未完成配置」本地草稿、`profileToInput` 与校验常量）及 `cityAvgWages.ts` 参保城市社平快填、灵活就业续交选项，**字段完整保真**以防止在终端保存时静默丢失桌面端已配置参数（显式保存照常进入单库 `sync_dirty` / `row_sync` v3 同步）。关联储蓄目标仅支持多选绑定既有 `active` 目标；缺口处仅提示文本，暂不提供新建储蓄目标跳转。
    - **参考数据与基础设置**：分类/商户在记账时选用并提供只读简表；隐私掩码、切换账本、退出。
    - **首期暂缓**：报表复杂图表与 Sankey、投资持仓与行情、跨账本汇总、定时计划/分期/转账模板、贷款、保单/保司、实物资产、物品、AI Agent 工作台、备份管理与复杂设置。
 5. **终端布局与键盘优先模型**：
@@ -48,7 +47,7 @@
 ## 备选与否决
 
 - **同步建设非交互 CLI 子命令体系**：与 `nsh --target tui` 交互体验分属两套协议与参数设计，首期聚焦单一入口，否决。
-- **新建平行工程 `apps/nsh-tui/`**：需复制或拆分 `ledger-native`、前端状态、金额口径与守门配置，违背同仓前端收口 `apps/nsh-ui/` 约定，否决。
+- **新建平行工程 `apps/nsh-tui/`**：需复制或拆分 `ledger-native`、前端状态、金额口径与守门配置，违背同仓前端收口仓根 `app/` 约定，否决。
 - **直接复用桌面端全部视图仅做窄屏响应式降级**：依赖大量 `nsh/base/plot` 图表与复杂弹窗/桌面 API，在 `80×24` 字符网格体验差且维护成本高，否决。
 - **TUI 交易简化表单允许覆盖复杂交易，或养老表单删减字段**：会分别破坏交易多腿/溯源不变量及单例 `PensionProfile` 的同步保真性，否决。
 - **TUI 默认启动 `api_server`**：首期不含 AI 工作台，无谓增加端口竞争与本地会话令牌暴露面，否决。

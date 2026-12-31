@@ -14,10 +14,10 @@
 2. **随包快照**：由生成脚本从本机 `com.zhangheng.ledger` 的 `ledger.db` **原样**导出（不裁行、不删表、不为 `transaction_fundings` 等空子表额外合成样例），压缩为随包资源并以 `include_bytes!` 编译期嵌入（NSH 无资源声明字段且打包后不保留宿主机路径）；用户显式创建演示账本时解压写入 `books/<uuid>/ledger.db`，写入前核对 `schema_version` 与当前版本一致。运行时不访问开发机路径。
 3. **注册表标记与三处排除**：`data_location.json` 的 book 条目新增向后兼容的可选 `kind: "demo"`（老条目缺省视为普通本，不升 `version`）；按标记而非展示名识别演示本，最多存在一本。在以下三处排除演示本：
    - `CrossBookInvestmentSummary`（ADR-0114 唯一跨本例外）遍历时跳过 `kind == "demo"`，避免演示投资数据污染真实净资产与财务自由度；
-   - 自动备份调度与同步触发在活动本为演示本时不启动，避免产生垃圾备份与同步 OpLog 噪声。
+   - 自动备份调度与同步触发在活动本为演示本时不启动，避免产生垃圾备份与同步 `sync_dirty` / `row_sync` v3 噪声。
    演示本内部各模块仍按普通本完整读写。
 4. **入口与生命周期**：Book 侧栏与设置页提供显式「创建演示账本」入口，不在启动时自动创建或切换活动指针；空账本时仅作引导提示。「重置演示账本」要求当前活动本非演示本，复用同一 `books/<uuid>/ledger.db` 用随包快照覆盖，保留 Book id 与展示名，不产生孤儿目录。演示本可改名、可移除（移除只摘登记、不删库文件，ADR-0089），移除后可重新创建。
-5. **文档落点**：本 ADR 记录决策与取舍；词汇表「演示账本（Demo Book）」词条待代码落地后补入 `docs/contexts/CONTEXT-reference-settings.md`（依 `CONTEXT-MAP.md` 不进尚未落地的规划）。
+5. **文档落点**：本 ADR 记录决策与取舍；词汇表「演示账本（Demo Book）」词条已随实现补入 `docs/contexts/CONTEXT-reference-settings.md`。
 
 ## 备选与否决
 

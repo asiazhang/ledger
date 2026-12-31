@@ -11,7 +11,7 @@
 
 ### 1. 禁令辖域与扫描边界
 
-- **覆盖全部代码与配置注释**：Rust（`///`、`//!`、`//`、`/* */`）、TS/TSX/JS（含 JSDoc）、shell 行首 `#`、`Cargo.toml` / `.kache.toml` `#` 行、`package.json` `"//"` 数据键。
+- **覆盖全部代码与配置注释**：Rust（`///`、`//!`、`//`、`/* */`）、TS/TSX/JS（含 JSDoc）、shell 行首 `#`、`Cargo.toml` `#` 行、`package.json` `"//"` 数据键。
 - **不辖范围**：Markdown 文档（`docs/`、词汇表、ADR、skill）、`node_modules` / `target` / `dist` / `.git`、`scripts/fixtures/`（掩码语料与门自用数据面）。`.mjs` 等非常规 JS 扩展名靠评审兜底。
 
 ### 2. 豁免闭集（扩豁免即修订本 ADR）
@@ -45,12 +45,10 @@
 ## 随清零收口至本 ADR 的独有决策记录（#2205 / #2206）
 
 - **备份版本锁步（backup crate）**：`after_commit_hook` 以编译期 `env!("CARGO_PKG_VERSION")` 写备份元数据 `app_version`，workspace 成员升版须同步，否则元数据版本失真。
-- **dev 依赖去符号（`[profile.dev.package."*"] debug = false`）**：消除 Xcode 26 `ld` 对 kache 共享 store 还原产物追溯 DWARF/OSO 路径的告警，不影响业务 crate 断点调试。
+- **dev 依赖去符号（`[profile.dev.package."*"] debug = false`）**：压减编译产物与调试链接开销，不影响业务 crate 断点调试。（原 kache 相关 `.kache.toml` / `preserve_incremental` 配置已随迁至 huacnlee cargo fork 移除。）
 - **release 产物瘦身（`[profile.release]`，`#1999`）**：启用 strip + LTO + `codegen-units = 1` 压减二进制体积；刻意不设 `panic = "abort"`（生产代码依赖 `catch_unwind` 保护事务闭包，`ADR-0125`）；`opt-level` 保持默认 3（是否切 `"s"` 以 perf-bench 数据裁决，`#2000`）。
 - **infra 保留 `tracing-subscriber` 为常规依赖**：`test_utils` 信号捕获 Layer 随 feature 编入 lib 供下游测试可见，`dev-dependencies` 无法传递进下游闭包。
 - **腾讯行情 GBK 解码（market-sync，伴随 `ADR-0130`）**：以 `encoding_rs` 标准 WHATWG 实现解码并 fail-closed，不把替换字符混入权威名称。
-- **kache `preserve_incremental` 机理（`.kache.toml`）**：避免 kache 剥离 `-C incremental` 致单行修改重编译退化（~3s → ~18s），把本地增量隔离在旁路同时保留 registry 共享缓存。
-- **Windows 控制台抑制（`main.rs`）**：`#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` 为 release 子系统行为载体，删除该属性会令 Windows 发布版弹出控制台窗口。
 
 ## 备选与否决
 

@@ -17,7 +17,7 @@
 ### 2. 只读连接安全与 fail-closed
 
 - 只读连接缺失时直接返回码化错误（fail-closed），严禁静默回退到写连接执行查询；只读路径严禁触发 keychain 或生物识别认证。
-- 仅保留 2 个显式触发的延迟写后读命令（`dashboard_overview`、`audit_balance_cache`）；`search_transactions` 冗余写已于 `#1726` / `#1727` 移除。
+- 仅保留 2 个显式触发的延迟写后读命令（`query_dashboard_overview`、`audit_balance_cache`）；`search_transactions` 冗余写已于 `#1726` / `#1727` 移除。
 
 ### 3. 写锁入口、Panic 隔离与锁持有预算
 
@@ -26,8 +26,8 @@
 
 ### 4. 后台车道、Job 门控与运行时边界
 
-- **门控状态机**：`db_slot_guard` 与 `db::job_gate` 维护 `Queued → Waiting → Running`，仅允许在 `Waiting` 阶段放弃任务，绝不中途打断 `Running` 数据库操作。
-- **行情与日常车道**：异步行情同步使用 `ScopedSession` 与同步结构守卫 `add_fund_by_code_with`，结合 `tokio::sync::Mutex` 自适应限流与 1-overlap 取消防重；日常后台任务经 `lane::start_daily_lane` 隔离；阻塞客户端调用走 `blocking_client_guard`。
+- **门控状态机**：`db::job_gate` 维护 `Queued → Waiting → Running`，仅允许在 `Waiting` 阶段放弃任务，绝不中途打断 `Running` 数据库操作。
+- **行情与日常车道**：异步行情同步使用 `ScopedSession`，结合 `tokio::sync::Mutex` 自适应限流与 1-overlap 取消防重；日常后台任务经 `lane::start_daily_lane` 隔离。
 - **S3 Bridge 运行时隔离（`#1405`）**：S3 同步桥接的 Tokio runtime 在专用线程闭包内创建与销毁，避免与主 async runtime 生命周期纠缠；同时警惕 `#1403` 教训——配置/开关变更必须核实生产分支而非仅过测试分支。
 
 ## 备选与否决

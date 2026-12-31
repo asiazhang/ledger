@@ -6,9 +6,9 @@
 
 ## 现行决策
 
-1. **采用 `tracing` 生态与 `INFO` 级隐私约定**：统一经 `logged_invoke_handler`（IPC）与 `tower_http::trace`（HTTP）记录命令调用；`INFO` 级只记命令名与资源 ID、**严禁落金额与备注**，完整参数与展开 SQL 仅进 `DEBUG`。
-2. **日志等级优先级、启动窗口与 runtime reload**：优先级为 **`RUST_LOG` > 持久化档位（存 `app_settings` 随备份迁移） > `info`**。因 `logger::init` 早于开库运行，启动初段存在使用环境变量或默认档的短暂窗口，开库后经 `reload::Handle` 热替换生效；打开日志目录作为普通命令注册（早期内联 `log_plugin` 因 ACL 缺失自 v0.3.0 起长期失效且制造 IPC 日志盲区，已移除，#283）。
-3. **连接级 `Connection::trace_v2` SQL 耗时 hook（原 ADR-0009）**：在建连入口统一挂载 PROFILE hook（> 100ms 升 `warn`；启动迁移等正当慢路径属预期信号）；不记影响行数（rusqlite 0.40 无 `RowCount`/`RowsWritten`）；批次汇总结尾手动 `Instant` 打 `info`（回调为无状态 `fn` 指针，不做 hook 内聚合）。
+1. **采用 `tracing` 生态与 `INFO` 级隐私约定**：统一经 `tower_http::trace::TraceLayer`（HTTP `api_server`）与 `ledger-native` span 记录调用；`INFO` 级只记命令/路由名与资源 ID、**严禁落金额与备注**，完整参数与展开 SQL 仅进 `DEBUG`。
+2. **日志等级优先级、启动窗口与 runtime reload**：优先级为 **`RUST_LOG` > 持久化档位（存 `app_settings` 随备份迁移） > `info`**。因 `logger::init_in` 早于开库运行，启动初段存在使用环境变量或默认档的短暂窗口，开库后经 `reload::Handle` 热替换生效；日志目录经 `NativeBridge::log_dir()` 暴露（早期内联 `log_plugin` 及 Tauri `logged_invoke_handler` 已退役）。
+3. **连接级 `Connection::trace_v2` SQL 耗时 hook（原 ADR-0009）**：在建连入口统一挂载 PROFILE hook（> 100ms 升 `warn`；启动迁移等正当慢路径属预期信号）；不记影响行数（rusqlite `0.43` 无 `RowCount`/`RowsWritten`）；批次汇总结尾手动 `Instant` 打 `info`（回调为无状态 `fn` 指针，不做 hook 内聚合）。
 
 ## 备选与否决
 

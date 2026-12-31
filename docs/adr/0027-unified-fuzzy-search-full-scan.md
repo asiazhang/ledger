@@ -7,7 +7,7 @@
 
 > 输入按空白切词（词间 AND、字段间 OR）；首字母串 rule：汉字取拼音首字母、ASCII 字母数字小写保留、标点与空格跳过（多音字按前字规则修正）。
 
-- **同源单实现**：拼音首字母纯函数统一归后端 `ledger-transaction` 的 `shared::search_text`（展示用主首字母保留 `pinyin_initials`，匹配用逐字多音字候选集 `pinyin_initial_groups` / `ToPinyinMulti`），桌面端 `apps/nsh-ui` 通过 `ledger-native` 的 `NativeBridge` 同步复用（保留前端缓存），消除双份字库分歧与前端运行时 npm 依赖。
+- **同源单实现**：拼音首字母纯函数统一归后端 `ledger-transaction` 的 `shared::search_text`（展示用主首字母保留 `pinyin_initials`，匹配用逐字多音字候选集 `pinyin_initial_groups` / `ToPinyinMulti`），前端 `app/` 通过 `ledger-native` 的 `NativeBridge` 同步复用（保留前端缓存），消除双份字库分歧与前端运行时 npm 依赖。
 - **按候选集量级语义分家（`#1728`、`#2323` 修订）**：
   - **小集合字典**（前端可搜下拉、商户/保司过滤、后端标的搜索 `ADR-0081`，以及交易搜索的账户/商户/分类/标的名称字典预判）：保留完整双分支 **`原文连续子串 ∨ 拼音首字母子序列`**。
   - **大集合流水字段**（交易备注、来源订单号、购买项名称）：维持**纯原文连续子串（大小写不敏感）**——数十万行流水下拼音子序列噪音线性放大导致区分度崩塌。标的代码同样按原文连续子串匹配，避免数字/代码短词子序列误命中。
@@ -23,7 +23,7 @@
 
 ## 修订记录
 
-- **2026-12（`apps/nsh-ui` 收口）**：移除前端 `pinyin-pro` 运行时依赖，改由 `ledger-native` 暴露 `NativeBridge.pinyinInitials` 同步复用 `ledger-transaction::pinyin_initials`——`apps/nsh-ui` 做到零运行时 npm 依赖，同时消除前后端双份拼音字库分歧。
+- **2026-12（`app/` 收口）**：移除前端 `pinyin-pro` 运行时依赖，改由 `ledger-native` 暴露 `NativeBridge.pinyinInitials` 与 `NativeBridge.pinyinInitialGroups` 同步复用 `ledger-transaction`——`app/` 做到零运行时 npm 依赖，同时消除前后端双份拼音字库分歧。
 - **2026-12（`#2323`）**：原决策 1 排除分类名/转入账户名/标的并禁用字典侧拼音首字母，实测导致搜分类名、股票/基金代码与名称、转账收款账户及 `zsyh`/`jd` 等高频缩写无法命中。由于账户/商户/分类/标的均属低基数字典，补齐其名称匹配与拼音首字母子序列不会引发大集合噪音崩塌；备注/订单号/购买项名维持纯子串。同步在同一读事务内返回全量命中集的按口径本位币汇总，消除分页下只见笔数不见合计或误算当前页的问题。
 
 ## 备选与否决
