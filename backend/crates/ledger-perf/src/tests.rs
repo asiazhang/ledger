@@ -1626,18 +1626,32 @@ fn regeneration_overwrites_existing_file() {
     {
         let conn = open_connection(&path).unwrap();
         conn.execute(
-            "INSERT INTO sync.sync_device (id, logical_clock, created_at, updated_at) \
-             VALUES ('stale-device', 7, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z')",
+            "UPDATE sync_state SET device_id = 'stale-device', lww_clock = 7 WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO sync_peer_positions (device_id, last_seq, updated_at) \
+             VALUES ('stale-peer', 3, '2025-01-01T00:00:00Z')",
             [],
         )
         .unwrap();
     }
     super::generate::run(cli()).unwrap();
     let conn = open_connection(&path).unwrap();
-    let stale_devices: i64 = conn
-        .query_row("SELECT COUNT(*) FROM sync.sync_device", [], |r| r.get(0))
+    let (stale_device, stale_clock): (String, i64) = conn
+        .query_row(
+            "SELECT device_id, lww_clock FROM sync_state WHERE id = 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
         .unwrap();
-    assert_eq!(stale_devices, 0, "重复生成须连伴生 sync.db 一起重建");
+    assert_eq!(stale_device, "", "重复生成须重置单库 sync_state.device_id");
+    assert_eq!(stale_clock, 0, "重复生成须重置单库 sync_state.lww_clock");
+    let stale_peers: i64 = conn
+        .query_row("SELECT COUNT(*) FROM sync_peer_positions", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(stale_peers, 0, "重复生成须重置单库 sync_peer_positions");
     assert_eq!(
         merchants::list_merchants(&conn, false).unwrap().len(),
         800,

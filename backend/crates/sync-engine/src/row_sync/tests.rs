@@ -10,10 +10,14 @@ use crate::envelope::EnvelopeParams;
 use crate::transport::Transport;
 
 use super::{
-    apply_batch, decode_batch, download_latest_row_checkpoint, encode_batch,
-    export_pending_batches, run_row_sync_round, upload_row_checkpoint,
+    ROW_SYNC_MANIFEST_VERSION, RowCheckpointShard, apply_batch, bootstrap_row_sync_from_channel,
+    decode_batch, download_latest_row_checkpoint, encode_batch, export_pending_batches,
+    peek_latest_row_checkpoint, run_row_sync_round, upload_row_checkpoint,
     validate_new_sync_passphrase, validate_unlock_sync_passphrase,
 };
+use crate::checkpoint::BootstrapConnSegments;
+use ledger_infra::db::connection::DB_FILE_NAME;
+use ledger_infra::db::open_connection_with_passphrase;
 
 struct MemTransport(Mutex<BTreeMap<String, Vec<u8>>>);
 
@@ -322,5 +326,388 @@ fn end_to_end_channel_round_and_single_db_checkpoint() {
     assert_eq!(
         wrong_cp.unwrap_err().code(),
         Some("encryption.passphrase-incorrect")
+    );
+}
+
+struct DirectBootstrapConn(std::cell::RefCell<rusqlite::Connection>);
+
+impl BootstrapConnSegments for DirectBootstrapConn {
+    fn with_conn<T>(
+        &self,
+        use_conn: impl FnOnce(&mut rusqlite::Connection) -> ledger_infra::error::Result<T>,
+    ) -> ledger_infra::error::Result<T> {
+        let mut conn = self.0.borrow_mut();
+        use_conn(&mut conn)
+    }
+}
+
+#[test]
+fn peek_latest_row_checkpoint_selects_newest_and_validates_manifest() {
+    let transport = MemTransport::new();
+    let layout = ChannelLayout::new("peek-space").unwrap();
+    assert!(
+        peek_latest_row_checkpoint(&transport, &layout)
+            .unwrap()
+            .is_none()
+    );
+
+    let shard_a = RowCheckpointShard {
+        version: ROW_SYNC_MANIFEST_VERSION,
+        publisher_device_id: "dev-a".to_string(),
+        generation: 1,
+        file: "cp-000001.enc".to_string(),
+        size: 100,
+        sha256: "abc".to_string(),
+        created_at: "2026-06-01T00:00:00Z".to_string(),
+    };
+    let shard_b = RowCheckpointShard {
+        version: ROW_SYNC_MANIFEST_VERSION,
+        publisher_device_id: "dev-b".to_string(),
+        generation: 2,
+        file: "cp-000002.enc".to_string(),
+        size: 200,
+        sha256: "def".to_string(),
+        created_at: "2026-06-02T00:00:00Z".to_string(),
+    };
+    transport
+        .write_file(
+            &layout.checkpoint_manifest_path("dev-a"),
+            &serde_json::to_vec(&shard_a).unwrap(),
+        )
+        .unwrap();
+    transport
+        .write_file(
+            &layout.checkpoint_manifest_path("dev-b"),
+            &serde_json::to_vec(&shard_b).unwrap(),
+        )
+        .unwrap();
+    transport
+        .write_file(
+            &format!("{}sub/checkpoint-dev-z.json", layout.manifests_prefix()),
+            b"not-json",
+        )
+        .unwrap();
+
+    let peeked = peek_latest_row_checkpoint(&transport, &layout)
+        .unwrap()
+        .unwrap();
+    assert_eq!(peeked, shard_b);
+
+    let v2_legacy = serde_json::json!({
+        "version": 2,
+        "publisher_device_id": "dev-c",
+        "checkpoint": { "generation": 9, "size": 300 }
+    });
+    transport
+        .write_file(
+            &layout.checkpoint_manifest_path("dev-c"),
+            &serde_json::to_vec(&v2_legacy).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        peek_latest_row_checkpoint(&transport, &layout)
+            .unwrap_err()
+            .code(),
+        Some("sync-channel.manifest-corrupt")
+    );
+
+    let transport_newer = MemTransport::new();
+    let newer = RowCheckpointShard {
+        version: ROW_SYNC_MANIFEST_VERSION + 1,
+        ..shard_a.clone()
+    };
+    transport_newer
+        .write_file(
+            &layout.checkpoint_manifest_path("dev-a"),
+            &serde_json::to_vec(&newer).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        peek_latest_row_checkpoint(&transport_newer, &layout)
+            .unwrap_err()
+            .code(),
+        Some("sync-channel.manifest-version-newer")
+    );
+
+    let transport_mismatch = MemTransport::new();
+    transport_mismatch
+        .write_file(
+            &layout.checkpoint_manifest_path("dev-wrong"),
+            &serde_json::to_vec(&shard_a).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        peek_latest_row_checkpoint(&transport_mismatch, &layout)
+            .unwrap_err()
+            .code(),
+        Some("sync-channel.manifest-corrupt")
+    );
+}
+
+#[test]
+fn bootstrap_row_sync_v3_end_to_end_and_subsequent_incremental_sync() {
+    let (_da, conn_a) = setup_enabled_db("boot-a", "dev-a");
+    let dir_b = ScratchDir::new("boot-b");
+    let conn_b = open_connection_in(dir_b.path()).unwrap();
+    let transport = MemTransport::new();
+    let layout = ChannelLayout::new("boot-space").unwrap();
+    let pass = "bootstrap strong pass";
+
+    seed_account_raw(&conn_a, "acc-1", "工资卡", 50_000);
+    seed_tx_raw(&conn_a, "tx-a1", "acc-1", 1_200, "dev-a", "早餐");
+    ledger_accounts::balance::refresh_all_account_balances(&conn_a).unwrap();
+    run_row_sync_round(&conn_a, &transport, &layout, pass, &test_params()).unwrap();
+    let published =
+        upload_row_checkpoint(&conn_a, &transport, &layout, pass, &test_params()).unwrap();
+    let clock_a_at_cp = device::current_lww_clock(&conn_a).unwrap();
+
+    let peeked = peek_latest_row_checkpoint(&transport, &layout)
+        .unwrap()
+        .unwrap();
+    assert_eq!(peeked.generation, published.generation);
+    assert_eq!(peeked.size, published.size);
+
+    let segments_b = DirectBootstrapConn(std::cell::RefCell::new(conn_b));
+    let outcome = bootstrap_row_sync_from_channel(
+        &segments_b,
+        &dir_b.path().join(DB_FILE_NAME),
+        &transport,
+        &layout,
+        Some(pass),
+    )
+    .unwrap();
+    assert_eq!(outcome.generation, 1);
+    assert_eq!(outcome.size, published.size);
+    assert!(!outcome.reencrypted);
+
+    {
+        let conn_b = segments_b.0.borrow();
+        let dev_b = device::device_id(&conn_b).unwrap();
+        assert_ne!(dev_b, "dev-a");
+        assert!(device::current_lww_clock(&conn_b).unwrap() >= clock_a_at_cp);
+        assert!(dirty::is_empty(&conn_b).unwrap());
+        assert_eq!(
+            ledger_accounts::balance::cached_balance(&conn_b, "acc-1").unwrap(),
+            48_800
+        );
+    }
+
+    seed_tx_raw(&conn_a, "tx-a2", "acc-1", 800, "dev-a", "午餐");
+    run_row_sync_round(&conn_a, &transport, &layout, pass, &test_params()).unwrap();
+
+    {
+        let conn_b = segments_b.0.borrow();
+        let rep_b = run_row_sync_round(&conn_b, &transport, &layout, pass, &test_params()).unwrap();
+        assert_eq!(rep_b.applied, 1);
+        assert_eq!(
+            ledger_accounts::balance::cached_balance(&conn_b, "acc-1").unwrap(),
+            48_000
+        );
+        let dev_b = device::device_id(&conn_b).unwrap();
+        seed_tx_raw(&conn_b, "tx-b1", "acc-1", 500, &dev_b, "咖啡");
+        let rep_b_push =
+            run_row_sync_round(&conn_b, &transport, &layout, pass, &test_params()).unwrap();
+        assert_eq!(rep_b_push.uploaded_segments, 1);
+    }
+
+    let rep_a_pull =
+        run_row_sync_round(&conn_a, &transport, &layout, pass, &test_params()).unwrap();
+    assert_eq!(rep_a_pull.applied, 1);
+    assert_eq!(
+        ledger_accounts::balance::cached_balance(&conn_a, "acc-1").unwrap(),
+        47_500
+    );
+}
+
+#[test]
+fn bootstrap_row_sync_preflight_rejects_dirty_sync_state_and_user_data() {
+    let (_da, conn_a) = setup_enabled_db("pf-a", "dev-a");
+    let transport = MemTransport::new();
+    let layout = ChannelLayout::new("pf-space").unwrap();
+    let pass = "preflight strong pass";
+    seed_account_raw(&conn_a, "acc-1", "现金", 1_000);
+    upload_row_checkpoint(&conn_a, &transport, &layout, pass, &test_params()).unwrap();
+
+    for (tag, setup_sql, expected_code) in [
+        (
+            "positions",
+            format!("INSERT INTO sync_peer_positions (device_id, last_seq, updated_at) VALUES ('dev-x', 1, '{FIXED_NOW}')"),
+            "sync-engine.bootstrap-not-fresh",
+        ),
+        (
+            "dirty",
+            "INSERT INTO sync_dirty (entity_type, entity_id, op, change_seq) VALUES ('accounts', 'acc-x', 'upsert', 1)".to_string(),
+            "sync-engine.bootstrap-not-fresh",
+        ),
+        (
+            "stamps",
+            "INSERT INTO sync_row_stamps (entity_type, entity_id, max_lww_clock, max_device_id) VALUES ('accounts', 'acc-x', 1, 'dev-x')".to_string(),
+            "sync-engine.bootstrap-not-fresh",
+        ),
+    ] {
+        let dir = ScratchDir::new(&format!("pf-{tag}"));
+        let conn = open_connection_in(dir.path()).unwrap();
+        conn.execute(&setup_sql, []).unwrap();
+        let segments = DirectBootstrapConn(std::cell::RefCell::new(conn));
+        let err = bootstrap_row_sync_from_channel(
+            &segments,
+            &dir.path().join(DB_FILE_NAME),
+            &transport,
+            &layout,
+            Some(pass),
+        )
+        .unwrap_err();
+        assert_eq!(err.code(), Some(expected_code), "case={tag}");
+    }
+
+    let dir_data = ScratchDir::new("pf-data");
+    let conn_data = open_connection_in(dir_data.path()).unwrap();
+    seed_account_raw(&conn_data, "acc-local", "本地账户", 200);
+    let segments = DirectBootstrapConn(std::cell::RefCell::new(conn_data));
+    let err = bootstrap_row_sync_from_channel(
+        &segments,
+        &dir_data.path().join(DB_FILE_NAME),
+        &transport,
+        &layout,
+        Some(pass),
+    )
+    .unwrap_err();
+    assert_eq!(err.code(), Some("sync-channel.bootstrap-library-not-empty"));
+}
+
+fn setup_encrypted_db(
+    tag: &str,
+    passphrase: &str,
+) -> (ScratchDir, std::path::PathBuf, rusqlite::Connection) {
+    let dir = ScratchDir::new(tag);
+    let db_path = dir.path().join(DB_FILE_NAME);
+    drop(open_connection_in(dir.path()).unwrap());
+    ledger_infra::db::encryption::enable_encryption_for_file(&db_path, passphrase).unwrap();
+    let conn = open_connection_with_passphrase(&db_path, passphrase).unwrap();
+    (dir, db_path, conn)
+}
+
+#[test]
+fn bootstrap_row_sync_enforces_passphrase_and_encryption_contracts() {
+    let transport = MemTransport::new();
+    let layout = ChannelLayout::new("enc-boot-space").unwrap();
+    let pass = "secret bootstrap pass";
+    let other_pass = "different local pass";
+
+    let (_da, conn_plain_src) = setup_enabled_db("enc-src-plain", "dev-plain");
+    seed_account_raw(&conn_plain_src, "acc-p", "明文源", 3_000);
+    upload_row_checkpoint(&conn_plain_src, &transport, &layout, pass, &test_params()).unwrap();
+
+    let dir_empty = ScratchDir::new("enc-empty-pass");
+    let segments_empty = DirectBootstrapConn(std::cell::RefCell::new(
+        open_connection_in(dir_empty.path()).unwrap(),
+    ));
+    assert_eq!(
+        bootstrap_row_sync_from_channel(
+            &segments_empty,
+            &dir_empty.path().join(DB_FILE_NAME),
+            &transport,
+            &layout,
+            None,
+        )
+        .unwrap_err()
+        .code(),
+        Some("sync-channel.passphrase-required")
+    );
+    assert_eq!(
+        bootstrap_row_sync_from_channel(
+            &segments_empty,
+            &dir_empty.path().join(DB_FILE_NAME),
+            &transport,
+            &layout,
+            Some("wrong passphrase"),
+        )
+        .unwrap_err()
+        .code(),
+        Some("encryption.passphrase-incorrect")
+    );
+
+    let (_dir_enc_tgt, enc_tgt_path, enc_tgt_conn) = setup_encrypted_db("enc-tgt-form", pass);
+    let segments_enc_tgt = DirectBootstrapConn(std::cell::RefCell::new(enc_tgt_conn));
+    assert_eq!(
+        bootstrap_row_sync_from_channel(
+            &segments_enc_tgt,
+            &enc_tgt_path,
+            &transport,
+            &layout,
+            Some(pass),
+        )
+        .unwrap_err()
+        .code(),
+        Some("sync-channel.bootstrap-form-mismatch")
+    );
+
+    let transport_enc = MemTransport::new();
+    let (_dir_enc_src, _enc_src_path, enc_src_conn) = setup_encrypted_db("enc-src", pass);
+    enc_src_conn
+        .execute(
+            "UPDATE sync_state SET enabled = 1, device_id = 'dev-enc' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+    seed_account_raw(&enc_src_conn, "acc-e", "密文源", 9_000);
+    ledger_accounts::balance::refresh_all_account_balances(&enc_src_conn).unwrap();
+    upload_row_checkpoint(&enc_src_conn, &transport_enc, &layout, pass, &test_params()).unwrap();
+
+    let (_dir_mismatch, mismatch_path, mismatch_conn) =
+        setup_encrypted_db("enc-tgt-mismatch", other_pass);
+    let segments_mismatch = DirectBootstrapConn(std::cell::RefCell::new(mismatch_conn));
+    assert_eq!(
+        bootstrap_row_sync_from_channel(
+            &segments_mismatch,
+            &mismatch_path,
+            &transport_enc,
+            &layout,
+            Some(pass),
+        )
+        .unwrap_err()
+        .code(),
+        Some("sync-channel.bootstrap-passphrase-mismatch")
+    );
+
+    let (_dir_match, match_path, match_conn) = setup_encrypted_db("enc-tgt-match", pass);
+    let segments_match = DirectBootstrapConn(std::cell::RefCell::new(match_conn));
+    let outcome_match = bootstrap_row_sync_from_channel(
+        &segments_match,
+        &match_path,
+        &transport_enc,
+        &layout,
+        Some(pass),
+    )
+    .unwrap();
+    assert!(!outcome_match.reencrypted);
+    assert_eq!(
+        ledger_accounts::balance::cached_balance(&segments_match.0.borrow(), "acc-e").unwrap(),
+        9_000
+    );
+
+    let dir_reenc = ScratchDir::new("enc-tgt-reenc");
+    let reenc_path = dir_reenc.path().join(DB_FILE_NAME);
+    let segments_reenc = DirectBootstrapConn(std::cell::RefCell::new(
+        open_connection_in(dir_reenc.path()).unwrap(),
+    ));
+    let outcome_reenc = bootstrap_row_sync_from_channel(
+        &segments_reenc,
+        &reenc_path,
+        &transport_enc,
+        &layout,
+        Some(pass),
+    )
+    .unwrap();
+    assert!(outcome_reenc.reencrypted);
+    drop(segments_reenc);
+    assert_eq!(
+        ledger_infra::db::encryption::probe_file_kind(&reenc_path).unwrap(),
+        ledger_infra::db::encryption::DbFileKind::Encrypted
+    );
+    let reopened = open_connection_with_passphrase(&reenc_path, pass).unwrap();
+    assert_eq!(
+        ledger_accounts::balance::cached_balance(&reopened, "acc-e").unwrap(),
+        9_000
     );
 }

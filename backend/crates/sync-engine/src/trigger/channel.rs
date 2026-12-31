@@ -131,6 +131,27 @@ impl SyncChannel {
         )
     }
 
+    pub fn peek_latest_row_checkpoint(
+        &self,
+    ) -> Result<Option<crate::row_sync::RowCheckpointShard>> {
+        crate::row_sync::peek_latest_row_checkpoint(self.transport.as_ref(), &self.layout)
+    }
+
+    pub fn bootstrap_row_sync_from_channel<S: crate::checkpoint::BootstrapConnSegments>(
+        &self,
+        segments: &S,
+        db_path: &std::path::Path,
+        passphrase: Option<&str>,
+    ) -> Result<crate::checkpoint::BootstrapOutcome> {
+        crate::row_sync::bootstrap_row_sync_from_channel(
+            segments,
+            db_path,
+            self.transport.as_ref(),
+            &self.layout,
+            passphrase,
+        )
+    }
+
     pub fn checkpoint_pointer(&self) -> Result<Option<CheckpointPointer>> {
         peek_checkpoint_pointer(self.transport.as_ref(), &self.layout)
     }

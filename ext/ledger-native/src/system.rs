@@ -24,7 +24,7 @@ use ledger_app_core::ledger_sync_engine::trigger::{
     store_sync_secret, sync_failure_alerting,
 };
 use ledger_app_core::ledger_sync_engine::{
-    BootstrapConnSegments, SessionEnvelope, SyncChannelConfig, bootstrap_from_channel,
+    BootstrapConnSegments, SessionEnvelope, SyncChannelConfig,
 };
 use ledger_app_core::ledger_sync_protocol::device::device_id;
 use ledger_app_core::logger;
@@ -819,6 +819,32 @@ impl BootstrapConnSegments for MainConnSegments {
     }
 }
 
+fn query_sync_channel_checkpoint(
+    channel: &ledger_app_core::ledger_sync_engine::SyncChannel,
+) -> AppResult<Option<SyncCheckpointInfoState>> {
+    Ok(channel
+        .peek_latest_row_checkpoint()?
+        .map(|p| SyncCheckpointInfoState {
+            generation: p.generation,
+            size: p.size,
+            created_at: p.created_at,
+        }))
+}
+
+fn execute_sync_channel_bootstrap(
+    segments: &MainConnSegments,
+    db_path: &Path,
+    channel: &ledger_app_core::ledger_sync_engine::SyncChannel,
+    passphrase: Option<&str>,
+) -> AppResult<SyncBootstrapOutcome> {
+    let outcome = channel.bootstrap_row_sync_from_channel(segments, db_path, passphrase)?;
+    Ok(SyncBootstrapOutcome {
+        generation: outcome.generation,
+        size: outcome.size,
+        reencrypted: outcome.reencrypted,
+    })
+}
+
 fn normalize_channel_config(input: SyncChannelConfigInput) -> SyncChannelConfig {
     SyncChannelConfig {
         space_id: input
@@ -1090,13 +1116,7 @@ impl LedgerSyncChannel {
         finish_json(
             run_db("get_sync_channel_checkpoint", move || {
                 let channel = build_channel(&config)?;
-                Ok(channel
-                    .checkpoint_pointer()?
-                    .map(|p| SyncCheckpointInfoState {
-                        generation: p.generation,
-                        size: p.size,
-                        created_at: p.created_at,
-                    }))
+                query_sync_channel_checkpoint(&channel)
             })
             .await,
         )
@@ -1162,13 +1182,7 @@ impl LedgerSyncChannel {
             run_db("bootstrap_sync_from_channel", move || {
                 let channel = build_channel(&config)?;
                 let segments = MainConnSegments { conn };
-                let outcome =
-                    bootstrap_from_channel(&segments, &db_path, &channel, passphrase.as_deref())?;
-                Ok(SyncBootstrapOutcome {
-                    generation: outcome.generation,
-                    size: outcome.size,
-                    reencrypted: outcome.reencrypted,
-                })
+                execute_sync_channel_bootstrap(&segments, &db_path, &channel, passphrase.as_deref())
             })
             .await,
         )
@@ -1343,6 +1357,181 @@ mod tests {
             assert_eq!(after_lock.status(), StatusCode::UNAUTHORIZED);
         });
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn xml_escape(s: &str) -> String {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    }
+
+    async fn spawn_local_s3() -> String {
+        use axum::extract::{Path as AxumPath, Query, State};
+        use axum::http::header::CONTENT_TYPE;
+        use axum::response::IntoResponse;
+        use axum::routing::{get, put};
+        use std::collections::BTreeMap;
+        use std::sync::Mutex;
+
+        type Store = Arc<Mutex<BTreeMap<String, Vec<u8>>>>;
+
+        async fn list_or_get_root(
+            State(store): State<Store>,
+            AxumPath(_bucket): AxumPath<String>,
+            Query(params): Query<BTreeMap<String, String>>,
+        ) -> impl IntoResponse {
+            let prefix = params.get("prefix").cloned().unwrap_or_default();
+            let keys: Vec<String> = store
+                .lock()
+                .unwrap()
+                .keys()
+                .filter(|k| k.starts_with(&prefix))
+                .cloned()
+                .collect();
+            let mut xml = format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>ledger-test</Name><Prefix>{}</Prefix><IsTruncated>false</IsTruncated>"#,
+                xml_escape(&prefix)
+            );
+            for key in keys {
+                xml.push_str("<Contents><Key>");
+                xml.push_str(&xml_escape(&key));
+                xml.push_str("</Key><Size>0</Size></Contents>");
+            }
+            xml.push_str("</ListBucketResult>");
+            (StatusCode::OK, [(CONTENT_TYPE, "application/xml")], xml)
+        }
+
+        async fn get_object(
+            State(store): State<Store>,
+            AxumPath((_bucket, key)): AxumPath<(String, String)>,
+        ) -> impl IntoResponse {
+            match store.lock().unwrap().get(&key).cloned() {
+                Some(bytes) => (StatusCode::OK, bytes).into_response(),
+                None => (
+                    StatusCode::NOT_FOUND,
+                    [(CONTENT_TYPE, "application/xml")],
+                    "<Error><Code>NoSuchKey</Code><Message>Not Found</Message></Error>".to_string(),
+                )
+                    .into_response(),
+            }
+        }
+
+        async fn put_object(
+            State(store): State<Store>,
+            AxumPath((_bucket, key)): AxumPath<(String, String)>,
+            body: axum::body::Bytes,
+        ) -> impl IntoResponse {
+            store.lock().unwrap().insert(key, body.to_vec());
+            StatusCode::OK
+        }
+
+        let store: Store = Arc::new(Mutex::new(BTreeMap::new()));
+        let app = axum::Router::new()
+            .route("/{bucket}", get(list_or_get_root))
+            .route("/{bucket}/", get(list_or_get_root))
+            .route("/{bucket}/{*key}", put(put_object).get(get_object))
+            .with_state(store);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        format!("http://{addr}")
+    }
+
+    #[test]
+    fn sync_channel_checkpoint_query_and_bootstrap_use_row_sync_v3() {
+        use super::{
+            DB_FILE_NAME, MainConnSegments, SyncChannelConfig, build_channel,
+            execute_sync_channel_bootstrap, query_sync_channel_checkpoint,
+        };
+        use ledger_app_core::ledger_infra::db::{new_uuid, open_connection_in};
+        use ledger_app_core::ledger_sync_engine::envelope::EnvelopeParams;
+        use ledger_app_core::ledger_sync_engine::row_sync::prepare_row_checkpoint_snapshot;
+        use ledger_app_core::ledger_sync_protocol::device;
+        use std::sync::Mutex;
+
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let endpoint = rt.block_on(spawn_local_s3());
+        let config = SyncChannelConfig {
+            space_id: "native-v3".to_string(),
+            endpoint,
+            region: "us-east-1".to_string(),
+            bucket: "ledger-test".to_string(),
+            prefix: String::new(),
+            access_key: "ak".to_string(),
+            secret_key: "sk".to_string(),
+            path_style: true,
+        };
+        let channel = build_channel(&config).unwrap();
+        let pass = "native v3 passphrase";
+        let params = EnvelopeParams {
+            kdf_iterations: 1000,
+        };
+
+        let root = std::env::temp_dir().join(format!("ledger-native-v3-cp-{}", new_uuid()));
+        let dir_a = root.join("a");
+        let dir_b = root.join("b");
+        fs::create_dir_all(&dir_a).unwrap();
+        fs::create_dir_all(&dir_b).unwrap();
+
+        let conn_a = open_connection_in(&dir_a).unwrap();
+        conn_a
+            .execute(
+                "UPDATE sync_state SET enabled = 1, device_id = 'dev-native-a' WHERE id = 1",
+                [],
+            )
+            .unwrap();
+        conn_a
+            .execute(
+                "INSERT INTO accounts (id, name, type, currency_code, initial_balance_cents, device_id, created_at, updated_at) \
+                 VALUES ('acc-n1', '原生账户', 'cash', 'CNY', 25000, 'dev-native-a', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+        let (dev_id, raw_sqlite) = prepare_row_checkpoint_snapshot(&conn_a).unwrap();
+        let published = channel
+            .upload_prepared_row_checkpoint(&dev_id, &raw_sqlite, pass, &params)
+            .unwrap();
+        assert_eq!(published.generation, 1);
+
+        let peeked = query_sync_channel_checkpoint(&channel)
+            .expect("v3 检查点查询必须成功")
+            .expect("应返回刚发布的 v3 检查点");
+        assert_eq!(peeked.generation, published.generation);
+        assert_eq!(peeked.size, published.size);
+        assert_eq!(peeked.created_at, published.created_at);
+
+        let conn_b = open_connection_in(&dir_b).unwrap();
+        let segments = MainConnSegments {
+            conn: Arc::new(Mutex::new(conn_b)),
+        };
+        let outcome = execute_sync_channel_bootstrap(
+            &segments,
+            &dir_b.join(DB_FILE_NAME),
+            &channel,
+            Some(pass),
+        )
+        .expect("v3 检查点引导必须成功");
+        assert_eq!(outcome.generation, 1);
+        assert_eq!(outcome.size, published.size);
+        assert!(!outcome.reencrypted);
+
+        let guard = segments.conn.lock().unwrap();
+        let acc_count: i64 = guard
+            .query_row(
+                "SELECT COUNT(*) FROM accounts WHERE id = 'acc-n1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(acc_count, 1);
+        let dev_b = device::device_id(&guard).unwrap();
+        assert_ne!(dev_b, "dev-native-a");
+        drop(guard);
+        drop(segments);
+        drop(conn_a);
         let _ = fs::remove_dir_all(&root);
     }
 }
