@@ -3,6 +3,9 @@ import {
   Button,
   Checkbox,
   DataTable,
+  Menu,
+  MenuItem,
+  MenuSeparator,
   Tooltip,
   type DataTableColumn,
   type DataTableRef,
@@ -128,6 +131,7 @@ export function TransactionsView() {
 
   const mobileFiltersOpen = signal(false);
   const fabMenuOpen = signal(false);
+  const mobileMenuRowId = signal<string | null>(null);
 
   const menuState = signal<{ open: boolean; row: Transaction | null; x: number; y: number }>({
     open: false,
@@ -143,6 +147,7 @@ export function TransactionsView() {
   let lastHandledQueryKey: string | null = null;
 
   const closeMenu = () => {
+    if (mobileMenuRowId() !== null) mobileMenuRowId.set(null);
     if (!menuState().open) return;
     menuState.set({ open: false, row: null, x: 0, y: 0 });
     tableRef?.clearMenuTarget();
@@ -154,11 +159,12 @@ export function TransactionsView() {
     const menuHeight = 240;
     const x = Math.max(8, Math.min(Math.max(8, size.width - menuWidth - 8), rawX));
     const y = Math.max(8, Math.min(Math.max(8, size.height - menuHeight - 8), rawY));
+    mobileMenuRowId.set(null);
     menuState.set({ open: true, row: tx, x, y });
   };
 
   const menuOverlay = createOverlayToken("menu:tx-row", () => {
-    if (!menuState().open) return false;
+    if (!menuState().open && mobileMenuRowId() === null) return false;
     closeMenu();
     return true;
   });
@@ -170,7 +176,7 @@ export function TransactionsView() {
   });
 
   effect(() => {
-    menuOverlay.set(menuState().open);
+    menuOverlay.set(menuState().open || mobileMenuRowId() !== null);
   });
 
   effect(() => {
@@ -1482,21 +1488,91 @@ export function TransactionsView() {
                                 </Text>
                               </Button>
 
-                              <Button
-                                testID={`tx-mobile-more-${idx()}`}
-                                accessibilityLabel={t("transactions.menu.detail")}
-                                class="w-12 h-12 rounded-[8px] items-center justify-center active:bg-accent shrink-0"
-                                onPress={() => {
-                                  const size = windowSize();
-                                  openRowMenu(
-                                    tx(),
-                                    size.width - 188,
-                                    Math.max(120, Math.floor((size.height - 240) / 2)),
-                                  );
+                              <Menu
+                                open={mobileMenuRowId() === tx().id}
+                                presentation="auto"
+                                placement="bottom"
+                                align="end"
+                                offset={4}
+                                backdropClass="bg-black/35"
+                                popupClass="rounded-[12px] border border-border bg-popover shadow-2xl p-1.5 min-w-[176px]"
+                                onOpenChange={(e) => {
+                                  if (e.open) {
+                                    menuState.set({ open: false, row: null, x: 0, y: 0 });
+                                    tableRef?.clearMenuTarget();
+                                    mobileMenuRowId.set(tx().id);
+                                  } else if (mobileMenuRowId() === tx().id) {
+                                    mobileMenuRowId.set(null);
+                                  }
                                 }}
+                                trigger={
+                                  <Button
+                                    testID={`tx-mobile-more-${idx()}`}
+                                    accessibilityLabel={t("transactions.menu.detail")}
+                                    class="w-12 h-12 rounded-[8px] items-center justify-center active:bg-accent shrink-0"
+                                  >
+                                    <Text class="text-[18px] leading-[1] text-muted-foreground">
+                                      ⋯
+                                    </Text>
+                                  </Button>
+                                }
                               >
-                                <Text class="text-[18px] leading-[1] text-muted-foreground">⋯</Text>
-                              </Button>
+                                <View testID="tx-context-menu" class="gap-0.5">
+                                  <MenuItem
+                                    testID="tx-menu-detail"
+                                    class="h-12 rounded-[8px] px-3 justify-center hover:bg-accent focus:bg-accent active:bg-accent"
+                                    onSelect={() => openDetail(tx())}
+                                  >
+                                    <Text class="text-[14px] text-foreground">
+                                      {t("transactions.menu.detail")}
+                                    </Text>
+                                  </MenuItem>
+                                  <If when={supportsRowEdit(tx())}>
+                                    <MenuItem
+                                      testID="tx-menu-edit"
+                                      class="h-12 rounded-[8px] px-3 justify-center hover:bg-accent focus:bg-accent active:bg-accent"
+                                      onSelect={() => openEdit(tx())}
+                                    >
+                                      <Text class="text-[14px] text-foreground">
+                                        {t("transactions.menu.edit")}
+                                      </Text>
+                                    </MenuItem>
+                                  </If>
+                                  <If when={supportsRowDuplicate(tx())}>
+                                    <MenuItem
+                                      testID="tx-menu-duplicate"
+                                      class="h-12 rounded-[8px] px-3 justify-center hover:bg-accent focus:bg-accent active:bg-accent"
+                                      onSelect={() => openDuplicate(tx())}
+                                    >
+                                      <Text class="text-[14px] text-foreground">
+                                        {t("transactions.menu.duplicate")}
+                                      </Text>
+                                    </MenuItem>
+                                  </If>
+                                  <If when={tx().kind === "expense" && tx().fundings.length === 0}>
+                                    <MenuItem
+                                      testID="tx-menu-refund"
+                                      class="h-12 rounded-[8px] px-3 justify-center hover:bg-accent focus:bg-accent active:bg-accent"
+                                      onSelect={() => openRefund(tx())}
+                                    >
+                                      <Text class="text-[14px] text-foreground">
+                                        {t("transactions.menu.refund")}
+                                      </Text>
+                                    </MenuItem>
+                                  </If>
+                                  <MenuSeparator class="h-[1px] bg-border/70 my-0.5" />
+                                  <MenuItem
+                                    testID="tx-menu-delete"
+                                    destructive
+                                    class="h-12 rounded-[8px] px-3 justify-center hover:bg-destructive/12 focus:bg-destructive/12 active:bg-destructive/12"
+                                    onSelect={() => requestDelete(tx())}
+                                  >
+                                    <Text class="text-[14px] text-destructive">
+                                      {t("transactions.menu.delete")}
+                                    </Text>
+                                  </MenuItem>
+                                </View>
+                              </Menu>
                             </View>
                           );
                         }}
@@ -1585,70 +1661,52 @@ export function TransactionsView() {
 
       <If when={isMobileTier()}>
         <Overlay
-          class={`fixed z-30 pointer-events-box-none ${
-            fabMenuOpen() ? "left-0 top-0 right-0 bottom-0" : "right-4"
-          }`}
-          style={fabMenuOpen() ? undefined : { bottom: keyboardBottomOffset(16) }}
+          class="fixed z-30 right-4 pointer-events-box-none"
+          style={{ bottom: keyboardBottomOffset(16) }}
         >
-          <If when={fabMenuOpen()}>
-            <View
-              testID="tx-fab-backdrop"
-              style={{ position: "fixed", left: 0, top: 0, right: 0, bottom: 0 }}
-              onPress={() => {
-                fabMenuOpen.set(false);
-              }}
-            />
-          </If>
-          <View
-            class={
-              fabMenuOpen()
-                ? "fixed right-4 items-end gap-2 pointer-events-box-none"
-                : "items-end gap-2 pointer-events-box-none"
-            }
-            style={fabMenuOpen() ? { bottom: keyboardBottomOffset(16) } : undefined}
-          >
-            <If when={fabMenuOpen()}>
-              <View
-                testID="tx-mobile-fab-menu"
-                class="rounded-[12px] border border-border bg-popover shadow-2xl p-1.5 gap-1 w-[148px]"
+          <Menu
+            open={fabMenuOpen()}
+            presentation="popover"
+            placement="top"
+            align="end"
+            offset={8}
+            popupClass="rounded-[12px] border border-border bg-popover shadow-2xl p-1.5 w-[148px]"
+            onOpenChange={(e) => {
+              fabMenuOpen.set(Boolean(e.open));
+            }}
+            trigger={
+              <Button
+                testID="tx-mobile-fab"
+                accessibilityLabel={t("transactions.create.button")}
+                class="w-14 h-14 rounded-full bg-primary shadow-xl items-center justify-center active:opacity-90"
               >
-                {(["expense", "income", "transfer"] as EditableKind[]).map((k) => (
-                  <Button
-                    testID={`tx-fab-create-${k}`}
-                    class="w-full h-12 px-3 rounded-[8px] flex-row items-center justify-start gap-2 active:bg-accent"
-                    onPress={() => {
-                      openCreate(k);
-                    }}
-                  >
-                    <View
-                      class={`w-2 h-2 rounded-full ${
-                        k === "expense"
-                          ? "bg-destructive"
-                          : k === "income"
-                            ? "bg-success"
-                            : "bg-info"
-                      }`}
-                    />
-                    <Text class="text-[14px] font-medium text-foreground">
-                      {t(`transactions.kind.${k}`)}
-                    </Text>
-                  </Button>
-                ))}
-              </View>
-            </If>
-            <Button
-              testID="tx-mobile-fab"
-              accessibilityLabel={t("transactions.create.button")}
-              class="w-14 h-14 rounded-full bg-primary shadow-xl items-center justify-center active:opacity-90"
-              onPress={() => {
-                fabMenuOpen.set(!fabMenuOpen());
-              }}
-            >
-              <Text class="text-[26px] leading-[1] font-medium text-primary-foreground">
-                {fabMenuOpen() ? "×" : "+"}
-              </Text>
-            </Button>
-          </View>
+                <Text class="text-[26px] leading-[1] font-medium text-primary-foreground">
+                  {fabMenuOpen() ? "×" : "+"}
+                </Text>
+              </Button>
+            }
+          >
+            <View testID="tx-mobile-fab-menu" class="gap-1">
+              {(["expense", "income", "transfer"] as EditableKind[]).map((k) => (
+                <MenuItem
+                  testID={`tx-fab-create-${k}`}
+                  class="w-full h-12 px-3 rounded-[8px] flex-row items-center justify-start gap-2 hover:bg-accent focus:bg-accent active:bg-accent"
+                  onSelect={() => {
+                    openCreate(k);
+                  }}
+                >
+                  <View
+                    class={`w-2 h-2 rounded-full ${
+                      k === "expense" ? "bg-destructive" : k === "income" ? "bg-success" : "bg-info"
+                    }`}
+                  />
+                  <Text class="text-[14px] font-medium text-foreground">
+                    {t(`transactions.kind.${k}`)}
+                  </Text>
+                </MenuItem>
+              ))}
+            </View>
+          </Menu>
         </Overlay>
       </If>
 
@@ -1671,39 +1729,29 @@ export function TransactionsView() {
               <View
                 role="menuitem"
                 testID="tx-menu-detail"
-                class={`rounded-[6px] px-3 justify-center hover:bg-accent ${
-                  isMobileTier() ? "h-12" : "py-2"
-                }`}
+                class="rounded-[6px] px-3 justify-center hover:bg-accent py-2"
                 onPress={() => openDetail(target)}
               >
-                <Text class={`${isMobileTier() ? "text-[14px]" : "text-[12px]"} text-foreground`}>
-                  {t("transactions.menu.detail")}
-                </Text>
+                <Text class="text-[12px] text-foreground">{t("transactions.menu.detail")}</Text>
               </View>
               <If when={supportsRowEdit(target)}>
                 <View
                   role="menuitem"
                   testID="tx-menu-edit"
-                  class={`rounded-[6px] px-3 justify-center hover:bg-accent ${
-                    isMobileTier() ? "h-12" : "py-2"
-                  }`}
+                  class="rounded-[6px] px-3 justify-center hover:bg-accent py-2"
                   onPress={() => openEdit(target)}
                 >
-                  <Text class={`${isMobileTier() ? "text-[14px]" : "text-[12px]"} text-foreground`}>
-                    {t("transactions.menu.edit")}
-                  </Text>
+                  <Text class="text-[12px] text-foreground">{t("transactions.menu.edit")}</Text>
                 </View>
               </If>
               <If when={supportsRowDuplicate(target)}>
                 <View
                   role="menuitem"
                   testID="tx-menu-duplicate"
-                  class={`rounded-[6px] px-3 justify-center hover:bg-accent ${
-                    isMobileTier() ? "h-12" : "py-2"
-                  }`}
+                  class="rounded-[6px] px-3 justify-center hover:bg-accent py-2"
                   onPress={() => openDuplicate(target)}
                 >
-                  <Text class={`${isMobileTier() ? "text-[14px]" : "text-[12px]"} text-foreground`}>
+                  <Text class="text-[12px] text-foreground">
                     {t("transactions.menu.duplicate")}
                   </Text>
                 </View>
@@ -1712,28 +1760,20 @@ export function TransactionsView() {
                 <View
                   role="menuitem"
                   testID="tx-menu-refund"
-                  class={`rounded-[6px] px-3 justify-center hover:bg-accent ${
-                    isMobileTier() ? "h-12" : "py-2"
-                  }`}
+                  class="rounded-[6px] px-3 justify-center hover:bg-accent py-2"
                   onPress={() => openRefund(target)}
                 >
-                  <Text class={`${isMobileTier() ? "text-[14px]" : "text-[12px]"} text-foreground`}>
-                    {t("transactions.menu.refund")}
-                  </Text>
+                  <Text class="text-[12px] text-foreground">{t("transactions.menu.refund")}</Text>
                 </View>
               </If>
               <View class="h-[1px] bg-border/70 my-0.5" />
               <View
                 role="menuitem"
                 testID="tx-menu-delete"
-                class={`rounded-[6px] px-3 justify-center hover:bg-destructive/12 ${
-                  isMobileTier() ? "h-12" : "py-2"
-                }`}
+                class="rounded-[6px] px-3 justify-center hover:bg-destructive/12 py-2"
                 onPress={() => requestDelete(target)}
               >
-                <Text class={`${isMobileTier() ? "text-[14px]" : "text-[12px]"} text-destructive`}>
-                  {t("transactions.menu.delete")}
-                </Text>
+                <Text class="text-[12px] text-destructive">{t("transactions.menu.delete")}</Text>
               </View>
             </View>
           </>

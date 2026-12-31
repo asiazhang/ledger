@@ -326,12 +326,33 @@ test("android mobile shell renders drawer without desktop-only views, handles ba
 
   await app.press("id:tx-mobile-more-0");
   await app.waitFor("id:tx-context-menu");
+  expect(app.shows("id:tx-menu-detail")).toBe(true);
+  expect(app.shows("id:tx-menu-edit")).toBe(true);
+  expect(app.shows("id:tx-menu-duplicate")).toBe(true);
+  expect(app.shows("id:tx-menu-refund")).toBe(true);
+  expect(app.shows("id:tx-menu-delete")).toBe(true);
   await app.back();
   await app.waitUntil(() => !app.shows("id:tx-context-menu"));
   expect(app.texts("id:page-title")).toEqual(["交易"]);
 
+  await app.press("id:tx-mobile-more-1");
+  await app.waitFor("id:tx-context-menu");
+  expect(app.shows("id:tx-menu-detail")).toBe(true);
+  expect(app.shows("id:tx-menu-refund")).toBe(false);
+  expect(app.shows("id:tx-menu-delete")).toBe(true);
+  await app.back();
+  await app.waitUntil(() => !app.shows("id:tx-context-menu"));
+
   await app.press("id:tx-mobile-fab");
   await app.waitFor("id:tx-mobile-fab-menu");
+  expect(app.shows("id:tx-fab-create-expense")).toBe(true);
+  expect(app.shows("id:tx-fab-create-income")).toBe(true);
+  expect(app.shows("id:tx-fab-create-transfer")).toBe(true);
+  const fabRect = app.layout("id:tx-mobile-fab");
+  const fabMenuRect = app.layout("id:tx-mobile-fab-menu");
+  expect(fabRect).not.toBeNull();
+  expect(fabMenuRect).not.toBeNull();
+  expect(fabMenuRect!.y + fabMenuRect!.height).toBeLessThanOrEqual(fabRect!.y + 0.5);
   await app.back();
   await app.waitUntil(() => !app.shows("id:tx-mobile-fab-menu"));
   expect(app.texts("id:page-title")).toEqual(["交易"]);
@@ -399,6 +420,46 @@ test("narrow desktop window keeps ai route reachable instead of blocking by widt
   await app.press("id:mobile-menu-btn");
   await app.waitFor("id:mobile-nav-drawer");
   expect(app.shows("id:mobile-nav-item-ai")).toBe(true);
+});
+
+test("mobile transaction menus close on escape and suppress global shortcuts on narrow desktop", async () => {
+  resetAllState();
+  const mock = createMobileMockModules();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 390,
+    height: 844,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("transactions") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:view-transactions");
+  await app.waitFor("id:tx-mobile-card-0");
+
+  await app.press("id:tx-mobile-more-0");
+  await app.waitFor("id:tx-context-menu");
+  await app.keyboard.press("q");
+  expect(app.value("id:tx-period-input")).not.toContain("Q");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:tx-context-menu"));
+
+  await app.press("id:tx-mobile-fab");
+  await app.waitFor("id:tx-mobile-fab-menu");
+  const fabRect = app.layout("id:tx-mobile-fab");
+  const fabMenuRect = app.layout("id:tx-mobile-fab-menu");
+  expect(fabRect).not.toBeNull();
+  expect(fabMenuRect).not.toBeNull();
+  expect(fabMenuRect!.y + fabMenuRect!.height).toBeLessThanOrEqual(fabRect!.y + 0.5);
+  await app.keyboard.press("q");
+  expect(app.value("id:tx-period-input")).not.toContain("Q");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:tx-mobile-fab-menu"));
+
+  await app.keyboard.press("q");
+  await app.waitUntil(() => (app.value("id:tx-period-input") ?? "").includes("Q"));
 });
 
 test("toolbars, tabs, pagination bars, and InfoTip stay within 360x780 and 600x900 viewports in English", async () => {
