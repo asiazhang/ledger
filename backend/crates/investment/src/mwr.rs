@@ -4,8 +4,10 @@ use chrono::NaiveDate;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use super::as_of::AsOfValues;
-use super::holdings::holdings_as_of_in;
+use super::as_of::{AsOfPriceEntry, AsOfPrices, load_latest_price_for_instrument};
+use super::constant_price::{ConstantPriceValue, load_constant_prices, week_monday};
+use super::fx_week::{FxWeekHistory, fx_rate_at_week, load_fx_week_history_for_pairs};
+use super::holdings::{holdings_legs_by_account_instrument, qty_as_of_from_legs};
 use super::lots::QTY_GUARD_EPSILON;
 use super::staleness::beijing_today;
 use ledger_infra::db::query::{FromRow, query_all};
@@ -132,7 +134,17 @@ fn query_money_weighted_return_summary_within_tx(
     let mut pairs: BTreeMap<(String, String), PairFlows> = BTreeMap::new();
     load_cash_flows(conn, start, end, &mut pairs)?;
 
-    apply_boundaries(conn, start, end, today, &mut pairs)?;
+    let accounts: Vec<AccountRow> = query_all(
+        conn,
+        "SELECT id, name, currency_code, type FROM accounts WHERE is_deleted = 0",
+        [],
+    )?;
+    let account_currencies: HashMap<String, String> = accounts
+        .iter()
+        .map(|a| (a.id.clone(), a.currency_code.clone()))
+        .collect();
+
+    apply_boundaries(conn, start, end, today, &account_currencies, &mut pairs)?;
 
     let by_instrument: Vec<InstrumentMwr> = pairs
         .iter()
@@ -149,11 +161,6 @@ fn query_money_weighted_return_summary_within_tx(
         })
         .collect();
 
-    let accounts: Vec<AccountRow> = query_all(
-        conn,
-        "SELECT id, name, currency_code, type FROM accounts WHERE is_deleted = 0",
-        [],
-    )?;
     let mut by_account: Vec<AccountMwr> = accounts
         .into_iter()
         .filter(|a| a.is_investment)
@@ -537,6 +544,7 @@ fn apply_boundaries(
     start: Option<NaiveDate>,
     end: Option<NaiveDate>,
     today: NaiveDate,
+    account_currencies: &HashMap<String, String>,
     pairs: &mut BTreeMap<(String, String), PairFlows>,
 ) -> Result<()> {
     let mut current: HashMap<(String, String), (Option<i64>, String)> = HashMap::new();
@@ -560,39 +568,155 @@ fn apply_boundaries(
         }
     }
 
-    let start_boundary = match start {
-        Some(date) => Some((date, AsOfValues::load(conn, date)?)),
-        None => None,
-    };
-    let end_boundary = match end {
-        Some(date) => Some((date, AsOfValues::load(conn, date)?)),
-        None => None,
-    };
-    let end_date = end.unwrap_or(today);
-    let mut fold_values: HashMap<NaiveDate, AsOfValues> = HashMap::new();
-    for t0 in pairs
-        .values()
-        .filter_map(|p| p.first_real_flow)
-        .collect::<BTreeSet<_>>()
-    {
-        fold_values.insert(t0, AsOfValues::load(conn, t0)?);
-    }
-
     let mut keys: Vec<(String, String)> = pairs.keys().cloned().collect();
     for key in current.keys() {
         if !pairs.contains_key(key) {
             keys.push(key.clone());
         }
     }
-    for key in keys {
+    for key in &keys {
         let pair = pairs.entry(key.clone()).or_default();
-        if let Some((_, currency)) = current.get(&key) {
+        if let Some((_, currency)) = current.get(key) {
             pair.currency_code = currency.clone();
         }
         if pair.currency_code.is_empty() {
-            pair.currency_code = account_currency_of(conn, &key.0)?;
+            pair.currency_code = account_currencies.get(&key.0).cloned().ok_or_else(|| {
+                AppError::codedp(
+                    "instrument.mwr-account-missing",
+                    format!("收益现金流指向的账户不存在或已删除: {}", key.0),
+                    &[&key.0],
+                )
+            })?;
         }
+    }
 
+    let has_t0_folds = pairs
+        .values()
+        .any(|p| p.has_opening && p.first_real_flow.is_some());
+    let need_as_of_legs = start.is_some() || end.is_some() || has_t0_folds;
+    let legs_by_pair = if need_as_of_legs {
+        Some(holdings_legs_by_account_instrument(conn)?)
+    } else {
+        None
+    };
+
+    let constants: Vec<ConstantPriceValue> = if need_as_of_legs {
+        load_constant_prices(conn)?
+    } else {
+        Vec::new()
+    };
+    let constant_map: HashMap<&str, &ConstantPriceValue> = constants
+        .iter()
+        .map(|c| (c.instrument_id.as_str(), c))
+        .collect();
+
+    let start_boundary = match start {
+        Some(date) => Some((
+            date,
+            date.to_string(),
+            AsOfPrices::load(conn, date, &constants)?,
+        )),
+        None => None,
+    };
+    let end_boundary = match end {
+        Some(date) => Some((
+            date,
+            date.to_string(),
+            AsOfPrices::load(conn, date, &constants)?,
+        )),
+        None => None,
+    };
+    let end_date = end.unwrap_or(today);
+
+    let mut t0_prices: HashMap<(String, NaiveDate), AsOfPriceEntry> = HashMap::new();
+    let mut fx_pairs: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut fx_min_week: Option<&str> = None;
+    let mut fx_max_week: Option<&str> = None;
+    let mut t0_qty_cache: HashMap<(String, String), f64> = HashMap::new();
+    let mut start_qty_cache: HashMap<(String, String), f64> = HashMap::new();
+    let mut end_qty_cache: HashMap<(String, String), f64> = HashMap::new();
+
+    if let Some(legs_map) = &legs_by_pair {
+        for key in &keys {
+            let pair = &pairs[key];
+            let legs = legs_map.get(key).map(Vec::as_slice).unwrap_or(&[]);
+            if pair.has_opening {
+                if let Some(t0) = pair.first_real_flow {
+                    let t0_str = t0.to_string();
+                    let qty = qty_as_of_from_legs(legs, &t0_str);
+                    t0_qty_cache.insert(key.clone(), qty);
+                    if qty > QTY_GUARD_EPSILON {
+                        let entry = match constant_map.get(key.1.as_str()) {
+                            Some(c) => Some((
+                                t0_str,
+                                week_monday(t0).to_string(),
+                                c.price_cents,
+                                c.currency_code.clone(),
+                            )),
+                            None => load_latest_price_for_instrument(conn, &key.1, t0)?,
+                        };
+                        if let Some(price_entry) = entry {
+                            if price_entry.3 != pair.currency_code {
+                                fx_pairs
+                                    .insert((price_entry.3.clone(), pair.currency_code.clone()));
+                            }
+                            t0_prices.insert((key.1.clone(), t0), price_entry);
+                        }
+                    }
+                }
+                continue;
+            }
+            if let Some((_, start_str, prices)) = &start_boundary {
+                let qty = qty_as_of_from_legs(legs, start_str);
+                start_qty_cache.insert(key.clone(), qty);
+                if qty > QTY_GUARD_EPSILON
+                    && let Some(price_ccy) = prices.price_currency(&key.1)
+                    && price_ccy != pair.currency_code
+                {
+                    fx_pairs.insert((price_ccy.to_string(), pair.currency_code.clone()));
+                }
+            }
+            if let Some((_, end_str, prices)) = &end_boundary {
+                let qty = qty_as_of_from_legs(legs, end_str);
+                end_qty_cache.insert(key.clone(), qty);
+                if qty > QTY_GUARD_EPSILON
+                    && let Some(price_ccy) = prices.price_currency(&key.1)
+                    && price_ccy != pair.currency_code
+                {
+                    fx_pairs.insert((price_ccy.to_string(), pair.currency_code.clone()));
+                }
+            }
+        }
+    }
+
+    let fx: FxWeekHistory = if fx_pairs.is_empty() {
+        HashMap::new()
+    } else {
+        for (_, week, _, _) in t0_prices.values() {
+            if fx_min_week.is_none_or(|m| week.as_str() < m) {
+                fx_min_week = Some(week.as_str());
+            }
+            if fx_max_week.is_none_or(|m| week.as_str() > m) {
+                fx_max_week = Some(week.as_str());
+            }
+        }
+        let load_min = if start_boundary.is_some() || end_boundary.is_some() {
+            None
+        } else {
+            fx_min_week
+        };
+        let load_max = if start_boundary.is_some() || end_boundary.is_some() {
+            None
+        } else {
+            fx_max_week
+        };
+        load_fx_week_history_for_pairs(conn, &fx_pairs, load_min, load_max)?
+    };
+
+    for key in keys {
+        let Some(pair) = pairs.get_mut(&key) else {
+            continue;
+        };
         if pair.has_opening {
             if let Some((value, _)) = current.get(&key) {
                 pair.current_position = true;
@@ -602,10 +726,23 @@ fn apply_boundaries(
                 }
             }
             if let Some(t0) = pair.first_real_flow {
-                let quantity =
-                    holdings_as_of_in(conn, Some(&key.0), Some(&key.1), &t0.to_string())?;
+                let quantity = t0_qty_cache.get(&key).copied().unwrap_or(0.0);
                 if quantity > QTY_GUARD_EPSILON {
-                    match fold_values[&t0].market_value(quantity, &key.1, &pair.currency_code) {
+                    let mv = t0_prices.get(&(key.1.clone(), t0)).and_then(
+                        |(_, week_start, price_cents, price_currency)| {
+                            let rate = fx_rate_at_week(
+                                &fx,
+                                price_currency,
+                                &pair.currency_code,
+                                week_start,
+                            )?;
+                            let value = (quantity * *price_cents as f64
+                                / crate::prices::PRICE_UNITS_PER_FEN)
+                                .round();
+                            Some((value * rate).round() as i64)
+                        },
+                    );
+                    match mv {
                         Some(v) => pair.t0_fold = Some((t0, -(v as f64))),
                         None => pair.unvalued = true,
                     }
@@ -614,11 +751,10 @@ fn apply_boundaries(
             continue;
         }
 
-        if let Some((start_date, values)) = &start_boundary {
-            let quantity =
-                holdings_as_of_in(conn, Some(&key.0), Some(&key.1), &start_date.to_string())?;
+        if let Some((start_date, _, prices)) = &start_boundary {
+            let quantity = start_qty_cache.get(&key).copied().unwrap_or(0.0);
             if quantity > QTY_GUARD_EPSILON {
-                match values.market_value(quantity, &key.1, &pair.currency_code) {
+                match prices.market_value(&fx, quantity, &key.1, &pair.currency_code) {
                     Some(value) => pair.flows.push((*start_date, -(value as f64))),
                     None => {
                         pair.unvalued = true;
@@ -628,12 +764,11 @@ fn apply_boundaries(
             }
         }
 
-        if let Some((boundary_date, values)) = &end_boundary {
-            let quantity =
-                holdings_as_of_in(conn, Some(&key.0), Some(&key.1), &boundary_date.to_string())?;
+        if let Some((boundary_date, _, prices)) = &end_boundary {
+            let quantity = end_qty_cache.get(&key).copied().unwrap_or(0.0);
             if quantity > QTY_GUARD_EPSILON {
                 pair.current_position = true;
-                match values.market_value(quantity, &key.1, &pair.currency_code) {
+                match prices.market_value(&fx, quantity, &key.1, &pair.currency_code) {
                     Some(value) => pair.flows.push((*boundary_date, value as f64)),
                     None => pair.unvalued = true,
                 }
@@ -647,19 +782,4 @@ fn apply_boundaries(
         }
     }
     Ok(())
-}
-
-fn account_currency_of(conn: &Connection, account_id: &str) -> Result<String> {
-    conn.query_row(
-        "SELECT currency_code FROM accounts WHERE id = ?1 AND is_deleted = 0",
-        [account_id],
-        |r| r.get(0),
-    )
-    .map_err(|_| {
-        AppError::codedp(
-            "instrument.mwr-account-missing",
-            format!("收益现金流指向的账户不存在或已删除: {account_id}"),
-            &[account_id],
-        )
-    })
 }

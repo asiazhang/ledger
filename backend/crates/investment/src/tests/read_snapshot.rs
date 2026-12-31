@@ -153,7 +153,7 @@ fn investment_overview_legs_share_one_snapshot() {
     snapshot_probe::arm(
         &mut conn,
         dir.path(),
-        "SELECT sls.realized_pnl_cents",
+        "FROM security_lot_sales sls",
         &["UPDATE security_lot_sales SET realized_pnl_cents = realized_pnl_cents + 5000"],
     );
     let after = query_investment_overview(&conn).unwrap();

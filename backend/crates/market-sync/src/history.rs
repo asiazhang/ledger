@@ -52,15 +52,13 @@ fn collect_backfill_queue(conn: &Connection) -> Result<Vec<BackfillItem>> {
     let today = beijing_today();
     let sql = format!(
         "SELECT i.id, i.symbol, i.market, i.currency_code, i.instrument_type, i.constant_unit_price, \
-                MAX(ph.trade_date) AS latest_history, \
-                MIN(ph.trade_date) AS earliest_history, \
-                MAX(mp.nav_date) AS watermark, \
+                (SELECT MAX(ph.trade_date) FROM price_history ph WHERE ph.instrument_id = i.id) AS latest_history, \
+                (SELECT MIN(ph.trade_date) FROM price_history ph WHERE ph.instrument_id = i.id) AS earliest_history, \
+                mp.nav_date AS watermark, \
                 {FIRST_POSITION_DATE} AS first_position_date, \
                 CASE WHEN {INVESTED_EXISTS} THEN 1 ELSE 0 END AS invested \
          FROM instruments i \
-         LEFT JOIN price_history ph ON ph.instrument_id = i.id \
          LEFT JOIN market_prices mp ON mp.instrument_id = i.id \
-         GROUP BY i.id \
          ORDER BY invested DESC, i.symbol ASC"
     );
     let mut stmt = conn.prepare(&sql)?;

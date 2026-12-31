@@ -5,28 +5,14 @@ use rusqlite::Connection;
 
 use ledger_transaction::amount;
 
-use super::fx_week::{FxWeekHistory, load_fx_week_history, nearest_week_fx_rate};
+use super::fx_week::{FxWeekHistory, load_fx_week_history_for_pairs, nearest_week_fx_rate};
 use super::model::{
     AccountPnl, CumulativePnlNativeTotal, CurrencyCumulativePnl, CurrencyHoldingTotals, PnlFilter,
     RealizedPnlSummary, YearPnl,
 };
-use ledger_infra::db::query::{FromRow, query_all};
+use ledger_infra::db::query::query_all;
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::{AppError, Result};
-
-pub(crate) struct LegEntry {
-    pub amount_cents: i64,
-    pub currency_code: String,
-}
-
-impl FromRow for LegEntry {
-    fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
-        Ok(LegEntry {
-            amount_cents: row.get(0)?,
-            currency_code: row.get(1)?,
-        })
-    }
-}
 
 const CUMULATIVE_PNL_LEGS: &str = "SELECT a.currency_code AS currency_code, v.unrealized_pnl_cents AS amount_cents \
      FROM v_holdings v \
@@ -178,7 +164,6 @@ pub fn query_realized_pnl_summary(
 ) -> Result<RealizedPnlSummary> {
     ensure_transaction(conn, || {
         let native = amount::default_currency_code(conn)?;
-        let fx = load_fx_week_history(conn)?;
 
         let realized_from = "FROM security_lot_sales sls \
                      JOIN transactions t ON t.id = sls.sell_transaction_id \
@@ -239,6 +224,23 @@ pub fn query_realized_pnl_summary(
         let dividend_year = fetch_leg_groups(conn, &dividend_year_sql, 1, &params_ref)?;
         let realized_account = fetch_leg_groups(conn, &realized_account_sql, 2, &params_ref)?;
         let dividend_account = fetch_leg_groups(conn, &dividend_account_sql, 2, &params_ref)?;
+
+        let mut fx_pairs: BTreeSet<(String, String)> = BTreeSet::new();
+        for groups in [
+            &realized_year,
+            &dividend_year,
+            &realized_account,
+            &dividend_account,
+        ] {
+            for sums in groups.values() {
+                for (currency, _) in sums.keys() {
+                    if currency != &native {
+                        fx_pairs.insert((currency.clone(), native.clone()));
+                    }
+                }
+            }
+        }
+        let fx = load_fx_week_history_for_pairs(conn, &fx_pairs, None, None)?;
 
         let empty = BTreeMap::new();
         let mut year_keys: BTreeSet<&Vec<String>> = realized_year.keys().collect();
