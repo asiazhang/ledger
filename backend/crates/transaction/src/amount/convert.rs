@@ -165,6 +165,14 @@ pub fn convert_to_native_current(
     convert_to_currency_current(conn, amount_cents, currency_code, &target)
 }
 
+pub fn try_lookup_current_exchange_rate(
+    conn: &Connection,
+    base_code: &str,
+    quote_code: &str,
+) -> Result<Option<f64>> {
+    lookup_exchange_rate_opt(conn, base_code, quote_code)
+}
+
 pub fn try_convert_to_native_current(
     conn: &Connection,
     amount_cents: i64,

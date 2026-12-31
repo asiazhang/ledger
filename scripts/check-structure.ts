@@ -484,11 +484,6 @@ export const CONVERT_CURRENT_CALLERS: readonly SymbolCallerEntry[] = [
       "折算接缝内部委托：convert_to_native_current 读取本位币后转发给 convert_to_currency_current",
   },
   {
-    file: "crates/investment/src/crud.rs",
-    reason:
-      "读路径：持仓行逐行当期折算的软形态（try_convert_to_native_current，issue #1797）——持仓页签合计卡与首页投资概览卡的逐行本位币列；单行缺汇率降为行级 null，命令不失败",
-  },
-  {
     file: "crates/investment/src/reports.rs",
     reason:
       "读路径：累计收益折本位币单值（query_cumulative_pnl_native_total，issue #1797 / #2817）——先按币种聚合再读一次本位币并经 convert_to_currency_current 逐币种当期折算后求和，缺汇率码化上抛不给半截数字",

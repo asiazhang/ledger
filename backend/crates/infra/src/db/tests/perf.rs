@@ -923,3 +923,51 @@ fn v047_invested_exists_uses_instrument_active_covering_index() {
         "列表路径 INVESTED_EXISTS 应走新覆盖索引 SEARCH 而非全索引 SCAN: {list_plan}"
     );
 }
+
+#[test]
+fn v048_price_history_covering_indexes_eliminate_table_lookup() {
+    let conn = test_support::open_bare();
+    seed_instrument(&conn, "inst-p1", "000001", "测试标的", "CNY", "unknown");
+    let start = chrono::NaiveDate::from_ymd_opt(2023, 1, 2).unwrap();
+    for i in 0..200i64 {
+        let day = (start + chrono::Duration::days(i * 7))
+            .format("%Y-%m-%d")
+            .to_string();
+        test_support::seed_price_history(
+            &conn,
+            &format!("ph-{i:04}"),
+            "inst-p1",
+            &day,
+            10000 + i,
+            "CNY",
+        );
+    }
+    conn.execute_batch("ANALYZE;").unwrap();
+
+    let trend_plan = v016_plan(
+        &conn,
+        "SELECT instrument_id, trade_date, price_cents, currency_code \
+         FROM price_history \
+         WHERE instrument_id NOT IN (SELECT id FROM instruments WHERE constant_unit_price IS NOT NULL) \
+           AND trade_date >= '2025-12-31' \
+         ORDER BY trade_date",
+        [],
+    );
+    assert!(
+        trend_plan.contains("COVERING INDEX idx_price_history_trade_date_covering"),
+        "portfolio_value_trend 应走 V048 覆盖索引免回表: {trend_plan}"
+    );
+
+    let net_worth_plan = v016_plan(
+        &conn,
+        "SELECT instrument_id, trade_date, price_cents, currency_code \
+         FROM price_history \
+         WHERE instrument_id NOT IN (SELECT id FROM instruments WHERE constant_unit_price IS NOT NULL) \
+         ORDER BY instrument_id, trade_date",
+        [],
+    );
+    assert!(
+        net_worth_plan.contains("COVERING INDEX idx_price_history_instrument_date_covering"),
+        "net_worth_trend 应走 V048 覆盖索引免回表: {net_worth_plan}"
+    );
+}

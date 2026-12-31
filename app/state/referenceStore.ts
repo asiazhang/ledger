@@ -1,4 +1,4 @@
-import { signal } from "nsh";
+import { computed, signal } from "nsh";
 import {
   LedgerAccounts,
   LedgerCategories,
@@ -289,12 +289,42 @@ export function stopReferencePushSync(): void {
   }
 }
 
+const currencyMap = computed(() => {
+  const map = new Map<string, Currency>();
+  for (const c of currencies()) map.set(c.code, c);
+  return map;
+});
+
+const accountMap = computed(() => {
+  const map = new Map<string, Account>();
+  for (const a of accounts()) map.set(a.id, a);
+  return map;
+});
+
+const categoryMap = computed(() => {
+  const map = new Map<string, Category>();
+  for (const c of categories()) map.set(c.id, c);
+  return map;
+});
+
+const merchantMap = computed(() => {
+  const map = new Map<string, Merchant>();
+  for (const m of merchants()) map.set(m.id, m);
+  return map;
+});
+
+const insurerMap = computed(() => {
+  const map = new Map<string, Insurer>();
+  for (const i of insurers()) map.set(i.id, i);
+  return map;
+});
+
 export function currencyByCode(code: string): Currency | undefined {
-  return currencies().find((c) => c.code === code);
+  return currencyMap().get(code);
 }
 
 export function accountById(id: string): Account | undefined {
-  return accounts().find((a) => a.id === id) ?? hiddenAccounts().get(id);
+  return accountMap().get(id) ?? hiddenAccounts().get(id);
 }
 
 export function selectableAccounts(): Account[] {
@@ -306,7 +336,7 @@ export function fundingCandidateAccounts(): Account[] {
 }
 
 export function categoryById(id: string): Category | undefined {
-  return categories().find((c) => c.id === id) ?? deletedCategories().get(id);
+  return categoryMap().get(id) ?? deletedCategories().get(id);
 }
 
 export function categoryPath(id: string | null | undefined): string {
@@ -321,11 +351,11 @@ export function categoryPath(id: string | null | undefined): string {
 }
 
 export function merchantById(id: string): Merchant | undefined {
-  return merchants().find((m) => m.id === id) ?? deletedMerchants().get(id);
+  return merchantMap().get(id) ?? deletedMerchants().get(id);
 }
 
 export function insurerById(id: string): Insurer | undefined {
-  return insurers().find((i) => i.id === id) ?? deletedInsurers().get(id);
+  return insurerMap().get(id) ?? deletedInsurers().get(id);
 }
 
 export function resetReferenceStore(): void {

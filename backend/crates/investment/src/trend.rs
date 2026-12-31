@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use chrono::NaiveDate;
 use rusqlite::Connection;
 
-use super::constant_price::{ConstantPriceValue, load_constant_prices, weekly_samples};
+use super::constant_price::{
+    ConstantPriceValue, load_constant_prices, week_monday, weekly_samples,
+};
 use super::fx_week::{fx_rate_at_week, load_fx_week_history_for_pairs};
 use super::holdings::holdings_legs_by_instrument;
 use super::model::{PortfolioTrendPoint, PortfolioValueTrend, TrendRange};
@@ -110,7 +112,7 @@ fn portfolio_value_trend_within_tx(
         conditions.push(format!("trade_date<=?{}", params.len()));
     }
     let price_sql = format!(
-        "SELECT instrument_id, trade_date, week_start, price_cents, currency_code \
+        "SELECT instrument_id, trade_date, price_cents, currency_code \
          FROM price_history WHERE {} ORDER BY trade_date",
         conditions.join(" AND ")
     );
@@ -127,13 +129,22 @@ fn portfolio_value_trend_within_tx(
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, i64>(3)?,
-                r.get::<_, String>(4)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
             ))
         })?;
+        let mut week_cache: HashMap<String, String> = HashMap::new();
         for row in rows {
-            let (inst_id, trade_date, week_start, price_cents, currency_code) = row?;
+            let (inst_id, trade_date, price_cents, currency_code) = row?;
+            let week_start = if let Some(cached) = week_cache.get(&trade_date) {
+                cached.clone()
+            } else {
+                let computed = NaiveDate::parse_from_str(&trade_date, "%Y-%m-%d")
+                    .map(|d| week_monday(d).format("%Y-%m-%d").to_string())
+                    .unwrap_or_else(|_| trade_date.clone());
+                week_cache.insert(trade_date.clone(), computed.clone());
+                computed
+            };
             let inst_idx = intern_id(&mut inst_map, &mut inst_ids, inst_id);
             let ccy_idx = intern_id(&mut ccy_map, &mut ccy_codes, currency_code);
             price_rows.push(PriceRow {

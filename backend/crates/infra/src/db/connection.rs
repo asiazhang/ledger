@@ -274,6 +274,8 @@ fn verify_passphrase_if_set(conn: &Connection, passphrase: Option<&str>) -> Resu
     Ok(())
 }
 
+const SQLITE_CACHE_SIZE_PRAGMA: &str = "PRAGMA cache_size = -16384;";
+
 fn finish_open_readonly(
     mut conn: Connection,
     passphrase: Option<&str>,
@@ -284,6 +286,7 @@ fn finish_open_readonly(
     }
     conn.busy_timeout(CONCURRENT_BUSY_TIMEOUT)?;
     verify_passphrase_if_set(&conn, passphrase)?;
+    conn.execute_batch(SQLITE_CACHE_SIZE_PRAGMA)?;
     conn.execute("PRAGMA foreign_keys = ON", [])?;
     perf_trace::install_perf_trace(&mut conn, perf_trace::DEFAULT_SLOW_QUERY_THRESHOLD);
     Ok(conn)
@@ -301,6 +304,7 @@ fn finish_open(
     verify_passphrase_if_set(&conn, passphrase)?;
     if main_db_path.is_some() {
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
+        conn.execute_batch(SQLITE_CACHE_SIZE_PRAGMA)?;
     }
     conn.execute("PRAGMA foreign_keys = ON", [])?;
     perf_trace::install_perf_trace(&mut conn, perf_trace::DEFAULT_SLOW_QUERY_THRESHOLD);
