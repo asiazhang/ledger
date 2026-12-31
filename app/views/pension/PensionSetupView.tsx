@@ -1,8 +1,9 @@
 import { cleanup, locale, Scroll, signal, Text, View } from "nsh";
-import { Button, Switch, Tab, Tabs } from "nsh/base";
+import { Button, Tab, Tabs } from "nsh/base";
 import { LedgerPension, LedgerSavingsGoal } from "../../api";
 import {
   ActionIcon,
+  AppSwitch,
   CountNumberInput,
   Field,
   MoneyInput,
@@ -866,11 +867,12 @@ export function PensionSetupView() {
                 {t("pension.form.personalSavingsEnabled")}
               </Text>
             </View>
-            <Switch
+            <AppSwitch
               testID="pension-savings-switch"
-              checked={personalSavingsEnabled()}
-              onChange={(e: { checked: boolean }) => {
-                personalSavingsEnabled.set(Boolean(e.checked));
+              accessibilityLabel={t("pension.form.personalSavingsEnabled")}
+              checked={personalSavingsEnabled}
+              onChange={(next) => {
+                personalSavingsEnabled.set(next);
                 void refreshPreview();
               }}
             />
