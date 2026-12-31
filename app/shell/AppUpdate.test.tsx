@@ -482,7 +482,7 @@ test("desktop silent backup failure skips installOnQuit and hides ready card whi
   await app.waitFor("id:settings-view");
   await app.press("id:settings-tab-about");
   await app.waitFor("id:update-card-flow-error");
-  expect(app.texts("id:update-card-flow-error")[0]).toContain("磁盘空间不足");
+  expect(app.texts("id:update-card-flow-error")[0]).toContain("更新前备份创建失败");
 });
 
 test("desktop silent download failure logs quietly and retries on next 24h periodic check", async () => {
