@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::model::{NetWorthGranularity, NetWorthTrendPoint, NetWorthTrendReport};
 use ledger_accounts::balance::list_account_balances_with_visibility;
-use ledger_dashboard::read_dashboard_overview;
+use ledger_dashboard::{DashboardOverview, read_dashboard_overview};
 use ledger_infra::db::query::{FromRow, query_all};
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::{AppError, Result};
@@ -347,14 +347,17 @@ pub fn net_worth_trend_report_on(
     to: &str,
     today: NaiveDate,
 ) -> Result<NetWorthTrendReport> {
-    ensure_transaction(conn, || net_worth_trend_within_tx(conn, from, to, today))
+    ensure_transaction(conn, || {
+        net_worth_trend_within_tx(conn, from, to, today, None)
+    })
 }
 
-fn net_worth_trend_within_tx(
+pub(crate) fn net_worth_trend_within_tx(
     conn: &Connection,
     from: &str,
     to: &str,
     today: NaiveDate,
+    preloaded_overview: Option<&DashboardOverview>,
 ) -> Result<NetWorthTrendReport> {
     let from_date = parse_date(from)?;
     let to_date = parse_date(to)?;
@@ -366,7 +369,10 @@ fn net_worth_trend_within_tx(
         ));
     }
 
-    let native = default_currency_code(conn)?;
+    let native = match preloaded_overview {
+        Some(ov) => ov.native_currency.clone(),
+        None => default_currency_code(conn)?,
+    };
     let anchor_to_today = to_date >= today;
     let (granularity, dates) = build_sample_dates(from_date, to_date, today);
     if dates.is_empty() {
@@ -457,7 +463,10 @@ fn net_worth_trend_within_tx(
         }
 
         if is_anchor {
-            let overview = read_dashboard_overview(conn)?;
+            let overview = match preloaded_overview {
+                Some(ov) => ov.clone(),
+                None => read_dashboard_overview(conn)?,
+            };
             points.push(NetWorthTrendPoint {
                 date: date_str.clone(),
                 accounts_balance_cents: overview.accounts_balance_cents,

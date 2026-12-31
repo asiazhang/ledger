@@ -12,7 +12,7 @@ import { hydrateAppStore } from "./state/appStore";
 import { refreshBooks } from "./state/bookStore";
 import { hydrateTransactionPrefs } from "./state/coreDomain";
 import { handleMainWindowClose, setupDesktopLifecycle } from "./state/desktop";
-import { bootstrapAndProbe, gatePhase } from "./state/encryptionGate";
+import { bootstrapAndProbe, gatePhase, notifyGateLeaveReady } from "./state/encryptionGate";
 import { hydrateFeatureToggles } from "./state/featureToggles";
 import { setupMobileBackHandler } from "./state/mobile";
 import {
@@ -40,6 +40,7 @@ export function LedgerAppRoot() {
 
   effect(() => {
     if (gatePhase() !== "ready") {
+      notifyGateLeaveReady();
       queueMicrotask(() => {
         stopReferencePushSync();
       });
