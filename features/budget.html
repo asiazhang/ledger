@@ -90,54 +90,51 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 2 · 预算总览：年度预算汇总卡与各分类执行进度一屏查看" aria-hidden="false">
-                <section class="app-card">
-                  <div class="card-head"><h4>新增预算</h4><small>同一分类与周期保持唯一</small></div>
-                  <div class="form-grid" style="margin-top:8px">
-                    <span class="field"><label>分类</label><span class="mock-input">支出分类<i>⌄</i></span></span>
-                    <span class="field"><label>周期</label><span class="mock-input">按月<i>⌄</i></span></span>
-                    <span class="field"><label>金额</label><span class="mock-input">请输入</span></span>
-                    <span class="mock-btn">添加</span>
-                  </div>
-                </section>
+                <div class="carousel-slide" data-caption="1 / 2 · 预算总览：年份切换栏、本年度汇总卡（含剩余金额）、说明弹窗与分类执行表" aria-hidden="false">
+                <div class="nsh-padded">
+                <div class="nsh-row" style="margin-bottom:8px">
+                  <span class="nsh-btn-sm">‹ 2026 年 ›</span>
+                  <span class="nsh-btn-sm">返回当年</span>
+                </div>
                 <section class="app-card">
                   <div class="card-head"><h4>本年度预算</h4><span class="badge">正常</span></div>
                   <div class="stat-flex">
-                    <div><small>年度预算总额</small><b class="big-num">10,2000</b></div>
-                    <div><small>本年已支</small><b class="big-num">3,3425.45</b></div>
+                    <div><small>年度预算总额</small><b class="big-num tabular-nums">10,2000</b></div>
+                    <div><small>本年已支</small><b class="big-num tabular-nums">3,3425.45</b></div>
                   </div>
-                  <div class="progress"><i style="width:32.8%"></i></div>
-                  <p class="mock-note">月预算按 ×12 年化计入总额；未设预算的分类支出不计入已支。</p>
+                  <div class="nsh-row" style="margin-top:6px"><div class="progress" style="flex:1"><i style="width:32.8%"></i></div><span class="tabular-nums" style="font-size:12px;font-weight:600">32.8%</span></div>
+                  <p class="mock-note tabular-nums">还剩 ¥6,8574.55 · 月预算按 ×12 年化计入总额；未设预算的分类支出不计入已支。</p>
                 </section>
                 <section class="app-card">
-                  <h4>预算执行</h4>
+                  <div class="card-head"><h4>预算执行 <span class="app-info">ⓘ</span></h4><div class="nsh-row"><span class="nsh-btn-sm">说明</span><span class="nsh-btn-sm primary">+ 新增预算</span></div></div>
                   <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>分类</th><th>周期</th><th>预算</th><th>已支出</th><th>进度</th><th>状态</th><th>操作</th></tr></thead><tbody>
-                    <tr><td>餐饮</td><td>按月</td><td>5000</td><td>450.99</td><td><span class="progress mini"><i style="width:9.0%"></i></span></td><td>正常</td><td>编辑 删除</td></tr>
-                    <tr><td>教育</td><td>按年</td><td>4,2000</td><td>2,4016.96</td><td><span class="progress mini"><i style="width:57.2%"></i></span></td><td>正常</td><td>编辑 删除</td></tr>
+                    <tr><td>餐饮</td><td>按月<span class="nsh-subline">按月折年（×12）</span></td><td>5000</td><td><span class="link-orange">450.99</span></td><td><div class="nsh-row"><span class="progress mini"><i style="width:9.0%"></i></span><span>9.0%</span></div></td><td><span class="nsh-pill ok">正常</span></td><td><span class="nsh-inline-actions">编辑 <span class="danger">删除</span></span></td></tr>
+                    <tr><td>教育</td><td>按年<span class="nsh-subline">全年</span></td><td>4,2000</td><td><span class="link-orange">2,4016.96</span></td><td><div class="nsh-row"><span class="progress mini"><i style="width:57.2%"></i></span><span>57.2%</span></div></td><td><span class="nsh-pill ok">正常</span></td><td><span class="nsh-inline-actions">编辑 <span class="danger">删除</span></span></td></tr>
                   </tbody></table></div>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 2 · 编辑预算：超支状态即时标红，父子分类并行设预算时不重复计算" aria-hidden="true">
+                </div>
+                <div class="carousel-slide" data-caption="2 / 2 · 编辑预算与超标状态：分类只读锁定，支持切换按月／按年并按新周期重算已支" aria-hidden="true">
+                <div class="nsh-padded">
                 <section class="mock-modal">
-                  <div class="mock-modal-head"><h4>编辑预算 · 餐饮</h4><span class="badge">按月预算 ×12 自动汇总</span></div>
+                  <div class="mock-modal-head"><h4>编辑预算</h4><span class="badge">餐饮</span></div>
                   <div class="form-grid">
-                    <span class="field"><label>分类</label><span class="mock-input">餐饮<i>⌄</i></span></span>
-                    <span class="field"><label>周期</label><span class="mock-input">按月<i>⌄</i></span></span>
-                    <span class="field"><label>金额（元）</label><span class="mock-input">3000</span></span>
+                    <span class="field"><label>分类（不可修改）</label><span class="mock-input" style="opacity:0.75">餐饮</span></span>
+                    <span class="field"><label>周期</label><div class="nsh-row"><span class="nsh-btn-sm active">按月</span><span class="nsh-btn-sm">按年</span></div></span>
+                    <span class="field"><label>金额（元）</label><span class="mock-input tabular-nums">3000</span></span>
                   </div>
+                  <p class="mock-note">按月预算只统计当月支出，父分类含子类；改周期将按新周期重算已支出。</p>
                   <div class="pension-actions" style="margin-top:12px">
                     <span class="mock-btn ghost">取消</span>
                     <span class="mock-btn">保存</span>
                   </div>
                 </section>
                 <section class="app-card">
-                  <div class="card-head"><h4>超支提示样式示意</h4><span class="badge" style="color:var(--down);background:rgba(217,45,32,0.12);border-color:rgba(217,45,32,0.35)">已超支</span></div>
+                  <div class="card-head"><h4>超标提示样式示意</h4><span class="nsh-pill err">已超标</span></div>
                   <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>分类</th><th>周期</th><th>预算</th><th>已支出</th><th>进度</th><th>状态</th></tr></thead><tbody>
-                    <tr><td>购物</td><td>按月</td><td>800</td><td>1120</td><td><span class="progress mini"><i style="width:100%;background:var(--down)"></i></span></td><td class="amt-expense">超支 40%</td></tr>
+                    <tr><td>购物</td><td>按月</td><td>800</td><td>1120</td><td><div class="nsh-row"><span class="progress mini"><i style="width:100%;background:var(--down)"></i></span><span>140%</span></div></td><td><span class="nsh-pill err">超支</span></td></tr>
                   </tbody></table></div>
                 </section>
-                <div class="mock-alert info">
-                  <span>口径去重：若同时为一级分类（如「餐饮」）和二级分类（如「早餐」）设了预算，汇总年度已支时同一笔支出仅计入一次。</span>
                 </div>
                 </div>
               </div>
@@ -146,7 +143,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 2 · 预算总览：年度预算汇总卡与各分类执行进度一屏查看</span>
+          <span class="carousel-caption" data-slide-caption>1 / 2 · 预算总览：年份切换栏、本年度汇总卡（含剩余金额）、说明弹窗与分类执行表</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：预算汇总与执行" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：编辑与超支预警" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>

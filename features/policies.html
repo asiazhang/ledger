@@ -91,44 +91,57 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 保单列表：保障期限、保额、已缴保费、理赔与下期扣款日一目了然" aria-hidden="false">
+<div class="carousel-slide" data-caption="1 / 3 · 保单列表：搜索与状态筛选、临期汇总、管理保险公司入口与 9 列保单表格" aria-hidden="false">
+                <div class="nsh-padded">
                 <div class="subtabs"><span>物品</span><span class="active">保单</span><span>实物资产</span><span>保险公司</span></div>
-                <div class="form-grid"><span class="mock-btn right">新建保单</span></div>
-                <div class="table-scroll"><table class="mock-table"><thead><tr><th>保险公司</th><th>险种名称</th><th>保单号</th><th>保障期间</th><th>状态</th><th>保额</th><th>累计已缴</th><th>累计流入</th><th>下期扣款日</th></tr></thead><tbody>
-                    <tr><td>中国人保</td><td>重大疾病保险</td><td>PICC-2025-0066</td><td>2025-01-15 ~ 2046-01-14</td><td><span class="badge">保障中</span></td><td>¥30,0000</td><td>¥6800</td><td>¥0</td><td>2027-01-15</td></tr>
-                    <tr><td>中国平安</td><td>百万医疗险</td><td>PA-2025-1188</td><td>2025-07-01 ~ 2027-06-30</td><td><span class="badge">保障中</span></td><td>¥6000,0000</td><td>¥1846</td><td>¥2347.85</td><td>2027-07-01</td></tr>
-                    <tr><td>中国人保</td><td>机动车综合商业保险</td><td>PICC-2026-3310</td><td>2026-03-01 ~ 2027-02-28</td><td><span class="badge">保障中</span></td><td>¥3000,0000</td><td>¥4612</td><td>¥0</td><td>2027-03-01</td></tr>
+                <section class="app-card">
+                  <div class="nsh-row-between" style="margin-bottom:8px">
+                    <div class="nsh-row">
+                      <span class="mock-input" style="min-width:140px;padding:3px 8px;font-size:11.5px">搜索险种 / 保单号 / 保司</span>
+                      <span class="nsh-seg"><span class="active">全部</span><span>保障中</span><span>已到期</span></span>
+                    </div>
+                    <div class="nsh-row"><span class="nsh-subline">3 份保单 · 0 份临期</span><span class="nsh-btn-sm">管理保险公司</span><span class="nsh-btn-sm primary">新建保单</span></div>
+                  </div>
+                  <div class="table-scroll"><table class="mock-table"><thead><tr><th>保险公司</th><th>险种名称</th><th>保单号</th><th>保障期间</th><th>状态</th><th class="num-col">保额</th><th class="num-col">累计已缴</th><th class="num-col">累计流入</th><th>操作</th></tr></thead><tbody>
+                    <tr><td>中国人保</td><td>重大疾病保险</td><td>PICC-2025-0066</td><td>2025-01-15 ~ 2046-01-14</td><td><span class="nsh-pill ok">保障中</span></td><td class="num-col">¥30,0000</td><td class="num-col">¥6800</td><td class="num-col">¥0</td><td><span class="nsh-inline-actions">编辑 <span class="danger">删除</span></span></td></tr>
+                    <tr><td>中国平安</td><td>百万医疗险</td><td>PA-2025-1188</td><td>2025-07-01 ~ 2027-06-30</td><td><span class="nsh-pill ok">保障中</span></td><td class="num-col">¥600,0000</td><td class="num-col">¥1846</td><td class="num-col">¥2347.85</td><td><span class="nsh-inline-actions">编辑 <span class="danger">删除</span></span></td></tr>
+                    <tr><td>中国人保</td><td>机动车综合商业险</td><td>PICC-2026-3310</td><td>2026-03-01 ~ 2027-02-28</td><td><span class="nsh-pill ok">保障中</span></td><td class="num-col">¥300,0000</td><td class="num-col">¥4612</td><td class="num-col">¥0</td><td><span class="nsh-inline-actions">编辑 <span class="danger">删除</span></span></td></tr>
                   </tbody></table></div>
+                </section>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 保障与扣款：支持终身或定期保障，关联自动扣款定时计划" aria-hidden="true">
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 新建保单弹窗：完整登记保障起止日、保额币种与备注" aria-hidden="true">
+                <div class="nsh-padded">
                 <section class="mock-modal">
                   <div class="mock-modal-head"><h4>新建保单</h4><span class="badge">保费不计入商户排行</span></div>
                   <div class="form-grid">
                     <span class="field"><label>保险公司</label><span class="mock-input">中国平安<i>⌄</i></span></span>
                     <span class="field"><label>险种名称</label><span class="mock-input">平安e生保百万医疗</span></span>
                     <span class="field"><label>保单号</label><span class="mock-input">PA-2026-0831</span></span>
-                    <span class="field"><label>保额（元）</label><span class="mock-input">400,0000</span></span>
+                    <span class="field"><label>保障起日</label><span class="mock-input tabular-nums">2026-07-01</span></span>
+                    <span class="field"><label>保障止日（留空表示长期）</label><span class="mock-input tabular-nums">2027-06-30</span></span>
+                    <span class="field"><label>保额 / 币种</label><span class="mock-input tabular-nums"><span>4000000</span><span class="nsh-pill">CNY</span></span></span>
+                    <span class="field" style="grid-column:1 / -1"><label>备注</label><span class="mock-input wide">家庭医疗保障</span></span>
                   </div>
+                  <div class="pension-actions" style="margin-top:12px"><span class="mock-btn ghost">取消</span><span class="mock-btn">保存</span></div>
                 </section>
-                <div class="mock-kv">
-                  <div><small>有效保单</small><b>3 份</b></div>
-                  <div><small>累计已缴保费</small><b>¥1,3258</b></div>
-                  <div><small>累计理赔 / 流入</small><b class="amt-income">¥2347.85</b></div>
                 </div>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 保险公司：内置 30 家常用国内保司字典，支持新增、编辑与查看关联保单" aria-hidden="true">
+                <div class="carousel-slide" data-caption="3 / 3 · 保险公司字典：搜索与「新建保司」弹窗，精简两列（名称／操作）" aria-hidden="true">
+                <div class="nsh-padded">
                 <div class="subtabs"><span>物品</span><span>保单</span><span>实物资产</span><span class="active">保险公司</span></div>
                 <section class="app-card">
-                  <div class="form-grid">
-                    <span class="field"><label>新增保险公司</label><span class="mock-input">输入保司名称</span></span>
-                    <span class="mock-btn">添加</span>
+                  <div class="nsh-row-between" style="margin-bottom:8px">
+                    <span class="mock-input" style="min-width:160px;padding:3px 8px;font-size:11.5px">搜索保险公司（名称/拼音）</span>
+                    <span class="nsh-btn-sm primary">新建保司</span>
                   </div>
-                </section>
-                <div class="table-scroll"><table class="mock-table"><thead><tr><th>保险公司名称</th><th>关联保单数</th><th>操作</th></tr></thead><tbody>
-                    <tr><td>中国人保</td><td>2 份</td><td>编辑 删除</td></tr>
-                    <tr><td>中国平安</td><td>1 份</td><td>编辑 删除</td></tr>
-                    <tr><td>中国太平洋保险</td><td>0 份</td><td>编辑 删除</td></tr>
+                  <div class="table-scroll"><table class="mock-table"><thead><tr><th>名称</th><th>操作</th></tr></thead><tbody>
+                    <tr><td>中国人保</td><td><span class="nsh-inline-actions">编辑 <span class="danger">删除</span></span></td></tr>
+                    <tr><td>中国平安</td><td><span class="nsh-inline-actions">编辑 <span class="danger">删除</span></span></td></tr>
+                    <tr><td>中国太平洋保险</td><td><span class="nsh-inline-actions">编辑 <span class="danger">删除</span></span></td></tr>
                   </tbody></table></div>
+                </section>
+                </div>
                 </div>
               </div>
               <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
@@ -136,9 +149,9 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 保单列表：保障期限、保额、已缴保费、理赔与下期扣款日一目了然</span>
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 保单列表：搜索与状态筛选、临期汇总、管理保险公司入口与 9 列保单表格</span>
           <div class="carousel-controls">
-            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：保单列表" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：新建保单与保费归集" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：保险公司字典" aria-current="false"></button></div>
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：保单列表" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：新建保单" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：保险公司字典" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
@@ -150,9 +163,9 @@
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li><strong>完整保单档案</strong>：登记保司、险种、保单号、保障起止日、保额与当前保障状态。</li>
-              <li><strong>保费与续保</strong>：自动汇总累计已缴保费、理赔／生存金流入及下期自动扣款日。</li>
-              <li><strong>内置保司字典</strong>：自带 30 家常用国内保司，也支持随时增删改自定义保司。</li>
+              <li><strong>完整保单档案</strong>：支持搜索险种／保单号／保司与状态筛选，登记保障起止日、保额币种与备注。</li>
+              <li><strong>保费与理赔汇总</strong>：自动汇总累计已缴保费与理赔／生存金流入，并提示临期保单。</li>
+              <li><strong>独立保司字典</strong>：通过「管理保险公司」直达保司列表，支持搜索与弹窗新建／编辑／删除。</li>
               <li><strong>消费排行更纯净</strong>：保费通过保单关联记录，不会干扰报表的日常商户消费排行。</li>
         </ul>
       </section>

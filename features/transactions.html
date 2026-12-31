@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>交易 · 开源记账 OpenLedger</title>
-    <meta name="description" content="快速录入支出、收入、转账与借贷，支持弹窗内联切换类型、当前区间收支汇总栏、组合筛选与详情下钻。" />
+    <meta name="description" content="快速录入支出、收入与转账，支持弹窗内联切换类型、当前区间收支汇总栏、组合筛选与详情下钻。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>交易</h1>
-        <p>快速录入支出、收入、转账与借贷，支持弹窗内联切换类型、筛选区间收支汇总栏、原比例退款与点击下钻。</p>
+        <p>快速录入支出、收入与转账，支持弹窗内联切换类型、4 项区间汇总栏、多账户拆账与详情下钻。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -91,99 +91,114 @@
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 3 · 交易列表：主次分组工具栏、当前筛选区间收支汇总栏，中性标签与右对齐等宽金额" aria-hidden="false">
-                <div class="tx-toolbar">
-                  <div class="tx-toolbar-group">
-                    <span class="mock-input">账户<i>⌄</i></span>
-                    <span class="mock-input">商户<i>⌄</i></span>
-                    <span class="mock-input">类型<i>⌄</i></span>
-                    <span class="clear-filter">清除筛选</span>
+                <div class="carousel-slide" data-caption="1 / 3 · 交易列表：粒度与期间选择器、4 项区间汇总栏（含转账），金额前置右对齐" aria-hidden="false">
+                <div class="nsh-padded">
+                <div class="nsh-row-between" style="margin-bottom:8px">
+                  <div class="nsh-row">
+                    <span class="nsh-seg"><span>月</span><span>季</span><span class="active">年</span></span>
+                    <span class="nsh-btn-sm">‹ 选择期间 ⌄ ›</span>
+                    <span class="nsh-btn-sm">全部期间</span>
                   </div>
-                  <div class="tx-toolbar-group">
-                    <span class="switch-row"><span class="switch"></span>隐藏投资相关流水</span>
-                    <span class="mock-text-btn">列显隐</span>
-                    <span class="mock-text-btn">批量删除</span>
-                    <span class="app-info" title="点击行可编辑或看详情，右键行可退款、加入物品、删除">ⓘ</span>
-                    <span class="mock-icon-btn" title="搜索"><svg viewBox="0 0 512 512" aria-hidden="true"><path d="M221.09 64a157.09 157.09 0 1 0 157.09 157.09A157.1 157.1 0 0 0 221.09 64z" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-miterlimit="10" stroke-width="32" d="M338.29 338.29L448 448"/></svg></span>
-                    <span class="split-btn"><span>记一笔</span><span class="split-btn-caret">⌄</span></span>
+                  <div class="nsh-row">
+                    <span class="nsh-btn-sm">隐藏投资流水</span>
+                    <span class="nsh-btn-sm">批量删除</span>
+                    <span class="nsh-btn-sm">分类</span>
+                    <span class="nsh-btn-sm">搜索</span>
+                    <span class="nsh-btn-sm primary">记一笔</span>
                   </div>
                 </div>
-                <div class="chips">
-                  <span class="chip active">全部</span><span class="chip">当月</span><span class="chip">当季</span><span class="chip">当年</span><span class="chip">去年</span><span class="chip ghost">‹ 选择期间 ⌄ ›</span>
+                <div class="nsh-row" style="margin-bottom:8px">
+                  <span class="mock-input" style="min-width:86px;padding:3px 8px;font-size:11.5px">账户<i>⌄</i></span>
+                  <span class="mock-input" style="min-width:86px;padding:3px 8px;font-size:11.5px">商户<i>⌄</i></span>
+                  <span class="mock-input" style="min-width:86px;padding:3px 8px;font-size:11.5px">分类<i>⌄</i></span>
+                  <span class="nsh-btn-sm">收入</span>
+                  <span class="nsh-btn-sm">支出</span>
+                  <span class="nsh-btn-sm">转账</span>
+                  <span class="nsh-btn-sm">退款</span>
+                  <span class="clear-filter" style="font-size:11.5px">清除筛选</span>
                 </div>
                 <div class="summary-strip" aria-label="当前筛选区间收支汇总">
-                  <span class="summary-item"><span class="summary-label">总收入</span><span class="summary-value amt-income">¥16,6704.1</span></span>
+                  <span class="summary-item"><span class="summary-label">净收入</span><span class="summary-value amt-income">¥16,6704.1</span></span>
                   <span class="summary-item"><span class="summary-label">净支出</span><span class="summary-value amt-expense">¥10,5248.27</span></span>
-                  <span class="summary-item"><span class="summary-label">净结余</span><span class="summary-value">¥6,1455.83</span></span>
+                  <span class="summary-item"><span class="summary-label">结余</span><span class="summary-value">¥6,1455.83</span></span>
+                  <span class="summary-item"><span class="summary-label">转账</span><span class="summary-value amt-transfer">¥1,8000</span></span>
                 </div>
-                <div class="table-scroll"><table class="mock-table"><thead><tr><th>日期</th><th>类型</th><th>分类</th><th>商户</th><th>账户</th><th>来源</th><th>商品 / 备注</th><th class="num-col">金额</th><th>操作</th></tr></thead><tbody>
-                    <tr><td>2026-12-15</td><td><span class="tag tag-default">支出</span></td><td>人情赡养</td><td>-</td><td><span class="link-orange">工资卡</span></td><td>-</td><td>给爸妈生活费</td><td class="num-col"><b class="amt-expense">-¥606.01</b></td><td>⋯</td></tr>
-                    <tr><td>2026-12-14</td><td><span class="tag tag-default">支出</span></td><td>居住</td><td><span class="link-orange">国网成都供电</span></td><td><span class="link-orange">工资卡</span></td><td>-</td><td>电费</td><td class="num-col"><b class="amt-expense">-¥250.98</b></td><td>⋯</td></tr>
-                    <tr><td>2026-12-14</td><td><span class="tag tag-default">支出</span></td><td>购物</td><td><span class="link-orange">拼多多</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>收纳用品</td><td class="num-col"><b class="amt-expense">-¥73.93</b></td><td>⋯</td></tr>
-                    <tr><td>2026-12-14</td><td><span class="tag tag-default">支出</span></td><td>早餐</td><td>-</td><td><span class="link-orange">现金钱包</span></td><td>-</td><td>早餐</td><td class="num-col"><b class="amt-expense">-¥15.57</b></td><td>⋯</td></tr>
-                    <tr><td>2026-12-14</td><td><span class="tag tag-default">支出</span></td><td>交通</td><td><span class="link-orange">成都地铁</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>地铁</td><td class="num-col"><b class="amt-expense">-¥10.06</b></td><td>⋯</td></tr>
-                    <tr><td>2026-12-13</td><td><span class="tag tag-default">转账</span></td><td>-</td><td>-</td><td><span class="link-orange">工资卡 → 应急基金</span></td><td>-</td><td>应急基金转存</td><td class="num-col"><b class="amt-transfer">¥1500</b></td><td>⋯</td></tr>
-                    <tr><td>2026-12-13</td><td><span class="tag tag-default">支出</span></td><td>食材</td><td><span class="link-orange">红旗连锁</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>豆腐青菜</td><td class="num-col"><b class="amt-expense">-¥63.42</b></td><td>⋯</td></tr>
-                    <tr><td>2026-12-12</td><td><span class="tag tag-default">支出</span></td><td>交通</td><td><span class="link-orange">滴滴出行</span></td><td><span class="link-orange">支付钱包</span></td><td>-</td><td>打车</td><td class="num-col"><b class="amt-expense">-¥43.81</b></td><td>⋯</td></tr>
+                <div class="table-scroll"><table class="mock-table"><thead><tr><th>日期</th><th>类型</th><th class="num-col">金额</th><th>账户</th><th>分类</th><th>商户</th><th>备注</th><th></th></tr></thead><tbody>
+                    <tr><td>2026-12-15</td><td><span class="tag tag-default">支出</span></td><td class="num-col"><b class="amt-expense">-¥606.01</b></td><td><span class="link-orange">工资卡</span></td><td>人情赡养</td><td>-</td><td>给爸妈生活费</td><td>⋯</td></tr>
+                    <tr><td>2026-12-14</td><td><span class="tag tag-default">支出</span></td><td class="num-col"><b class="amt-expense">-¥250.98</b></td><td><span class="link-orange">工资卡</span></td><td>居住</td><td><span class="link-orange">国网成都供电</span></td><td>电费</td><td>⋯</td></tr>
+                    <tr><td>2026-12-14</td><td><span class="tag tag-default">支出</span></td><td class="num-col"><b class="amt-expense">-¥73.93</b></td><td><span class="link-orange">支付钱包</span></td><td>购物</td><td><span class="link-orange">拼多多</span></td><td>收纳用品</td><td>⋯</td></tr>
+                    <tr><td>2026-12-14</td><td><span class="tag tag-default">支出</span></td><td class="num-col"><b class="amt-expense">-¥15.57</b></td><td><span class="link-orange">现金钱包</span></td><td>早餐</td><td>-</td><td>早餐</td><td>⋯</td></tr>
+                    <tr><td>2026-12-14</td><td><span class="tag tag-default">支出</span></td><td class="num-col"><b class="amt-expense">-¥10.06</b></td><td><span class="link-orange">支付钱包</span></td><td>交通</td><td><span class="link-orange">成都地铁</span></td><td>地铁</td><td>⋯</td></tr>
+                    <tr><td>2026-12-13</td><td><span class="tag tag-default">转账</span></td><td class="num-col"><b class="amt-transfer">¥1500</b></td><td><span class="link-orange">工资卡 → 应急基金</span></td><td>-</td><td>-</td><td>应急基金转存</td><td>⋯</td></tr>
+                    <tr><td>2026-12-13</td><td><span class="tag tag-default">支出</span></td><td class="num-col"><b class="amt-expense">-¥63.42</b></td><td><span class="link-orange">支付钱包</span></td><td>食材</td><td><span class="link-orange">红旗连锁</span></td><td>豆腐青菜</td><td>⋯</td></tr>
+                    <tr><td>2026-12-12</td><td><span class="tag tag-default">支出</span></td><td class="num-col"><b class="amt-expense">-¥43.81</b></td><td><span class="link-orange">支付钱包</span></td><td>交通</td><td><span class="link-orange">滴滴出行</span></td><td>打车</td><td>⋯</td></tr>
                   </tbody></table></div>
-                <p class="mock-note">共 661 条 <span class="page-num">1</span> 20 / 页 跳至 1</p>
+                <div class="nsh-pager" style="margin-top:8px">
+                  <div class="nsh-row"><span class="nsh-btn-sm">上一页</span><span>第 1 / 34 页</span><span class="nsh-btn-sm">下一页</span><span>共 661 笔</span></div>
+                  <div class="nsh-row"><span class="nsh-btn-sm active">20/页</span><span class="nsh-btn-sm">50/页</span><span class="nsh-btn-sm">100/页</span></div>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 3 · 记一笔弹窗：顶部支持内联切换「支出／收入／转账／借贷」，保留已填草稿与连续记账日期" aria-hidden="true">
+                </div>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 3 · 记一笔弹窗：顶部支持内联切换「支出／收入／转账」（Alt+1/2/3），保留已填草稿与连续记账日期" aria-hidden="true">
+                <div class="nsh-padded">
                 <section class="mock-modal">
                   <div class="mock-modal-head">
                     <h4>记一笔 · 支出</h4>
-                    <span class="badge">切换类型保留金额、日期与备注</span>
+                    <span class="badge">Alt+1/2/3 切换 · Mod+Enter 保存</span>
                   </div>
                   <div class="seg-group" role="tablist" aria-label="记账类型">
                     <span class="active">支出</span>
                     <span>收入</span>
                     <span>转账</span>
-                    <span>借贷</span>
                   </div>
                   <div class="form-grid">
-                    <span class="field"><label>金额（元）</label><span class="mock-input tabular-nums">250.98</span></span>
+                    <span class="field"><label>金额（元）</label><span class="mock-input tabular-nums"><span>250.98</span><span class="nsh-pill">CNY</span></span></span>
                     <span class="field"><label>日期（连续记账保留）</label><span class="mock-input tabular-nums">2026-12-14</span></span>
                     <span class="field"><label>账户</label><span class="mock-input">工资卡<i>⌄</i></span></span>
                     <span class="field"><label>分类</label><span class="mock-input">居住 / 水电燃气<i>⌄</i></span></span>
                     <span class="field"><label>商户（可选）</label><span class="mock-input">国网成都供电<i>⌄</i></span></span>
                     <span class="field"><label>备注</label><span class="mock-input">12 月电费</span></span>
                   </div>
-                  <div class="setting-row" style="padding:10px 0"><span>多出资方拼付（将一笔支出拆给多个账户共同出资）</span><span class="switch"></span></div>
-                  <div class="setting-row" style="padding:10px 0;border-bottom:none"><span>展开购买商品明细（可选，记录单件商品名与数量供后续搜索／转入物品）</span><span class="mock-btn ghost">+ 添加购买项</span></div>
+                  <div class="app-card" style="margin-top:12px;padding:10px 12px">
+                    <div class="nsh-row-between"><span style="font-size:12px;font-weight:500">多账户资金拆账（Funding）</span><span class="nsh-btn-sm">开启拆账</span></div>
+                  </div>
                   <div class="pension-actions" style="margin-top:14px">
                     <span class="mock-btn ghost">取消</span>
-                    <span class="mock-btn ghost">保存并继续</span>
-                    <span class="mock-btn">保存</span>
+                    <span class="mock-btn">记一笔</span>
                   </div>
                 </section>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 3 · 筛选与详情：分类筛选可见回显、区间汇总同步联动，详情基础信息补全日期、账户与来源" aria-hidden="true">
-                <div class="chips">
+                </div>
+                <div class="carousel-slide" data-caption="3 / 3 · 筛选与详情：垂直明细行展示完整字段，支持定位、编辑、退款、再记同款与删除" aria-hidden="true">
+                <div class="nsh-padded">
+                <div class="chips" style="margin-bottom:8px">
                   <span class="chip">商户：京东</span>
                   <span class="chip-closable">分类：购物 <i>×</i></span>
-                  <span class="chip">当年</span>
                   <span class="clear-filter">清除筛选</span>
                 </div>
-                <div class="summary-strip" aria-label="筛选后收支汇总">
-                  <span class="summary-item"><span class="summary-label">总收入</span><span class="summary-value amt-income">¥0</span></span>
-                  <span class="summary-item"><span class="summary-label">净支出</span><span class="summary-value amt-expense">¥9149.93</span></span>
-                  <span class="summary-item"><span class="summary-label">净结余</span><span class="summary-value">-¥9149.93</span></span>
-                </div>
-                <div class="table-scroll"><table class="mock-table"><thead><tr><th>日期</th><th>类型</th><th>分类</th><th>商户</th><th>账户</th><th>商品 / 备注</th><th class="num-col">金额</th><th>操作</th></tr></thead><tbody>
-                    <tr><td>2026-12-03</td><td><span class="tag tag-default">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">妻子工资卡</span></td><td>京东下单</td><td class="num-col"><b class="amt-expense">-¥101.72</b></td><td>⋯</td></tr>
-                    <tr><td>2026-12-03</td><td><span class="tag tag-default">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">支付钱包</span></td><td>家里小物</td><td class="num-col"><b class="amt-expense">-¥80.01</b></td><td>⋯</td></tr>
-                    <tr><td>2026-11-18</td><td><span class="tag tag-default">支出</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">信用卡</span></td><td>换洗衣机</td><td class="num-col"><b class="amt-expense">-¥1299</b></td><td>⋯</td></tr>
-                    <tr><td>2026-11-05</td><td><span class="tag tag-default">退款</span></td><td>购物</td><td><span class="link-orange">京东</span></td><td><span class="link-orange">支付钱包</span></td><td>退货退款</td><td class="num-col"><b class="amt-refund">+¥129</b></td><td>⋯</td></tr>
-                  </tbody></table></div>
-                <section class="app-card">
-                  <div class="card-head"><h4>交易详情 · 基础信息</h4><span class="mock-note" style="margin:0">行菜单支持编辑、退款、加入物品、复制备注、删除</span></div>
-                  <table class="desc-list" style="margin-top:8px">
-                    <tr><th>日期</th><td class="tabular-nums">2026-11-18</td><th>类型</th><td>支出</td></tr>
-                    <tr><th>分类</th><td>购物</td><th>账户</th><td>信用卡</td></tr>
-                    <tr><th>金额</th><td class="tabular-nums amt-expense">-¥1299</td><th>商户</th><td>京东</td></tr>
-                    <tr><th>来源</th><td>定时分期（已完成）</td><th>备注</th><td>换洗衣机</td></tr>
-                  </table>
+                <section class="mock-modal">
+                  <div class="mock-modal-head">
+                    <div class="nsh-row"><span class="nsh-pill err">支出</span><strong class="tabular-nums amt-expense" style="font-size:19px">-¥1299</strong></div>
+                    <span class="nsh-subline">行菜单：详情 · 编辑 · 再记一笔（同款） · 退款 · 删除</span>
+                  </div>
+                  <div class="nsh-detail-list">
+                    <div class="nsh-detail-row"><small>日期</small><span class="tabular-nums">2026-11-18</span></div>
+                    <div class="nsh-detail-row"><small>账户</small><span>信用卡</span></div>
+                    <div class="nsh-detail-row"><small>分类</small><span>购物</span></div>
+                    <div class="nsh-detail-row"><small>商户</small><span>京东</span></div>
+                    <div class="nsh-detail-row"><small>备注</small><span>换洗衣机</span></div>
+                    <div class="nsh-detail-row"><small>来源</small><span>定时分期（已完成）</span></div>
+                    <div class="nsh-detail-row"><small>交易 ID</small><code>tx_01j…9k2a</code></div>
+                  </div>
+                  <div class="pension-actions" style="justify-content:flex-start;margin-top:12px">
+                    <span class="mock-btn ghost">在交易列表中定位</span>
+                    <span class="mock-btn ghost">编辑</span>
+                    <span class="mock-btn ghost">退款</span>
+                    <span class="mock-btn ghost" style="color:var(--down)">删除</span>
+                    <span class="mock-btn ghost" style="margin-left:auto">关闭</span>
+                  </div>
                 </section>
+                </div>
                 </div>
               </div>
               <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
@@ -191,7 +206,7 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 3 · 交易列表：主次分组工具栏、当前筛选区间收支汇总栏，中性标签与右对齐等宽金额</span>
+          <span class="carousel-caption" data-slide-caption>1 / 3 · 交易列表：粒度与期间选择器、4 项区间汇总栏（含转账），金额前置右对齐</span>
           <div class="carousel-controls">
             <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：交易流水" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：「记支出」弹窗" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：筛选与详情" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
@@ -205,10 +220,10 @@
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li><strong>内联切换与连续记账</strong>：弹窗顶部可一键切换支出、收入、转账、借贷并保留草稿；连续记账保留已选日期。</li>
-              <li><strong>区间收支汇总栏</strong>：列表上方实时显示当前筛选条件下的总收入、净支出与净结余。</li>
-              <li><strong>清晰视觉与等宽金额</strong>：类型标签收敛为中性低饱和样式，金额右对齐、等宽数字并带正负语义色。</li>
-              <li><strong>组合筛选与完整详情</strong>：支持分类筛选可见回显、分组工具栏与快捷搜索；详情弹窗完整展示日期、账户与来源（可反查定时计划、保单、物品、投资与贷款）；开启「隐藏投资相关流水」时下钻投资账户会提示前往投资明细查看。</li>
+              <li><strong>内联切换与快捷录入</strong>：弹窗顶部支持 <code>Alt+1/2/3</code> 切换支出、收入与转账并保留草稿；支持多账户资金拆账（Funding）与 <code>Mod+Enter</code> 提交。</li>
+              <li><strong>4 项区间汇总栏</strong>：列表上方实时显示当前筛选条件下的净收入、净支出、结余与转账总额。</li>
+              <li><strong>金额前置与等宽对齐</strong>：日期、类型、金额置于前 3 列，金额右对齐、等宽数字并带正负语义色。</li>
+              <li><strong>组合筛选与完整详情</strong>：支持月 / 季 / 年期间步进、分类 / 商户 / 账户拼音筛选与类型标签过滤；行菜单支持详情、编辑、再记一笔（同款）、退款与删除。</li>
         </ul>
       </section>
 
