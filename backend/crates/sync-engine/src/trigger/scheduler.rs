@@ -309,8 +309,12 @@ fn run_round_and_bookkeep<S: RoundConn>(
     };
     locks.with_connection(record_sync_success)?;
     Ok(SyncRoundReport {
+        uploaded_segments: row_report.uploaded_segments,
+        uploaded_ops: row_report.uploaded_records,
+        downloaded_segments: row_report.downloaded_segments,
         applied: row_report.applied + row_report.deleted,
         skipped: row_report.skipped,
+        plaintext_mode: false,
         ..SyncRoundReport::default()
     })
 }

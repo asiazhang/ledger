@@ -39,6 +39,10 @@ async fn create_category_malformed_json_returns_coded_400() {
 async fn batch_dry_run_validates_without_persisting_or_emitting_signals() {
     let emitter = GatedEmitter::gated();
     let (app, conn) = setup_app_with_emitter(Arc::new(emitter.clone()));
+    conn.lock()
+        .unwrap()
+        .execute("UPDATE sync_state SET enabled = 1 WHERE id = 1", [])
+        .unwrap();
     let account_id = create_account_via_api(&app, "dry-run 现金户").await;
 
     let existing_tx = format!(
@@ -53,7 +57,14 @@ async fn batch_dry_run_validates_without_persisting_or_emitting_signals() {
     let before_ops: i64 = conn
         .lock()
         .unwrap()
-        .query_row("SELECT COUNT(*) FROM sync_ops", [], |r| r.get(0))
+        .query_row("SELECT COUNT(*) FROM sync_dirty", [], |r| r.get(0))
+        .unwrap();
+    let before_dirty_seq: i64 = conn
+        .lock()
+        .unwrap()
+        .query_row("SELECT dirty_seq FROM sync_state WHERE id = 1", [], |r| {
+            r.get(0)
+        })
         .unwrap();
     let before_dirty: String = conn
         .lock()
@@ -105,7 +116,14 @@ async fn batch_dry_run_validates_without_persisting_or_emitting_signals() {
     let after_ops: i64 = conn
         .lock()
         .unwrap()
-        .query_row("SELECT COUNT(*) FROM sync_ops", [], |r| r.get(0))
+        .query_row("SELECT COUNT(*) FROM sync_dirty", [], |r| r.get(0))
+        .unwrap();
+    let after_dirty_seq: i64 = conn
+        .lock()
+        .unwrap()
+        .query_row("SELECT dirty_seq FROM sync_state WHERE id = 1", [], |r| {
+            r.get(0)
+        })
         .unwrap();
     let after_dirty: String = conn
         .lock()
@@ -119,7 +137,11 @@ async fn batch_dry_run_validates_without_persisting_or_emitting_signals() {
 
     assert_eq!(after_txs, before_txs, "dry_run 不得写入 transactions");
     assert_eq!(after_merchants, before_merchants, "dry_run 不得创建新商户");
-    assert_eq!(after_ops, before_ops, "dry_run 不得写入 sync_ops");
+    assert_eq!(after_ops, before_ops, "dry_run 不得写入 sync_dirty");
+    assert_eq!(
+        after_dirty_seq, before_dirty_seq,
+        "dry_run 不得推进 sync_state.dirty_seq"
+    );
     assert_eq!(after_dirty, before_dirty, "dry_run 不得置脏自动备份标记");
     assert_eq!(
         emitter.posted().len(),

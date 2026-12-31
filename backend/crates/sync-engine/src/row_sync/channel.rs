@@ -51,6 +51,7 @@ pub struct RowCheckpointShard {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RowSyncRoundReport {
     pub uploaded_segments: usize,
+    pub uploaded_records: usize,
     pub downloaded_segments: usize,
     pub applied: usize,
     pub deleted: usize,
@@ -199,6 +200,7 @@ pub fn run_row_sync_round_segmented<S: crate::channel::RoundConn>(
                 sha256: sha256_hex(&sealed),
             };
             by_seq.insert(entry.seq, entry);
+            report.uploaded_records += item.batch.records.len();
             uploaded_entries.extend(item.dirty_entries);
             report.uploaded_segments += 1;
         }
@@ -355,6 +357,7 @@ pub fn run_row_sync_round(
                 sha256: sha256_hex(&sealed),
             };
             by_seq.insert(entry.seq, entry);
+            report.uploaded_records += item.batch.records.len();
             uploaded_entries.extend(item.dirty_entries);
             report.uploaded_segments += 1;
         }
