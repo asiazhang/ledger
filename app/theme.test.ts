@@ -55,6 +55,17 @@ test("every theme preset keeps control borders distinguishable from surfaces", (
         ],
         ["input/card", contrastRatio(tokens.input, tokens.card), 1.45],
         ["input/background", contrastRatio(tokens.input, tokens.background), 1.35],
+        [
+          "switch-off-border/card",
+          contrastRatio(blendOver(tokens["muted-foreground"], tokens.card, 0.6), tokens.card),
+          2.0,
+        ],
+        ["switch-off-thumb/muted", contrastRatio(tokens["muted-foreground"], tokens.muted), 3.0],
+        [
+          "switch-on-thumb/primary",
+          contrastRatio(tokens["primary-foreground"], tokens.primary),
+          3.0,
+        ],
       ];
       for (const [name, actual, min] of checks) {
         if (actual < min) violations.push(`${label} ${name}=${actual.toFixed(2)} < ${min}`);
