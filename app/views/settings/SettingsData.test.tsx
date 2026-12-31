@@ -997,6 +997,7 @@ test("settings sidebar replaces nested tabs, relocates controls, and preserves l
   await app.waitFor("id:settings-demo-book-btn");
   expect(app.shows("text:当前版本：0.12.0 (abc1234)")).toBe(true);
   expect(app.shows("id:settings-pre-update-backup")).toBe(false);
+  expect(app.accessibility("id:settings-tab-about")?.selected).toBe(true);
 });
 
 test("balance cache drift table stacks cleanly at 360x780 and fits without overflow at 600x900", async () => {
