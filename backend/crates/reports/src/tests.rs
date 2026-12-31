@@ -2078,32 +2078,25 @@ fn net_worth_trend_rolls_back_accurately_with_future_dated_transactions() {
     ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
 
     let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
-    let trend = crate::net_worth_trend_report_on(&conn, "2026-08-01", "2026-12-31", today).unwrap();
-    let bal_on = |d: &str| {
-        trend
+    let bal_on = |report: &crate::NetWorthTrendReport, d: &str| {
+        report
             .points
             .iter()
             .find(|p| p.date == d)
             .unwrap()
             .accounts_balance_cents
     };
-    assert_eq!(bal_on("2026-08-31"), 160_000);
-    assert_eq!(bal_on("2026-09-30"), 147_000);
-    assert_eq!(bal_on("2026-10-31"), 147_000);
-    assert_eq!(bal_on("2026-11-30"), 132_000);
+    let trend = crate::net_worth_trend_report_on(&conn, "2026-08-01", "2026-12-31", today).unwrap();
+    assert_eq!(bal_on(&trend, "2026-08-31"), 160_000);
+    assert_eq!(bal_on(&trend, "2026-09-30"), 147_000);
+    assert_eq!(bal_on(&trend, "2026-10-31"), 147_000);
+    assert_eq!(bal_on(&trend, "2026-11-30"), 132_000);
     assert!(trend.points.last().unwrap().is_current_anchor);
 
     let past = crate::net_worth_trend_report_on(&conn, "2026-08-01", "2026-10-31", today).unwrap();
-    let past_bal = |d: &str| {
-        past.points
-            .iter()
-            .find(|p| p.date == d)
-            .unwrap()
-            .accounts_balance_cents
-    };
-    assert_eq!(past_bal("2026-08-31"), 160_000);
-    assert_eq!(past_bal("2026-09-30"), 147_000);
-    assert_eq!(past_bal("2026-10-31"), 147_000);
+    assert_eq!(bal_on(&past, "2026-08-31"), 160_000);
+    assert_eq!(bal_on(&past, "2026-09-30"), 147_000);
+    assert_eq!(bal_on(&past, "2026-10-31"), 147_000);
 }
 
 #[test]

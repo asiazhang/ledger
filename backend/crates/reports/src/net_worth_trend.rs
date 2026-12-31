@@ -178,6 +178,24 @@ fn lookup_historical_fx(
     nearest_week_fx_rate(fx, currency, native, sample_date)
 }
 
+struct PriceQuote {
+    price_cents: i64,
+    currency_code: String,
+}
+
+fn map_price_quote(row: &rusqlite::Row) -> rusqlite::Result<PriceQuote> {
+    Ok(PriceQuote {
+        price_cents: row.get(0)?,
+        currency_code: row.get(1)?,
+    })
+}
+
+#[derive(Clone, Copy, Default)]
+struct AccountsPointTotal {
+    balance_cents: i64,
+    missing_fx_count: i64,
+}
+
 struct PriceHistoryLookup<'c> {
     latest_le: rusqlite::Statement<'c>,
     earliest_after: rusqlite::Statement<'c>,
@@ -206,26 +224,89 @@ impl<'c> PriceHistoryLookup<'c> {
         instrument_id: &str,
         sample_date: NaiveDate,
         sample_str: &str,
-    ) -> Result<Option<(i64, String)>> {
-        if let Some(row) = self
+    ) -> Result<Option<PriceQuote>> {
+        if let Some(quote) = self
             .latest_le
-            .query_row(params![instrument_id, sample_str], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-            })
+            .query_row(params![instrument_id, sample_str], map_price_quote)
             .optional()?
         {
-            return Ok(Some(row));
+            return Ok(Some(quote));
         }
         let fallback_upper = (sample_date + Duration::days(FX_NEAREST_WINDOW_WEEKS * 7))
             .format("%Y-%m-%d")
             .to_string();
         self.earliest_after
-            .query_row(params![instrument_id, sample_str, fallback_upper], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-            })
+            .query_row(
+                params![instrument_id, sample_str, fallback_upper],
+                map_price_quote,
+            )
             .optional()
             .map_err(Into::into)
     }
+}
+
+fn reconstruct_accounts_totals(
+    conn: &Connection,
+    dates: &[NaiveDate],
+    date_strs: &[String],
+    has_trailing_anchor: bool,
+    fx: &FxWeekHistory,
+    fx_sorted: &HashMap<(String, String), Vec<(String, f64)>>,
+    native: &str,
+) -> Result<Vec<AccountsPointTotal>> {
+    let date_count = dates.len();
+    let mut totals = vec![AccountsPointTotal::default(); date_count];
+    let accounts = list_account_balances_with_visibility(conn, false)?;
+    if accounts.is_empty() {
+        return Ok(totals);
+    }
+
+    let account_index: HashMap<&str, usize> = accounts
+        .iter()
+        .enumerate()
+        .map(|(i, ab)| (ab.account.id.as_str(), i))
+        .collect();
+    let mut deltas_after = vec![0i64; accounts.len() * date_count];
+    for row in load_account_flows_after(conn, &date_strs[0])? {
+        if let Some(&a_idx) = account_index.get(row.account_id.as_str()) {
+            let insert_idx = date_strs.partition_point(|d| d.as_str() < row.date.as_str());
+            if insert_idx > 0 {
+                deltas_after[a_idx * date_count + (insert_idx - 1)] += row.delta_cents;
+            }
+        }
+    }
+
+    let mut running_balances: Vec<i64> = accounts.iter().map(|ab| ab.balance_cents).collect();
+    for idx in (0..date_count).rev() {
+        for (a_idx, bal) in running_balances.iter_mut().enumerate() {
+            *bal -= deltas_after[a_idx * date_count + idx];
+        }
+        if has_trailing_anchor && idx + 1 == date_count {
+            continue;
+        }
+        let date = dates[idx];
+        let mut balance_cents = 0i64;
+        let mut missing_fx_count = 0i64;
+        for (a_idx, ab) in accounts.iter().enumerate() {
+            let raw = running_balances[a_idx];
+            if raw == 0 {
+                continue;
+            }
+            match lookup_historical_fx(fx, fx_sorted, &ab.account.currency_code, native, date) {
+                Some(rate) => {
+                    balance_cents += (raw as f64 * rate).round() as i64;
+                }
+                None => {
+                    missing_fx_count += 1;
+                }
+            }
+        }
+        totals[idx] = AccountsPointTotal {
+            balance_cents,
+            missing_fx_count,
+        };
+    }
+    Ok(totals)
 }
 
 fn load_account_flows_after(conn: &Connection, after_date: &str) -> Result<Vec<AccountFlowDelta>> {
@@ -301,65 +382,25 @@ fn net_worth_trend_within_tx(
         .iter()
         .map(|d| d.format("%Y-%m-%d").to_string())
         .collect();
-    let is_anchor_idx =
-        |idx: usize| anchor_to_today && idx + 1 == dates.len() && dates[idx] == today;
-    let has_non_anchor = (0..dates.len()).any(|idx| !is_anchor_idx(idx));
+    let has_trailing_anchor = anchor_to_today && dates.last().copied() == Some(today);
+    let has_non_anchor = !has_trailing_anchor || dates.len() > 1;
 
     let fx = load_fx_week_history(conn)?;
     let fx_sorted = build_fx_sorted(&fx);
 
-    let accounts = list_account_balances_with_visibility(conn, false)?;
-    let mut accounts_totals = vec![(0i64, 0i64); dates.len()];
-    if has_non_anchor && !accounts.is_empty() {
-        let k = dates.len();
-        let account_index: HashMap<&str, usize> = accounts
-            .iter()
-            .enumerate()
-            .map(|(i, ab)| (ab.account.id.as_str(), i))
-            .collect();
-        let mut deltas_after = vec![0i64; accounts.len() * k];
-        for row in load_account_flows_after(conn, &date_strs[0])? {
-            if let Some(&a_idx) = account_index.get(row.account_id.as_str()) {
-                let p = date_strs.partition_point(|d| d.as_str() < row.date.as_str());
-                if p > 0 {
-                    deltas_after[a_idx * k + (p - 1)] += row.delta_cents;
-                }
-            }
-        }
-        let mut running_balances: Vec<i64> = accounts.iter().map(|ab| ab.balance_cents).collect();
-        for idx in (0..k).rev() {
-            for (a_idx, bal) in running_balances.iter_mut().enumerate() {
-                *bal -= deltas_after[a_idx * k + idx];
-            }
-            if is_anchor_idx(idx) {
-                continue;
-            }
-            let date = dates[idx];
-            let mut accounts_balance_cents = 0i64;
-            let mut missing_fx_count = 0i64;
-            for (a_idx, ab) in accounts.iter().enumerate() {
-                let raw = running_balances[a_idx];
-                if raw == 0 {
-                    continue;
-                }
-                match lookup_historical_fx(
-                    &fx,
-                    &fx_sorted,
-                    &ab.account.currency_code,
-                    &native,
-                    date,
-                ) {
-                    Some(rate) => {
-                        accounts_balance_cents += (raw as f64 * rate).round() as i64;
-                    }
-                    None => {
-                        missing_fx_count += 1;
-                    }
-                }
-            }
-            accounts_totals[idx] = (accounts_balance_cents, missing_fx_count);
-        }
-    }
+    let accounts_totals = if has_non_anchor {
+        reconstruct_accounts_totals(
+            conn,
+            &dates,
+            &date_strs,
+            has_trailing_anchor,
+            &fx,
+            &fx_sorted,
+            &native,
+        )?
+    } else {
+        vec![AccountsPointTotal::default(); dates.len()]
+    };
 
     let legs_by_instrument = holdings_legs_by_instrument(conn)?;
     let mut price_lookup = if has_non_anchor {
@@ -403,7 +444,7 @@ fn net_worth_trend_within_tx(
 
     for (idx, &date) in dates.iter().enumerate() {
         let date_str = &date_strs[idx];
-        let is_anchor = is_anchor_idx(idx);
+        let is_anchor = has_trailing_anchor && idx + 1 == dates.len();
 
         for (i_idx, inst_id) in instrument_ids.iter().enumerate() {
             if let Some(legs) = legs_by_instrument.get(inst_id) {
@@ -431,7 +472,10 @@ fn net_worth_trend_within_tx(
         }
 
         let mut missing_price_count = 0i64;
-        let (accounts_balance_cents, mut missing_fx_count) = accounts_totals[idx];
+        let AccountsPointTotal {
+            balance_cents: accounts_balance_cents,
+            mut missing_fx_count,
+        } = accounts_totals[idx];
 
         let mut holdings_market_value_cents = 0i64;
         for (i_idx, inst_id) in instrument_ids.iter().enumerate() {
@@ -450,11 +494,11 @@ fn net_worth_trend_within_tx(
                     missing_price_count += 1;
                     continue;
                 };
-                let Some(price) = lookup.lookup(inst_id, date, date_str)? else {
+                let Some(quote) = lookup.lookup(inst_id, date, date_str)? else {
                     missing_price_count += 1;
                     continue;
                 };
-                price
+                (quote.price_cents, quote.currency_code)
             };
             match lookup_historical_fx(&fx, &fx_sorted, &currency_code, &native, date) {
                 Some(rate) => {
