@@ -494,7 +494,7 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
         wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
         class="flex-1 min-h-0"
       >
-        <View class="gap-4 pb-8">
+        <View class="gap-4 pb-6">
           <If when={reportsActiveTab() === "overview"}>
             <View testID="reports-overview-pane" class="gap-4">
               <ReportSlotFrame

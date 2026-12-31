@@ -1,4 +1,4 @@
-import { cleanup, Scroll, signal, Text, View } from "nsh";
+import { cleanup, platform, Scroll, signal, Text, View } from "nsh";
 import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerReports, LedgerScheduled } from "../../api";
 import {
@@ -321,12 +321,30 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     );
   };
 
+  const isTouchPlatform = !platform.desktop;
+  const rowHeight = isTouchPlatform ? 46 : 40;
+  const rowActionBtnClass = isTouchPlatform
+    ? "h-8 px-2 rounded-[6px] active:bg-accent items-center justify-center"
+    : "h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center";
+
   const columns = (): DataTableColumn[] => {
     const tab = activeTab();
+    const rows = filteredPlans();
+    const hasExtraStatusBadge = rows.some((raw) => {
+      if (raw.failed_occurrences > 0) return true;
+      if (tab === "subscriptions" && !isPastYear()) {
+        const spendRow = spendRowByPlanId(raw.core.id);
+        return (
+          spendRow !== undefined &&
+          isZeroExecutionActive(spendRow.status, spendRow.this_year_native_cents)
+        );
+      }
+      return false;
+    });
     const statusCol: DataTableColumn = {
       key: "status",
       title: t("scheduled.column.status"),
-      width: tab === "subscriptions" ? 162 : 145,
+      width: hasExtraStatusBadge ? (tab === "subscriptions" ? 162 : 145) : 84,
       renderCell: (cell) => {
         const raw = filteredPlans()[cell.row];
         if (!raw) return <View />;
@@ -367,7 +385,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     const actionsCol: DataTableColumn = {
       key: "actions",
       title: t("scheduled.column.actions"),
-      width: 138,
+      width: isTouchPlatform ? 156 : 138,
       renderCell: (cell) => {
         const raw = filteredPlans()[cell.row];
         if (!raw) return <View />;
@@ -375,7 +393,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           <View class="flex-1 flex-row items-center gap-0.5">
             <Button
               testID={`scheduled-detail-btn-${raw.core.id}`}
-              class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
+              class={rowActionBtnClass}
               onPress={() => detailPlanId.set(raw.core.id)}
             >
               <Text class="text-[12px] font-medium text-primary">
@@ -383,7 +401,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               </Text>
             </Button>
             <Button
-              class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
+              class={rowActionBtnClass}
               onPress={() => {
                 editingPlan.set(raw);
                 modalOpen.set(true);
@@ -393,7 +411,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             </Button>
             <If when={canTogglePauseResume(raw.core.status)}>
               <Button
-                class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
+                class={rowActionBtnClass}
                 onPress={() => {
                   void toggleStatus(raw);
                 }}
@@ -412,26 +430,26 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
 
     if (tab === "installments") {
       return [
-        { key: "label", title: t("scheduled.column.note"), width: 160 },
-        { key: "account", title: t("scheduled.column.account"), width: 125 },
-        { key: "amount", title: t("scheduled.form.perPeriod"), width: 100, align: "end" },
-        { key: "total_amount", title: t("scheduled.column.totalAmount"), width: 105, align: "end" },
+        { key: "label", title: t("scheduled.column.note"), width: 132, grow: 1 },
+        { key: "account", title: t("scheduled.column.account"), width: 112 },
+        { key: "amount", title: t("scheduled.form.perPeriod"), width: 88, align: "end" },
+        { key: "total_amount", title: t("scheduled.column.totalAmount"), width: 94, align: "end" },
         {
           key: "total_interest",
           title: t("scheduled.column.totalInterest"),
-          width: 90,
+          width: 78,
           align: "end",
         },
         {
           key: "progress",
           title: t("scheduled.column.progress"),
-          width: 180,
+          width: 132,
           renderCell: renderProgressCell,
         },
         {
           key: "next_charge",
           title: t("scheduled.column.nextCharge"),
-          width: 160,
+          width: 146,
           renderCell: renderNextDateCell,
         },
         statusCol,
@@ -441,15 +459,24 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
 
     if (tab === "transfers") {
       return [
-        { key: "label", title: t("scheduled.column.note"), width: 160 },
-        { key: "account", title: t("scheduled.column.fromAccount"), width: 130 },
-        { key: "to_account", title: t("scheduled.column.toAccount"), width: 130 },
-        { key: "amount", title: t("scheduled.column.amount"), width: 105, align: "end" },
-        { key: "cycle", title: t("scheduled.column.recurrence"), width: 130 },
+        { key: "label", title: t("scheduled.column.note"), width: 140, grow: 1 },
+        { key: "account", title: t("scheduled.column.fromAccount"), width: 120 },
+        { key: "to_account", title: t("scheduled.column.toAccount"), width: 120 },
+        { key: "amount", title: t("scheduled.column.amount"), width: 92, align: "end" },
+        {
+          key: "cycle",
+          title: t("scheduled.column.recurrence"),
+          width: 84,
+          renderCell: (cell) => (
+            <View class="flex-1 flex-row items-center pl-2.5">
+              <Text class="text-[12px] text-foreground">{cell.text}</Text>
+            </View>
+          ),
+        },
         {
           key: "next_charge",
           title: t("scheduled.column.nextTransfer"),
-          width: 170,
+          width: 150,
           renderCell: renderNextDateCell,
         },
         statusCol,
@@ -982,7 +1009,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     <If
       when={isMobileTier()}
       else={
-        <View testID={`scheduled-view-${activeTab()}`} class="flex-1 min-h-0 gap-3">
+        <View testID={`scheduled-view-${activeTab()}`} class="flex-1 min-h-0 gap-3 pb-4">
           <View class="flex-row flex-wrap items-center justify-between gap-2">
             <View class="flex-row flex-wrap items-center gap-3">
               <Text class="text-[16px] font-semibold text-foreground">
@@ -994,7 +1021,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               <AutoExecStatusIcon />
               <Button
                 testID={guideBtnTestId()}
-                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
                 onPress={() => subGuideOpen.set(true)}
               >
                 <ActionIcon name="help" tone="muted" size={13} />
@@ -1002,7 +1029,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               </Button>
               <Button
                 testID="scheduled-create-btn"
-                class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
+                class="h-8 px-3 rounded-[6px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
                 onPress={() => {
                   editingPlan.set(null);
                   modalOpen.set(true);
@@ -1041,15 +1068,28 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
 
           <If when={activeTab() === "installments"}>{renderInstallmentPeriodBar()}</If>
 
-          <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
+          <View
+            class={
+              activeTab() === "subscriptions"
+                ? "flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden"
+                : "rounded-[12px] border border-border bg-card overflow-hidden"
+            }
+          >
             <ScrollableDataTable
               columns={columns()}
               data={tableRows()}
-              rowHeight={40}
+              rowHeight={rowHeight}
               headerHeight={32}
               stripe
               loading={loading()}
-              class="flex-1 min-h-0 h-full w-full"
+              class={activeTab() === "subscriptions" ? "flex-1 min-h-0 h-full w-full" : "w-full"}
+              style={
+                activeTab() === "subscriptions"
+                  ? undefined
+                  : {
+                      height: Math.max(120, Math.min(560, filteredPlans().length * rowHeight + 38)),
+                    }
+              }
               classes={{
                 header: "bg-muted/60 border-b border-border/80",
                 headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
@@ -1077,7 +1117,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               <AutoExecStatusIcon />
               <Button
                 testID={guideBtnTestId()}
-                class="h-8 px-3 rounded-[8px] border border-border bg-card active:bg-accent flex-row items-center justify-center gap-1.5"
+                class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent flex-row items-center justify-center gap-1.5"
                 onPress={() => subGuideOpen.set(true)}
               >
                 <ActionIcon name="help" tone="muted" size={13} />
@@ -1086,7 +1126,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             </View>
             <Button
               testID="scheduled-create-btn"
-              class="h-8 px-3 rounded-[8px] bg-primary flex-row items-center justify-center gap-1.5 shrink-0"
+              class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 shrink-0"
               onPress={() => {
                 editingPlan.set(null);
                 modalOpen.set(true);

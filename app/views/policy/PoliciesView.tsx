@@ -41,7 +41,7 @@ interface PolicyRow {
 }
 
 const inputCls =
-  "h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground";
+  "h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground";
 
 export function PoliciesView() {
   const policies = signal<Policy[]>([]);
@@ -307,7 +307,7 @@ export function PoliciesView() {
   ];
 
   return (
-    <View testID="policies-view" class="flex-1 min-h-0 gap-3">
+    <View testID="policies-view" class="flex-1 min-h-0 gap-3 pb-4">
       <View class="rounded-[12px] border border-border bg-card p-3 flex-row flex-wrap items-center justify-between gap-2">
         <View class="flex-row flex-wrap items-center gap-2">
           <View class="w-[220px]">
@@ -356,14 +356,14 @@ export function PoliciesView() {
         <View class="flex-row items-center gap-2">
           <Button
             testID="policy-manage-insurers"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => navigate("insurers")}
           >
             <Text class="text-[12px] text-foreground">{t("policies.manageInsurers")}</Text>
           </Button>
           <Button
             testID="policy-new"
-            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+            class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
             onPress={() => {
               editing.set(null);
               formOpen.set(true);
@@ -515,14 +515,14 @@ export function PoliciesView() {
           </Field>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
               onPress={() => formOpen.set(false)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="policy-save-btn"
-              class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+              class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void save();
@@ -546,13 +546,13 @@ export function PoliciesView() {
           <Text class="text-[13px] text-foreground">{t("policies.deleteConfirm")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
               onPress={() => deleting.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center"
+              class="h-8 px-3 rounded-[6px] bg-destructive items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void remove();

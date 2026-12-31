@@ -198,7 +198,7 @@ export function AiSessionRail(props: AiSessionRailProps) {
             testID="ai-session-search"
             value={searchQuery()}
             placeholder={t("ai.workbench.searchSessions")}
-            class="h-7 rounded-[6px] border border-input bg-background px-2 text-[11px] text-foreground"
+            class="h-7 rounded-[6px] border border-input bg-background px-2 text-[11px] text-foreground placeholder:text-muted-foreground"
             onChange={(e: { value?: string; text?: string }) => {
               searchQuery.set(String(e.value ?? e.text ?? ""));
             }}

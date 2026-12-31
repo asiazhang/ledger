@@ -258,7 +258,7 @@ export function LoanDetailView() {
         if (!occ) return <View />;
         const codes = anomalyByOcc().get(occ.id) ?? [];
         return (
-          <View class="flex-1 flex-row flex-wrap items-center gap-1">
+          <View class="flex-1 flex-row flex-wrap items-center content-center gap-1">
             <Text class="text-[12px] text-foreground">
               {t(`loans.occurrenceStatus.${occ.status}`)}
             </Text>
@@ -282,7 +282,7 @@ export function LoanDetailView() {
         if (!occ) return <View />;
         const codes = anomalyByOcc().get(occ.id) ?? [];
         return (
-          <View class="flex-1 flex-row flex-wrap items-center gap-1">
+          <View class="flex-1 flex-row flex-wrap items-center content-center gap-1">
             <If when={occ.status === "pending" && detail()?.loan.status === "active"}>
               <Button
                 testID="loan-occ-pay"
@@ -364,18 +364,18 @@ export function LoanDetailView() {
   ];
 
   return (
-    <View testID="loan-detail-view" class="flex-1 min-h-0 gap-3">
+    <View testID="loan-detail-view" class="flex-1 min-h-0 gap-3 pb-4">
       <View class="flex-row flex-wrap items-center justify-between gap-2">
         <Button
           testID="loan-back-btn"
-          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
+          class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
           onPress={() => navigate("loans")}
         >
           <ActionIcon name="chevron-left" tone="foreground" size={13} />
           <Text class="text-[12px] text-foreground">{t("loans.actions.back")}</Text>
         </Button>
         <Button
-          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+          class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
           onPress={() => showMethodology.set(true)}
         >
           <ActionIcon name="help" tone="muted" size={13} />
@@ -508,14 +508,14 @@ export function LoanDetailView() {
             <View class="flex-row flex-wrap items-center gap-2">
               <Button
                 testID="loan-rate-open"
-                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
                 onPress={() => showRate.set(true)}
               >
                 <Text class="text-[12px] text-foreground">{t("loans.actions.rateChange")}</Text>
               </Button>
               <Button
                 testID="loan-prepay-open"
-                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
                 onPress={() => {
                   prepaySettle.set(false);
                   showPrepay.set(true);
@@ -525,7 +525,7 @@ export function LoanDetailView() {
               </Button>
               <Button
                 testID="loan-settle-open"
-                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
                 onPress={() => {
                   prepaySettle.set(true);
                   showPrepay.set(true);
@@ -542,7 +542,7 @@ export function LoanDetailView() {
                 />
               </View>
               <Button
-                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
                 disabled={
                   acting() || newPaymentAccountId() === detail()!.loan.default_payment_account_id
                 }
@@ -561,7 +561,7 @@ export function LoanDetailView() {
               </Button>
               <Button
                 testID="loan-delete-open"
-                class="h-8 px-3 rounded-[8px] border border-destructive/40 bg-destructive/10 hover:bg-destructive/20 items-center justify-center"
+                class="h-8 px-3 rounded-[6px] border border-destructive/40 bg-destructive/10 hover:bg-destructive/20 items-center justify-center"
                 onPress={() => showDelete.set(true)}
               >
                 <Text class="text-[12px] text-destructive">{t("loans.actions.delete")}</Text>
@@ -569,7 +569,7 @@ export function LoanDetailView() {
             </View>
           </If>
 
-          <View class="flex-1 min-h-[220px] rounded-[12px] border border-border bg-card p-3 gap-2">
+          <View class="flex-1 min-h-[220px] rounded-[12px] border border-border bg-card p-4 gap-2">
             <View class="flex-row flex-wrap items-center justify-between gap-2">
               <Text class="text-[13px] font-semibold text-foreground">
                 {t("loans.detailSections.occurrences")}
@@ -611,8 +611,8 @@ export function LoanDetailView() {
               <ScrollableDataTable
                 columns={columns()}
                 data={pageRows()}
-                rowHeight={34}
-                headerHeight={30}
+                rowHeight={36}
+                headerHeight={32}
                 stripe
                 class="flex-1 min-h-0 h-full w-full"
                 classes={{
@@ -650,7 +650,7 @@ export function LoanDetailView() {
           </View>
 
           <If when={detail()!.rate_changes.length > 0}>
-            <View class="rounded-[12px] border border-border bg-card p-3 gap-2">
+            <View class="rounded-[12px] border border-border bg-card p-4 gap-2">
               <Text class="text-[13px] font-semibold text-foreground">
                 {t("loans.detailSections.rateChanges")}
               </Text>
@@ -679,7 +679,7 @@ export function LoanDetailView() {
           </If>
 
           <If when={detail()!.prepayments.length > 0}>
-            <View class="rounded-[12px] border border-border bg-card p-3 gap-2">
+            <View class="rounded-[12px] border border-border bg-card p-4 gap-2">
               <Text class="text-[13px] font-semibold text-foreground">
                 {t("loans.detailSections.prepayments")}
               </Text>
@@ -771,14 +771,14 @@ export function LoanDetailView() {
           <Text class="text-[13px] text-foreground">{t("loans.confirm.delete")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
               onPress={() => showDelete.set(false)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="loan-delete-confirm-btn"
-              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center"
+              class="h-8 px-3 rounded-[6px] bg-destructive items-center justify-center"
               disabled={acting()}
               onPress={() => {
                 void deleteLoan();

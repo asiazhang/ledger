@@ -551,7 +551,7 @@ export function PensionResultVisuals(props: {
                 <View class="flex-row">
                   <Button
                     testID="pension-go-savings-goal"
-                    class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+                    class="h-8 px-3 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
                     onPress={props.onGoToSavingsGoal}
                   >
                     <Text class="text-[12px] text-primary-foreground">

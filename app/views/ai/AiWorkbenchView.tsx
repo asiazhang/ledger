@@ -346,7 +346,7 @@ export function AiWorkbenchView() {
             testID="ai-session-rename-input"
             value={renameDraft()}
             placeholder={t("ai.workbench.renamePlaceholder")}
-            class="h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground"
+            class="h-8 rounded-[6px] border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
             onChange={(e: { value?: string; text?: string }) => {
               renameDraft.set(String(e.value ?? e.text ?? ""));
             }}
@@ -356,7 +356,7 @@ export function AiWorkbenchView() {
           />
           <View class="flex-row justify-end gap-2">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={() => renameTarget.set(null)}
             >
               <Text class="text-[13px] text-secondary-foreground">{t("common.cancel")}</Text>
@@ -364,7 +364,7 @@ export function AiWorkbenchView() {
             <Button
               testID="ai-session-rename-submit"
               disabled={renameDraft().trim().length === 0}
-              class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center disabled:opacity-45"
+              class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center disabled:opacity-45"
               onPress={() => {
                 void submitRename();
               }}
@@ -393,14 +393,14 @@ export function AiWorkbenchView() {
           <View class="flex-row justify-end gap-2">
             <Button
               testID="ai-session-delete-cancel"
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[13px] text-secondary-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="ai-session-delete-confirm"
-              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center"
+              class="h-8 px-3 rounded-[6px] bg-destructive items-center justify-center"
               onPress={() => {
                 void confirmDelete();
               }}

@@ -145,7 +145,7 @@ export function ManualPriceModal(props: {
                   })
                 : t("investments.manualPrice.pricePlaceholderGeneric")
             }
-            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] tabular-nums text-foreground"
+            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] tabular-nums text-foreground placeholder:text-muted-foreground"
             onChange={(e: { value?: string; text?: string }) => {
               priceText.set(String(e.value ?? e.text ?? ""));
             }}

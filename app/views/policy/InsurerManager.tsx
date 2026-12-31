@@ -119,13 +119,13 @@ export function InsurerManager() {
   ];
 
   return (
-    <View testID="insurers-view" class="flex-1 min-h-0 gap-3">
+    <View testID="insurers-view" class="flex-1 min-h-0 gap-3 pb-4">
       <View class="flex-row items-center justify-between gap-2">
         <View class="w-[240px]">
           <Input
             testID="insurer-search"
             value={search()}
-            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
             onChange={(e: { value?: string; text?: string }) =>
               search.set(String(e.value ?? e.text ?? ""))
             }
@@ -134,7 +134,7 @@ export function InsurerManager() {
         </View>
         <Button
           testID="insurer-create-btn"
-          class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+          class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
           onPress={openCreate}
         >
           <Text class="text-[12px] font-medium text-primary-foreground">
@@ -181,7 +181,7 @@ export function InsurerManager() {
             <Input
               testID="insurer-name-input"
               value={nameDraft()}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) =>
                 nameDraft.set(String(e.value ?? e.text ?? ""))
               }
@@ -189,14 +189,14 @@ export function InsurerManager() {
           </Field>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
               onPress={() => dialogOpen.set(false)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="insurer-save-btn"
-              class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+              class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void save();
@@ -220,13 +220,13 @@ export function InsurerManager() {
           <Text class="text-[13px] text-foreground">{t("insurers.deleteConfirm")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
               onPress={() => deleting.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center"
+              class="h-8 px-3 rounded-[6px] bg-destructive items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void remove();

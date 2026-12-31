@@ -1,14 +1,9 @@
-import { cleanup, Scroll, signal, Text, View } from "nsh";
+import { cleanup, platform, Scroll, signal, Text, View } from "nsh";
 import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerSavingsGoal } from "../../api";
 import { errorCodeOf } from "../../errors";
 import { t } from "nsh/i18n";
-import {
-  amountPrivacyEnabled,
-  formatAmount,
-  formatAmountFixed,
-  formatPercentValue,
-} from "../../money";
+import { amountPrivacyEnabled, formatAmountFixed, formatPercentValue } from "../../money";
 import type { SavingsGoal, SavingsGoalProgress } from "../../types";
 import {
   ActionIcon,
@@ -23,7 +18,7 @@ import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { isFeatureClosed } from "../../state/featureToggles";
 import { accountById, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
-import { isPhoneTier } from "../../state/responsive";
+import { isMobileTier, isPhoneTier } from "../../state/responsive";
 import { navigate } from "../../state/router";
 import { toastError, toastSuccess } from "../../state/toast";
 import { SavingsGoalFormModal } from "./SavingsGoalFormModal";
@@ -73,6 +68,7 @@ export function SavingsGoalsView() {
   const archivedGoals = () => goals().filter((g) => g.goal.status === "archived");
   const activeSummary = () => computeActiveGoalsSummary(activeGoals());
   const showScheduledShortcut = () => !isFeatureClosed("scheduled");
+  const isTouchPlatform = !platform.desktop;
 
   const accountName = (id: string) => accountById(id)?.name ?? id;
 
@@ -150,7 +146,7 @@ export function SavingsGoalsView() {
     return (
       <View class="flex-1 justify-center gap-1 py-1">
         <Text class="text-[12px] font-medium tabular-nums text-foreground text-right">
-          {formatAmount(row.saved_cents, currencyByCode(row.currency_code))}
+          {formatAmountFixed(row.saved_cents, currencyByCode(row.currency_code))}
         </Text>
         <Progress
           value={barPct}
@@ -170,18 +166,19 @@ export function SavingsGoalsView() {
     const visibleIds = archived
       ? row.goal.account_ids
       : row.goal.account_ids.filter((id) => !excluded.has(id));
+    const chipHeight = isTouchPlatform ? "h-7 px-2" : "h-6 px-2";
     return (
-      <View class="flex-1 flex-row flex-wrap items-center gap-1 py-1">
+      <View class="flex-1 flex-row flex-wrap items-center content-center gap-1 py-1">
         <If when={visibleIds.length === 0 && (archived || row.goal.account_ids.length === 0)}>
           <Text class="text-[11px] text-muted-foreground">{t("savingsGoals.noAccounts")}</Text>
         </If>
         <Each of={visibleIds} key={(id) => id}>
           {(id) => (
             <Button
-              class="px-1.5 h-5 rounded-[4px] border border-border bg-secondary/50 hover:bg-accent items-center justify-center"
+              class={`${chipHeight} rounded-[5px] border border-border bg-secondary/50 hover:bg-accent active:bg-accent items-center justify-center`}
               onPress={() => navigate("accounts")}
             >
-              <Text class="text-[10px] text-foreground">{accountName(id())}</Text>
+              <Text class="text-[11px] text-foreground">{accountName(id())}</Text>
             </Button>
           )}
         </Each>
@@ -193,10 +190,10 @@ export function SavingsGoalsView() {
         <If when={!archived && row.excluded_account_ids.length > 0}>
           <Button
             testID={`savings-goal-excluded-${row.goal.id}`}
-            class="px-1.5 h-5 rounded-[4px] bg-warning/15 border border-warning/30 items-center justify-center"
+            class={`${chipHeight} rounded-[5px] bg-warning/15 border border-warning/30 items-center justify-center`}
             onPress={() => openEdit(row.goal)}
           >
-            <Text class="text-[10px] text-warning">{t("savingsGoals.excludedAccounts")}</Text>
+            <Text class="text-[11px] text-warning">{t("savingsGoals.excludedAccounts")}</Text>
           </Button>
         </If>
       </View>
@@ -237,96 +234,108 @@ export function SavingsGoalsView() {
     );
   };
 
-  const activeColumns: DataTableColumn[] = [
-    { key: "name", title: t("savingsGoals.columns.name"), width: 112 },
-    {
-      key: "accounts",
-      title: t("savingsGoals.columns.accounts"),
-      width: 110,
-      grow: 1,
-      renderCell: (cell) => {
-        const row = activeGoals()[cell.row];
-        return row ? renderAccountsCell(row, false) : <View />;
+  const rowActionBtnClass = isTouchPlatform
+    ? "h-8 px-2 rounded-[6px] active:bg-accent disabled:opacity-40 items-center justify-center"
+    : "h-7 px-2 rounded-[5px] hover:bg-accent disabled:opacity-40 items-center justify-center";
+  const rowDeleteBtnClass = isTouchPlatform
+    ? "h-8 px-2 rounded-[6px] active:bg-destructive/15 disabled:opacity-40 items-center justify-center"
+    : "h-7 px-2 rounded-[5px] hover:bg-destructive/12 disabled:opacity-40 items-center justify-center";
+
+  const activeColumns = (): DataTableColumn[] => {
+    const today = todayIsoDate();
+    const showStatusCol = activeGoals().some((row) => isGoalOverdue(row, today) || row.achieved);
+    const cols: DataTableColumn[] = [
+      { key: "name", title: t("savingsGoals.columns.name"), width: 140, grow: 1 },
+      {
+        key: "accounts",
+        title: t("savingsGoals.columns.accounts"),
+        width: 132,
+        renderCell: (cell) => {
+          const row = activeGoals()[cell.row];
+          return row ? renderAccountsCell(row, false) : <View />;
+        },
       },
-    },
-    {
-      key: "target",
-      title: t("savingsGoals.columns.target"),
-      width: 88,
-      align: "end",
-      renderCell: (cell) => (
-        <View class="flex-1 flex-row items-center justify-end">
-          <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
-        </View>
-      ),
-    },
-    {
-      key: "saved",
-      title: t("savingsGoals.columns.saved"),
-      width: 100,
-      align: "end",
-      renderCell: (cell) => {
-        const row = activeGoals()[cell.row];
-        return row ? renderSavedCell(row) : <View />;
-      },
-    },
-    {
-      key: "remaining",
-      title: t("savingsGoals.columns.remaining"),
-      width: 88,
-      align: "end",
-      renderCell: (cell) => (
-        <View class="flex-1 flex-row items-center justify-end">
-          <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
-        </View>
-      ),
-    },
-    {
-      key: "projection",
-      title: t("savingsGoals.columns.projection"),
-      width: 148,
-      renderCell: (cell) => {
-        const row = activeGoals()[cell.row];
-        if (!row) return <View />;
-        const lines = buildGoalProjectionLines(row, currencyByCode(row.currency_code));
-        return (
-          <View class="flex-1 justify-center gap-0.5 py-1">
-            <Each of={lines} key={(l) => l.text}>
-              {(l) => {
-                const line = l();
-                return (
-                  <Text
-                    class={`text-[10px] leading-[14px] ${
-                      line.tone === "success"
-                        ? "text-success"
-                        : line.tone === "error"
-                          ? "text-destructive"
-                          : "text-muted-foreground"
-                    }`}
-                  >
-                    {line.text}
-                  </Text>
-                );
-              }}
-            </Each>
+      {
+        key: "target",
+        title: t("savingsGoals.columns.target"),
+        width: 96,
+        align: "end",
+        renderCell: (cell) => (
+          <View class="flex-1 flex-row items-center justify-end">
+            <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
           </View>
-        );
+        ),
       },
-    },
-    { key: "deadline", title: t("savingsGoals.columns.deadline"), width: 84 },
-    {
-      key: "status",
-      title: t("savingsGoals.columns.status"),
-      width: 72,
-      renderCell: (cell) => {
-        const row = activeGoals()[cell.row];
-        return row ? renderStatusCell(row, true) : <View />;
+      {
+        key: "saved",
+        title: t("savingsGoals.columns.saved"),
+        width: 108,
+        align: "end",
+        renderCell: (cell) => {
+          const row = activeGoals()[cell.row];
+          return row ? renderSavedCell(row) : <View />;
+        },
       },
-    },
-    {
+      {
+        key: "remaining",
+        title: t("savingsGoals.columns.remaining"),
+        width: 96,
+        align: "end",
+        renderCell: (cell) => (
+          <View class="flex-1 flex-row items-center justify-end">
+            <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
+          </View>
+        ),
+      },
+      {
+        key: "projection",
+        title: t("savingsGoals.columns.projection"),
+        width: 152,
+        renderCell: (cell) => {
+          const row = activeGoals()[cell.row];
+          if (!row) return <View />;
+          const lines = buildGoalProjectionLines(row, currencyByCode(row.currency_code));
+          return (
+            <View class="flex-1 justify-center gap-0.5 py-1 pl-2.5">
+              <Each of={lines} key={(l) => l.text}>
+                {(l) => {
+                  const line = l();
+                  return (
+                    <Text
+                      class={`text-[10px] leading-[14px] ${
+                        line.tone === "success"
+                          ? "text-success"
+                          : line.tone === "error"
+                            ? "text-destructive"
+                            : "text-muted-foreground"
+                      }`}
+                    >
+                      {line.text}
+                    </Text>
+                  );
+                }}
+              </Each>
+            </View>
+          );
+        },
+      },
+      { key: "deadline", title: t("savingsGoals.columns.deadline"), width: 88 },
+    ];
+    if (showStatusCol) {
+      cols.push({
+        key: "status",
+        title: t("savingsGoals.columns.status"),
+        width: 72,
+        renderCell: (cell) => {
+          const row = activeGoals()[cell.row];
+          return row ? renderStatusCell(row, true) : <View />;
+        },
+      });
+    }
+    cols.push({
       key: "actions",
       title: t("savingsGoals.columns.actions"),
-      width: 132,
+      width: isTouchPlatform ? 156 : 138,
       renderCell: (cell) => {
         const row = activeGoals()[cell.row];
         if (!row) return <View />;
@@ -335,42 +344,42 @@ export function SavingsGoalsView() {
           <View class="flex-1 flex-row items-center gap-1">
             <Button
               testID={`savings-goal-edit-${row.goal.id}`}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
+              class={rowActionBtnClass}
               onPress={() => openEdit(row.goal)}
             >
-              <Text class="text-[11px] text-primary">{t("savingsGoals.actions.edit")}</Text>
+              <Text class="text-[12px] text-primary">{t("savingsGoals.actions.edit")}</Text>
             </Button>
             <Button
               testID={`savings-goal-archive-${row.goal.id}`}
               disabled={busy()}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-accent disabled:opacity-40 items-center justify-center"
+              class={rowActionBtnClass}
               onPress={() => {
                 void archiveGoal(row.goal);
               }}
             >
-              <Text class="text-[11px] text-foreground">{t("savingsGoals.actions.archive")}</Text>
+              <Text class="text-[12px] text-foreground">{t("savingsGoals.actions.archive")}</Text>
             </Button>
             <Button
               testID={`savings-goal-delete-${row.goal.id}`}
               disabled={busy()}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-destructive/12 disabled:opacity-40 items-center justify-center"
+              class={rowDeleteBtnClass}
               onPress={() => deleteTarget.set(row.goal)}
             >
-              <Text class="text-[11px] text-destructive">{t("savingsGoals.actions.delete")}</Text>
+              <Text class="text-[12px] text-destructive">{t("savingsGoals.actions.delete")}</Text>
             </Button>
           </View>
         );
       },
-    },
-  ];
+    });
+    return cols;
+  };
 
   const archivedColumns: DataTableColumn[] = [
-    { key: "name", title: t("savingsGoals.columns.name"), width: 160 },
+    { key: "name", title: t("savingsGoals.columns.name"), width: 160, grow: 1 },
     {
       key: "accounts",
       title: t("savingsGoals.columns.accounts"),
-      width: 220,
-      grow: 1,
+      width: 180,
       renderCell: (cell) => {
         const row = archivedGoals()[cell.row];
         return row ? renderAccountsCell(row, true) : <View />;
@@ -379,7 +388,7 @@ export function SavingsGoalsView() {
     {
       key: "target",
       title: t("savingsGoals.columns.target"),
-      width: 120,
+      width: 112,
       align: "end",
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
@@ -390,18 +399,18 @@ export function SavingsGoalsView() {
     {
       key: "saved",
       title: t("savingsGoals.columns.saved"),
-      width: 125,
+      width: 120,
       align: "end",
       renderCell: (cell) => {
         const row = archivedGoals()[cell.row];
         return row ? renderSavedCell(row) : <View />;
       },
     },
-    { key: "deadline", title: t("savingsGoals.columns.deadline"), width: 100 },
+    { key: "deadline", title: t("savingsGoals.columns.deadline"), width: 96 },
     {
       key: "status",
       title: t("savingsGoals.columns.status"),
-      width: 100,
+      width: 88,
       renderCell: (cell) => {
         const row = archivedGoals()[cell.row];
         return row ? renderStatusCell(row, false) : <View />;
@@ -410,7 +419,7 @@ export function SavingsGoalsView() {
     {
       key: "actions",
       title: t("savingsGoals.columns.actions"),
-      width: 140,
+      width: isTouchPlatform ? 160 : 140,
       renderCell: (cell) => {
         const row = archivedGoals()[cell.row];
         if (!row) return <View />;
@@ -420,20 +429,20 @@ export function SavingsGoalsView() {
             <Button
               testID={`savings-goal-unarchive-${row.goal.id}`}
               disabled={busy()}
-              class="h-6 px-2 rounded-[5px] hover:bg-accent disabled:opacity-40 items-center justify-center"
+              class={rowActionBtnClass}
               onPress={() => {
                 void unarchiveGoal(row.goal);
               }}
             >
-              <Text class="text-[11px] text-primary">{t("savingsGoals.actions.unarchive")}</Text>
+              <Text class="text-[12px] text-primary">{t("savingsGoals.actions.unarchive")}</Text>
             </Button>
             <Button
               testID={`savings-goal-delete-${row.goal.id}`}
               disabled={busy()}
-              class="h-6 px-2 rounded-[5px] hover:bg-destructive/12 disabled:opacity-40 items-center justify-center"
+              class={rowDeleteBtnClass}
               onPress={() => deleteTarget.set(row.goal)}
             >
-              <Text class="text-[11px] text-destructive">{t("savingsGoals.actions.delete")}</Text>
+              <Text class="text-[12px] text-destructive">{t("savingsGoals.actions.delete")}</Text>
             </Button>
           </View>
         );
@@ -446,9 +455,9 @@ export function SavingsGoalsView() {
       id: row.goal.id,
       name: row.goal.name,
       accounts: "",
-      target: formatAmount(row.goal.target_amount_cents, currencyByCode(row.currency_code)),
+      target: formatAmountFixed(row.goal.target_amount_cents, currencyByCode(row.currency_code)),
       saved: "",
-      remaining: formatAmount(row.remaining_cents, currencyByCode(row.currency_code)),
+      remaining: formatAmountFixed(row.remaining_cents, currencyByCode(row.currency_code)),
       projection: "",
       deadline: row.goal.deadline ?? "—",
       status: "",
@@ -712,7 +721,7 @@ export function SavingsGoalsView() {
           wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
           class="flex-1 min-h-0"
         >
-          <View class="gap-4 pb-6">
+          <View class={isMobileTier() ? "gap-4 pb-6" : "gap-4 pb-6 pr-2"}>
             <If when={lastCreatedName() !== null}>
               <View
                 testID="savings-goal-created-next-steps"
@@ -779,7 +788,7 @@ export function SavingsGoalsView() {
                     when={isPhoneTier()}
                     else={
                       <View testID="savings-goal-summary" class="flex-row flex-wrap gap-3">
-                        <View class="flex-1 min-w-[140px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+                        <View class="flex-[0.6] min-w-[96px] rounded-[12px] border border-border bg-card p-4 gap-1">
                           <Text class="text-[12px] text-muted-foreground">
                             {t("savingsGoals.summary.inProgress")}
                           </Text>
@@ -790,7 +799,7 @@ export function SavingsGoalsView() {
                             {activeSummary()!.count}
                           </Text>
                         </View>
-                        <View class="flex-1 min-w-[160px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+                        <View class="flex-[1.2] min-w-[160px] rounded-[12px] border border-border bg-card p-4 gap-1">
                           <Text class="text-[12px] text-muted-foreground">
                             {t("savingsGoals.summary.totalSaved")}
                           </Text>
@@ -798,13 +807,13 @@ export function SavingsGoalsView() {
                             testID="savings-goal-summary-saved"
                             class="text-[20px] font-semibold tabular-nums text-card-foreground"
                           >
-                            {formatAmount(
+                            {formatAmountFixed(
                               activeSummary()!.savedCents,
                               currencyByCode(activeSummary()!.currencyCode),
                             )}
                           </Text>
                         </View>
-                        <View class="flex-1 min-w-[160px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+                        <View class="flex-[1.2] min-w-[160px] rounded-[12px] border border-border bg-card p-4 gap-1">
                           <Text class="text-[12px] text-muted-foreground">
                             {t("savingsGoals.summary.totalTarget")}
                           </Text>
@@ -812,13 +821,13 @@ export function SavingsGoalsView() {
                             testID="savings-goal-summary-target"
                             class="text-[20px] font-semibold tabular-nums text-card-foreground"
                           >
-                            {formatAmount(
+                            {formatAmountFixed(
                               activeSummary()!.targetCents,
                               currencyByCode(activeSummary()!.currencyCode),
                             )}
                           </Text>
                         </View>
-                        <View class="flex-1 min-w-[160px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+                        <View class="flex-[1.2] min-w-[160px] rounded-[12px] border border-border bg-card p-4 gap-1">
                           <Text class="text-[12px] text-muted-foreground">
                             {t("savingsGoals.summary.totalRemaining")}
                           </Text>
@@ -826,13 +835,13 @@ export function SavingsGoalsView() {
                             testID="savings-goal-summary-remaining"
                             class="text-[20px] font-semibold tabular-nums text-card-foreground"
                           >
-                            {formatAmount(
+                            {formatAmountFixed(
                               activeSummary()!.remainingCents,
                               currencyByCode(activeSummary()!.currencyCode),
                             )}
                           </Text>
                         </View>
-                        <View class="flex-1 min-w-[140px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+                        <View class="flex-[1.1] min-w-[150px] rounded-[12px] border border-border bg-card p-4 gap-1.5">
                           <Text class="text-[12px] text-muted-foreground">
                             {t("savingsGoals.summary.overallProgress")}
                           </Text>
@@ -842,6 +851,18 @@ export function SavingsGoalsView() {
                           >
                             {formatPercentValue(activeSummary()!.percent)}
                           </Text>
+                          <Progress
+                            value={
+                              amountPrivacyEnabled()
+                                ? 0
+                                : Math.max(0, Math.min(100, activeSummary()!.percent))
+                            }
+                            class="w-full"
+                            trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
+                            indicatorClass={`h-full rounded-full ${
+                              activeSummary()!.percent >= 100 ? "bg-success" : "bg-primary"
+                            }`}
+                          />
                         </View>
                       </View>
                     }
@@ -935,36 +956,30 @@ export function SavingsGoalsView() {
                   </If>
                 </If>
 
-                <View testID="savings-goal-shortcuts" class="flex-row items-center gap-2">
-                  <Button
-                    testID="savings-goal-shortcut-transactions"
-                    class={
-                      isPhoneTier()
-                        ? "flex-1 h-9 px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
-                        : "h-7 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
-                    }
-                    onPress={goTransactions}
-                  >
-                    <Text class="text-[12px] font-medium text-primary whitespace-nowrap">
-                      {t("savingsGoals.actions.goToTransactions")}
-                    </Text>
-                  </Button>
-                  <If when={showScheduledShortcut()}>
+                <If when={isPhoneTier()}>
+                  <View testID="savings-goal-shortcuts" class="flex-row items-center gap-2">
                     <Button
-                      testID="savings-goal-shortcut-scheduled"
-                      class={
-                        isPhoneTier()
-                          ? "flex-1 h-9 px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
-                          : "h-7 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
-                      }
-                      onPress={goScheduled}
+                      testID="savings-goal-shortcut-transactions"
+                      class="flex-1 h-9 px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                      onPress={goTransactions}
                     >
-                      <Text class="text-[12px] text-foreground whitespace-nowrap">
-                        {t("savingsGoals.actions.goToScheduledTransfers")}
+                      <Text class="text-[12px] font-medium text-primary whitespace-nowrap">
+                        {t("savingsGoals.actions.goToTransactions")}
                       </Text>
                     </Button>
-                  </If>
-                </View>
+                    <If when={showScheduledShortcut()}>
+                      <Button
+                        testID="savings-goal-shortcut-scheduled"
+                        class="flex-1 h-9 px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                        onPress={goScheduled}
+                      >
+                        <Text class="text-[12px] text-foreground whitespace-nowrap">
+                          {t("savingsGoals.actions.goToScheduledTransfers")}
+                        </Text>
+                      </Button>
+                    </If>
+                  </View>
+                </If>
 
                 <If
                   when={isPhoneTier()}
@@ -978,9 +993,32 @@ export function SavingsGoalsView() {
                       }
                       extra={
                         <View class="flex-row items-center gap-2">
+                          <View testID="savings-goal-shortcuts" class="flex-row items-center gap-2">
+                            <Button
+                              testID="savings-goal-shortcut-transactions"
+                              class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent active:bg-accent items-center justify-center"
+                              onPress={goTransactions}
+                            >
+                              <Text class="text-[12px] font-medium text-primary whitespace-nowrap">
+                                {t("savingsGoals.actions.goToTransactions")}
+                              </Text>
+                            </Button>
+                            <If when={showScheduledShortcut()}>
+                              <Button
+                                testID="savings-goal-shortcut-scheduled"
+                                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent active:bg-accent items-center justify-center"
+                                onPress={goScheduled}
+                              >
+                                <Text class="text-[12px] text-foreground whitespace-nowrap">
+                                  {t("savingsGoals.actions.goToScheduledTransfers")}
+                                </Text>
+                              </Button>
+                            </If>
+                          </View>
+                          <View class="w-[1px] h-4 bg-border" />
                           <Button
                             testID="savings-goal-guide-btn"
-                            class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent flex-row items-center justify-center gap-1.5"
+                            class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent active:bg-accent flex-row items-center justify-center gap-1.5"
                             onPress={() => guideOpen.set(true)}
                           >
                             <ActionIcon name="help" tone="muted" size={13} />
@@ -1013,7 +1051,7 @@ export function SavingsGoalsView() {
                       </If>
                       <ScrollableDataTable
                         testID="savings-goals-table"
-                        columns={activeColumns}
+                        columns={activeColumns()}
                         data={toRows(activeGoals())}
                         rowHeight={56}
                         headerHeight={32}
@@ -1138,7 +1176,7 @@ export function SavingsGoalsView() {
                               columns={archivedColumns}
                               data={toRows(archivedGoals())}
                               rowHeight={48}
-                              headerHeight={30}
+                              headerHeight={32}
                               class="w-full"
                               style={{
                                 height: Math.max(

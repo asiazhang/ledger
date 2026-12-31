@@ -27,6 +27,69 @@ const DESKTOP_ONLY_WIDTH_EXEMPT_FILES = new Set([
   "app/shell/ActiveAgentBookSwitchModal.tsx",
   "app/views/ai/AiComposer.tsx",
 ]);
+const DISALLOWED_ROW_HEIGHTS = new Set([34, 38]);
+const REQUIRED_HEADER_HEIGHT = 32;
+const PLACEHOLDER_TEXT_TOKEN = /^placeholder:text-/;
+
+function collectStringConsts(sourceFile: ts.SourceFile): Map<string, string> {
+  const map = new Map<string, string>();
+  const walk = (node: ts.Node): void => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      ts.isStringLiteralLike(unwrapParens(node.initializer))
+    ) {
+      map.set(node.name.text, (unwrapParens(node.initializer) as ts.StringLiteralLike).text);
+    }
+    ts.forEachChild(node, walk);
+  };
+  walk(sourceFile);
+  return map;
+}
+
+function resolveClassTextForCheck(
+  attr: ts.JsxAttribute,
+  stringConsts: Map<string, string>,
+): string[] {
+  if (!attr.initializer) return [];
+  if (ts.isStringLiteral(attr.initializer)) return [attr.initializer.text];
+  if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
+    const expr = unwrapParens(attr.initializer.expression);
+    if (ts.isIdentifier(expr)) {
+      const resolved = stringConsts.get(expr.text);
+      return resolved !== undefined ? [resolved] : [];
+    }
+    return collectTokenBranches(expr).map((tokens) => tokens.join(" "));
+  }
+  return [];
+}
+
+function hasPlaceholderColorStyle(attrs: ts.JsxAttributes): boolean {
+  for (const prop of attrs.properties) {
+    if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue;
+    if (prop.name.text !== "style") continue;
+    if (
+      !prop.initializer ||
+      !ts.isJsxExpression(prop.initializer) ||
+      !prop.initializer.expression
+    ) {
+      continue;
+    }
+    const expr = unwrapParens(prop.initializer.expression);
+    if (!ts.isObjectLiteralExpression(expr)) continue;
+    for (const p of expr.properties) {
+      if (
+        ts.isPropertyAssignment(p) &&
+        ((ts.isIdentifier(p.name) && p.name.text === "placeholderColor") ||
+          (ts.isStringLiteral(p.name) && p.name.text === "placeholderColor"))
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 export interface NshUiGuardViolation {
   file: string;
@@ -426,8 +489,18 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
     relPath.endsWith(".jsx") ? ts.ScriptKind.JSX : ts.ScriptKind.TSX,
   );
   const buttonNames = collectButtonImports(sourceFile);
+  const inputNames = collectComponentAliases(sourceFile, "Input", (m) => m === "nsh");
+  const dataTableNames = collectComponentAliases(sourceFile, "DataTable", (m) => m === "nsh/base");
+  const scrollableDataTableNames = collectComponentAliases(
+    sourceFile,
+    "ScrollableDataTable",
+    (m) => m === "components" || m.endsWith("/components") || m.endsWith("/ScrollableDataTable"),
+  );
   const appDialogNames = collectComponentAliases(sourceFile, "AppDialog", isComponentsModule);
   const modalCardNames = collectComponentAliases(sourceFile, "ModalCard", isComponentsModule);
+  const stringConsts = collectStringConsts(sourceFile);
+  const isTestApp = normalizedPath.endsWith("TestApp.tsx");
+  const isViewFile = normalizedPath.startsWith("app/views/");
 
   const visit = (node: ts.Node): void => {
     if (isCurrentRouteNameAccess(node) && isInsideReactiveJsxContext(node)) {
@@ -589,6 +662,140 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
     }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = ts.isIdentifier(node.tagName) ? node.tagName.text : "";
+      if (!isTestApp && inputNames.has(tag)) {
+        const classAttr = getClassAttribute(node.attributes);
+        const classTexts = classAttr ? resolveClassTextForCheck(classAttr, stringConsts) : [];
+        const hasPlaceholderClass = classTexts.some((txt) =>
+          tokenizeClassString(txt).some((t) => PLACEHOLDER_TEXT_TOKEN.test(t)),
+        );
+        if (!hasPlaceholderClass && !hasPlaceholderColorStyle(node.attributes)) {
+          const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+            node.getStart(sourceFile),
+          );
+          violations.push({
+            file: relPath,
+            line: line + 1,
+            column: character + 1,
+            rule: "input-placeholder-color",
+            detail: `<${tag}> 缺少显式 placeholder:text-* 或 placeholderColor（深色主题下会回退为暗黑灰默认色）`,
+          });
+        }
+      }
+      if (!isTestApp) {
+        for (const prop of node.attributes.properties) {
+          if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue;
+          if (prop.name.text !== "inputClass" && prop.name.text !== "searchInputClass") continue;
+          const texts = resolveClassTextForCheck(prop, stringConsts);
+          if (
+            texts.length > 0 &&
+            !texts.some((txt) =>
+              tokenizeClassString(txt).some((t) => PLACEHOLDER_TEXT_TOKEN.test(t)),
+            )
+          ) {
+            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+              prop.getStart(sourceFile),
+            );
+            violations.push({
+              file: relPath,
+              line: line + 1,
+              column: character + 1,
+              rule: "input-placeholder-color",
+              detail: `${prop.name.text} 缺少显式 placeholder:text-*（深色主题下会回退为暗黑灰默认色）`,
+            });
+          }
+        }
+      }
+      if (!isTestApp && isViewFile && (buttonNames.has(tag) || inputNames.has(tag))) {
+        const classAttr = getClassAttribute(node.attributes);
+        if (classAttr) {
+          const branches = resolveClassTextForCheck(classAttr, stringConsts).map(
+            tokenizeClassString,
+          );
+          if (
+            branches.some((tokens) => tokens.includes("h-8") && tokens.includes("rounded-[8px]"))
+          ) {
+            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+              node.getStart(sourceFile),
+            );
+            violations.push({
+              file: relPath,
+              line: line + 1,
+              column: character + 1,
+              rule: "h8-control-radius",
+              detail: `h-8 <${tag}> 请统一使用 rounded-[6px]，禁止混用 rounded-[8px]`,
+            });
+          }
+        }
+      }
+      if (!isTestApp && tag === "View") {
+        const classAttr = getClassAttribute(node.attributes);
+        if (classAttr) {
+          const branches = resolveClassTextForCheck(classAttr, stringConsts).map(
+            tokenizeClassString,
+          );
+          const badWrap = branches.some(
+            (tokens) =>
+              tokens.includes("flex-1") &&
+              tokens.includes("flex-row") &&
+              tokens.includes("flex-wrap") &&
+              tokens.includes("items-center") &&
+              !tokens.includes("justify-between") &&
+              !tokens.includes("content-center"),
+          );
+          if (badWrap) {
+            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+              node.getStart(sourceFile),
+            );
+            violations.push({
+              file: relPath,
+              line: line + 1,
+              column: character + 1,
+              rule: "flex-wrap-content-center",
+              detail:
+                "flex-1 flex-row flex-wrap items-center 容器缺少 content-center（多行 flex 下会贴顶错位）",
+            });
+          }
+        }
+      }
+      if (!isTestApp && (dataTableNames.has(tag) || scrollableDataTableNames.has(tag))) {
+        for (const prop of node.attributes.properties) {
+          if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue;
+          if (
+            !prop.initializer ||
+            !ts.isJsxExpression(prop.initializer) ||
+            !prop.initializer.expression
+          ) {
+            continue;
+          }
+          const expr = unwrapParens(prop.initializer.expression);
+          if (!ts.isNumericLiteral(expr)) continue;
+          const val = Number(expr.text);
+          if (prop.name.text === "headerHeight" && val !== REQUIRED_HEADER_HEIGHT) {
+            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+              prop.getStart(sourceFile),
+            );
+            violations.push({
+              file: relPath,
+              line: line + 1,
+              column: character + 1,
+              rule: "datatable-height-scale",
+              detail: `<${tag}> headerHeight 须统一为 ${REQUIRED_HEADER_HEIGHT}（当前 ${val}）`,
+            });
+          }
+          if (prop.name.text === "rowHeight" && DISALLOWED_ROW_HEIGHTS.has(val)) {
+            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+              prop.getStart(sourceFile),
+            );
+            violations.push({
+              file: relPath,
+              line: line + 1,
+              column: character + 1,
+              rule: "datatable-height-scale",
+              detail: `<${tag}> rowHeight 禁止零散值 ${val}，单行紧凑表请统一为 36`,
+            });
+          }
+        }
+      }
       if (buttonNames.has(tag)) {
         const classAttr = getClassAttribute(node.attributes);
         if (classAttr) {
@@ -656,7 +863,7 @@ function main(): void {
     process.exit(1);
   }
   console.log(
-    "✓ NSH UI 守门通过（固定高度 <Button> 显式对齐、禁用 JSX 直读 currentRoute().name 及移动端宽度防回退规则）",
+    "✓ NSH UI 守门通过（固定高度 <Button> 显式对齐、禁用 JSX 直读 currentRoute().name、移动端宽度防回退、Input placeholder、h-8 圆角、flex-wrap content-center 与 DataTable 行高规范）",
   );
 }
 

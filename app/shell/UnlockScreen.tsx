@@ -166,7 +166,7 @@ export function UnlockScreen() {
                   masked={!showPassword()}
                   placeholder={t("unlock.placeholder")}
                   disabled={submitting()}
-                  class="flex-1 h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground"
+                  class="flex-1 h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                 />
                 <Button
                   testID="unlock-toggle-visibility"
@@ -307,7 +307,7 @@ export function UnlockScreen() {
               value={resetConfirmText()}
               disabled={resetting()}
               placeholder={t("unlock.resetConfirmInputPlaceholder", { word: resetConfirmWord() })}
-              class="h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e) => {
                 resetConfirmText.set(e.value);
               }}

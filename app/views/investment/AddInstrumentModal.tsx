@@ -212,7 +212,7 @@ export function AddInstrumentModal(props: {
             }
             class={`h-8 rounded-[6px] border bg-background px-2.5 text-[13px] text-foreground ${
               fundCodeInvalid() ? "border-destructive" : "border-border/80"
-            }`}
+            } placeholder:text-muted-foreground`}
             onChange={(e: { value?: string; text?: string }) => {
               code.set(String(e.value ?? e.text ?? ""));
             }}
@@ -227,7 +227,7 @@ export function AddInstrumentModal(props: {
                 value={customName()}
                 disabled={busy()}
                 placeholder={t("investments.addInstrument.namePlaceholder")}
-                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   customName.set(String(e.value ?? e.text ?? ""));
                 }}

@@ -256,7 +256,7 @@ export function AiComposer(props: AiComposerProps) {
           multiline
           submitBehavior="submit"
           placeholder={t("ai.workbench.messagePlaceholder")}
-          class="min-h-[44px] max-h-[160px] rounded-[8px] bg-transparent px-1.5 py-1 text-[13px] leading-[1.5] text-foreground"
+          class="min-h-[44px] max-h-[160px] rounded-[8px] bg-transparent px-1.5 py-1 text-[13px] leading-[1.5] text-foreground placeholder:text-muted-foreground"
           onChange={(e: { value?: string; text?: string }) => {
             props.onComposerTextChange(String(e.value ?? e.text ?? ""));
           }}
@@ -309,7 +309,7 @@ export function AiComposer(props: AiComposerProps) {
                       testID="ai-attachment-path-input"
                       value={attachmentPathDraft()}
                       placeholder={t("ai.workbench.attachmentPathPlaceholder")}
-                      class="h-7 rounded-[6px] border border-input bg-background px-2 text-[11px] text-foreground"
+                      class="h-7 rounded-[6px] border border-input bg-background px-2 text-[11px] text-foreground placeholder:text-muted-foreground"
                       onChange={(e: { value?: string; text?: string }) => {
                         attachmentPathDraft.set(String(e.value ?? e.text ?? ""));
                       }}
@@ -453,7 +453,7 @@ export function AiComposer(props: AiComposerProps) {
                     testID="ai-model-search-input"
                     value={modelSearch()}
                     placeholder={t("ai.workbench.modelSearchPlaceholder")}
-                    class="h-7 rounded-[6px] border border-input bg-background px-2 text-[11px] text-foreground"
+                    class="h-7 rounded-[6px] border border-input bg-background px-2 text-[11px] text-foreground placeholder:text-muted-foreground"
                     onChange={(e: { value?: string; text?: string }) => {
                       modelSearch.set(String(e.value ?? e.text ?? ""));
                     }}
@@ -723,7 +723,7 @@ export function AiComposer(props: AiComposerProps) {
             <If when={activeGenerating() && !canSend()}>
               <Button
                 testID="ai-stop-btn"
-                class="h-8 px-3.5 rounded-[8px] bg-destructive items-center justify-center"
+                class="h-8 px-3.5 rounded-[6px] bg-destructive items-center justify-center"
                 onPress={() => {
                   void stopActiveGeneration();
                 }}
@@ -736,7 +736,7 @@ export function AiComposer(props: AiComposerProps) {
             <If when={activeGenerating() && canSend()}>
               <Button
                 testID="ai-stop-btn"
-                class="h-8 px-2.5 rounded-[8px] bg-destructive items-center justify-center"
+                class="h-8 px-2.5 rounded-[6px] bg-destructive items-center justify-center"
                 onPress={() => {
                   void stopActiveGeneration();
                 }}
@@ -747,7 +747,7 @@ export function AiComposer(props: AiComposerProps) {
               </Button>
               <Button
                 testID="ai-send-btn"
-                class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+                class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
                 onPress={() => {
                   void handleSend();
                 }}
@@ -761,7 +761,7 @@ export function AiComposer(props: AiComposerProps) {
               <Button
                 testID="ai-send-btn"
                 disabled={!canSend()}
-                class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center disabled:opacity-45"
+                class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center disabled:opacity-45"
                 onPress={() => {
                   void handleSend();
                 }}

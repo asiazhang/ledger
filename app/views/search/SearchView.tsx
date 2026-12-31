@@ -285,10 +285,14 @@ export function SearchView(props: { debounceMs?: number }) {
   };
 
   return (
-    <View testID="view-search" class="flex-1 min-h-0 gap-2.5 pb-3">
-      <View class="rounded-[12px] border border-border bg-card p-3.5 gap-2.5">
+    <View testID="view-search" class="flex-1 min-h-0 gap-3 pb-4">
+      <View class="rounded-[12px] border border-border bg-card p-3 gap-2.5">
         <View class="flex-row flex-wrap items-center gap-2">
-          <View class="flex-1 min-w-[180px] flex-row items-center h-9 rounded-[6px] border border-border/80 bg-background px-2.5 gap-1.5 focus-within:border-primary/70">
+          <View
+            class={`flex-1 min-w-[180px] flex-row items-center rounded-[6px] border border-border/80 bg-background px-2.5 gap-1.5 focus-within:border-primary/70 ${
+              isMobileTier() ? "h-9" : "h-8"
+            }`}
+          >
             <Input
               testID="search-keyword-input"
               value={searchKeyword()}
@@ -297,7 +301,7 @@ export function SearchView(props: { debounceMs?: number }) {
                   ? "搜索备注、商户、分类…"
                   : "搜索备注、商户、分类（支持拼音与中文 IME）"
               }
-              class="flex-1 h-7 text-[13px] text-foreground bg-transparent"
+              class="flex-1 h-7 text-[13px] text-foreground placeholder:text-muted-foreground bg-transparent"
               onCompositionChange={(e: { composing: boolean; text: string }) => {
                 composing.set(Boolean(e.composing));
                 if (!e.composing) {
@@ -345,7 +349,9 @@ export function SearchView(props: { debounceMs?: number }) {
 
           <Button
             testID="search-submit-btn"
-            class="h-9 px-4 rounded-[6px] bg-primary items-center justify-center"
+            class={`${
+              isMobileTier() ? "h-9" : "h-8"
+            } px-4 rounded-[6px] bg-primary items-center justify-center`}
             onPress={() => {
               searchPage.set(1);
               scheduleSearch(true);
@@ -358,7 +364,9 @@ export function SearchView(props: { debounceMs?: number }) {
 
           <Button
             testID="search-reset-btn"
-            class="h-9 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+            class={`${
+              isMobileTier() ? "h-9" : "h-8"
+            } px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center`}
             onPress={clearAll}
           >
             <Text class="text-[12px] text-secondary-foreground whitespace-nowrap">清空</Text>
@@ -370,7 +378,7 @@ export function SearchView(props: { debounceMs?: number }) {
             class={
               isMobileTier()
                 ? "h-9 w-9 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center shrink-0"
-                : "h-9 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5 shrink-0"
+                : "h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5 shrink-0"
             }
             onPress={() => guideOpen.set(true)}
           >
@@ -393,7 +401,7 @@ export function SearchView(props: { debounceMs?: number }) {
                   testID="search-amount-min"
                   value={searchAmountMinYuan()}
                   placeholder="最低元"
-                  class={`h-8 w-[96px] rounded-[6px] border px-2 text-[12px] tabular-nums bg-background text-foreground ${
+                  class={`h-8 w-[96px] rounded-[6px] border px-2 text-[12px] tabular-nums bg-background text-foreground placeholder:text-muted-foreground ${
                     !minParsed().ok ? "border-destructive/80" : "border-border/80"
                   }`}
                   onChange={(e: { value?: string; text?: string }) => {
@@ -407,7 +415,7 @@ export function SearchView(props: { debounceMs?: number }) {
                   testID="search-amount-max"
                   value={searchAmountMaxYuan()}
                   placeholder="最高元"
-                  class={`h-8 w-[96px] rounded-[6px] border px-2 text-[12px] tabular-nums bg-background text-foreground ${
+                  class={`h-8 w-[96px] rounded-[6px] border px-2 text-[12px] tabular-nums bg-background text-foreground placeholder:text-muted-foreground ${
                     !maxParsed().ok || rangeInverted()
                       ? "border-destructive/80"
                       : "border-border/80"
@@ -466,7 +474,7 @@ export function SearchView(props: { debounceMs?: number }) {
                 placeholder="最低元"
                 class={`flex-1 min-w-0 h-8 rounded-[6px] border px-2.5 text-[12px] tabular-nums bg-background text-foreground ${
                   !minParsed().ok ? "border-destructive/80" : "border-border/80"
-                }`}
+                } placeholder:text-muted-foreground`}
                 onChange={(e: { value?: string; text?: string }) => {
                   searchAmountMinYuan.set(String(e.value ?? e.text ?? ""));
                   searchPage.set(1);
@@ -480,7 +488,7 @@ export function SearchView(props: { debounceMs?: number }) {
                 placeholder="最高元"
                 class={`flex-1 min-w-0 h-8 rounded-[6px] border px-2.5 text-[12px] tabular-nums bg-background text-foreground ${
                   !maxParsed().ok || rangeInverted() ? "border-destructive/80" : "border-border/80"
-                }`}
+                } placeholder:text-muted-foreground`}
                 onChange={(e: { value?: string; text?: string }) => {
                   searchAmountMaxYuan.set(String(e.value ?? e.text ?? ""));
                   searchPage.set(1);
@@ -575,7 +583,7 @@ export function SearchView(props: { debounceMs?: number }) {
               testID="search-data-table"
               columns={columns}
               data={tableRows()}
-              rowHeight={34}
+              rowHeight={36}
               headerHeight={32}
               stripe
               loading={loading()}

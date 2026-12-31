@@ -11,6 +11,7 @@ import {
 import { defaultCurrency } from "../../state/appStore";
 import { isFeatureClosed } from "../../state/featureToggles";
 import { currencyByCode } from "../../state/referenceStore";
+import { isMobileTier } from "../../state/responsive";
 import { navigate } from "../../state/router";
 import {
   DashboardCard,
@@ -98,7 +99,10 @@ export function DashboardView() {
       wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
       class="flex-1 min-h-0"
     >
-      <View testID="dashboard-view" class="w-full gap-4 pb-6">
+      <View
+        testID="dashboard-view"
+        class={isMobileTier() ? "w-full gap-4 pb-6" : "w-full gap-4 pb-6 pr-2"}
+      >
         <If when={!controller.emptyLedgerResolved()}>
           <SlotSkeleton testID="dashboard-empty-ledger-skeleton" rows={3} />
         </If>
@@ -579,7 +583,7 @@ export function DashboardView() {
                     </Text>
                     <Button
                       testID="dashboard-budget-empty-setup"
-                      class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center hover:opacity-90"
+                      class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center hover:opacity-90"
                       onPress={() => {
                         navigate("budget");
                       }}

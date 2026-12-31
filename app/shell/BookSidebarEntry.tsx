@@ -345,7 +345,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
                 void submitName();
               }}
               placeholder={t("books.createModal.namePlaceholder")}
-              class="h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
             />
           </View>
           <View class="flex-row justify-end gap-2">

@@ -251,7 +251,7 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
                 testID={`ai-provider-path-${props.provider()}`}
                 value={pathDraft()}
                 placeholder={t("settings.ai.customPathPlaceholder")}
-                class="h-8 rounded-[6px] border border-input bg-background px-2.5 text-[12px] text-foreground"
+                class="h-8 rounded-[6px] border border-input bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   setPathDraft(props.provider(), String(e.value ?? e.text ?? ""));
                 }}
@@ -314,7 +314,7 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
           <Button
             testID={`settings-ai-refresh-models-${props.provider()}`}
             disabled={isRefreshing() || status().availability !== "available"}
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center disabled:opacity-45"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center disabled:opacity-45"
             onPress={() => {
               void refreshProviderModels(props.provider());
             }}
@@ -331,7 +331,7 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
               testID={`settings-ai-model-search-${props.provider()}`}
               value={modelSearch()}
               placeholder={t("settings.ai.modelSearchPlaceholder")}
-              class="h-8 rounded-[6px] border border-input bg-background px-2.5 text-[12px] text-foreground"
+              class="h-8 rounded-[6px] border border-input bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 setModelSearch(props.provider(), String(e.value ?? e.text ?? ""));
               }}

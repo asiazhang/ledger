@@ -79,7 +79,7 @@ export function MoneyInput(props: MoneyInputProps) {
           value={draft()}
           disabled={props.disabled}
           placeholder={props.placeholder ?? "0.00"}
-          class="flex-1 h-6 text-[13px] tabular-nums text-foreground bg-transparent"
+          class="flex-1 h-6 text-[13px] tabular-nums text-foreground placeholder:text-muted-foreground bg-transparent"
           onFocus={() => focused.set(true)}
           onBlur={() => {
             focused.set(false);
@@ -141,7 +141,7 @@ export function CountNumberInput(props: {
       step={props.step ?? 1}
       controlsRight
       class={`flex-row items-center rounded-[6px] border bg-card h-8 ${widthClass} overflow-hidden ${borderClass()}`}
-      inputClass="flex-1 h-8 px-2.5 text-[13px] tabular-nums text-foreground bg-transparent"
+      inputClass="flex-1 h-8 px-2.5 text-[13px] tabular-nums text-foreground placeholder:text-muted-foreground bg-transparent"
       suffix={
         props.suffix ? (
           <Text class="text-xs text-muted-foreground pr-2">{props.suffix}</Text>

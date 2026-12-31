@@ -18,7 +18,7 @@ export function AutoExecStatusIcon(props: { showLabel?: boolean } = {}) {
         <Button
           testID="auto-exec-status-icon"
           accessibilityLabel={label()}
-          class={`h-8 rounded-[8px] border flex-row items-center justify-center gap-1.5 ${
+          class={`h-8 rounded-[6px] border flex-row items-center justify-center gap-1.5 ${
             enabled()
               ? "w-8 border-border bg-card hover:bg-accent"
               : "px-2.5 border-warning/50 bg-warning/10 hover:bg-warning/20"
@@ -49,7 +49,7 @@ export function AutoExecStatusIcon(props: { showLabel?: boolean } = {}) {
       <Button
         testID="auto-exec-status-icon"
         accessibilityLabel={label()}
-        class={`h-8 px-2.5 max-w-full rounded-[8px] border flex-row items-center justify-center gap-1.5 ${
+        class={`h-8 px-2.5 max-w-full rounded-[6px] border flex-row items-center justify-center gap-1.5 ${
           enabled()
             ? "border-border bg-card active:bg-accent"
             : "border-warning/50 bg-warning/10 active:bg-warning/20"

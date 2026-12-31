@@ -354,7 +354,7 @@ export function SettingsView() {
           wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
           class="flex-1 min-h-0"
         >
-          <View class="w-full gap-3.5 pb-6">
+          <View class="w-full gap-4 pb-6">
             <SettingsSectionHeader tab={activeTab()} />
 
             <If when={activeTab() === "appearance"}>
@@ -462,7 +462,7 @@ export function SettingsView() {
                   <View class="flex-row flex-wrap items-center gap-3">
                     <Button
                       testID="settings-sync-fx-btn"
-                      class="h-8 px-3 rounded-[8px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-70"
+                      class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-70"
                       disabled={fxSyncing()}
                       onPress={() => {
                         void handleSyncFx();
@@ -637,7 +637,7 @@ export function SettingsView() {
                       <View class="flex-row items-center gap-2">
                         <Button
                           testID="update-open-release-page"
-                          class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+                          class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
                           onPress={() => {
                             void openUpdateReleasePage();
                           }}
@@ -659,7 +659,7 @@ export function SettingsView() {
                         <Button
                           testID="update-check-btn"
                           disabled={updateManualCheck().kind === "checking"}
-                          class="h-8 px-3 rounded-[8px] border border-border bg-card flex-row items-center justify-center gap-1.5 disabled:opacity-70"
+                          class="h-8 px-3 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1.5 disabled:opacity-70"
                           onPress={() => {
                             void checkUpdatesManually();
                           }}
@@ -727,7 +727,7 @@ export function SettingsView() {
                               else={
                                 <Button
                                   testID="update-card-open-release-btn"
-                                  class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+                                  class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
                                   onPress={() => {
                                     const state = updateManualCheck();
                                     void openUpdateReleasePage(
@@ -743,7 +743,7 @@ export function SettingsView() {
                             >
                               <Button
                                 testID="update-card-download-btn"
-                                class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+                                class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
                                 onPress={() => {
                                   void startUpdateDownload();
                                 }}
@@ -820,7 +820,7 @@ export function SettingsView() {
                               <Button
                                 testID="update-card-install-now-btn"
                                 disabled={updateInstalling()}
-                                class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+                                class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
                                 onPress={() => {
                                   void confirmInstallAndRestart();
                                 }}
@@ -832,7 +832,7 @@ export function SettingsView() {
                             </If>
                             <Button
                               testID="update-resume-btn"
-                              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+                              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
                               onPress={() => reopenUpdateFlow()}
                             >
                               <Text class="text-[12px] text-foreground">
@@ -886,7 +886,7 @@ export function SettingsView() {
                   <Button
                     testID="settings-demo-book-btn"
                     disabled={demoBusy()}
-                    class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center disabled:opacity-40"
+                    class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center disabled:opacity-40"
                     onPress={() => {
                       void handleDemoBook();
                     }}
@@ -924,7 +924,7 @@ export function SettingsView() {
                 <Tabs
                   orientation="vertical"
                   accessibilityLabel={t("common.nav.settings")}
-                  class="gap-3.5 pb-4"
+                  class="gap-3 pb-4"
                   indicatorClass="-left-1 w-[2px] rounded-full bg-primary"
                 >
                   <Each of={visibleGroups()} key={(g) => g.id}>
@@ -943,7 +943,7 @@ export function SettingsView() {
                                   testID={`settings-tab-${tab()}`}
                                   accessibilityLabel={t(`settings.tabs.${tab()}`)}
                                   selected={selected()}
-                                  class={`h-8 w-full px-2.5 rounded-[8px] flex-row items-center justify-between gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
+                                  class={`h-8 w-full px-2.5 rounded-[6px] flex-row items-center justify-between gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
                                     selected() ? "bg-accent/60" : "hover:bg-accent/40"
                                   }`}
                                   onPress={() => setTab(tab())}

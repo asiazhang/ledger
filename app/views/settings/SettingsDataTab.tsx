@@ -147,7 +147,7 @@ export function SettingsLocationSection() {
               <Input
                 testID="settings-location-target-input"
                 value={locationTarget()}
-                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   locationTarget.set(String(e.value ?? e.text ?? ""));
                 }}
@@ -156,7 +156,7 @@ export function SettingsLocationSection() {
           </View>
           <Button
             testID="settings-location-browse-btn"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
             onPress={() => {
               void (async () => {
                 const picked = await pickFolder(t("settings.data.location.pickTitle"));
@@ -171,7 +171,7 @@ export function SettingsLocationSection() {
           <Button
             testID="settings-location-apply-btn"
             disabled={locationSubmitting() || !locationTarget().trim()}
-            class="h-8 px-3 rounded-[8px] bg-primary disabled:opacity-45 items-center justify-center"
+            class="h-8 px-3 rounded-[6px] bg-primary disabled:opacity-45 items-center justify-center"
             onPress={() => {
               const target = locationTarget().trim();
               if (!target) return;
@@ -191,7 +191,7 @@ export function SettingsLocationSection() {
           <Button
             testID="settings-location-restore-btn"
             disabled={locationSubmitting() || !locationInfo()?.configured_dir}
-            class="h-8 px-3 rounded-[8px] border border-border bg-card disabled:opacity-45 items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card disabled:opacity-45 items-center justify-center"
             onPress={() => {
               void submitLocationWithChoice(
                 (adoptExisting) =>
@@ -240,7 +240,7 @@ export function SettingsLocationSection() {
             <Button
               testID="settings-location-adopt-cancel"
               disabled={locationSubmitting()}
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={cancelAdoptLocation}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -250,7 +250,7 @@ export function SettingsLocationSection() {
             <Button
               testID="settings-location-adopt-confirm"
               disabled={locationSubmitting()}
-              class="h-8 px-3 rounded-[8px] bg-warning items-center justify-center disabled:opacity-45"
+              class="h-8 px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45"
               onPress={() => {
                 void confirmAdoptLocation();
               }}
@@ -309,7 +309,7 @@ export function SettingsRepairSection() {
       <Button
         testID="settings-audit-balance-btn"
         disabled={auditRunning()}
-        class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 disabled:opacity-50 self-start items-center justify-center"
+        class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 disabled:opacity-50 self-start items-center justify-center"
         onPress={() => {
           void runBalanceAudit();
         }}

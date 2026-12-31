@@ -309,7 +309,7 @@ export function RefundModal(props: RefundModalProps) {
             testID="refund-note-input"
             value={note()}
             placeholder={t("transactions.form.notePlaceholder")}
-            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
             onChange={(e: { value?: string; text?: string }) => {
               note.set(String(e.value ?? e.text ?? ""));
             }}

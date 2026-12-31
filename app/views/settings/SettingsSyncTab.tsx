@@ -349,7 +349,7 @@ export function SettingsSyncTab() {
               testID="settings-sync-endpoint"
               value={syncEndpoint()}
               placeholder="https://s3.example.com"
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 syncEndpoint.set(String(e.value ?? e.text ?? ""));
               }}
@@ -361,7 +361,7 @@ export function SettingsSyncTab() {
             <Input
               value={syncRegion()}
               placeholder="auto"
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 syncRegion.set(String(e.value ?? e.text ?? ""));
               }}
@@ -373,7 +373,7 @@ export function SettingsSyncTab() {
             <Input
               testID="settings-sync-bucket"
               value={syncBucket()}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 syncBucket.set(String(e.value ?? e.text ?? ""));
               }}
@@ -384,7 +384,7 @@ export function SettingsSyncTab() {
           <Field label={t("settings.data.sync.prefixLabel")}>
             <Input
               value={syncPrefix()}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 syncPrefix.set(String(e.value ?? e.text ?? ""));
               }}
@@ -398,7 +398,7 @@ export function SettingsSyncTab() {
           <Field label={t("settings.data.sync.accessKeyLabel")}>
             <Input
               value={syncAccessKey()}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 syncAccessKey.set(String(e.value ?? e.text ?? ""));
               }}
@@ -415,7 +415,7 @@ export function SettingsSyncTab() {
             <Input
               value={syncSecretKey()}
               masked
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 syncSecretKey.set(String(e.value ?? e.text ?? ""));
               }}
@@ -428,7 +428,7 @@ export function SettingsSyncTab() {
               testID="settings-sync-space"
               value={syncSpaceId()}
               placeholder={t("settings.data.sync.spacePlaceholder")}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 syncSpaceId.set(String(e.value ?? e.text ?? ""));
               }}
@@ -454,7 +454,7 @@ export function SettingsSyncTab() {
             value={syncPassphrase()}
             masked
             placeholder={t("settings.data.sync.passphrasePlaceholder")}
-            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
             onChange={(e: { value?: string; text?: string }) => {
               syncPassphrase.set(String(e.value ?? e.text ?? ""));
             }}
@@ -483,7 +483,7 @@ export function SettingsSyncTab() {
       <View class="flex-row flex-wrap gap-2">
         <Button
           testID="settings-sync-save-btn"
-          class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+          class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
           disabled={syncBusy()}
           onPress={() => {
             void saveSyncConfig();
@@ -493,7 +493,7 @@ export function SettingsSyncTab() {
         </Button>
         <Button
           testID="settings-sync-test-btn"
-          class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+          class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
           disabled={syncBusy()}
           onPress={() => {
             void testSyncConnection();
@@ -503,7 +503,7 @@ export function SettingsSyncTab() {
         </Button>
         <Button
           testID="settings-sync-now-btn"
-          class="h-8 px-3 rounded-[8px] border border-border bg-card disabled:opacity-45 items-center justify-center"
+          class="h-8 px-3 rounded-[6px] border border-border bg-card disabled:opacity-45 items-center justify-center"
           disabled={syncBusy() || syncPassphraseMissing()}
           onPress={() => {
             void runSyncNow();
@@ -523,7 +523,7 @@ export function SettingsSyncTab() {
         <View class="flex-row flex-wrap gap-2">
           <Button
             testID="settings-sync-publish-checkpoint"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card disabled:opacity-45 items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card disabled:opacity-45 items-center justify-center"
             disabled={syncBusy() || !syncStatus()?.channel_configured}
             onPress={() => {
               void requestPublishCheckpoint();
@@ -535,7 +535,7 @@ export function SettingsSyncTab() {
           </Button>
           <Button
             testID="settings-sync-bootstrap-btn"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card disabled:opacity-45 items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card disabled:opacity-45 items-center justify-center"
             disabled={syncBusy() || !syncStatus()?.channel_configured}
             onPress={() => {
               void openBootstrap();
@@ -603,7 +603,7 @@ export function SettingsSyncTab() {
             <Button
               testID="settings-sync-publish-confirm-modal-cancel"
               disabled={syncBusy()}
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={() => publishConfirmOpen.set(false)}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -613,7 +613,7 @@ export function SettingsSyncTab() {
             <Button
               testID="settings-sync-publish-confirm-modal-confirm"
               disabled={syncBusy() || publishPrechecking()}
-              class="h-8 px-3 rounded-[8px] bg-warning items-center justify-center disabled:opacity-45"
+              class="h-8 px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45"
               onPress={() => {
                 void confirmPublishCheckpoint();
               }}
@@ -708,7 +708,7 @@ export function SettingsSyncTab() {
             masked
             disabled={bootstrapping() || !bootstrapCheckpoint()}
             placeholder={t("settings.data.sync.bootstrapPassphrasePlaceholder")}
-            class="h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground"
+            class="h-8 rounded-[6px] border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
             onChange={(e: { value?: string; text?: string }) => {
               bootstrapPassphrase.set(String(e.value ?? e.text ?? ""));
             }}
@@ -730,7 +730,7 @@ export function SettingsSyncTab() {
             <Button
               testID="settings-sync-bootstrap-modal-cancel"
               disabled={bootstrapping()}
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={() => bootstrapOpen.set(false)}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -740,7 +740,7 @@ export function SettingsSyncTab() {
             <Button
               testID="settings-sync-bootstrap-modal-confirm"
               disabled={!bootstrapCheckpoint() || bootstrapping()}
-              class="h-8 px-3 rounded-[8px] bg-warning items-center justify-center disabled:opacity-45"
+              class="h-8 px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45"
               onPress={() => {
                 void confirmBootstrap();
               }}

@@ -489,7 +489,7 @@ export function PensionSetupView() {
         <View class="flex-row flex-wrap items-center gap-2 min-w-0">
           <Button
             testID="pension-wizard-back"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
             onPress={() => navigate("pension")}
           >
             <ActionIcon name="chevron-left" tone="foreground" size={13} />
@@ -498,7 +498,7 @@ export function PensionSetupView() {
           <If when={savedProfile() === null && hasUnfinished()}>
             <Button
               testID="pension-discard-unfinished"
-              class="h-8 px-3 rounded-[8px] border border-warning/40 bg-warning/10 flex-row items-center justify-center gap-1.5"
+              class="h-8 px-3 rounded-[6px] border border-warning/40 bg-warning/10 flex-row items-center justify-center gap-1.5"
               onPress={() => {
                 clearUnfinishedConfig();
                 hasUnfinished.set(false);
@@ -513,7 +513,7 @@ export function PensionSetupView() {
         </View>
         <Button
           testID="pension-methodology-btn"
-          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+          class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
           onPress={() => methodologyOpen.set(true)}
         >
           <ActionIcon name="help" tone="muted" size={13} />
@@ -582,7 +582,7 @@ export function PensionSetupView() {
 
       <If when={currentStep() === 1}>
         <View testID="pension-wizard-step-1" class="gap-2.5">
-          <View class="rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5">
+          <View class="rounded-[12px] border border-border bg-card p-4 gap-2.5">
             <View class="flex-row flex-wrap items-center justify-between gap-2">
               <View class="gap-0.5 flex-1 min-w-[200px]">
                 <Text class="text-[13px] font-semibold text-foreground">
@@ -649,7 +649,7 @@ export function PensionSetupView() {
             </View>
           </View>
 
-          <View class="rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5">
+          <View class="rounded-[12px] border border-border bg-card p-4 gap-2.5">
             <View class="flex-row flex-wrap items-center justify-between gap-2">
               <Text class="text-[13px] font-semibold text-foreground">
                 {t("pension.form.step1ContributionSection")}
@@ -768,7 +768,7 @@ export function PensionSetupView() {
             </View>
           </View>
 
-          <View class="rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5">
+          <View class="rounded-[12px] border border-border bg-card p-4 gap-2.5">
             <Text class="text-[13px] font-semibold text-foreground">
               {t("pension.form.step1FutureSection")}
             </Text>
@@ -1218,7 +1218,7 @@ export function PensionSetupView() {
 
       <View class="flex-row items-center justify-between border-t border-border pt-3">
         <Button
-          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent disabled:opacity-50 items-center justify-center"
+          class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-50 items-center justify-center"
           disabled={currentStep() === 1}
           onPress={() => {
             if (currentStep() > 1) {
@@ -1232,7 +1232,7 @@ export function PensionSetupView() {
         <View class="flex-row items-center gap-2">
           <Button
             testID="pension-preview-btn"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent disabled:opacity-50 items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-50 items-center justify-center"
             disabled={firstInvalidStep() !== null}
             onPress={() => {
               void refreshPreview();
@@ -1243,7 +1243,7 @@ export function PensionSetupView() {
           <If when={currentStep() < 4}>
             <Button
               testID="pension-next-btn"
-              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 disabled:opacity-50 items-center justify-center"
+              class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 disabled:opacity-50 items-center justify-center"
               disabled={hasCurrentStepError()}
               onPress={() => {
                 if (hasCurrentStepError()) {
@@ -1259,7 +1259,7 @@ export function PensionSetupView() {
           </If>
           <Button
             testID="pension-save-btn"
-            class="h-8 px-4 rounded-[8px] bg-primary hover:bg-primary/90 disabled:opacity-50 items-center justify-center"
+            class="h-8 px-4 rounded-[6px] bg-primary hover:bg-primary/90 disabled:opacity-50 items-center justify-center"
             disabled={saving()}
             onPress={() => {
               void save();

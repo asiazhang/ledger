@@ -59,7 +59,7 @@ export function PinyinCombobox(props: PinyinComboboxProps) {
           ? "border-destructive/80"
           : "border-border/80 hover:border-input focus-within:border-primary focus-within:outline-2 focus-within:outline-ring/70"
       }`}
-      inputClass="flex-1 h-6 text-[13px] text-foreground bg-transparent"
+      inputClass="flex-1 h-6 text-[13px] text-foreground placeholder:text-muted-foreground bg-transparent"
       clearButtonClass="w-6 h-6 items-center justify-center rounded hover:bg-accent"
       clearButton={<Text class="text-xs text-muted-foreground">×</Text>}
       triggerButton={

@@ -754,7 +754,7 @@ export function TransactionModal(props: TransactionModalProps) {
                                 testID={`tx-funding-label-${idx()}`}
                                 value={row().label}
                                 placeholder="标签（可选）"
-                                class="h-8 rounded-[6px] border border-border/80 bg-card px-2 text-[12px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70"
+                                class="h-8 rounded-[6px] border border-border/80 bg-card px-2 text-[12px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70 placeholder:text-muted-foreground"
                                 onChange={(e: { value?: string; text?: string }) => {
                                   updateFundingRow(row().uid, {
                                     label: String(e.value ?? e.text ?? ""),
@@ -813,7 +813,7 @@ export function TransactionModal(props: TransactionModalProps) {
                 testID="tx-form-note"
                 value={note()}
                 placeholder={t("transactions.form.notePlaceholder")}
-                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70"
+                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70 placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   note.set(String(e.value ?? e.text ?? ""));
                   dirty.set(true);
