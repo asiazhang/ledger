@@ -59,10 +59,11 @@ struct RememberPassphraseSupport {
 async fn do_unlock(rt: &Arc<AppRuntime>, passphrase: &str) -> AppResult<UnlockOutcome> {
     let db_path = rt.active_db_path();
     let pass = passphrase.to_string();
-    let (conn, read_conn) = run_db("unlock_encryption_core", move || {
+    let (conn, read_conns) = run_db("unlock_encryption_core", move || {
         let conn = encryption::unlock_db_file(&db_path, &pass)?;
-        let read_conn = db::open_connection_readonly_with_passphrase(&db_path, &pass)?;
-        Ok((conn, read_conn))
+        let read_conns =
+            db::open_readonly_pool_with_passphrase(&db_path, &pass, db::READ_POOL_SIZE)?;
+        Ok((conn, read_conns))
     })
     .await?;
     let unlock_book = rt.active_book_id();
@@ -70,7 +71,7 @@ async fn do_unlock(rt: &Arc<AppRuntime>, passphrase: &str) -> AppResult<UnlockOu
     rt.resume_business_surface(
         SessionEnvelope::Encrypted(passphrase.to_string()),
         conn,
-        read_conn,
+        read_conns,
     )?;
     crate::agent::sync_active_book_fingerprint(rt).await;
 
@@ -263,10 +264,10 @@ impl LedgerEncryption {
         crate::agent::teardown_current_agent_sessions(&rt).await;
         let db_path = rt.active_db_path();
         let bak_path = db_path.with_extension("db.bak");
-        let (conn, read_conn) = run_db("reset_after_forgotten_passphrase", move || {
+        let (conn, read_conns) = run_db("reset_after_forgotten_passphrase", move || {
             let conn = encryption::reset_encrypted_db_file(&db_path)?;
-            let read_conn = db::open_connection_readonly(&db_path)?;
-            Ok((conn, read_conn))
+            let read_conns = db::open_readonly_pool(&db_path, db::READ_POOL_SIZE)?;
+            Ok((conn, read_conns))
         })
         .await
         .map_err(to_js_error)?;
@@ -281,7 +282,7 @@ impl LedgerEncryption {
             Ok(())
         })
         .await;
-        rt.resume_business_surface(SessionEnvelope::Plaintext, conn, read_conn)
+        rt.resume_business_surface(SessionEnvelope::Plaintext, conn, read_conns)
             .map_err(to_js_error)?;
         crate::agent::sync_active_book_fingerprint(&rt).await;
         Ok(bak_path.to_string_lossy().into_owned())
@@ -557,7 +558,7 @@ impl LedgerBackup {
     ) -> Result<JsonValue, JsError> {
         let rt = check_gate("restore_backup").map_err(to_js_error)?;
         let conn = rt.try_db_state().map(|state| state.conn.clone());
-        let read_conn = rt.try_db_state().map(|state| state.read_conn.clone());
+        let read_conns = rt.try_db_state().map(|state| state.read_conns.clone());
         let db_dir = rt.effective_db_dir();
         let safety_dir = rt.default_data_dir().to_path_buf();
         finish_json(
@@ -576,8 +577,8 @@ impl LedgerBackup {
                     passphrase.as_deref(),
                 );
                 if result.is_ok()
-                    && let Some(read_conn) = &read_conn
-                    && let Err(e) = db::replace_read_conn_slot(read_conn, db::open_in_memory()?)
+                    && let Some(read_conns) = &read_conns
+                    && let Err(e) = db::placeholderize_read_conn_slots(read_conns)
                 {
                     tracing::error!(error = %e, "恢复后读连接换出失败，重启前读命令将持续报错");
                 }

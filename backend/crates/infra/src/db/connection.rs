@@ -50,6 +50,7 @@ pub fn snapshot_sync_tables_into(conn: &Connection, path: &Path) -> Result<()> {
 }
 
 pub const CONCURRENT_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+pub const READ_POOL_SIZE: usize = 3;
 
 pub fn open_connection_in(db_dir: &Path) -> Result<Connection> {
     let db_path = db_dir.join(DB_FILE_NAME);
@@ -61,14 +62,14 @@ pub fn open_connection_in(db_dir: &Path) -> Result<Connection> {
 
 pub fn open_db_in(db_dir: &Path) -> Result<DbState> {
     let conn = open_connection_in(db_dir)?;
-    let read_conn = open_connection_readonly_in(db_dir)?;
-    Ok(DbState::from_pair(conn, read_conn))
+    let read_conns = open_readonly_pool_in(db_dir, READ_POOL_SIZE)?;
+    DbState::from_parts(conn, read_conns)
 }
 
 pub fn reset_db_in(db_dir: &Path) -> Result<DbState> {
     let conn = reset_db_file(db_dir)?;
-    let read_conn = open_connection_readonly_in(db_dir)?;
-    Ok(DbState::from_pair(conn, read_conn))
+    let read_conns = open_readonly_pool_in(db_dir, READ_POOL_SIZE)?;
+    DbState::from_parts(conn, read_conns)
 }
 
 pub fn reset_db_file(db_dir: &Path) -> Result<Connection> {
@@ -150,6 +151,61 @@ pub fn open_connection_readonly_with_passphrase<P: AsRef<Path>>(
 
 pub fn open_connection_readonly_in(db_dir: &Path) -> Result<Connection> {
     open_connection_readonly(db_dir.join(DB_FILE_NAME))
+}
+
+pub fn open_readonly_pool<P: AsRef<Path>>(path: P, size: usize) -> Result<Vec<Connection>> {
+    open_readonly_pool_impl(path.as_ref(), None, size)
+}
+
+pub fn open_readonly_pool_with_passphrase<P: AsRef<Path>>(
+    path: P,
+    passphrase: &str,
+    size: usize,
+) -> Result<Vec<Connection>> {
+    open_readonly_pool_impl(path.as_ref(), Some(passphrase), size)
+}
+
+pub fn open_readonly_pool_in(db_dir: &Path, size: usize) -> Result<Vec<Connection>> {
+    open_readonly_pool(db_dir.join(DB_FILE_NAME), size)
+}
+
+pub fn open_placeholder_read_pool(size: usize) -> Result<Vec<Connection>> {
+    if size == 0 {
+        return Err(AppError::Db("只读连接池大小必须大于 0".into()));
+    }
+    let mut conns = Vec::with_capacity(size);
+    for _ in 0..size {
+        conns.push(open_in_memory()?);
+    }
+    Ok(conns)
+}
+
+fn open_readonly_pool_impl(
+    path: &Path,
+    passphrase: Option<&str>,
+    size: usize,
+) -> Result<Vec<Connection>> {
+    if size == 0 {
+        return Err(AppError::Db("只读连接池大小必须大于 0".into()));
+    }
+    let open_one = || match passphrase {
+        Some(pass) => open_connection_readonly_with_passphrase(path, pass),
+        None => open_connection_readonly(path),
+    };
+    if size == 1 {
+        return Ok(vec![open_one()?]);
+    }
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..size).map(|_| scope.spawn(open_one)).collect();
+        let mut conns = Vec::with_capacity(size);
+        for handle in handles {
+            let conn = handle
+                .join()
+                .map_err(|_| AppError::Io("并行初始化只读连接线程 panic".into()))??;
+            conns.push(conn);
+        }
+        Ok(conns)
+    })
 }
 
 pub(crate) fn sql_string_literal(value: &str) -> String {

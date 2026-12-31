@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 
-use super::connection::open_in_memory;
+use super::connection::{open_in_memory, open_placeholder_read_pool};
 use super::migrate::init_db;
 use crate::error::{AppError, Result};
 
@@ -154,15 +154,21 @@ impl SlotWatch {
 
 pub struct DbState {
     pub conn: Arc<Mutex<Connection>>,
-    pub read_conn: Arc<Mutex<Connection>>,
+    pub read_conns: Vec<Arc<Mutex<Connection>>>,
 }
 
 impl DbState {
-    pub fn from_pair(conn: Connection, read_conn: Connection) -> Self {
-        DbState {
-            conn: Arc::new(Mutex::new(conn)),
-            read_conn: Arc::new(Mutex::new(read_conn)),
+    pub fn from_parts(conn: Connection, read_conns: Vec<Connection>) -> Result<Self> {
+        if read_conns.is_empty() {
+            return Err(AppError::Db("只读连接池不能为空".into()));
         }
+        Ok(DbState {
+            conn: Arc::new(Mutex::new(conn)),
+            read_conns: read_conns
+                .into_iter()
+                .map(|c| Arc::new(Mutex::new(c)))
+                .collect(),
+        })
     }
 
     pub fn open_in_memory() -> Result<DbState> {
@@ -170,29 +176,64 @@ impl DbState {
         init_db(&mut conn)?;
         let conn = Arc::new(Mutex::new(conn));
         Ok(DbState {
-            read_conn: conn.clone(),
+            read_conns: vec![conn.clone()],
             conn,
         })
     }
 
-    pub fn swap_pair(&self, conn: Connection, read_conn: Connection) -> Result<()> {
-        let mut guard = self.conn.lock().map_err(|e| AppError::Db(e.to_string()))?;
-        *guard = conn;
+    pub fn swap_pair(&self, conn: Connection, read_conns: Vec<Connection>) -> Result<()> {
+        if read_conns.len() != self.read_conns.len() {
+            return Err(AppError::Db(format!(
+                "只读连接池大小不匹配：期望 {}，实际 {}",
+                self.read_conns.len(),
+                read_conns.len()
+            )));
+        }
+        let mut write_guard = self.conn.lock().map_err(|e| AppError::Db(e.to_string()))?;
+        let mut locked_slots: Vec<(
+            &Arc<Mutex<Connection>>,
+            std::sync::MutexGuard<'_, Connection>,
+        )> = Vec::with_capacity(self.read_conns.len());
+        let mut replacements: Vec<Connection> = Vec::with_capacity(self.read_conns.len());
+        let mut dropped_aliases: Vec<Connection> = Vec::new();
+        for (slot, new_conn) in self.read_conns.iter().zip(read_conns) {
+            if Arc::ptr_eq(&self.conn, slot)
+                || locked_slots
+                    .iter()
+                    .any(|(locked, _)| Arc::ptr_eq(locked, slot))
+            {
+                dropped_aliases.push(new_conn);
+                continue;
+            }
+            let guard = slot.lock().map_err(|e| AppError::Db(e.to_string()))?;
+            locked_slots.push((slot, guard));
+            replacements.push(new_conn);
+        }
+        let mut old_conns = Vec::with_capacity(1 + locked_slots.len());
+        old_conns.push(std::mem::replace(&mut *write_guard, conn));
+        for ((slot, guard), new_conn) in locked_slots.iter_mut().zip(replacements) {
+            old_conns.push(std::mem::replace(&mut **guard, new_conn));
+            bump_slot_swap_epoch(slot);
+        }
         bump_slot_swap_epoch(&self.conn);
-        drop(guard);
-        self.replace_read_conn(read_conn)
+        drop(locked_slots);
+        drop(write_guard);
+        drop(old_conns);
+        drop(dropped_aliases);
+        Ok(())
     }
 
-    pub(crate) fn replace_read_conn(&self, conn: Connection) -> Result<()> {
-        replace_read_conn_slot(&self.read_conn, conn)
+    #[cfg(test)]
+    pub(crate) fn replace_read_conns(&self, read_conns: Vec<Connection>) -> Result<()> {
+        replace_read_conn_slots(&self.read_conns, read_conns)
     }
 
     pub fn placeholderize_read_conn(&self) -> Result<()> {
-        self.replace_read_conn(open_in_memory()?)
+        placeholderize_read_conn_slots(&self.read_conns)
     }
 
     pub fn slots(&self) -> super::facade_handles::DbSlotPair {
-        super::facade_handles::DbSlotPair::new(Arc::clone(&self.conn), Arc::clone(&self.read_conn))
+        super::facade_handles::DbSlotPair::new(Arc::clone(&self.conn), self.read_conns.clone())
     }
 
     pub fn write_handle(&self) -> super::facade_handles::DbWriteHandle {
@@ -204,9 +245,50 @@ impl DbState {
     }
 }
 
-pub fn replace_read_conn_slot(slot: &Arc<Mutex<Connection>>, conn: Connection) -> Result<()> {
-    let mut guard = slot.lock().map_err(|e| AppError::Db(e.to_string()))?;
-    drop(std::mem::replace(&mut *guard, conn));
-    bump_slot_swap_epoch(slot);
+pub fn replace_read_conn_slots(
+    slots: &[Arc<Mutex<Connection>>],
+    conns: Vec<Connection>,
+) -> Result<()> {
+    if slots.is_empty() {
+        return Err(AppError::Db("只读连接池不能为空".into()));
+    }
+    if conns.len() != slots.len() {
+        return Err(AppError::Db(format!(
+            "只读连接池大小不匹配：期望 {}，实际 {}",
+            slots.len(),
+            conns.len()
+        )));
+    }
+    let mut locked_slots: Vec<(
+        &Arc<Mutex<Connection>>,
+        std::sync::MutexGuard<'_, Connection>,
+    )> = Vec::with_capacity(slots.len());
+    let mut replacements: Vec<Connection> = Vec::with_capacity(slots.len());
+    let mut dropped_aliases: Vec<Connection> = Vec::new();
+    for (slot, new_conn) in slots.iter().zip(conns) {
+        if locked_slots
+            .iter()
+            .any(|(locked, _)| Arc::ptr_eq(locked, slot))
+        {
+            dropped_aliases.push(new_conn);
+            continue;
+        }
+        let guard = slot.lock().map_err(|e| AppError::Db(e.to_string()))?;
+        locked_slots.push((slot, guard));
+        replacements.push(new_conn);
+    }
+    let mut old_conns = Vec::with_capacity(locked_slots.len());
+    for ((slot, guard), new_conn) in locked_slots.iter_mut().zip(replacements) {
+        old_conns.push(std::mem::replace(&mut **guard, new_conn));
+        bump_slot_swap_epoch(slot);
+    }
+    drop(locked_slots);
+    drop(old_conns);
+    drop(dropped_aliases);
     Ok(())
+}
+
+pub fn placeholderize_read_conn_slots(slots: &[Arc<Mutex<Connection>>]) -> Result<()> {
+    let placeholders = open_placeholder_read_pool(slots.len())?;
+    replace_read_conn_slots(slots, placeholders)
 }

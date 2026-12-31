@@ -67,7 +67,7 @@ fn build_test_app(
     let (session_tokens, _) = test_session_tokens();
     let app = build_router(ApiState {
         conn: conn.clone(),
-        read_conn: conn.clone(),
+        read_conns: vec![conn.clone()],
         emitter,
         fund_fetch,
         stock_fetch,
@@ -82,7 +82,7 @@ fn build_test_app(
 pub(crate) fn setup_app_with_session_tokens(session_tokens: SessionTokenRegistry) -> Router {
     build_router(ApiState {
         conn: Arc::new(Mutex::new(test_support::open())),
-        read_conn: Arc::new(Mutex::new(test_support::open())),
+        read_conns: vec![Arc::new(Mutex::new(test_support::open()))],
         emitter: None,
         fund_fetch: None,
         stock_fetch: None,
@@ -108,7 +108,7 @@ pub(crate) fn setup_app_with_stock_fetch(
 pub(crate) fn setup_locked_app() -> Router {
     build_router(ApiState {
         conn: Arc::new(Mutex::new(test_support::open())),
-        read_conn: Arc::new(Mutex::new(test_support::open())),
+        read_conns: vec![Arc::new(Mutex::new(test_support::open()))],
         emitter: None,
         fund_fetch: None,
         stock_fetch: None,
@@ -124,7 +124,7 @@ pub(crate) fn setup_boot_failed_app() -> Router {
     boot_gate.set_failed(None);
     build_router(ApiState {
         conn: Arc::new(Mutex::new(test_support::open())),
-        read_conn: Arc::new(Mutex::new(test_support::open())),
+        read_conns: vec![Arc::new(Mutex::new(test_support::open()))],
         emitter: None,
         fund_fetch: None,
         stock_fetch: None,

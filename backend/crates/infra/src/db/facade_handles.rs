@@ -11,12 +11,15 @@ use crate::error::Result;
 #[derive(Clone)]
 pub struct DbSlotPair {
     write: Arc<Mutex<Connection>>,
-    read: Arc<Mutex<Connection>>,
+    reads: Arc<[Arc<Mutex<Connection>>]>,
 }
 
 impl DbSlotPair {
-    pub fn new(write: Arc<Mutex<Connection>>, read: Arc<Mutex<Connection>>) -> Self {
-        DbSlotPair { write, read }
+    pub fn new(write: Arc<Mutex<Connection>>, reads: Vec<Arc<Mutex<Connection>>>) -> Self {
+        DbSlotPair {
+            write,
+            reads: Arc::from(reads),
+        }
     }
 
     pub fn write_handle(&self) -> DbWriteHandle {
@@ -130,7 +133,7 @@ fn facade_for(pair: &DbSlotPair) -> Result<Arc<DbFacade>> {
     if let Some(entry) = table.get(&key) {
         return Ok(Arc::clone(&entry.facade));
     }
-    let facade = Arc::new(DbFacade::start_slots(&pair.write, &pair.read)?);
+    let facade = Arc::new(DbFacade::start_slots(&pair.write, &pair.reads)?);
     table.insert(
         key,
         FacadeEntry {
@@ -143,7 +146,7 @@ fn facade_for(pair: &DbSlotPair) -> Result<Arc<DbFacade>> {
 
 pub fn install_facade(pair: &DbSlotPair) -> Result<()> {
     let key = pair.registry_key();
-    let facade = Arc::new(DbFacade::start_slots(&pair.write, &pair.read)?);
+    let facade = Arc::new(DbFacade::start_slots(&pair.write, &pair.reads)?);
     let mut retired = Vec::new();
     {
         let mut table = facades()

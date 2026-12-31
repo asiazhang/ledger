@@ -45,27 +45,28 @@ fn failed_runtime() -> (Arc<AppRuntime>, ScratchDir) {
 async fn unlock(rt: &AppRuntime, passphrase: &str) -> ledger_infra::error::Result<()> {
     let db_path = rt.active_db_path();
     let pass = passphrase.to_string();
-    let (conn, read_conn) = run_db("unlock_encryption_core", move || {
+    let (conn, read_conns) = run_db("unlock_encryption_core", move || {
         let conn = encryption::unlock_db_file(&db_path, &pass)?;
-        let read_conn = db::open_connection_readonly_with_passphrase(&db_path, &pass)?;
-        Ok((conn, read_conn))
+        let read_conns =
+            db::open_readonly_pool_with_passphrase(&db_path, &pass, db::READ_POOL_SIZE)?;
+        Ok((conn, read_conns))
     })
     .await?;
     ledger_sync_engine::load_sync_secret(&conn, rt.active_book_id().as_deref());
     rt.resume_business_surface(
         SessionEnvelope::Encrypted(passphrase.to_string()),
         conn,
-        read_conn,
+        read_conns,
     )
 }
 
 async fn reset_after_forgotten_passphrase(rt: &AppRuntime) -> ledger_infra::error::Result<String> {
     let db_path = rt.active_db_path();
     let bak_path = db_path.with_extension("db.bak");
-    let (conn, read_conn) = run_db("reset_after_forgotten_passphrase", move || {
+    let (conn, read_conns) = run_db("reset_after_forgotten_passphrase", move || {
         let conn = encryption::reset_encrypted_db_file(&db_path)?;
-        let read_conn = db::open_connection_readonly(&db_path)?;
-        Ok((conn, read_conn))
+        let read_conns = db::open_readonly_pool(&db_path, db::READ_POOL_SIZE)?;
+        Ok((conn, read_conns))
     })
     .await?;
     let reset_book = rt.active_book_id();
@@ -74,7 +75,7 @@ async fn reset_after_forgotten_passphrase(rt: &AppRuntime) -> ledger_infra::erro
         Ok(())
     })
     .await;
-    rt.resume_business_surface(SessionEnvelope::Plaintext, conn, read_conn)?;
+    rt.resume_business_surface(SessionEnvelope::Plaintext, conn, read_conns)?;
     Ok(bak_path.to_string_lossy().into_owned())
 }
 

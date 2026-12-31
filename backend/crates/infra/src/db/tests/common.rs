@@ -8,7 +8,7 @@ pub(super) fn write_test_state() -> DbState {
     crate::db::register_after_commit_hook(ledger_backup::after_commit_hook);
     let conn = Arc::new(Mutex::new(ledger_test_support::open_bare()));
     DbState {
-        read_conn: conn.clone(),
+        read_conns: vec![conn.clone()],
         conn,
     }
 }

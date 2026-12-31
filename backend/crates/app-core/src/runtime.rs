@@ -15,8 +15,8 @@ use ledger_infra::db::boot::{
 use ledger_infra::db::data_location::{self, Boot, DB_FILE_NAME};
 use ledger_infra::db::encryption::EncryptionGate;
 use ledger_infra::db::{
-    DbReadHandle, DbState, DbWriteHandle, install_facade, open_connection_in,
-    open_connection_readonly_in, reset_db_file, run_db,
+    DbReadHandle, DbState, DbWriteHandle, READ_POOL_SIZE, install_facade, open_connection_in,
+    open_placeholder_read_pool, open_readonly_pool_in, reset_db_file, run_db,
 };
 use ledger_infra::error::{AppError, Result};
 use ledger_infra::events::{EventSink, init_event_sink};
@@ -189,11 +189,15 @@ impl AppRuntime {
         Ok(self.db_state()?.read_handle())
     }
 
-    pub fn swap_or_init_db_state(&self, conn: Connection, read_conn: Connection) -> Result<()> {
+    pub fn swap_or_init_db_state(
+        &self,
+        conn: Connection,
+        read_conns: Vec<Connection>,
+    ) -> Result<()> {
         if let Some(existing) = self.db.get() {
-            return existing.swap_pair(conn, read_conn);
+            return existing.swap_pair(conn, read_conns);
         }
-        let state = DbState::from_pair(conn, read_conn);
+        let state = DbState::from_parts(conn, read_conns)?;
         install_facade(&state.slots())?;
         if self.db.set(state).is_err() {
             return Err(AppError::Db("数据库状态并发初始化冲突".to_string()));
@@ -203,8 +207,8 @@ impl AppRuntime {
 
     pub fn placeholder_db(&self) -> Result<()> {
         let conn = ledger_infra::db::open_in_memory()?;
-        let read_conn = ledger_infra::db::open_in_memory()?;
-        self.swap_or_init_db_state(conn, read_conn)
+        let read_conns = open_placeholder_read_pool(READ_POOL_SIZE)?;
+        self.swap_or_init_db_state(conn, read_conns)
     }
 
     pub fn detach_read_conn(&self) {
@@ -250,8 +254,8 @@ impl AppRuntime {
                     normalize_plaintext_db_file(&db_dir)?;
                 }
                 let conn = open_connection_in(&db_dir)?;
-                let read_conn = open_connection_readonly_in(&db_dir)?;
-                self.swap_or_init_db_state(conn, read_conn)?;
+                let read_conns = open_readonly_pool_in(&db_dir, READ_POOL_SIZE)?;
+                self.swap_or_init_db_state(conn, read_conns)?;
                 self.gate.set_locked(false);
                 self.load_sync_secret_for_active_book();
                 self.boot_gate.clear();
@@ -304,10 +308,10 @@ impl AppRuntime {
         &self,
         session: SessionEnvelope,
         conn: Connection,
-        read_conn: Connection,
+        read_conns: Vec<Connection>,
     ) -> Result<()> {
         SessionEnvelope::remember(session);
-        self.swap_or_init_db_state(conn, read_conn)?;
+        self.swap_or_init_db_state(conn, read_conns)?;
         self.gate.set_locked(false);
         if let Some(state) = self.db.get() {
             logger::apply_persisted_level_in(state)?;
@@ -433,10 +437,10 @@ impl AppRuntime {
         }
         let db_dir = self.effective_db_dir();
         let bak_path = db_dir.join(DB_FILE_NAME).with_extension("db.bak");
-        let (conn, read_conn) = run_db("reset_after_startup_failure", move || {
+        let (conn, read_conns) = run_db("reset_after_startup_failure", move || {
             let conn = reset_db_file(&db_dir)?;
-            let read_conn = open_connection_readonly_in(&db_dir)?;
-            Ok((conn, read_conn))
+            let read_conns = open_readonly_pool_in(&db_dir, READ_POOL_SIZE)?;
+            Ok((conn, read_conns))
         })
         .await?;
         let reset_book = self.active_book_id();
@@ -445,7 +449,7 @@ impl AppRuntime {
             Ok(())
         })
         .await;
-        self.resume_business_surface(SessionEnvelope::Plaintext, conn, read_conn)?;
+        self.resume_business_surface(SessionEnvelope::Plaintext, conn, read_conns)?;
         self.boot_gate.clear();
         Ok(bak_path.to_string_lossy().into_owned())
     }
@@ -463,7 +467,7 @@ impl AppRuntime {
         let db = self.db_state()?;
         Ok(crate::api_server::ApiState {
             conn: Arc::clone(&db.conn),
-            read_conn: Arc::clone(&db.read_conn),
+            read_conns: db.read_conns.clone(),
             emitter: Some(Arc::clone(&self.emitter) as Arc<dyn ledger_infra::events::SignalEmitter>),
             fund_fetch: None,
             stock_fetch: None,
@@ -484,7 +488,7 @@ impl AppRuntime {
         };
         crate::api_server::start_http_server_with(
             Arc::clone(&state.conn),
-            Arc::clone(&state.read_conn),
+            state.read_conns.clone(),
             self.gate.clone(),
             self.boot_gate.clone(),
             self.session_tokens.clone(),

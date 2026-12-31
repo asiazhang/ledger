@@ -28,11 +28,11 @@ fn readonly_runtime(tag: &str, locked: bool) -> (Arc<AppRuntime>, ScratchDir) {
     ledger_accounts::balance::install_balance_refresh_hook();
     let rt = new_test_runtime(dir.path(), env!("CARGO_PKG_VERSION"));
     rt.register_boot(db::data_location::boot(&dir));
-    let (conn, read_conn) = (
+    let (conn, read_conns) = (
         db::open_connection_in(&dir).unwrap(),
-        db::open_connection_readonly_in(&dir).unwrap(),
+        db::open_readonly_pool_in(&dir, db::READ_POOL_SIZE).unwrap(),
     );
-    rt.swap_or_init_db_state(conn, read_conn).unwrap();
+    rt.swap_or_init_db_state(conn, read_conns).unwrap();
     rt.gate.set_locked(locked);
     (rt, dir)
 }
@@ -132,17 +132,18 @@ async fn enable_encryption(rt: &AppRuntime, passphrase: &str) -> ledger_infra::e
 async fn unlock_encryption(rt: &AppRuntime, passphrase: &str) -> ledger_infra::error::Result<()> {
     let db_path = rt.active_db_path();
     let pass = passphrase.to_string();
-    let (conn, read_conn) = run_db("unlock_encryption_core", move || {
+    let (conn, read_conns) = run_db("unlock_encryption_core", move || {
         let conn = encryption::unlock_db_file(&db_path, &pass)?;
-        let read_conn = db::open_connection_readonly_with_passphrase(&db_path, &pass)?;
-        Ok((conn, read_conn))
+        let read_conns =
+            db::open_readonly_pool_with_passphrase(&db_path, &pass, db::READ_POOL_SIZE)?;
+        Ok((conn, read_conns))
     })
     .await?;
     ledger_sync_engine::load_sync_secret(&conn, rt.active_book_id().as_deref());
     rt.resume_business_surface(
         ledger_sync_engine::SessionEnvelope::Encrypted(passphrase.to_string()),
         conn,
-        read_conn,
+        read_conns,
     )
 }
 
