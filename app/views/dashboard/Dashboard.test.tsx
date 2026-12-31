@@ -19,6 +19,7 @@ import {
   computeMonthlyMetrics,
   computeSavingsGoalAggregate,
   monthRangeOffset,
+  recentTrendRange,
   rowStatCardValues,
   signedLinearDomain,
   summarizeScheduled,
@@ -407,6 +408,7 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
   resetAllState();
   const baseModules = createDashboardModules()["ledger-native"];
   let snapshotCalls = 0;
+  let snapshotArgs: Array<{ from: string; to: string }> = [];
   let legacyOverviewCalls = 0;
   let legacySheetCalls = 0;
   let legacyTrendCalls = 0;
@@ -420,8 +422,9 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
     modules: {
       "ledger-native": {
         ...baseModules,
-        "LedgerReports.dashboardNetWorthSnapshot": async () => {
+        "LedgerReports.dashboardNetWorthSnapshot": async (from: string, to: string) => {
           snapshotCalls += 1;
+          snapshotArgs.push({ from, to });
           return baseModules["LedgerReports.dashboardNetWorthSnapshot"]();
         },
         "LedgerDashboard.dashboardOverview": async () => {
@@ -451,6 +454,7 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
   await app.waitFor("id:dashboard-savings-percent");
 
   expect(snapshotCalls).toBe(1);
+  expect(snapshotArgs).toEqual([recentTrendRange()]);
   expect(legacyOverviewCalls).toBe(0);
   expect(legacySheetCalls).toBe(0);
   expect(legacyTrendCalls).toBe(0);

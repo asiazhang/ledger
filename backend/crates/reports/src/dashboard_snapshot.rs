@@ -25,7 +25,7 @@ pub fn dashboard_net_worth_snapshot_on(
 ) -> Result<DashboardNetWorthSnapshot> {
     ensure_transaction(conn, || {
         let overview = read_dashboard_overview(conn)?;
-        let balance_sheet = balance_sheet_within_tx(conn, &overview)?;
+        let balance_sheet = balance_sheet_within_tx(conn, &overview, today)?;
         let net_worth_trend = net_worth_trend_within_tx(conn, from, to, today, Some(&overview))?;
         Ok(DashboardNetWorthSnapshot {
             overview,

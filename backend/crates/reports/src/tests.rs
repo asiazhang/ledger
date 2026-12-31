@@ -2077,6 +2077,7 @@ fn dashboard_net_worth_snapshot_runs_fingerprint_once_and_matches_standalone_rep
     let sheet = crate::balance_sheet_report(&conn).unwrap();
     let trend = crate::net_worth_trend_report_on(&conn, "2026-08-01", "2026-12-31", today).unwrap();
 
+    assert_eq!(snapshot.balance_sheet.as_of_date, "2026-12-20");
     assert_eq!(snapshot.overview.native_currency, overview.native_currency);
     assert_eq!(snapshot.overview.net_worth_cents, overview.net_worth_cents);
     assert_eq!(
@@ -2091,7 +2092,19 @@ fn dashboard_net_worth_snapshot_runs_fingerprint_once_and_matches_standalone_rep
         snapshot.overview.physical_assets_value_cents,
         overview.physical_assets_value_cents
     );
-    assert_eq!(snapshot.balance_sheet, sheet);
+    assert_eq!(snapshot.balance_sheet.buckets, sheet.buckets);
+    assert_eq!(
+        snapshot.balance_sheet.total_assets_cents,
+        sheet.total_assets_cents
+    );
+    assert_eq!(
+        snapshot.balance_sheet.total_liabilities_cents,
+        sheet.total_liabilities_cents
+    );
+    assert_eq!(
+        snapshot.balance_sheet.net_worth_cents,
+        sheet.net_worth_cents
+    );
     assert_eq!(snapshot.net_worth_trend, trend);
     assert!(
         snapshot

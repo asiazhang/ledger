@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use chrono::NaiveDate;
 use rusqlite::Connection;
 
 use crate::model::{
@@ -80,13 +81,14 @@ fn bucket_index(account_type: &str) -> usize {
 pub fn balance_sheet_report(conn: &Connection) -> Result<BalanceSheetReport> {
     ensure_transaction(conn, || {
         let overview = read_dashboard_overview(conn)?;
-        balance_sheet_within_tx(conn, &overview)
+        balance_sheet_within_tx(conn, &overview, beijing_today())
     })
 }
 
 pub(crate) fn balance_sheet_within_tx(
     conn: &Connection,
     overview: &DashboardOverview,
+    as_of: NaiveDate,
 ) -> Result<BalanceSheetReport> {
     let mut buckets: Vec<BalanceSheetBucket> = BUCKET_ORDER
         .iter()
@@ -240,7 +242,7 @@ pub(crate) fn balance_sheet_within_tx(
 
     Ok(BalanceSheetReport {
         native_currency: overview.native_currency.clone(),
-        as_of_date: beijing_today().format("%Y-%m-%d").to_string(),
+        as_of_date: as_of.format("%Y-%m-%d").to_string(),
         total_assets_cents,
         total_liabilities_cents,
         net_worth_cents: overview.net_worth_cents,
