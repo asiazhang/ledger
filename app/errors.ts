@@ -1,5 +1,7 @@
 import { t, type TranslationKey } from "nsh/i18n";
 
+const UNTRANSLATED_SYSTEM_ERROR_CODES = new Set(["db.error", "parse.error", "io.error"]);
+
 const tDynamic = t as (
   key: string,
   options?: { locale?: string; [name: string]: unknown },
@@ -20,7 +22,7 @@ export function errorCodeOf(e: unknown): string | null {
 
 export function errorMessage(e: unknown): string {
   const coded = extractCode(e);
-  if (coded) {
+  if (coded && !UNTRANSLATED_SYSTEM_ERROR_CODES.has(coded.code)) {
     const key = `errors.${coded.code}` as TranslationKey;
     const params: Record<string, unknown> = {};
     coded.params.forEach((value, index) => {
