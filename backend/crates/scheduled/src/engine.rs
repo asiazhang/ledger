@@ -502,6 +502,26 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
             }
         }
 
+        let mut completed_counts: std::collections::HashMap<String, (i64, i64)> =
+            std::collections::HashMap::new();
+        {
+            let mut stmt = conn.prepare(
+                "SELECT scheduled_transaction_id, COUNT(*), COALESCE(SUM(amount_cents),0) \
+                 FROM scheduled_transaction_occurrences \
+                 WHERE status='completed' AND is_deleted=0 GROUP BY scheduled_transaction_id",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    (r.get::<_, i64>(1)?, r.get::<_, i64>(2)?),
+                ))
+            })?;
+            for row in rows {
+                let (plan_id, counts) = row?;
+                completed_counts.insert(plan_id, counts);
+            }
+        }
+
         let mut next_pending: std::collections::HashMap<String, NextPendingOccurrence> =
             std::collections::HashMap::new();
         {
@@ -596,6 +616,8 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
                 }
             };
             let failed_occurrences = failed_counts.get(&core.id).copied().unwrap_or(0);
+            let (completed_occurrences, completed_amount_cents) =
+                completed_counts.get(&core.id).copied().unwrap_or((0, 0));
             let next_pending_occurrence = next_pending.remove(&core.id);
             results.push(ScheduledTransactionWithExt {
                 core,
@@ -607,6 +629,8 @@ pub fn list_plans(conn: &Connection) -> Result<Vec<ScheduledTransactionWithExt>>
                 to_account_id: ext.to_account_id,
                 failed_occurrences,
                 next_pending_occurrence,
+                completed_occurrences,
+                completed_amount_cents,
             });
         }
         Ok(results)

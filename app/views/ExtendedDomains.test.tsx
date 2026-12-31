@@ -485,7 +485,7 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建分期");
   expect(app.shows("text:总金额")).toBe(true);
   expect(app.shows("text:总利息")).toBe(true);
-  expect(app.shows("text:期数")).toBe(true);
+  expect(app.shows("text:进度")).toBe(true);
   await app.press("id:more-tab-transfers");
   await app.waitFor("id:scheduled-view-transfers");
   expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建定时转账");
@@ -1162,6 +1162,126 @@ test("installment interest helpers preserve ADR-0159 split invariant across inpu
   expect(splitInstallmentSchedule(3000, -1, 3)).toBe(null);
 });
 
+test("scheduled lists load without per-row detail fan-out and installment progress reads list DTO", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  let detailCalls = 0;
+  let listCalls = 0;
+  const installmentPlan = {
+    core: {
+      id: "inst1",
+      kind: "installment",
+      status: "active",
+      account_id: "a1",
+      category_id: null,
+      amount_cents: 10000,
+      currency_code: "CNY",
+      recurrence_type: "monthly",
+      recurrence_interval: 1,
+      recurrence_day: null,
+      start_date: "2026-01-15",
+      note: "Phone Plan",
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+      is_deleted: false,
+    },
+    merchant_id: null,
+    policy_id: null,
+    total_amount_cents: 120000,
+    total_interest_cents: 0,
+    total_occurrences: 12,
+    to_account_id: null,
+    failed_occurrences: 0,
+    next_pending_occurrence: { scheduled_date: "2027-01-15", amount_cents: 10000 },
+    completed_occurrences: 3,
+    completed_amount_cents: 30000,
+  };
+  const subscriptionPlan = {
+    ...installmentPlan,
+    core: { ...installmentPlan.core, id: "sub1", kind: "subscription", note: "Cloud Pro" },
+    total_amount_cents: null,
+    total_occurrences: null,
+    completed_occurrences: 2,
+    completed_amount_cents: 20000,
+  };
+  const transferPlan = {
+    ...installmentPlan,
+    core: { ...installmentPlan.core, id: "tr1", kind: "scheduled_transfer", note: "To Savings" },
+    total_amount_cents: null,
+    total_occurrences: 6,
+    to_account_id: "a1",
+    completed_occurrences: 1,
+    completed_amount_cents: 10000,
+  };
+  native["LedgerScheduled.listScheduledTransactions"] = async () => {
+    listCalls += 1;
+    return [installmentPlan, subscriptionPlan, transferPlan];
+  };
+  native["LedgerScheduled.getScheduledTransactionDetail"] = async () => {
+    detailCalls += 1;
+    return {
+      core: installmentPlan.core,
+      extension: {
+        scheduled_transaction_id: "inst1",
+        merchant_id: null,
+        total_amount_cents: 120000,
+        total_interest_cents: 0,
+        total_occurrences: 12,
+      },
+      pending_occurrences: [],
+      completed_occurrences: 3,
+      completed_amount_cents: 30000,
+      occurrences: [],
+    };
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1600,
+    height: 1000,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:group-more-bookkeeping");
+  await app.waitFor("id:more-tab-installments");
+  await app.press("id:more-tab-installments");
+  await app.waitFor("id:scheduled-view-installments");
+  await app.waitFor("id:scheduled-installment-progress-inst1");
+  expect(listCalls).toBeGreaterThan(0);
+  expect(detailCalls).toBe(0);
+  expect(app.texts("id:scheduled-installment-progress-inst1")[0]).toContain("3/12");
+  expect(app.texts("id:scheduled-installment-progress-inst1")[0]).toContain("300");
+
+  await app.waitFor("id:scheduled-detail-btn-inst1");
+  await app.press("id:scheduled-detail-btn-inst1");
+  await app.waitFor("id:scheduled-plan-detail-modal-card");
+  expect(detailCalls).toBe(1);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:scheduled-plan-detail-modal"));
+
+  const listBeforeSub = listCalls;
+  await app.press("id:more-tab-subscriptions");
+  await app.waitFor("id:scheduled-view-subscriptions");
+  await app.waitFor("id:subscription-spend-panel");
+  await app.waitFor("id:scheduled-detail-btn-sub1");
+  expect(listCalls).toBeGreaterThan(listBeforeSub);
+  expect(detailCalls).toBe(1);
+  const listBeforeTransfer = listCalls;
+  await app.press("id:more-tab-transfers");
+  await app.waitFor("id:scheduled-view-transfers");
+  await app.waitFor("id:scheduled-detail-btn-tr1");
+  expect(listCalls).toBeGreaterThan(listBeforeTransfer);
+  expect(detailCalls).toBe(1);
+});
+
 test("wide business dialogs adapt cleanly across 360px / 600px / 1200px viewports", async () => {
   resetAllState();
   const mock = createExtendedMock();
@@ -1194,6 +1314,8 @@ test("wide business dialogs adapt cleanly across 360px / 600px / 1200px viewport
     to_account_id: null,
     failed_occurrences: 0,
     next_pending_occurrence: { scheduled_date: "2027-01-15", amount_cents: 9900 },
+    completed_occurrences: 2,
+    completed_amount_cents: 19800,
   };
   native["LedgerScheduled.listScheduledTransactions"] = async () => [samplePlan];
   native["LedgerScheduled.getScheduledTransactionDetail"] = async () => ({

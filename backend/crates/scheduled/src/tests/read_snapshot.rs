@@ -155,6 +155,51 @@ fn plan_list_core_and_next_pending_share_one_snapshot() {
 }
 
 #[test]
+fn plan_list_completed_summary_shares_one_snapshot() {
+    let dir = ScratchDir::new("scheduled-list-completed-snapshot");
+    let mut conn = super::common::open_file(dir.path());
+    seed_account(&conn, "acc-snap-done", "订阅户", "cash", "CNY", 0);
+    let plan_id = create_subscription(&conn, "acc-snap-done", "CNY", 10_000, None);
+    let occ_id = first_pending_occurrence(&conn, &plan_id);
+    execute_occurrence(&conn, &occ_id).unwrap();
+
+    let before = list_plans(&conn).unwrap();
+    let before_row = before.iter().find(|p| p.core.id == plan_id).unwrap();
+    assert_eq!(
+        before_row.completed_occurrences, 1,
+        "种子应产出 1 期已完成（否则口径断言空转）"
+    );
+    assert_eq!(before_row.completed_amount_cents, 10_000);
+
+    snapshot_probe::arm(
+        &mut conn,
+        dir.path(),
+        "status='completed' AND is_deleted=0 GROUP BY",
+        &["UPDATE scheduled_transaction_occurrences SET status='completed' WHERE status='pending'"],
+    );
+    let after = list_plans(&conn).unwrap();
+
+    let outcome = snapshot_probe::outcome();
+    assert!(
+        outcome != InjectionOutcome::NotFired,
+        "探针未命中已完成聚合读取（marker 漂移或未臂装），断言失去意义：{outcome:?}"
+    );
+    let after_row = after.iter().find(|p| p.core.id == plan_id).unwrap();
+    assert_eq!(
+        before_row.completed_occurrences, after_row.completed_occurrences,
+        "已完成期数必须与基线同时点（聚合读与行读异快照即矛盾）"
+    );
+    assert_eq!(
+        before_row.completed_amount_cents, after_row.completed_amount_cents,
+        "已完成金额必须与基线同时点"
+    );
+    assert_eq!(
+        after_row.completed_occurrences, 1,
+        "注入提交不应进入本次读快照（脱离读事务即读到注入后计数）"
+    );
+}
+
+#[test]
 fn subscription_spend_rows_and_projection_share_one_snapshot() {
     let dir = ScratchDir::new("scheduled-spend-read-snapshot");
     let mut conn = super::common::open_file(dir.path());

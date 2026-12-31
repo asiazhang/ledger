@@ -51,6 +51,8 @@ export interface ScheduledTransactionWithExt {
   to_account_id: string | null;
   failed_occurrences: number;
   next_pending_occurrence: NextPendingOccurrence | null;
+  completed_occurrences: number;
+  completed_amount_cents: number;
 }
 
 export interface ScheduledTransactionDetail {
