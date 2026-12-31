@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>设置、备份与多端同步 · 开源记账 OpenLedger</title>
-    <meta name="description" content="按领域分为通用、分类、币种、数据、定时、功能与关于 7 个页签，集中管理备份、加密与同步。" />
+    <meta name="description" content="采用左侧分组侧栏（偏好、参考数据、数据与安全、系统），集中管理 9 套主题、备份、加密、S3 单库同步、AI 工具与诊断。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,14 +46,14 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>设置、备份与多端同步</h1>
-        <p>按领域分为通用、分类、币种、数据、定时、功能与关于 7 个页签，集中管理备份、加密与同步。</p>
+        <p>全新左侧分组侧栏分为「偏好」「参考数据」「数据与安全」「系统」四组，集中管理 9 套主题、备份、加密、单库 S3 同步、AI 工具与诊断。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
         <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
-                  <span class="app-logo" aria-hidden="true">📒</span>
+                  <img class="app-logo" src="../icon.png" alt="" width="18" height="18" />
                   <span class="app-brand-name">开源记账</span>
                   <span class="app-eye" title="金额隐私模式"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M255.66 112c-77.94 0-157.89 45.11-220.83 135.33a16 16 0 0 0-.27 17.77C82.92 340.8 161.8 400 255.66 400c92.84 0 173.34-59.38 221.79-135.25a16.14 16.14 0 0 0 0-17.47C428.89 172.28 347.8 112 255.66 112z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><circle cx="256" cy="256" r="80" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"/></svg></span>
                 </div>
@@ -79,170 +79,235 @@
             <div class="carousel-head">
               <h2 class="app-title">设置</h2>
               <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
-                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">通用</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">分类</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">币种</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">数据·备份恢复</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">数据·位置加密</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">数据·同步修复</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">定时与功能开关</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">关于</button>
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">外观与主题</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">币种与汇率</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">功能与自动化</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">分类管理</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">备份与位置</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">加密与修复</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">多端同步</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">AI 与关于</button>
               </div>
             </div>
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 8 · 通用：深浅主题、界面语言、日志目录与 v0.12.0 应用内验签更新" aria-hidden="false">
-                <div class="subtabs"><span class="active">通用</span><span>分类</span><span>币种</span><span>数据</span><span>定时</span><span>功能</span><span>关于</span></div>
-                <div class="two-col-cards">
-                  <section class="app-card">
-                    <h4>外观</h4>
-                    <div class="setting-row"><span>主题模式</span><span class="mock-input">跟随系统 / 浅色 / 深色<i>⌄</i></span></div>
-                    <div class="setting-row" style="border-bottom:none"><span>界面语言</span><span class="mock-input">简体中文<i>⌄</i></span></div>
-                  </section>
-                  <section class="app-card">
-                    <h4>日志</h4>
-                    <div class="setting-row"><span>日志等级</span><span class="mock-input">信息 (info)<i>⌄</i></span></div>
-                    <div class="setting-row" style="border-bottom:none"><span>调试诊断</span><span class="mock-btn ghost">打开日志目录</span></div>
-                  </section>
-                </div>
-                <section class="app-card">
-                  <div class="card-head"><h4>应用更新</h4><small>当前版本：0.12.0</small></div>
-                  <div class="setting-row"><span>手动检查最新版本（macOS / Windows NSIS / Linux AppImage 自动验签升级）</span><span class="mock-btn ghost">检查更新</span></div>
-                  <div class="setting-row" style="border-bottom:none"><span>启动时自动检查更新</span><span class="switch on"></span></div>
-                </section>
-                </div>
-                <div class="carousel-slide" data-caption="2 / 8 · 分类：区分支出／收入，支持新增、重命名、二级分类与拖拽排序" aria-hidden="true">
-                <div class="subtabs"><span>通用</span><span class="active">分类</span><span>币种</span><span>数据</span><span>定时</span><span>功能</span><span>关于</span></div>
-                <div class="chips"><span class="chip active">支出</span><span class="chip">收入</span></div>
-                <section class="app-card">
-                  <h4>新增分类</h4>
-                  <div class="form-grid" style="margin-top:8px">
-                    <span class="field"><label>分类名称</label><span class="mock-input">输入名称</span></span>
-                    <span class="field"><label>所属父类</label><span class="mock-input">作为一级分类<i>⌄</i></span></span>
-                    <span class="mock-btn">添加</span>
+                <div class="carousel-slide" data-caption="1 / 8 · 外观与偏好：左侧分组侧栏消除双层页签，内置 9 套单轴扁平界面主题与多语言" aria-hidden="false">
+                  <div class="settings-split">
+                    <aside class="settings-rail">
+                      <div class="settings-rail-group"><span class="settings-rail-label">偏好</span><span class="settings-rail-item active">外观与偏好</span><span class="settings-rail-item">币种与汇率</span><span class="settings-rail-item">功能与自动化</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">参考数据</span><span class="settings-rail-item">分类管理</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">数据与安全</span><span class="settings-rail-item">备份</span><span class="settings-rail-item">同步</span><span class="settings-rail-item">加密</span><span class="settings-rail-item">存储位置</span><span class="settings-rail-item">数据修复</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">系统</span><span class="settings-rail-item">AI 工具</span><span class="settings-rail-item">关于与诊断</span></div>
+                    </aside>
+                    <div class="settings-pane">
+                      <section class="app-card">
+                        <div class="card-head"><h4>界面主题</h4><span class="scope-chip">本机</span></div>
+                        <div class="theme-grid">
+                          <div class="theme-tile active"><div class="theme-swatch"><div class="theme-swatch-half" style="background:#f6f6f7"><div class="theme-swatch-lines"><i style="background:#1f2225;width:72%"></i><i style="background:#888;width:90%"></i></div></div><div class="theme-swatch-half" style="background:#0e0e10"><div class="theme-swatch-lines"><i style="background:#ececec;width:62%"></i><i style="background:#777;width:85%"></i></div><span class="theme-swatch-btn" style="background:#f59e0b"></span></div></div><span>默认</span></div>
+                          <div class="theme-tile"><div class="theme-swatch"><div class="theme-swatch-half" style="background:#ffffff"><div class="theme-swatch-lines"><i style="background:#1a1a1e;width:58%"></i><i style="background:#63636c;width:88%"></i></div><span class="theme-swatch-btn" style="background:#20744A"></span></div></div><span>浅色</span></div>
+                          <div class="theme-tile"><div class="theme-swatch"><div class="theme-swatch-half" style="background:#181B1A"><div class="theme-swatch-lines"><i style="background:#fafafa;width:58%"></i><i style="background:#A1A5A4;width:88%"></i></div><span class="theme-swatch-btn" style="background:#2d9a64"></span></div></div><span>深色</span></div>
+                          <div class="theme-tile"><div class="theme-swatch"><div class="theme-swatch-half" style="background:#18181b"><div class="theme-swatch-lines"><i style="background:#fafafa;width:58%"></i><i style="background:#a1a1aa;width:88%"></i></div><span class="theme-swatch-btn" style="background:#e4e4e7"></span></div></div><span>Zinc</span></div>
+                          <div class="theme-tile"><div class="theme-swatch"><div class="theme-swatch-half" style="background:#161820"><div class="theme-swatch-lines"><i style="background:#fafafa;width:58%"></i><i style="background:#9a9db0;width:88%"></i></div><span class="theme-swatch-btn" style="background:#3b6fcf"></span></div></div><span>Midnight</span></div>
+                          <div class="theme-tile"><div class="theme-swatch"><div class="theme-swatch-half" style="background:#1f1f1e"><div class="theme-swatch-lines"><i style="background:#fafafa;width:58%"></i><i style="background:#ada9a5;width:88%"></i></div><span class="theme-swatch-btn" style="background:#d97757"></span></div></div><span>Claude</span></div>
+                          <div class="theme-tile"><div class="theme-swatch"><div class="theme-swatch-half" style="background:#282c34"><div class="theme-swatch-lines"><i style="background:#fafafa;width:58%"></i><i style="background:#c8ccd8;width:88%"></i></div><span class="theme-swatch-btn" style="background:#5388ec"></span></div></div><span>Ghostty</span></div>
+                          <div class="theme-tile"><div class="theme-swatch"><div class="theme-swatch-half" style="background:#222222"><div class="theme-swatch-lines"><i style="background:#dad7cb;width:58%"></i><i style="background:#9b968c;width:88%"></i></div><span class="theme-swatch-btn" style="background:#e1cd81"></span></div></div><span>Nikus</span></div>
+                          <div class="theme-tile"><div class="theme-swatch"><div class="theme-swatch-half" style="background:#000000"><div class="theme-swatch-lines"><i style="background:#fafafa;width:58%"></i><i style="background:#a1a1aa;width:88%"></i></div><span class="theme-swatch-btn" style="background:#20744A"></span></div></div><span>纯黑</span></div>
+                        </div>
+                      </section>
+                      <section class="app-card">
+                        <div class="setting-row"><span>界面语言</span><span class="mock-input">跟随系统 / 中文 / English<i>⌄</i></span></div>
+                        <div class="setting-row" style="border-bottom:none"><span>金额隐私模式（隐藏全应用金额）</span><span class="switch"></span></div>
+                      </section>
+                    </div>
                   </div>
-                </section>
-                <section class="app-card">
-                  <h4>分类列表</h4>
-                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>一级分类</th><th>子分类</th><th>操作</th></tr></thead><tbody>
-                    <tr><td>餐饮</td><td>早餐、食材、聚餐、饮品</td><td>编辑 添加子项</td></tr>
-                    <tr><td>居家</td><td>水电燃气、物业、日用百货</td><td>编辑 添加子项</td></tr>
-                    <tr><td>交通</td><td>地铁公交、打车、油费保养</td><td>编辑 添加子项</td></tr>
-                    <tr><td>医疗</td><td>挂号、购药</td><td>编辑 添加子项</td></tr>
-                  </tbody></table></div>
-                </section>
                 </div>
-                <div class="carousel-slide" data-caption="3 / 8 · 币种：设置记账本位币、默认显示币种与一键同步历史汇率" aria-hidden="true">
-                <div class="subtabs"><span>通用</span><span>分类</span><span class="active">币种</span><span>数据</span><span>定时</span><span>功能</span><span>关于</span></div>
-                <div class="two-col-cards">
-                  <section class="app-card">
-                    <h4>账本本位币</h4>
-                    <div class="field" style="margin-top:8px"><span class="mock-input wide">CNY - 人民币<i>⌄</i></span></div>
-                    <p class="mock-note">决定账本资产、报表与投资汇总的统一折算口径。</p>
-                  </section>
-                  <section class="app-card">
-                    <h4>默认显示币种</h4>
-                    <div class="field" style="margin-top:8px"><span class="mock-input wide">CNY - 人民币<i>⌄</i></span></div>
-                    <p class="mock-note">新建账户或筛选界面时默认选中的展示币种。</p>
-                  </section>
-                </div>
-                <section class="app-card">
-                  <div class="card-head"><h4>历史汇率同步</h4><span class="mock-btn">立即同步历史汇率</span></div>
-                  <p class="mock-note">拉取港币（HKD）、美元（USD）等外币历史日度中间价，确保历史净资产与跨币种投资走势折算准确。</p>
-                </section>
-                </div>
-                <div class="carousel-slide" data-caption="4 / 8 · 数据 → 备份与恢复：手动备份、自动备份、保留份数清理与从备份恢复" aria-hidden="true">
-                <div class="subtabs"><span>通用</span><span>分类</span><span>币种</span><span class="active">数据</span><span>定时</span><span>功能</span><span>关于</span></div>
-                <div class="chips"><span class="chip active">备份与恢复</span><span class="chip">数据存储位置</span><span class="chip">加密</span><span class="chip">多端同步</span><span class="chip">数据修复</span></div>
-                <section class="app-card">
-                  <div class="card-head"><h4>备份与恢复</h4><span class="mock-btn">立即备份</span></div>
-                  <div class="setting-row"><span>本地备份目录（保留上限：20 份）</span><span class="mock-btn ghost">选择备份目录</span></div>
-                  <div class="setting-row" style="border-bottom:none"><span>退出时或定时自动备份</span><span class="switch on"></span></div>
-                </section>
-                <section class="app-card">
-                  <h4>本地备份列表</h4>
-                  <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>文件名</th><th>来源</th><th>来源设备</th><th>加密</th><th>操作</th></tr></thead><tbody>
-                    <tr><td>ledger-2026-12-15-auto.bak</td><td>自动</td><td>MacBook-Pro</td><td>🔒</td><td>恢复 定位</td></tr>
-                    <tr><td>ledger-2026-12-10-manual.bak</td><td>手动</td><td>MacBook-Pro</td><td>🔒</td><td>恢复 定位</td></tr>
-                  </tbody></table></div>
-                </section>
-                </div>
-                <div class="carousel-slide" data-caption="5 / 8 · 数据 → 存储位置与加密：自定义本地目录，启用口令加密与 Touch ID 解锁" aria-hidden="true">
-                <div class="subtabs"><span>通用</span><span>分类</span><span>币种</span><span class="active">数据</span><span>定时</span><span>功能</span><span>关于</span></div>
-                <div class="chips"><span class="chip">备份与恢复</span><span class="chip active">数据存储位置</span><span class="chip active">加密</span><span class="chip">多端同步</span><span class="chip">数据修复</span></div>
-                <section class="app-card">
-                  <div class="card-head"><h4>数据存储位置</h4><span class="mock-btn ghost">更换数据位置</span></div>
-                  <p class="mock-note">当前生效目录：<code>~/Library/Application Support/com.asiazhang.ledger</code></p>
-                </section>
-                <section class="app-card">
-                  <div class="card-head"><h4>整库加密</h4><span class="badge">已加密保护</span></div>
-                  <div class="mock-alert ok" style="margin:8px 0"><span>数据库与同步包已启用主口令加密（SQLCipher），未授权进程无法读取明细。</span></div>
-                  <div class="setting-row"><span>记住主口令（存入系统钥匙串 / macOS Touch ID 解锁）</span><span class="switch on"></span></div>
-                  <div class="pension-actions" style="margin-top:10px"><span class="mock-btn ghost">修改口令</span><span class="mock-btn ghost">关闭加密</span></div>
-                </section>
-                </div>
-                <div class="carousel-slide" data-caption="6 / 8 · 数据 → 多端同步与修复：配置自备 S3 测试连接并同步，一键校验修复余额缓存" aria-hidden="true">
-                <div class="subtabs"><span>通用</span><span>分类</span><span>币种</span><span class="active">数据</span><span>定时</span><span>功能</span><span>关于</span></div>
-                <div class="chips"><span class="chip">备份与恢复</span><span class="chip">数据存储位置</span><span class="chip">加密</span><span class="chip active">多端同步</span><span class="chip active">数据修复</span></div>
-                <section class="app-card">
-                  <div class="card-head"><h4>多端同步（自备 S3 对象存储）</h4><span class="mock-btn">立即同步</span></div>
-                  <div class="form-grid" style="margin-top:8px">
-                    <span class="field"><label>厂商预设</label><span class="mock-input">Cloudflare R2<i>⌄</i></span></span>
-                    <span class="field"><label>Bucket / Prefix</label><span class="mock-input">my-ledger / prod</span></span>
-                    <span class="mock-btn ghost">测试连接</span>
-                    <span class="mock-btn ghost">发布全量检查点</span>
+                <div class="carousel-slide" data-caption="2 / 8 · 币种与汇率：区分账本级本位币基准与本机展示币种，手动同步欧洲央行参考汇率" aria-hidden="true">
+                  <div class="settings-split">
+                    <aside class="settings-rail">
+                      <div class="settings-rail-group"><span class="settings-rail-label">偏好</span><span class="settings-rail-item">外观与偏好</span><span class="settings-rail-item active">币种与汇率</span><span class="settings-rail-item">功能与自动化</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">参考数据</span><span class="settings-rail-item">分类管理</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">数据与安全</span><span class="settings-rail-item">备份</span><span class="settings-rail-item">同步</span><span class="settings-rail-item">加密</span><span class="settings-rail-item">存储位置</span><span class="settings-rail-item">数据修复</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">系统</span><span class="settings-rail-item">AI 工具</span><span class="settings-rail-item">关于与诊断</span></div>
+                    </aside>
+                    <div class="settings-pane">
+                      <div class="two-col-cards">
+                        <section class="app-card">
+                          <div class="card-head"><h4>本位币基准</h4><span class="scope-chip">账本级 · 随同步一致</span></div>
+                          <div class="field" style="margin-top:8px"><span class="mock-input wide">CNY - 人民币<i>⌄</i></span></div>
+                          <p class="mock-note">决定账本资产、报表与投资汇总折算基准，修改后随同步在所有设备生效。</p>
+                        </section>
+                        <section class="app-card">
+                          <div class="card-head"><h4>展示币种</h4><span class="scope-chip">本机</span></div>
+                          <div class="field" style="margin-top:8px"><span class="mock-input wide">CNY - 人民币<i>⌄</i></span></div>
+                          <p class="mock-note">仅本机生效：新表单币种预选与金额符号提示，不参与账本折算。</p>
+                        </section>
+                      </div>
+                      <section class="app-card">
+                        <div class="card-head"><h4>同步汇率</h4><span class="mock-btn">立即同步</span></div>
+                        <p class="mock-note">数据来源：欧洲央行（ecb.europa.eu）。每日自动同步当期与历史参考汇率，也可随时手动触发。</p>
+                      </section>
+                    </div>
                   </div>
-                </section>
-                <section class="app-card">
-                  <div class="card-head"><h4>账户余额缓存审计与修复</h4><span class="mock-btn ghost">校验并修复</span></div>
-                  <p class="mock-note">逐账户比对缓存余额与全部原始流水重算结果，存在漂移时一键原子对齐。</p>
-                </section>
                 </div>
-                <div class="carousel-slide" data-caption="7 / 8 · 定时与功能：本机自动执行开关整行可点切换，按需隐藏 12 项暂不使用的入口" aria-hidden="true">
-                <div class="subtabs"><span>通用</span><span>分类</span><span>币种</span><span>数据</span><span class="active">定时</span><span class="active">功能</span><span>关于</span></div>
-                <section class="app-card">
-                  <div class="card-head"><h4>自动执行</h4></div>
-                  <div class="setting-row" style="padding:6px 0"><span class="switch-row"><span class="switch on"></span>开启后自动落账到期期次</span><span class="mock-note" style="margin:0">整行点击也可切换</span></div>
-                  <p class="mock-note">开启后，应用运行期间每 10 分钟检查一次，把已到期的待执行期次自动落账，交易日期忠实取期次计划日期；失败期次保持手动重试，暂停或取消的计划不会被碰。自动执行只应在一台机器开启。</p>
-                  <p class="mock-note">开关属本机设备偏好：不随备份或恢复迁移，换新机器或恢复备份后保持默认关闭。</p>
-                </section>
-                <section class="app-card">
-                  <h4>功能入口开关（仅隐藏界面入口，已存数据完整保留）</h4>
-                  <div class="toggle-grid" style="margin-top:8px">
-                    <div class="setting-row"><span>预算</span><span class="switch on"></span></div>
-                    <div class="setting-row"><span>报表</span><span class="switch on"></span></div>
-                    <div class="setting-row"><span>定时计划</span><span class="switch on"></span></div>
-                    <div class="setting-row"><span>商户</span><span class="switch on"></span></div>
-                    <div class="setting-row"><span>投资</span><span class="switch on"></span></div>
-                    <div class="setting-row"><span>物品</span><span class="switch on"></span></div>
-                    <div class="setting-row"><span>保单</span><span class="switch on"></span></div>
-                    <div class="setting-row"><span>实物资产</span><span class="switch on"></span></div>
-                    <div class="setting-row"><span>保险公司</span><span class="switch on"></span></div>
-                    <div class="setting-row"><span>养老</span><span class="switch on"></span></div>
-                    <div class="setting-row"><span>储蓄目标</span><span class="switch on"></span></div>
-                    <div class="setting-row"><span>贷款</span><span class="switch on"></span></div>
+                <div class="carousel-slide" data-caption="3 / 8 · 功能与自动化：合并 12 项功能开关与本机定时计划自动执行开关" aria-hidden="true">
+                  <div class="settings-split">
+                    <aside class="settings-rail">
+                      <div class="settings-rail-group"><span class="settings-rail-label">偏好</span><span class="settings-rail-item">外观与偏好</span><span class="settings-rail-item">币种与汇率</span><span class="settings-rail-item active">功能与自动化</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">参考数据</span><span class="settings-rail-item">分类管理</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">数据与安全</span><span class="settings-rail-item">备份</span><span class="settings-rail-item">同步</span><span class="settings-rail-item">加密</span><span class="settings-rail-item">存储位置</span><span class="settings-rail-item">数据修复</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">系统</span><span class="settings-rail-item">AI 工具</span><span class="settings-rail-item">关于与诊断</span></div>
+                    </aside>
+                    <div class="settings-pane">
+                      <section class="app-card">
+                        <div class="card-head"><h4>自动执行</h4><span class="scope-chip">本机</span></div>
+                        <div class="setting-row" style="padding:6px 0"><span class="switch-row"><span class="switch on"></span>开启后自动落账到期期次</span><span class="mock-note" style="margin:0">每 10 分钟检查</span></div>
+                        <p class="mock-note">开关属本机设备偏好：不随备份或恢复迁移，自动执行只应在一台机器开启；失败期次保持手动重试。</p>
+                      </section>
+                      <section class="app-card">
+                        <h4>功能开关（关闭只隐藏入口，已存数据完整保留）</h4>
+                        <div class="toggle-grid" style="margin-top:8px">
+                          <div class="setting-row"><span>预算</span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>报表</span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>定时计划</span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>商户</span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>投资</span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>物品</span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>保单</span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>实物资产</span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>保险公司</span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>养老</span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>储蓄目标</span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>贷款</span><span class="switch on"></span></div>
+                        </div>
+                      </section>
+                    </div>
                   </div>
-                </section>
                 </div>
-                <div class="carousel-slide" data-caption="8 / 8 · 关于：查看版本、构建平台与开源许可，一键复制诊断信息" aria-hidden="true">
-                <div class="subtabs"><span>通用</span><span>分类</span><span>币种</span><span>数据</span><span>定时</span><span>功能</span><span class="active">关于</span></div>
-                <section class="app-card">
-                  <h4>开源记账 OpenLedger</h4>
-                  <p class="mock-note" style="margin:6px 0 12px">本地优先的个人多币种记账、资产与长期规划软件，全部账本数据归你个人完全掌控。</p>
-                  <table class="desc-list">
-                    <tr><th>应用名称</th><td>开源记账</td></tr>
-                    <tr><th>版本号</th><td>0.12.0</td></tr>
-                    <tr><th>Git 版本</th><td>main</td></tr>
-                    <tr><th>运行平台</th><td>macOS (aarch64) / Windows / Linux / Android</td></tr>
-                    <tr><th>许可证</th><td>MIT</td></tr>
-                  </table>
-                  <div class="pension-actions" style="justify-content:flex-start;margin-top:12px">
-                    <span class="mock-btn ghost">复制版本信息</span>
-                    <span class="mock-btn ghost">项目主页</span>
-                    <span class="mock-btn ghost">问题反馈</span>
+                <div class="carousel-slide" data-caption="4 / 8 · 分类管理：区分支出／收入，支持拼音搜索、二级分类与同层排序" aria-hidden="true">
+                  <div class="settings-split">
+                    <aside class="settings-rail">
+                      <div class="settings-rail-group"><span class="settings-rail-label">偏好</span><span class="settings-rail-item">外观与偏好</span><span class="settings-rail-item">币种与汇率</span><span class="settings-rail-item">功能与自动化</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">参考数据</span><span class="settings-rail-item active">分类管理</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">数据与安全</span><span class="settings-rail-item">备份</span><span class="settings-rail-item">同步</span><span class="settings-rail-item">加密</span><span class="settings-rail-item">存储位置</span><span class="settings-rail-item">数据修复</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">系统</span><span class="settings-rail-item">AI 工具</span><span class="settings-rail-item">关于与诊断</span></div>
+                    </aside>
+                    <div class="settings-pane">
+                      <div class="chips"><span class="chip active">支出</span><span class="chip">收入</span><span class="mock-input" style="margin-left:auto;font-size:11.5px;padding:3px 10px">搜索分类（名称/拼音）</span></div>
+                      <section class="app-card">
+                        <h4>分类列表</h4>
+                        <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>一级分类</th><th>子分类</th><th>操作</th></tr></thead><tbody>
+                          <tr><td>餐饮</td><td>早餐、食材、聚餐、饮品</td><td>编辑 上移 下移</td></tr>
+                          <tr><td>居家</td><td>水电燃气、物业、日用百货</td><td>编辑 上移 下移</td></tr>
+                          <tr><td>交通</td><td>地铁公交、打车、油费保养</td><td>编辑 上移 下移</td></tr>
+                          <tr><td>医疗</td><td>挂号、购药</td><td>编辑 上移 下移</td></tr>
+                        </tbody></table></div>
+                        <p class="mock-note">仅支持同层级排序、不可嵌套：桌面端可拖拽同层分类排序，移动端使用上移 / 下移按钮。</p>
+                      </section>
+                    </div>
                   </div>
-                </section>
+                </div>
+                <div class="carousel-slide" data-caption="5 / 8 · 备份与存储位置：手动/自动/更新前备份、恢复预检预览与账本目录搬迁" aria-hidden="true">
+                  <div class="settings-split">
+                    <aside class="settings-rail">
+                      <div class="settings-rail-group"><span class="settings-rail-label">偏好</span><span class="settings-rail-item">外观与偏好</span><span class="settings-rail-item">币种与汇率</span><span class="settings-rail-item">功能与自动化</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">参考数据</span><span class="settings-rail-item">分类管理</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">数据与安全</span><span class="settings-rail-item active">备份</span><span class="settings-rail-item">同步</span><span class="settings-rail-item">加密</span><span class="settings-rail-item">存储位置</span><span class="settings-rail-item">数据修复</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">系统</span><span class="settings-rail-item">AI 工具</span><span class="settings-rail-item">关于与诊断</span></div>
+                    </aside>
+                    <div class="settings-pane">
+                      <section class="app-card">
+                        <div class="card-head"><h4>备份与恢复</h4><span class="mock-btn">一键备份</span></div>
+                        <div class="table-scroll" style="margin-top:8px"><table class="mock-table"><thead><tr><th>文件名</th><th>来源</th><th>设备</th><th>加密</th><th>操作</th></tr></thead><tbody>
+                          <tr><td>ledger-2026-12-29-auto.bak</td><td>自动</td><td>MacBook-Pro</td><td>🔒</td><td>访达显示</td></tr>
+                          <tr><td>ledger-2026-12-29-manual.bak</td><td>手动</td><td>MacBook-Pro</td><td>🔒</td><td>访达显示</td></tr>
+                        </tbody></table></div>
+                        <p class="mock-note">恢复前展示备份时间、结构版本、来源设备与大小预检，并自动创建安全副本。</p>
+                      </section>
+                      <section class="app-card">
+                        <div class="card-head"><h4>数据存储位置</h4><span class="mock-btn ghost">更改…</span></div>
+                        <p class="mock-note">当前生效位置：<code>~/Library/Application Support/com.zhangheng.ledger</code></p>
+                      </section>
+                    </div>
+                  </div>
+                </div>
+                <div class="carousel-slide" data-caption="6 / 8 · 加密与数据修复：4 档口令强度、跨平台生物识别自动解锁与余额缓存审计修复" aria-hidden="true">
+                  <div class="settings-split">
+                    <aside class="settings-rail">
+                      <div class="settings-rail-group"><span class="settings-rail-label">偏好</span><span class="settings-rail-item">外观与偏好</span><span class="settings-rail-item">币种与汇率</span><span class="settings-rail-item">功能与自动化</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">参考数据</span><span class="settings-rail-item">分类管理</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">数据与安全</span><span class="settings-rail-item">备份</span><span class="settings-rail-item">同步</span><span class="settings-rail-item active">加密</span><span class="settings-rail-item">存储位置</span><span class="settings-rail-item">数据修复</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">系统</span><span class="settings-rail-item">AI 工具</span><span class="settings-rail-item">关于与诊断</span></div>
+                    </aside>
+                    <div class="settings-pane">
+                      <section class="app-card">
+                        <div class="card-head"><h4>整库加密</h4><span class="badge">已开启加密</span></div>
+                        <div class="mock-alert ok" style="margin:8px 0"><span>当前账本库为加密库（SQLCipher），支持 4 档强度检测 <span class="strength-bar"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span> 与忘记口令重置确认。</span></div>
+                        <div class="setting-row"><span>自动解锁（存入安全存储，经生物识别自动解锁 · macOS / Android）</span><span class="switch on"></span></div>
+                        <div class="pension-actions" style="margin-top:8px;justify-content:flex-start"><span class="mock-btn ghost">修改主口令</span><span class="mock-btn ghost">关闭加密</span></div>
+                      </section>
+                      <section class="app-card">
+                        <div class="card-head"><h4>账户余额缓存</h4><span class="mock-btn ghost">一键修复</span></div>
+                        <p class="mock-note">逐户比对持久化缓存与实时重算结果，存在漂移时原子重算回写并返回差异快照。</p>
+                      </section>
+                    </div>
+                  </div>
+                </div>
+                <div class="carousel-slide" data-caption="7 / 8 · 多端同步：单库增量同步（WAL 开启）、强制同步口令端到端加密与检查点引导" aria-hidden="true">
+                  <div class="settings-split">
+                    <aside class="settings-rail">
+                      <div class="settings-rail-group"><span class="settings-rail-label">偏好</span><span class="settings-rail-item">外观与偏好</span><span class="settings-rail-item">币种与汇率</span><span class="settings-rail-item">功能与自动化</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">参考数据</span><span class="settings-rail-item">分类管理</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">数据与安全</span><span class="settings-rail-item">备份</span><span class="settings-rail-item active">同步</span><span class="settings-rail-item">加密</span><span class="settings-rail-item">存储位置</span><span class="settings-rail-item">数据修复</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">系统</span><span class="settings-rail-item">AI 工具</span><span class="settings-rail-item">关于与诊断</span></div>
+                    </aside>
+                    <div class="settings-pane">
+                      <section class="app-card">
+                        <div class="card-head"><h4>多端同步（自备 S3 对象存储）</h4><span class="mock-btn">立即同步</span></div>
+                        <div class="mock-alert info" style="margin:8px 0"><span>单库增量同步（已开启 WAL）：即使本地保持免密打开，同步数据也强制使用同步口令端到端加密。</span></div>
+                        <div class="form-grid">
+                          <span class="field"><label>厂商预设</label><span class="mock-input">Cloudflare R2<i>⌄</i></span></span>
+                          <span class="field"><label>Bucket / Prefix</label><span class="mock-input">my-ledger / prod</span></span>
+                          <span class="field"><label>同步空间</label><span class="mock-input">default</span></span>
+                          <span class="field"><label>同步口令（必填）</label><span class="mock-input">••••••••••••</span></span>
+                        </div>
+                        <div class="pension-actions" style="justify-content:flex-start;margin-top:8px">
+                          <span class="mock-btn ghost">测试连接</span>
+                          <span class="mock-btn ghost">发布检查点到通道</span>
+                          <span class="mock-btn ghost">从通道引导本端…</span>
+                        </div>
+                      </section>
+                    </div>
+                  </div>
+                </div>
+                <div class="carousel-slide" data-caption="8 / 8 · AI 工具与关于诊断：探测 5 款本地 CLI 工具并展示 v0.20.0、Git 版本与后台静默更新" aria-hidden="true">
+                  <div class="settings-split">
+                    <aside class="settings-rail">
+                      <div class="settings-rail-group"><span class="settings-rail-label">偏好</span><span class="settings-rail-item">外观与偏好</span><span class="settings-rail-item">币种与汇率</span><span class="settings-rail-item">功能与自动化</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">参考数据</span><span class="settings-rail-item">分类管理</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">数据与安全</span><span class="settings-rail-item">备份</span><span class="settings-rail-item">同步</span><span class="settings-rail-item">加密</span><span class="settings-rail-item">存储位置</span><span class="settings-rail-item">数据修复</span></div>
+                      <div class="settings-rail-group"><span class="settings-rail-label">系统</span><span class="settings-rail-item active">AI 工具</span><span class="settings-rail-item active">关于与诊断</span></div>
+                    </aside>
+                    <div class="settings-pane">
+                      <section class="app-card">
+                        <div class="card-head"><h4>AI 工具</h4><span class="mock-btn ghost">重新探测</span></div>
+                        <div class="toggle-grid" style="margin-top:6px">
+                          <div class="setting-row"><span>Claude Code <small style="color:var(--up)">已就绪</small></span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>Codex <small style="color:var(--up)">已就绪</small></span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>Antigravity (agy) <small style="color:var(--up)">已就绪</small></span><span class="switch on"></span></div>
+                          <div class="setting-row"><span>Pi / DSH <small style="color:var(--muted)">未安装 · 不可启用</small></span><span class="switch"></span></div>
+                        </div>
+                      </section>
+                      <section class="app-card">
+                        <div class="card-head"><h4>关于与更新 · v0.20.0</h4><span class="mock-btn ghost">检查更新</span></div>
+                        <table class="desc-list" style="margin-top:6px">
+                          <tr><th>版本号 / Git</th><td>0.20.0 · <code>c3a4a9e9</code></td></tr>
+                          <tr><th>应用更新</th><td>后台静默下载 · 就绪一键升级 · 退出自动安装</td></tr>
+                          <tr><th>运行平台</th><td>macOS / Windows / Linux / Android</td></tr>
+                        </table>
+                      </section>
+                    </div>
+                  </div>
                 </div>
               </div>
               <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
@@ -250,25 +315,25 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 8 · 通用：深浅主题、界面语言、日志目录与 v0.12.0 应用内验签更新</span>
+          <span class="carousel-caption" data-slide-caption>1 / 8 · 外观与偏好：左侧分组侧栏消除双层页签，内置 9 套单轴扁平界面主题与多语言</span>
           <div class="carousel-controls">
-            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：通用" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：分类" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：币种" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 4 张：数据·备份恢复" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 5 张：数据·位置加密" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 6 张：数据·同步修复" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 7 张：定时与功能开关" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 8 张：关于" aria-current="false"></button></div>
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：外观与主题" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：币种与汇率" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 3 张：功能与自动化" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 4 张：分类管理" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 5 张：备份与位置" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 6 张：加密与修复" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 7 张：多端同步" aria-current="false"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 8 张：AI 与关于" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
           </div>
         </div>
-        <figcaption>8 张幻灯片完整覆盖设置的全部 7 个页签与数据管理子功能。</figcaption>
+        <figcaption>8 张幻灯片完整覆盖重构后的四组侧栏设置、9 套主题、单库加密同步、AI 工具配置与后台静默更新。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li><strong>本地备份与恢复</strong>：一键备份账本与同步元数据，支持自动清理旧备份与跨设备识别归属。</li>
-              <li><strong>整库加密</strong>：为主库启用口令加密，密钥由系统钥匙串托管（macOS 支持 Touch ID），支持忘记重置。</li>
-              <li><strong>自备 S3 多端同步</strong>：填写自有存储桶即可同步，支持同步包加密与新设备一键快速加入。</li>
-              <li><strong>设备级自动执行开关</strong>：本机运行期每 10 分钟自动落账到期期次，整行可点切换；开关不随备份迁移，保存失败自动回滚原状态。</li>
-              <li><strong>按需精简入口</strong>：可随时隐藏预算、报表、投资、储蓄目标、养老、物品、保单、贷款等 12 项功能入口，不删数据。</li>
+              <li><strong>分组侧栏与 9 套主题</strong>：消除双层水平页签，明确标注「本机」与「账本级 · 随同步一致」作用域，并提供默认、浅色、深色、Zinc、Midnight、Claude、Ghostty、Nikus 与纯黑主题。</li>
+              <li><strong>本地备份与恢复预检</strong>：一键备份账本并按设备分桶清理，恢复前展示结构版本与来源设备预览并自动保存安全副本。</li>
+              <li><strong>整库加密与生物识别解锁</strong>：启用 SQLCipher 主口令加密（4 档强度指示），密钥托管于系统安全存储并支持 macOS / Android 生物识别自动解锁。</li>
+              <li><strong>单库 S3 增量同步</strong>：开启 WAL 单库运行并强制同步口令端到端加密（本地可保持免密打开），支持厂商预设、先测后存与检查点引导新端加入。</li>
+              <li><strong>AI 工具与后台静默更新</strong>：自动探测本地 CLI 工具并支持模型白名单（未安装禁止启用）；桌面端后台静默下载更新、就绪通知一键升级与退出自动安装。</li>
         </ul>
       </section>
 

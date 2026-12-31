@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>AI 记账 · 开源记账 OpenLedger</title>
-    <meta name="description" content="复制入口提示词给任意 AI 编程助手，通过本机受保护接口自动记账、批量导入并对账。" />
+    <meta name="description" content="应用内本地 AI 工具对话工作台，支持 Claude Code、Codex、Pi、DSH 与 Antigravity（agy），多会话对账、导入账单与写入审批。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,14 +46,14 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>AI 记账</h1>
-        <p>复制入口提示词给任意 AI 编程助手，通过本机受保护接口自动记账、批量导入并对账。</p>
+        <p>内置本地 AI 工具对话工作台，直连已安装的 CLI 助手完成对账、分析与账单导入；写入操作经会话临时令牌鉴权与审批门控保护。</p>
       </div>
 
-      <figure class="preview feature-preview">
+      <figure class="preview feature-preview" data-carousel tabindex="0">
         <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
-                  <span class="app-logo" aria-hidden="true">📒</span>
+                  <img class="app-logo" src="../icon.png" alt="" width="18" height="18" />
                   <span class="app-brand-name">开源记账</span>
                   <span class="app-eye" title="金额隐私模式"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M255.66 112c-77.94 0-157.89 45.11-220.83 135.33a16 16 0 0 0-.27 17.77C82.92 340.8 161.8 400 255.66 400c92.84 0 173.34-59.38 221.79-135.25a16.14 16.14 0 0 0 0-17.47C428.89 172.28 347.8 112 255.66 112z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><circle cx="256" cy="256" r="80" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"/></svg></span>
                 </div>
@@ -77,43 +77,134 @@
               </aside>
           <div class="app-main feature-main">
             <div class="carousel-head">
-              <h2 class="app-title">AI</h2>
+              <h2 class="app-title">AI 助手</h2>
+              <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
+                <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">对话工作台</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">写入审批与 API 状态</button>
+              </div>
             </div>
             <div class="carousel-viewport">
+              <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="AI 记账页：一键复制含本机端口与动态令牌的入口提示词给 AI 助手" aria-hidden="false">
-                <section class="app-card">
-                  <div class="card-head"><h4>AI 提示词</h4><span class="mock-btn">复制</span></div>
-                  <p class="mock-note" style="margin:6px 0 12px">将以下提示词复制给 AI 编程助手（如 Cursor、Claude Code），它会据此通过本地 HTTP API 读取或写入账本数据；使用期间需保持开源记账软件运行。</p>
-                  <pre class="mock-pre"># Ledger API 入口提示词
-
-你正在协助用户在本地开源记账软件 **OpenLedger** 中读写账本数据。
-软件已在本地 http://127.0.0.1:9527 启动 HTTP API（仅监听本机回环地址，启动时随机生成高熵 Bearer 访问令牌；每条请求须携带 Authorization: Bearer &lt;令牌&gt;）。
-
-本接口并行支持两种会话任务：
-1. **AI 记账（日常增量录入）**：将支付宝 / 微信 / 京东 / 淘宝账单截图或文本解析后增量写入交易，自动匹配账户、分类、商户与商品明细。
-2. **数据迁移（历史账单导入）**：将第三方记账软件导出的 CSV/Excel 历史账单全量批量导入，导入后自动读回账户余额与分类总额完成核对。
-
-请先请求 GET /api/v1/contract 获取完整字段契约、账户与分类字典；涉及股票／基金交易时再按需加载投资契约；写入内置幂等去重，可放心重试。</pre>
-                </section>
+                <div class="carousel-slide" data-caption="1 / 2 · 对话工作台：左侧会话栏持久化本地转录，支持 5 种本地 AI 工具、模型选择、思考等级与账单附件" aria-hidden="false">
+                  <div class="ai-workbench">
+                    <aside class="ai-rail">
+                      <div class="ai-rail-head"><span>会话</span><span class="mock-btn" style="padding:2px 8px;font-size:11px">新建</span></div>
+                      <span class="mock-input" style="font-size:11px;padding:4px 8px">搜索会话…</span>
+                      <div class="ai-session-item active">
+                        <strong>12月账单核对与导入</strong>
+                        <small>Claude Code · 已完成</small>
+                      </div>
+                      <div class="ai-session-item">
+                        <strong>本月支出分类分析</strong>
+                        <small>Codex · 2 天前</small>
+                      </div>
+                      <div class="ai-session-item">
+                        <strong>查询最近 10 笔交易</strong>
+                        <small>Antigravity · 12-26</small>
+                      </div>
+                    </aside>
+                    <div class="ai-main-pane">
+                      <div class="ai-topbar">
+                        <div class="ai-topbar-group">
+                          <span class="ai-pill accent">Claude Code ⌄</span>
+                          <span class="ai-pill">默认模型 ⌄</span>
+                          <span class="ai-pill">思考：中 ⌄</span>
+                          <span class="ai-pill">本会话自动允许</span>
+                        </div>
+                        <div class="ai-topbar-group">
+                          <span class="ai-pill ok">本地 API · 运行中</span>
+                          <span class="ai-pill">AI 设置</span>
+                        </div>
+                      </div>
+                      <div class="ai-stream">
+                        <div class="ai-msg user">帮我核对并导入这份支付宝 12 月账单 CSV，跳过已经记过的流水。</div>
+                        <div class="ai-msg assistant">
+                          <div class="ai-tool-trace">
+                            <span class="ai-tool-chip">已思考</span>
+                            <span class="ai-tool-chip">读取了 2 个文件</span>
+                            <span class="ai-tool-chip">调用了 3 个工具</span>
+                          </div>
+                          已读取 <code>alipay_202612.csv</code>（共 42 条）并按「第三方账单来源知识库」匹配字段：
+                          <br />• 命中既有重复流水 <strong>38 笔</strong>（已幂等跳过）
+                          <br />• 新增待录入 <strong>4 笔</strong>，合计净支出 <strong>¥318.60</strong>
+                          <br />• 已回读相关账户余额，与账单尾号核对一致。
+                        </div>
+                      </div>
+                      <div class="ai-composer">
+                        <div class="ai-composer-input">输入消息，让助手查询账本、分析或导入账单…</div>
+                        <div class="ai-composer-bar">
+                          <span class="ai-topbar-group">
+                            <span class="ai-pill">📎 选择文件（CSV / Excel / PDF / 图片）</span>
+                            <span>已使用 18% · 36k / 200k tokens</span>
+                          </span>
+                          <span class="mock-btn" style="padding:3px 10px;font-size:11.5px">发送</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="carousel-slide" data-caption="2 / 2 · 写入审批与 API 状态：可切换「确认写入」逐条审批，本地 API 仅限会话临时令牌并保留只读诊断" aria-hidden="true">
+                  <div class="two-col-cards">
+                    <section class="ai-approval-card">
+                      <div class="card-head">
+                        <h4>写入审批请求</h4>
+                        <span class="badge">剩余 48 秒</span>
+                      </div>
+                      <div class="ai-approval-meta">
+                        <div><small>方法 / 路径</small><b>POST /api/v1/transactions</b></div>
+                        <div><small>目标账本</small><b>默认账本</b></div>
+                        <div><small>操作摘要</small><b>新增支出 ¥68.00 · 餐饮</b></div>
+                        <div><small>关键参数</small><b>工资卡 · 2026-12-28 · 午饭</b></div>
+                      </div>
+                      <div class="pension-actions" style="justify-content:flex-start;margin-top:8px">
+                        <span class="mock-btn">允许</span>
+                        <span class="mock-btn ghost">拒绝</span>
+                        <span class="mock-btn ghost">本会话自动允许写入</span>
+                      </div>
+                    </section>
+                    <section class="app-card">
+                      <div class="card-head">
+                        <h4>本地 API 状态</h4>
+                        <span class="ai-pill ok">运行中</span>
+                      </div>
+                      <table class="desc-list" style="margin-top:8px">
+                        <tr><th>地址</th><td><code>http://127.0.0.1:9527</code></td></tr>
+                        <tr><th>状态</th><td>运行中（只读诊断）</td></tr>
+                        <tr><th>鉴权方式</th><td>应用内会话临时令牌</td></tr>
+                      </table>
+                      <p class="mock-note" style="margin-top:8px">外部接入通道已退役：接口仅接受应用内 AI 工具子进程注入的临时令牌（绑定当前会话与账本指纹），诊断面板不展示任何令牌或提示词。</p>
+                      <div style="margin-top:8px"><span class="mock-btn ghost">复制诊断信息</span></div>
+                    </section>
+                  </div>
+                  <div class="mock-alert info">
+                    <span>内置第三方账单来源知识库（覆盖支付宝、微信、京东等 12 篇规范文档），按模块加载 <code>/api/v1/knowledge</code>，导入更准确。</span>
+                  </div>
                 </div>
               </div>
+              <button class="carousel-arrow next" type="button" data-slide-next aria-label="下一张界面">›</button>
             </div>
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>AI 记账页：一键复制含本机端口与动态令牌的入口提示词给 AI 助手</span>
+          <span class="carousel-caption" data-slide-caption>1 / 2 · 对话工作台：左侧会话栏持久化本地转录，支持 5 种本地 AI 工具、模型选择、思考等级与账单附件</span>
+          <div class="carousel-controls">
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：对话工作台" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：写入审批与 API 状态" aria-current="false"></button></div>
+            <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
+            <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
+          </div>
         </div>
-        <figcaption>开启内置本地服务后，一键复制提示词即可让 AI 助手帮你记账或迁移历史账单。</figcaption>
+        <figcaption>在应用内直接调用本机已安装的 AI 工具完成记账、对账与历史账单迁移，全程仅本机回环通信。</figcaption>
       </figure>
 
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li><strong>日常与迁移通吃</strong>：把自然语言流水或支付宝、微信导出文件交给 AI 即可入账。</li>
-              <li><strong>仅本机访问</strong>：本地服务只监听 127.0.0.1:9527，每次启动自动生成随机令牌保护。</li>
-              <li><strong>自动去重与对账</strong>：重复提交同一笔账单不会重复记账，迁移后可自动读回核对。</li>
-              <li><strong>按需获取规则</strong>：日常收支上手即用，股票基金与多方拼付等进阶规则按需加载。</li>
+              <li><strong>多工具工作台</strong>：自动探测并接入 Codex、Pi、Claude Code、DSH 与 Antigravity（agy），支持切换模型、思考等级与上下文用量提示。</li>
+              <li><strong>本地转录与续聊恢复</strong>：对话历史持久化于本机，点击会话即刻只读加载；原工具上下文失效时支持携带摘要开新会话继续。</li>
+              <li><strong>会话临时令牌与写入审批</strong>：外部接入通道已退役，仅向应用内子进程注入绑定会话与账本的临时令牌；可选「确认写入」逐条审批或本会话自动允许。</li>
+              <li><strong>账单知识库与自动去重</strong>：内置 12 篇第三方账单来源文档，支持 CSV / Excel / PDF / 图片附件导入、幂等去重与余额核对；退出应用时自动终止活跃会话。</li>
         </ul>
       </section>
 

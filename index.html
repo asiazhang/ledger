@@ -74,7 +74,7 @@
             <ul class="hero-meta">
               <li>桌面 macOS / Windows / Linux</li>
               <li>Android 手机</li>
-              <li>MIT 开源许可证 · v0.12.0</li>
+              <li>MIT 开源许可证 · v0.20.0</li>
             </ul>
           </div>
 
@@ -82,7 +82,7 @@
             <div class="app-window">
               <aside class="app-side">
                 <div class="app-brand">
-                  <span class="app-logo" aria-hidden="true">📒</span>
+                  <img class="app-logo" src="./icon.png" alt="" width="18" height="18" />
                   <span class="app-brand-name">开源记账</span>
                   <span class="app-eye" title="金额隐私模式"><svg class="app-icon" viewBox="0 0 512 512" aria-hidden="true"><path d="M255.66 112c-77.94 0-157.89 45.11-220.83 135.33a16 16 0 0 0-.27 17.77C82.92 340.8 161.8 400 255.66 400c92.84 0 173.34-59.38 221.79-135.25a16.14 16.14 0 0 0 0-17.47C428.89 172.28 347.8 112 255.66 112z" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="32"/><circle cx="256" cy="256" r="80" fill="none" stroke="currentColor" stroke-miterlimit="10" stroke-width="32"/></svg></span>
                 </div>
@@ -177,17 +177,17 @@
             <article class="card">
               <div class="card-icon" aria-hidden="true">🛡️</div>
               <h3>加密与隐私</h3>
-              <p>支持整库加密与 Touch ID 自动解锁，可一键隐藏全应用金额。</p>
+              <p>支持整库加密与生物识别自动解锁（macOS / Android），可一键隐藏金额。</p>
             </article>
             <article class="card">
               <div class="card-icon" aria-hidden="true">☁️</div>
               <h3>自备 S3 同步</h3>
-              <p>打开即同步、记完自动上传，同步包可选加密，换新机快速加入。</p>
+              <p>单库增量同步、强制端到端加密口令，打开即同步，换新机快速加入。</p>
             </article>
             <article class="card">
               <div class="card-icon" aria-hidden="true">📚</div>
-              <h3>多账本多币种</h3>
-              <p>个人、家庭账本各自独立；银行卡、信用卡、投资与负债实时算余额。</p>
+              <h3>多账本与演示账本</h3>
+              <p>个人、家庭账本各自独立；内置随包演示账本，开箱即可浏览全部模块。</p>
             </article>
           </div>
         </div>
@@ -347,8 +347,8 @@
             <div class="card-grid four">
               <a class="card feature-card" href="./features/reports.html"><h3>报表</h3><p>收支桑基图、消费拆解下钻与历史净资产走势。</p><span class="more">查看界面 →</span></a>
               <a class="card feature-card" href="./features/search.html"><h3>搜索</h3><p>按备注、商品、商户或拼音首字母与金额快速检索。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/ai.html"><h3>AI 记账</h3><p>复制提示词给 AI 助手，自动录入账单并去重对账。</p><span class="more">查看界面 →</span></a>
-              <a class="card feature-card" href="./features/settings.html"><h3>设置与同步</h3><p>本地备份、整库加密、S3 同步与按需隐藏功能入口。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/ai.html"><h3>AI 记账</h3><p>内置本地 AI 工具工作台，多会话对账、导入账单与写入审批。</p><span class="more">查看界面 →</span></a>
+              <a class="card feature-card" href="./features/settings.html"><h3>设置与同步</h3><p>分组侧栏设置、9 套主题、整库加密、S3 同步与演示账本。</p><span class="more">查看界面 →</span></a>
             </div>
           </div>
         </div>
@@ -357,27 +357,27 @@
       <section id="download" class="section alt">
         <div class="container">
           <h2>下载与安装</h2>
-          <p class="section-lead">当前版本 <strong>v0.12.0</strong>，桌面版（macOS / Windows / Linux）支持应用内自动检查更新与验签升级。</p>
+          <p class="section-lead">当前版本 <strong>v0.20.0</strong>，桌面端已切换为原生应用，支持后台静默下载、就绪通知一键升级与退出自动安装（旧版 <code>v0.12.0</code> 及以前需手动下载安装一次）。</p>
           <div class="card-grid four">
             <article class="card">
               <h3>macOS</h3>
-              <p>Apple Silicon · <code>.dmg</code></p>
-              <p class="muted">已用 Developer ID 证书签名并经 Apple 公证，拖入「应用程序」即可运行。</p>
+              <p>Apple Silicon · <code>.dmg</code> / <code>.tar.gz</code></p>
+              <p class="muted">配置签名证书时经 Developer ID 签名与 Apple 公证，否则回退 ad-hoc 签名，拖入「应用程序」即可运行。</p>
             </article>
             <article class="card">
               <h3>Windows</h3>
-              <p>x64 · <code>.exe</code>（NSIS 安装器）</p>
+              <p>x64 · <code>.exe</code>（Inno Setup）/ <code>.zip</code></p>
               <p class="muted">安装包暂未签名：SmartScreen 出现提示时请选择「更多信息 → 仍要运行」。</p>
             </article>
             <article class="card">
               <h3>Linux</h3>
-              <p>x64 · <code>.deb</code> 或 <code>.AppImage</code></p>
-              <p class="muted">支持 Debian / Ubuntu <code>.deb</code> 安装及通用 <code>.AppImage</code> 免安装运行。</p>
+              <p>x64 · <code>.AppImage</code> / <code>.deb</code> / <code>.tar.gz</code></p>
+              <p class="muted">通用 <code>.AppImage</code> 支持应用内自更新；亦提供 Debian / Ubuntu <code>.deb</code> 与便携 <code>.tar.gz</code>。</p>
             </article>
             <article class="card">
               <h3>Android</h3>
               <p>arm64 · <code>.apk</code></p>
-              <p class="muted">已用发布密钥签名，覆盖 arm64-v8a 绝大多数机型，可直接安装使用。</p>
+              <p class="muted">已发布 v0.20.0 原生 APK（arm64-v8a，Android 8.0+），沿用原签名支持覆盖升级。</p>
             </article>
           </div>
           <div class="download-actions">
