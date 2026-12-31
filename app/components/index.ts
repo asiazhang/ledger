@@ -9,6 +9,7 @@ export {
   type ScrollableDataTableProps,
 } from "./ScrollableDataTable";
 export { AppPopover, type AppPopoverProps } from "./AppPopover";
+export { AppSwitch, type AppSwitchProps } from "./AppSwitch";
 export { Field, type FieldStatus } from "./Field";
 export { NavIcon, type NavIconTone } from "./NavIcon";
 export { CountNumberInput, MoneyInput, type MoneyInputProps } from "./MoneyInput";
