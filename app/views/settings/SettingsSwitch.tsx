@@ -15,12 +15,18 @@ export function SettingsSwitch(props: {
       accessibilityLabel={props.accessibilityLabel}
       selected={props.checked()}
       disabled={props.disabled?.() ?? false}
-      class={`h-6 w-11 rounded-full p-0.5 flex-row items-center shrink-0 disabled:opacity-45 ${
-        props.checked() ? "bg-primary justify-end" : "bg-muted justify-start"
+      class={`h-6 w-11 rounded-full border p-0.5 flex-row items-center shrink-0 disabled:opacity-45 ${
+        props.checked()
+          ? "border-primary bg-primary justify-end"
+          : "border-muted-foreground/60 bg-muted justify-start"
       }`}
       onPress={() => props.onChange(!props.checked())}
     >
-      <View class="h-5 w-5 rounded-full bg-card shadow-sm" />
+      <View
+        class={`h-[18px] w-[18px] rounded-full ${
+          props.checked() ? "bg-primary-foreground" : "bg-muted-foreground"
+        }`}
+      />
     </Button>
   );
 }
