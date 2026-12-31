@@ -19,7 +19,6 @@ import type {
   DashboardOverview,
   FinancialFreedomOverview,
   Holding,
-  InstrumentListResult,
   MonthlySummary,
   NetWorthTrendReport,
   ReportDateRange,
@@ -50,11 +49,8 @@ export interface DashboardSlot<T> {
   refresh: () => Promise<void>;
 }
 
-const INVESTED_INSTRUMENT_FETCH_LIMIT = 500;
-
 interface PortfolioSnapshot {
   rows: PortfolioRow[];
-  truncated: boolean;
   cumulative: { cents: number; currencyCode: string } | null;
 }
 
@@ -93,7 +89,6 @@ function createEmptySnapshot(bookId: string | null): DashboardSnapshot {
     savings: null,
     portfolio: {
       rows: [],
-      truncated: false,
       cumulative: null,
     },
   };
@@ -148,7 +143,6 @@ function writePortfolioSnapshot(epoch: number, patch: Partial<PortfolioSnapshot>
 interface InternalSlot<T> extends DashboardSlot<T> {
   reset: () => void;
 }
-
 function createSlot<T>(
   task: () => Promise<T>,
   options: {
@@ -200,7 +194,6 @@ export interface PortfolioState {
   rows: () => PortfolioRow[];
   loading: () => boolean;
   error: () => string | null;
-  truncated: () => boolean;
   marketValue: () => StatCardValue;
   unrealizedPnl: () => StatCardValue;
   cumulativePnl: () => StatCardValue;
@@ -216,7 +209,6 @@ function createPortfolioState(initial?: PortfolioSnapshot): InternalPortfolioSta
   const rows = signal<PortfolioRow[]>(initial?.rows ?? []);
   const loading = signal(false);
   const error = signal<string | null>(null);
-  const truncated = signal(initial?.truncated ?? false);
   const cumulativeData = signal<{ cents: number; currencyCode: string } | null>(
     initial?.cumulative ?? null,
   );
@@ -230,25 +222,12 @@ function createPortfolioState(initial?: PortfolioSnapshot): InternalPortfolioSta
     error.set(null);
     try {
       const outcome = await rowsLatest.run(async () => {
-        const [holdings, invested] = await Promise.all([
-          LedgerInvestment.listHoldings() as Promise<Holding[]>,
-          LedgerInvestment.listInstruments({
-            only_invested: true,
-            page_size: INVESTED_INSTRUMENT_FETCH_LIMIT,
-          }) as Promise<InstrumentListResult>,
-        ]);
-        return {
-          rows: toPortfolioRows(holdings),
-          truncated: invested.total > invested.items.length,
-        };
+        const holdings = (await LedgerInvestment.listHoldings()) as Holding[];
+        return toPortfolioRows(holdings);
       });
       if (outcome.stale || epoch !== snapshotEpoch) return;
-      rows.set(outcome.value.rows);
-      truncated.set(outcome.value.truncated);
-      writePortfolioSnapshot(epoch, {
-        rows: outcome.value.rows,
-        truncated: outcome.value.truncated,
-      });
+      rows.set(outcome.value);
+      writePortfolioSnapshot(epoch, { rows: outcome.value });
     } catch (err) {
       if (epoch !== snapshotEpoch) return;
       error.set(normalizeNativeError(err).message);
@@ -289,7 +268,6 @@ function createPortfolioState(initial?: PortfolioSnapshot): InternalPortfolioSta
     rows.set([]);
     loading.set(false);
     error.set(null);
-    truncated.set(false);
     cumulativeData.set(null);
     cumulativeError.set(null);
   }
@@ -298,7 +276,6 @@ function createPortfolioState(initial?: PortfolioSnapshot): InternalPortfolioSta
     rows,
     loading,
     error,
-    truncated,
     marketValue: () => rowStatCardValues(rows()).marketValue,
     unrealizedPnl: () => rowStatCardValues(rows()).unrealizedPnl,
     cumulativePnl: () => ({

@@ -829,3 +829,97 @@ fn perf_trace_sql_event_inherits_command_span() {
         "SQL 事件应归因到 command span，实际: {sql_events:?}"
     );
 }
+
+fn v047_world() -> Connection {
+    let conn = test_support::open_bare();
+
+    seed_account(&conn, "acc-live", "券商账户", "investment", "CNY", 0);
+    seed_account(&conn, "acc-del", "已删账户", "investment", "CNY", 0);
+    conn.execute("UPDATE accounts SET is_deleted=1 WHERE id='acc-del'", [])
+        .unwrap();
+    for i in 1..=200 {
+        let id = format!("inst-{i:03}");
+        let symbol = format!("S{i:03}");
+        let name = format!("标的{i:03}");
+        seed_instrument(&conn, &id, &symbol, &name, "CNY", "sh");
+    }
+    conn.execute_batch(
+        "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<1000)\
+         INSERT INTO transactions (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id) \
+         SELECT printf('tx-lot-%04d', i), 'buy', 1000, 'CNY', 1000, \
+                CASE WHEN i%10=0 THEN 'acc-del' ELSE 'acc-live' END, \
+                '2026-03-01', '2026-03-01T08:00:00Z', '2026-03-01T08:00:00Z', 1, 'test' \
+         FROM seq; \
+         WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<1000)\
+         INSERT INTO security_transactions (transaction_id,instrument_id,action,quantity,price_cents,fee_cents) \
+         SELECT printf('tx-lot-%04d', i), printf('inst-%03d', (i % 200) + 1), 'buy', 10.0, 100, 0 \
+         FROM seq; \
+         WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<1000)\
+         INSERT INTO security_lots (id,account_id,instrument_id,buy_transaction_id,initial_quantity,remaining_quantity,cost_per_unit_cents,currency_code,created_at,updated_at,version,device_id) \
+         SELECT printf('lot-%04d', i), \
+                CASE WHEN i%10=0 THEN 'acc-del' ELSE 'acc-live' END, \
+                printf('inst-%03d', (i % 200) + 1), \
+                printf('tx-lot-%04d', i), \
+                10.0, CASE WHEN i%3=0 THEN 0.0 ELSE 10.0 END, \
+                100, 'CNY', '2026-03-01T08:00:00Z', '2026-03-01T08:00:00Z', 1, 'test' \
+         FROM seq; \
+         ANALYZE;",
+    )
+    .unwrap();
+    conn
+}
+
+#[test]
+fn v047_invested_exists_uses_instrument_active_covering_index() {
+    let conn = v047_world();
+
+    let sql: String = conn
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_security_lots_instrument_active_covering'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or_else(|_| panic!("索引 idx_security_lots_instrument_active_covering 应存在"));
+    assert!(
+        sql.contains("remaining_quantity > 0"),
+        "应为 partial index: {sql}"
+    );
+    assert!(
+        sql.contains("instrument_id") && sql.contains("account_id"),
+        "应包含 instrument_id 与 account_id: {sql}"
+    );
+
+    let invested_exists = "EXISTS (SELECT 1 FROM security_lots l WHERE l.instrument_id=i.id \
+         AND l.remaining_quantity > 0 \
+         AND l.account_id IN (SELECT id FROM accounts WHERE is_deleted = 0))";
+
+    let count_plan = v016_plan(
+        &conn,
+        &format!("SELECT COUNT(*) FROM instruments i WHERE {invested_exists}"),
+        [],
+    );
+    assert!(
+        count_plan.contains("SEARCH l")
+            && count_plan.contains("idx_security_lots_instrument_active_covering")
+            && count_plan.contains("instrument_id=?")
+            && !count_plan.contains("SCAN l"),
+        "COUNT 路径 INVESTED_EXISTS 应走新覆盖索引 SEARCH 而非全索引 SCAN: {count_plan}"
+    );
+
+    let list_plan = v016_plan(
+        &conn,
+        &format!(
+            "SELECT i.id, CASE WHEN {invested_exists} THEN 1 ELSE 0 END AS invested \
+             FROM instruments i LEFT JOIN market_prices p ON p.instrument_id = i.id \
+             ORDER BY i.symbol LIMIT 50 OFFSET 0"
+        ),
+        [],
+    );
+    assert!(
+        list_plan.contains("SEARCH l")
+            && list_plan.contains("idx_security_lots_instrument_active_covering")
+            && list_plan.contains("instrument_id=?")
+            && !list_plan.contains("SCAN l"),
+        "列表路径 INVESTED_EXISTS 应走新覆盖索引 SEARCH 而非全索引 SCAN: {list_plan}"
+    );
+}

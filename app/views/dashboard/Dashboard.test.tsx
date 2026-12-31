@@ -405,6 +405,7 @@ test("dashboard helpers compute monthly, budget, freedom, savings, scheduled, an
 
 test("renders full dashboard, masks all sensitive data in privacy mode, and switches light/dark cleanly", async () => {
   resetAllState();
+  let listInstrumentsCalls = 0;
   const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
@@ -412,7 +413,12 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
     width: 1280,
     height: 900,
     colorScheme: "dark",
-    modules: createDashboardModules(),
+    modules: createDashboardModules({
+      "LedgerInvestment.listInstruments": async () => {
+        listInstrumentsCalls += 1;
+        return { items: [], total: 0 };
+      },
+    }),
   });
 
   await app.waitFor("id:dashboard-view");
@@ -424,6 +430,7 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
   await app.waitFor("id:financial-freedom-stage");
   await app.waitFor("id:dashboard-scheduled-failed-badge");
   await app.waitFor("id:dashboard-savings-percent");
+  expect(listInstrumentsCalls).toBe(0);
 
   expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
   expect(app.texts("id:monthly-card-title")).toEqual([`本月收支 · ${new Date().getMonth() + 1}月`]);
