@@ -1567,3 +1567,277 @@ test("PoliciesView stays contained and scrolls horizontally at 360x780 and 600x9
     return Boolean(op && !op.clipped && op.x + op.width <= 600.5);
   });
 });
+
+test("PensionView overview scrolls vertically and stays contained at 360x780 on touch", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  native["LedgerPension.getPensionProfile"] = async () => ({
+    profile: {
+      birth_year_month: "1990-01",
+      category: "male",
+      contributed_months: 120,
+      personal_account_balance_cents: 10_000_000,
+      current_contribution_base_cents: 1_500_000,
+      local_avg_wage_cents: 1_200_000,
+      city_code: "beijing",
+      employment_end_year_month: null,
+      flexible_contribution_index: null,
+      retirement_age_override: null,
+      wage_growth_rate: 0.03,
+      base_growth_rate: 0.03,
+      account_interest_rate: 0.03,
+      historical_avg_index: 1,
+      inflation_rate: 0.02,
+      life_expectancy_age: 85,
+      post_retirement_return_rate: 0.025,
+      personal_savings_enabled: true,
+      personal_savings_source: "manual",
+      personal_savings_manual_balance_cents: 5_000_000,
+      personal_savings_monthly_contribution_cents: 200_000,
+      personal_savings_pre_return_rate: 0.04,
+      bound_goal_ids: [],
+      legacy_bound_account_ids: [],
+      monthly_contribution_override_cents: null,
+      pre_retirement_monthly_expense_cents: 1_200_000,
+      created_at: 0,
+      updated_at: 0,
+    },
+    recent_monthly_income_reference_cents: 1_500_000,
+    recent_monthly_expense_reference_cents: 800_000,
+  });
+  native["LedgerPension.estimatePension"] = async () => ({
+    schedule: {
+      statutory_age_years: 63,
+      statutory_age_months: 0,
+      statutory_retirement_year_month: "2053-01",
+      effective_age_years: 63,
+      effective_age_months: 0,
+      effective_retirement_year_month: "2053-01",
+      is_overridden: false,
+      min_contribution_years: 20,
+      divisor_months: 117,
+    },
+    already_retired: false,
+    months_to_retirement: 300,
+    derived_current_index: 1,
+    combined_avg_index: 1,
+    total_contributed_months_at_retirement: 420,
+    projected_local_avg_wage_cents: 2_000_000,
+    projected_personal_account_cents: 50_000_000,
+    basic_pension_base_nominal_cents: 700_000,
+    basic_pension_personal_nominal_cents: 427_000,
+    basic_pension_nominal_cents: 1_127_000,
+    basic_pension_base_pv_cents: 400_000,
+    basic_pension_personal_pv_cents: 244_000,
+    basic_pension_pv_cents: 644_000,
+    insufficient_contribution_years: false,
+    shortfall_months: 0,
+    delayed_fulfillment: null,
+    current_contributed_months: 120,
+    current_personal_account_cents: 10_000_000,
+    personal_savings_enabled: true,
+    personal_savings_source: "manual",
+    life_expectancy_age: 85,
+    personal_savings_payout_months: 264,
+    life_expectancy_not_greater_than_retirement: false,
+    current_personal_savings_cents: 5_000_000,
+    derived_bound_monthly_contribution_cents: 0,
+    effective_personal_savings_monthly_contribution_cents: 200_000,
+    unpriced_holdings_count: 0,
+    bound_goal_statuses: [],
+    projected_personal_savings_cents: 20_000_000,
+    personal_savings_monthly_nominal_cents: 100_000,
+    personal_savings_monthly_pv_cents: 58_000,
+    total_monthly_nominal_cents: 1_227_000,
+    total_monthly_pv_cents: 702_000,
+    basic_pension_base_share: 0.57,
+    basic_pension_personal_share: 0.35,
+    personal_savings_share: 0.08,
+    projected_pre_retirement_monthly_expense_nominal_cents: 1_800_000,
+    projected_pre_retirement_monthly_expense_pv_cents: 1_200_000,
+    basic_expense_coverage_rate: 0.54,
+    total_expense_coverage_rate: 0.59,
+    basic_expense_coverage_tier: "tight",
+    total_expense_coverage_tier: "balanced",
+    monthly_surplus_pv_cents: -498_000,
+    reserve_gap_pv_cents: 10_000_000,
+    reserve_gap_nominal_cents: 15_000_000,
+    employment_end_year_month: null,
+    flexible_contribution_index: null,
+    flexible_employment_monthly_cents_at_switch: null,
+  });
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("pension") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:pension-overview-scroll");
+  await app.waitFor("id:pension-kpi-strip");
+
+  for (const id of [
+    "pension-methodology-btn",
+    "pension-edit-config",
+    "pension-kpi-strip",
+    "pension-breakdown-card",
+    "pension-comparison-card",
+    "pension-milestones-card",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+
+  await app.scroll("id:pension-overview-scroll", 900);
+  await app.waitUntil(() => {
+    const milestone = app.layout("id:pension-milestones-card");
+    return Boolean(milestone && !milestone.clipped && milestone.y + milestone.height <= 780.5);
+  });
+
+  await app.scroll("id:pension-overview-scroll", -900);
+  await app.waitFor("id:pension-methodology-btn");
+  await app.press("id:pension-methodology-btn");
+  await app.waitFor("id:pension-methodology-modal");
+  for (const id of [
+    "pension-methodology-sources",
+    "pension-methodology-timeline",
+    "pension-methodology-pv",
+    "pension-methodology-coverage",
+    "pension-methodology-scope",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+  expect(app.texts("id:pension-methodology-pv").some((txt) => txt.includes("你的当前测算"))).toBe(
+    true,
+  );
+});
+
+test("LoanMethodologyModal renders visual guide sections within 360x780 on touch", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("loans") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:loan-methodology-btn");
+  await app.press("id:loan-methodology-btn");
+  await app.waitFor("id:loan-methodology-modal");
+
+  for (const id of [
+    "loan-methodology-dual",
+    "loan-methodology-modes",
+    "loan-methodology-recalc",
+    "loan-methodology-order",
+    "loan-methodology-scope",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+});
+
+test("SubscriptionGuideModal renders visual guide sections within 360x780 on touch", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("subscriptions") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:subscription-guide-btn");
+  await app.press("id:subscription-guide-btn");
+  await app.waitFor("id:subscription-guide-modal");
+
+  for (const id of [
+    "subscription-guide-spend",
+    "subscription-guide-exec",
+    "subscription-guide-lifecycle",
+    "subscription-guide-scope",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+});
+
+test("Installment and Transfer guide modals render within 360x780 on touch", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("installments") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:installment-guide-btn");
+  await app.press("id:installment-guide-btn");
+  await app.waitFor("id:installment-guide-modal");
+  for (const id of [
+    "installment-guide-split",
+    "installment-guide-exec",
+    "installment-guide-lifecycle",
+    "installment-guide-scope",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:installment-guide-modal"));
+
+  await app.press("id:more-tab-transfers");
+  await app.waitFor("id:transfer-guide-btn");
+  await app.press("id:transfer-guide-btn");
+  await app.waitFor("id:transfer-guide-modal");
+  for (const id of [
+    "transfer-guide-flow",
+    "transfer-guide-cycle",
+    "transfer-guide-lifecycle",
+    "transfer-guide-scope",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+});

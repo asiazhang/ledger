@@ -33,6 +33,7 @@ import {
   statusLabel,
 } from "./scheduledHelpers";
 import { ScheduledPlanModal } from "./ScheduledPlanModal";
+import { SubscriptionGuideModal } from "./SubscriptionGuideModal";
 import { SubscriptionSpendPanel } from "./SubscriptionSpendPanel";
 
 interface PlanTableRow {
@@ -60,6 +61,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   const editingPlan = signal<ScheduledTransactionWithExt | null>(null);
   const detailPlanId = signal<string | null>(null);
   const actionPlan = signal<ScheduledTransactionWithExt | null>(null);
+  const subGuideOpen = signal(false);
   const installmentUnit = signal<PeriodUnit>("month");
   const installmentPeriod = signal<string | null>(null);
 
@@ -97,6 +99,18 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     off();
   });
 
+  const guideLabel = () => {
+    const tab = activeTab();
+    if (tab === "installments") return t("scheduled.installmentGuide.button");
+    if (tab === "transfers") return t("scheduled.transferGuide.button");
+    return t("scheduled.guide.button");
+  };
+  const guideBtnTestId = () => {
+    const tab = activeTab();
+    if (tab === "installments") return "installment-guide-btn";
+    if (tab === "transfers") return "transfer-guide-btn";
+    return "subscription-guide-btn";
+  };
   const createLabel = () => {
     const tab = activeTab();
     if (tab === "installments") return t("scheduled.create.installmentTitle");
@@ -741,6 +755,12 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           void loadPlans();
         }}
       />
+
+      <SubscriptionGuideModal
+        open={subGuideOpen}
+        kind={activeKind}
+        onClose={() => subGuideOpen.set(false)}
+      />
     </>
   );
 
@@ -755,6 +775,14 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             </Text>
             <View class="flex-row flex-wrap items-center gap-2">
               <AutoExecStatusIcon />
+              <Button
+                testID={guideBtnTestId()}
+                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+                onPress={() => subGuideOpen.set(true)}
+              >
+                <ActionIcon name="help" tone="muted" size={13} />
+                <Text class="text-[12px] text-foreground">{guideLabel()}</Text>
+              </Button>
               <Button
                 testID="scheduled-create-btn"
                 class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
@@ -821,8 +849,16 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       <Scroll class="flex-1 min-h-0">
         <View testID={`scheduled-view-${activeTab()}`} class="gap-3 pb-6">
           <View class="flex-row items-center justify-between gap-2 min-w-0">
-            <View class="flex-1 min-w-0">
-              <AutoExecStatusIcon showLabel />
+            <View class="flex-row items-center gap-2 shrink-0">
+              <AutoExecStatusIcon />
+              <Button
+                testID={guideBtnTestId()}
+                class="h-8 px-3 rounded-[8px] border border-border bg-card active:bg-accent flex-row items-center justify-center gap-1.5"
+                onPress={() => subGuideOpen.set(true)}
+              >
+                <ActionIcon name="help" tone="muted" size={13} />
+                <Text class="text-[12px] text-foreground whitespace-nowrap">{guideLabel()}</Text>
+              </Button>
             </View>
             <Button
               testID="scheduled-create-btn"

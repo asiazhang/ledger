@@ -53,6 +53,21 @@ export function formatAmount(
   return `${sign}${symbol}${groupNumberString(trimmed, groupSizeFor(locale))}`;
 }
 
+export function formatAmountFixed(
+  cents: number,
+  currency?: Currency,
+  locale: string = deviceLocale(),
+): string {
+  if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
+  const dp = currency?.decimal_places ?? 2;
+  const sign = cents < 0 ? "-" : "";
+  const abs = Math.abs(cents);
+  const value = abs / Math.pow(10, dp);
+  const fixed = value.toFixed(dp);
+  const symbol = currency?.symbol ?? "";
+  return `${sign}${symbol}${groupNumberString(fixed, groupSizeFor(locale))}`;
+}
+
 export function formatCount(count: number, locale: string = deviceLocale()): string {
   return groupNumberString(String(Math.trunc(count)), groupSizeFor(locale));
 }

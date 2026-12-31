@@ -1,12 +1,13 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
+import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { LedgerLoan } from "../../api";
 import { AppDialog, Field, ModalCard, MoneyInput, SingleSelect } from "../../components";
-import { t } from "nsh/i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { categories, fundingCandidateAccounts } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import { toastSuccess, toastWarning } from "../../state/toast";
 import type { Currency, LoanOccurrence, PrepaymentPreview, PrepaymentStrategy } from "../../types";
 import { percentTextToBps } from "./loanHelpers";
@@ -15,6 +16,13 @@ const inputCls =
   "h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground";
 
 export function LoanMethodologyModal(props: { open: () => boolean; onClose: () => void }) {
+  const unsupportedKeys: TranslationKey[] = [
+    "loans.methodology.unsupportedNoPenalty",
+    "loans.methodology.unsupportedNoDayCount",
+    "loans.methodology.unsupportedNoParent",
+    "loans.methodology.unsupportedSoftDelete",
+  ];
+
   return (
     <AppDialog
       name="loan-methodology"
@@ -24,22 +32,252 @@ export function LoanMethodologyModal(props: { open: () => boolean; onClose: () =
         if (!next) props.onClose();
       }}
     >
-      <ModalCard testID="loan-methodology-modal-card" width={520} contentClass="p-5 gap-3">
-        <Text class="text-[15px] font-semibold text-card-foreground">
-          {t("loans.methodology.title")}
-        </Text>
-        <View class="gap-2">
-          <Text class="text-[13px] text-foreground">{t("loans.methodology.intro")}</Text>
-          <Text class="text-[12px] text-muted-foreground">{t("loans.methodology.dualLeg")}</Text>
-          <Text class="text-[12px] text-muted-foreground">{t("loans.methodology.reconcile")}</Text>
-          <Text class="text-[12px] text-muted-foreground">{t("loans.methodology.futureOnly")}</Text>
-        </View>
-        <View class="flex-row justify-end pt-1">
+      <ModalCard testID="loan-methodology-modal-card" width={540}>
+        <View class="shrink-0 px-5 py-3.5 border-b border-border flex-row items-center justify-between">
+          <Text class="text-[16px] font-semibold text-card-foreground">
+            {t("loans.methodology.title")}
+          </Text>
           <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="w-8 h-8 rounded-[6px] items-center justify-center hover:bg-accent"
             onPress={props.onClose}
           >
-            <Text class="text-[12px] text-foreground">{t("common.close")}</Text>
+            <Text class="text-[16px] text-muted-foreground">×</Text>
+          </Button>
+        </View>
+
+        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-4 py-3.5" : "max-h-[540px] px-5 py-4"}>
+          <View class="gap-3.5 pb-2">
+            <View
+              testID="loan-methodology-dual"
+              class="rounded-[12px] border border-border/80 bg-background/60 p-3.5 gap-2.5"
+            >
+              <View class="flex-row items-center justify-between gap-2">
+                <Text class="text-[13px] font-semibold text-foreground flex-1 min-w-0">
+                  {t("loans.methodology.dualTitle")}
+                </Text>
+                <View class="px-2 h-5 rounded-full bg-secondary flex-row items-center shrink-0">
+                  <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                    {t("loans.methodology.visualTag")}
+                  </Text>
+                </View>
+              </View>
+
+              <View class="gap-2">
+                <View class="rounded-[8px] bg-primary/10 px-3 py-2 gap-1.5">
+                  <Text class="text-[10px] font-semibold text-primary">
+                    {t("loans.methodology.leg1Label")}
+                  </Text>
+                  <View class="flex-row items-center gap-2">
+                    <View class="flex-1 rounded-[6px] bg-card border border-border/70 py-1 items-center">
+                      <Text class="text-[11px] font-medium text-foreground">
+                        {t("loans.methodology.leg1From")}
+                      </Text>
+                    </View>
+                    <Text class="text-[14px] font-semibold text-primary shrink-0">→</Text>
+                    <View class="flex-1 rounded-[6px] bg-card border border-primary/35 py-1 items-center">
+                      <Text class="text-[11px] font-medium text-primary">
+                        {t("loans.methodology.leg1To")}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View class="rounded-[8px] bg-warning/10 px-3 py-2 gap-1.5">
+                  <Text class="text-[10px] font-semibold text-warning">
+                    {t("loans.methodology.leg2Label")}
+                  </Text>
+                  <View class="flex-row items-center gap-2">
+                    <View class="flex-1 rounded-[6px] bg-card border border-warning/35 py-1 items-center">
+                      <Text class="text-[11px] font-medium text-foreground">
+                        {t("loans.methodology.leg2From")}
+                      </Text>
+                    </View>
+                    <Text class="text-[14px] font-semibold text-warning shrink-0">→</Text>
+                    <View class="flex-1 rounded-[6px] bg-card border border-border/70 py-1 items-center">
+                      <Text class="text-[11px] font-medium text-warning">
+                        {t("loans.methodology.leg2To")}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              </View>
+
+              <View class="rounded-[6px] bg-secondary/50 px-2.5 py-1.5">
+                <Text class="text-[11px] font-medium text-foreground text-center">
+                  {t("loans.methodology.dualFormula")}
+                </Text>
+              </View>
+
+              <Text class="text-[11px] text-muted-foreground leading-[16px]">
+                {t("loans.methodology.dualFoot")}
+              </Text>
+            </View>
+
+            <View
+              testID="loan-methodology-modes"
+              class="rounded-[12px] border border-border/80 bg-background/60 p-3.5 gap-2.5"
+            >
+              <Text class="text-[13px] font-semibold text-foreground">
+                {t("loans.methodology.modesVisualTitle")}
+              </Text>
+
+              <View class="gap-2">
+                <View class="flex-row items-start gap-2.5">
+                  <View class="w-2.5 h-2.5 rounded-full bg-primary mt-1 shrink-0" />
+                  <View class="flex-1 min-w-0 gap-0.5">
+                    <Text class="text-[12px] font-semibold text-foreground">
+                      {t("loans.methodology.modeBindShort")}
+                    </Text>
+                    <Text class="text-[11px] text-muted-foreground leading-[16px]">
+                      {t("loans.methodology.modeBindHint")}
+                    </Text>
+                  </View>
+                </View>
+                <View class="flex-row items-start gap-2.5">
+                  <View class="w-2.5 h-2.5 rounded-full bg-success mt-1 shrink-0" />
+                  <View class="flex-1 min-w-0 gap-0.5">
+                    <Text class="text-[12px] font-semibold text-foreground">
+                      {t("loans.methodology.modeMidShort")}
+                    </Text>
+                    <Text class="text-[11px] text-muted-foreground leading-[16px]">
+                      {t("loans.methodology.modeMidHint")}
+                    </Text>
+                  </View>
+                </View>
+                <View class="flex-row items-start gap-2.5">
+                  <View class="w-2.5 h-2.5 rounded-full bg-warning mt-1 shrink-0" />
+                  <View class="flex-1 min-w-0 gap-0.5">
+                    <Text class="text-[12px] font-semibold text-foreground">
+                      {t("loans.methodology.modeNewShort")}
+                    </Text>
+                    <Text class="text-[11px] text-muted-foreground leading-[16px]">
+                      {t("loans.methodology.modeNewHint")}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            <View
+              testID="loan-methodology-recalc"
+              class="rounded-[12px] border border-border/80 bg-background/60 p-3.5 gap-2.5"
+            >
+              <Text class="text-[13px] font-semibold text-foreground">
+                {t("loans.methodology.recalcTitle")}
+              </Text>
+
+              <View class="flex-row items-center gap-1.5">
+                <View class="flex-1 h-2.5 rounded-l-full bg-muted-foreground/45" />
+                <View class="w-[3px] h-5 rounded-full bg-foreground shrink-0" />
+                <View class="flex-1 h-2.5 rounded-r-full bg-primary" />
+              </View>
+
+              <View class="flex-row items-center justify-between -mt-1 px-0.5">
+                <Text class="text-[10px] font-medium text-muted-foreground">
+                  {t("loans.methodology.timelinePast")}
+                </Text>
+                <Text class="text-[10px] font-semibold text-foreground">
+                  {t("loans.methodology.timelineChange")}
+                </Text>
+                <Text class="text-[10px] font-medium text-primary">
+                  {t("loans.methodology.timelineFuture")}
+                </Text>
+              </View>
+
+              <View class="flex-row gap-2.5">
+                <View class="flex-1 min-w-0 rounded-[8px] bg-muted/50 px-2.5 py-2 gap-0.5">
+                  <Text class="text-[11px] font-semibold text-foreground">
+                    {t("loans.methodology.timelinePast")}
+                  </Text>
+                  <Text class="text-[10px] text-muted-foreground leading-[14px]">
+                    {t("loans.methodology.timelinePastDesc")}
+                  </Text>
+                </View>
+                <View class="flex-1 min-w-0 rounded-[8px] bg-primary/10 px-2.5 py-2 gap-0.5">
+                  <Text class="text-[11px] font-semibold text-primary">
+                    {t("loans.methodology.timelineFuture")}
+                  </Text>
+                  <Text class="text-[10px] text-muted-foreground leading-[14px]">
+                    {t("loans.methodology.timelineFutureDesc")}
+                  </Text>
+                </View>
+              </View>
+
+              <Text class="text-[11px] text-muted-foreground leading-[16px]">
+                {t("loans.methodology.recalcFoot")}
+              </Text>
+            </View>
+
+            <View
+              testID="loan-methodology-order"
+              class="rounded-[12px] border border-border/80 bg-background/60 p-3.5 gap-2"
+            >
+              <Text class="text-[13px] font-semibold text-foreground">
+                {t("loans.methodology.orderTitle")}
+              </Text>
+              <View class="gap-1.5">
+                <View class="flex-row items-start gap-2">
+                  <View class="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
+                  <Text class="text-[11px] text-foreground flex-1 min-w-0 leading-[16px]">
+                    {t("loans.methodology.orderPay")}
+                  </Text>
+                </View>
+                <View class="flex-row items-start gap-2">
+                  <View class="w-1.5 h-1.5 rounded-full bg-warning mt-1.5 shrink-0" />
+                  <Text class="text-[11px] text-foreground flex-1 min-w-0 leading-[16px]">
+                    {t("loans.methodology.orderUndo")}
+                  </Text>
+                </View>
+                <View class="flex-row items-start gap-2">
+                  <View class="w-1.5 h-1.5 rounded-full bg-muted-foreground mt-1.5 shrink-0" />
+                  <Text class="text-[11px] text-muted-foreground flex-1 min-w-0 leading-[16px]">
+                    {t("loans.methodology.orderAdjustHint")}
+                  </Text>
+                </View>
+                <View class="flex-row items-start gap-2">
+                  <View class="w-1.5 h-1.5 rounded-full bg-success mt-1.5 shrink-0" />
+                  <Text class="text-[11px] text-muted-foreground flex-1 min-w-0 leading-[16px]">
+                    {t("loans.methodology.orderReconcileHint")}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <View
+              testID="loan-methodology-scope"
+              class="rounded-[12px] border border-border/80 bg-secondary/25 p-3.5 gap-2"
+            >
+              <Text class="text-[12px] font-semibold text-muted-foreground">
+                {t("loans.methodology.unsupportedTitle")}
+              </Text>
+              <View class="gap-1.5">
+                <Each of={unsupportedKeys} key={(k) => k}>
+                  {(key) => (
+                    <View class="flex-row items-center gap-2">
+                      <View class="w-4 h-4 rounded-full bg-muted items-center justify-center shrink-0">
+                        <Text class="text-[10px] text-muted-foreground leading-[10px]">×</Text>
+                      </View>
+                      <Text class="text-[11px] text-foreground flex-1 min-w-0 leading-[16px]">
+                        {t(key())}
+                      </Text>
+                    </View>
+                  )}
+                </Each>
+              </View>
+            </View>
+          </View>
+        </Scroll>
+
+        <View class="shrink-0 px-4 py-3 border-t border-border flex-row justify-end">
+          <Button
+            class={
+              isPhoneTier()
+                ? "w-full h-10 rounded-[8px] bg-primary items-center justify-center"
+                : "h-8 px-5 rounded-[6px] bg-primary items-center justify-center"
+            }
+            onPress={props.onClose}
+          >
+            <Text class="text-[13px] font-medium text-primary-foreground">{t("common.close")}</Text>
           </Button>
         </View>
       </ModalCard>

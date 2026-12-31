@@ -1,8 +1,9 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
-import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatAmount } from "../../money";
+import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatAmountFixed } from "../../money";
 import { currencyByCode } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import type { PensionEstimate, PensionProfileInput } from "../../types";
 import {
   buildBreakdownLegs,
@@ -51,137 +52,262 @@ export function PensionResultVisuals(props: {
     return "text-foreground";
   };
 
+  const surplusText = () => {
+    if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
+    const s = est().monthly_surplus_pv_cents ?? 0;
+    if (s > 0) return `+${formatAmountFixed(s, cny())}`;
+    if (s < 0) return `-${formatAmountFixed(-s, cny())}`;
+    return formatAmountFixed(0, cny());
+  };
+
+  const pvSubText = () =>
+    est().already_retired
+      ? t("pension.overview.kpiAlreadyRetiredSub", {
+          amount: formatAmountFixed(est().total_monthly_pv_cents, cny()),
+        })
+      : t("pension.overview.kpiPvSub", {
+          amount: formatAmountFixed(est().total_monthly_pv_cents, cny()),
+        });
+
+  const coverageSubText = () =>
+    est().personal_savings_enabled && est().basic_expense_coverage_rate !== null
+      ? t("pension.overview.kpiReplacementBasicSub", {
+          rate: formatPctRate(est().basic_expense_coverage_rate!),
+        })
+      : t("pension.result.coverageBasicOnly");
+
   return (
     <View class="gap-3">
-      <View testID="pension-kpi-strip" class="flex-row flex-wrap gap-3">
-        <View
-          testID="pension-nominal-hero"
-          class="flex-1 min-w-[200px] rounded-[12px] border border-border bg-card p-3.5 gap-1"
-        >
-          <Text class="text-[11px] text-muted-foreground">
-            {t("pension.overview.kpiNominalMonthly")}
-          </Text>
-          <Text class="text-[22px] font-semibold text-foreground tabular-nums">
-            {formatAmount(est().total_monthly_nominal_cents, cny())}
-          </Text>
-          <Text testID="pension-pv-hero" class="text-[11px] text-muted-foreground tabular-nums">
-            {est().already_retired
-              ? t("pension.overview.kpiAlreadyRetiredSub", {
-                  amount: formatAmount(est().total_monthly_pv_cents, cny()),
-                })
-              : t("pension.overview.kpiPvSub", {
-                  amount: formatAmount(est().total_monthly_pv_cents, cny()),
-                })}
-          </Text>
-        </View>
+      <If
+        when={isPhoneTier()}
+        else={
+          <View testID="pension-kpi-strip" class="flex-row flex-wrap gap-3">
+            <View
+              testID="pension-nominal-hero"
+              class="flex-1 min-w-[200px] rounded-[12px] border border-border bg-card p-3.5 gap-1"
+            >
+              <Text class="text-[11px] text-muted-foreground">
+                {t("pension.overview.kpiNominalMonthly")}
+              </Text>
+              <Text class="text-[22px] font-semibold text-foreground tabular-nums">
+                {formatAmountFixed(est().total_monthly_nominal_cents, cny())}
+              </Text>
+              <Text testID="pension-pv-hero" class="text-[11px] text-muted-foreground tabular-nums">
+                {pvSubText()}
+              </Text>
+            </View>
 
-        <View
-          testID="pension-retirement-kpi"
-          class="flex-1 min-w-[200px] rounded-[12px] border border-border bg-card p-3.5 gap-1"
-        >
-          <Text class="text-[11px] text-muted-foreground">
-            {t("pension.overview.kpiRetirementTime")}
-          </Text>
-          <Text class="text-[22px] font-semibold text-foreground tabular-nums">
-            {est().schedule.effective_retirement_year_month}
-          </Text>
-          <Text class="text-[11px] text-muted-foreground">
-            {formatAgeText(est().schedule.effective_age_years, est().schedule.effective_age_months)}{" "}
-            · {formatCountdownText(est().months_to_retirement, est().already_retired)}
-          </Text>
-        </View>
+            <View
+              testID="pension-retirement-kpi"
+              class="flex-1 min-w-[200px] rounded-[12px] border border-border bg-card p-3.5 gap-1"
+            >
+              <Text class="text-[11px] text-muted-foreground">
+                {t("pension.overview.kpiRetirementTime")}
+              </Text>
+              <Text class="text-[22px] font-semibold text-foreground tabular-nums">
+                {est().schedule.effective_retirement_year_month}
+              </Text>
+              <Text class="text-[11px] text-muted-foreground">
+                {formatAgeText(
+                  est().schedule.effective_age_years,
+                  est().schedule.effective_age_months,
+                )}{" "}
+                · {formatCountdownText(est().months_to_retirement, est().already_retired)}
+              </Text>
+            </View>
 
-        <View
-          testID="pension-coverage-kpi"
-          class="flex-1 min-w-[200px] rounded-[12px] border border-border bg-card p-3.5 gap-1"
-        >
-          <View class="flex-row items-center justify-between gap-2">
-            <Text class="text-[11px] text-muted-foreground">
-              {t("pension.overview.kpiExpenseCoverageRate")}
-            </Text>
-            <If when={hasCoverage()}>
-              <View
-                class={`rounded-[5px] px-1.5 py-0.5 ${tierBadgeClass(est().total_expense_coverage_tier!)}`}
-              >
-                <Text class="text-[10px]">{tierLabel(est().total_expense_coverage_tier!)}</Text>
-              </View>
-            </If>
-          </View>
-          <If
-            when={hasCoverage()}
-            else={
-              <View class="gap-1">
-                <Text class="text-[18px] font-semibold text-muted-foreground">
-                  {t("pension.overview.kpiNotSet")}
+            <View
+              testID="pension-coverage-kpi"
+              class="flex-1 min-w-[200px] rounded-[12px] border border-border bg-card p-3.5 gap-1"
+            >
+              <View class="flex-row items-center justify-between gap-2">
+                <Text class="text-[11px] text-muted-foreground">
+                  {t("pension.overview.kpiExpenseCoverageRate")}
                 </Text>
-                <If when={props.allowStepShortcuts && props.onGoToStep}>
-                  <Button onPress={() => props.onGoToStep?.(3)}>
-                    <Text class="text-[11px] text-primary">
-                      {t("pension.actions.goToSetupStep")}
-                    </Text>
-                  </Button>
+                <If when={hasCoverage()}>
+                  <View
+                    class={`rounded-[5px] px-1.5 py-0.5 ${tierBadgeClass(est().total_expense_coverage_tier!)}`}
+                  >
+                    <Text class="text-[10px]">{tierLabel(est().total_expense_coverage_tier!)}</Text>
+                  </View>
                 </If>
               </View>
-            }
-          >
-            <Text class="text-[22px] font-semibold text-foreground tabular-nums">
-              {formatPctRate(est().total_expense_coverage_rate!)}
-            </Text>
-            <Text class="text-[11px] text-muted-foreground">
-              {est().personal_savings_enabled && est().basic_expense_coverage_rate !== null
-                ? t("pension.overview.kpiReplacementBasicSub", {
-                    rate: formatPctRate(est().basic_expense_coverage_rate!),
-                  })
-                : t("pension.result.coverageBasicOnly")}
-            </Text>
-          </If>
-        </View>
+              <If
+                when={hasCoverage()}
+                else={
+                  <View class="gap-1">
+                    <Text class="text-[18px] font-semibold text-muted-foreground">
+                      {t("pension.overview.kpiNotSet")}
+                    </Text>
+                    <If when={props.allowStepShortcuts && props.onGoToStep}>
+                      <Button onPress={() => props.onGoToStep?.(3)}>
+                        <Text class="text-[11px] text-primary">
+                          {t("pension.actions.goToSetupStep")}
+                        </Text>
+                      </Button>
+                    </If>
+                  </View>
+                }
+              >
+                <Text class="text-[22px] font-semibold text-foreground tabular-nums">
+                  {formatPctRate(est().total_expense_coverage_rate!)}
+                </Text>
+                <Text class="text-[11px] text-muted-foreground">{coverageSubText()}</Text>
+              </If>
+            </View>
 
-        <View
-          testID="pension-balance-kpi"
-          class="flex-1 min-w-[200px] rounded-[12px] border border-border bg-card p-3.5 gap-1"
-        >
-          <Text class="text-[11px] text-muted-foreground">
-            {t("pension.overview.kpiMonthlyBalance")}
-          </Text>
-          <If
-            when={est().monthly_surplus_pv_cents !== null}
-            else={
-              <Text class="text-[18px] font-semibold text-muted-foreground">
-                {t("pension.overview.kpiNotSet")}
+            <View
+              testID="pension-balance-kpi"
+              class="flex-1 min-w-[200px] rounded-[12px] border border-border bg-card p-3.5 gap-1"
+            >
+              <Text class="text-[11px] text-muted-foreground">
+                {t("pension.overview.kpiMonthlyBalance")}
               </Text>
-            }
-          >
-            <Text class={`text-[22px] font-semibold tabular-nums ${surplusClass()}`}>
-              {() => {
-                if (amountPrivacyEnabled()) return AMOUNT_PRIVACY_MASK;
-                const s = est().monthly_surplus_pv_cents ?? 0;
-                if (s > 0) return `+${formatAmount(s, cny())}`;
-                if (s < 0) return `-${formatAmount(-s, cny())}`;
-                return formatAmount(0, cny());
-              }}
+              <If
+                when={est().monthly_surplus_pv_cents !== null}
+                else={
+                  <Text class="text-[18px] font-semibold text-muted-foreground">
+                    {t("pension.overview.kpiNotSet")}
+                  </Text>
+                }
+              >
+                <Text class={`text-[22px] font-semibold tabular-nums ${surplusClass()}`}>
+                  {surplusText}
+                </Text>
+                <Text class="text-[11px] text-muted-foreground tabular-nums">
+                  {t("pension.overview.kpiBalanceTargetSub", {
+                    amount: formatAmountFixed(
+                      est().projected_pre_retirement_monthly_expense_pv_cents ?? 0,
+                      cny(),
+                    ),
+                  })}
+                </Text>
+              </If>
+            </View>
+          </View>
+        }
+      >
+        <View
+          testID="pension-kpi-strip"
+          class="rounded-[12px] border border-border bg-card p-4 gap-3"
+        >
+          <View testID="pension-nominal-hero" class="gap-1">
+            <View class="flex-row items-center justify-between gap-2">
+              <Text class="text-[12px] text-muted-foreground flex-1 min-w-0 truncate">
+                {t("pension.overview.kpiNominalMonthly")}
+              </Text>
+              <If when={hasCoverage()}>
+                <View
+                  class={`rounded-[5px] px-1.5 py-0.5 shrink-0 ${tierBadgeClass(est().total_expense_coverage_tier!)}`}
+                >
+                  <Text class="text-[10px] whitespace-nowrap">
+                    {tierLabel(est().total_expense_coverage_tier!)}
+                  </Text>
+                </View>
+              </If>
+            </View>
+            <Text class="text-[26px] font-semibold text-foreground tabular-nums">
+              {formatAmountFixed(est().total_monthly_nominal_cents, cny())}
             </Text>
-            <Text class="text-[11px] text-muted-foreground tabular-nums">
-              {t("pension.overview.kpiBalanceTargetSub", {
-                amount: formatAmount(
-                  est().projected_pre_retirement_monthly_expense_pv_cents ?? 0,
-                  cny(),
-                ),
-              })}
+            <Text testID="pension-pv-hero" class="text-[11px] text-muted-foreground tabular-nums">
+              {pvSubText()}
             </Text>
-          </If>
-        </View>
-      </View>
+          </View>
 
-      <View class="flex-row flex-wrap gap-3">
+          <View class="border-t border-border/50 pt-2.5 flex-row gap-3">
+            <View testID="pension-retirement-kpi" class="flex-1 min-w-0 gap-0.5">
+              <Text class="text-[11px] text-muted-foreground">
+                {t("pension.overview.kpiRetirementTime")}
+              </Text>
+              <Text class="text-[16px] font-semibold text-foreground tabular-nums">
+                {est().schedule.effective_retirement_year_month}
+              </Text>
+              <Text class="text-[10px] text-muted-foreground">
+                {formatAgeText(
+                  est().schedule.effective_age_years,
+                  est().schedule.effective_age_months,
+                )}{" "}
+                · {formatCountdownText(est().months_to_retirement, est().already_retired)}
+              </Text>
+            </View>
+
+            <View testID="pension-coverage-kpi" class="flex-1 min-w-0 gap-0.5">
+              <Text class="text-[11px] text-muted-foreground">
+                {t("pension.overview.kpiExpenseCoverageRate")}
+              </Text>
+              <If
+                when={hasCoverage()}
+                else={
+                  <View class="gap-0.5">
+                    <Text class="text-[15px] font-semibold text-muted-foreground">
+                      {t("pension.overview.kpiNotSet")}
+                    </Text>
+                    <If when={props.allowStepShortcuts && props.onGoToStep}>
+                      <Button onPress={() => props.onGoToStep?.(3)}>
+                        <Text class="text-[11px] text-primary">
+                          {t("pension.actions.goToSetupStep")}
+                        </Text>
+                      </Button>
+                    </If>
+                  </View>
+                }
+              >
+                <Text class="text-[16px] font-semibold text-foreground tabular-nums">
+                  {formatPctRate(est().total_expense_coverage_rate!)}
+                </Text>
+                <Text class="text-[10px] text-muted-foreground">{coverageSubText()}</Text>
+              </If>
+            </View>
+          </View>
+
+          <View
+            testID="pension-balance-kpi"
+            class="border-t border-border/50 pt-2.5 flex-row items-center justify-between gap-2"
+          >
+            <View class="gap-0.5 flex-1 min-w-0">
+              <Text class="text-[11px] text-muted-foreground">
+                {t("pension.overview.kpiMonthlyBalance")}
+              </Text>
+              <If when={est().monthly_surplus_pv_cents !== null}>
+                <Text class="text-[10px] text-muted-foreground tabular-nums">
+                  {t("pension.overview.kpiBalanceTargetSub", {
+                    amount: formatAmountFixed(
+                      est().projected_pre_retirement_monthly_expense_pv_cents ?? 0,
+                      cny(),
+                    ),
+                  })}
+                </Text>
+              </If>
+            </View>
+            <If
+              when={est().monthly_surplus_pv_cents !== null}
+              else={
+                <Text class="text-[15px] font-semibold text-muted-foreground shrink-0">
+                  {t("pension.overview.kpiNotSet")}
+                </Text>
+              }
+            >
+              <Text class={`text-[18px] font-semibold tabular-nums shrink-0 ${surplusClass()}`}>
+                {surplusText}
+              </Text>
+            </If>
+          </View>
+        </View>
+      </If>
+
+      <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row flex-wrap gap-3"}>
         <View
           testID="pension-breakdown-card"
-          class="flex-1 min-w-[300px] rounded-[12px] border border-border bg-card p-4 gap-3"
+          class={
+            isPhoneTier()
+              ? "rounded-[12px] border border-border bg-card p-3.5 gap-2.5"
+              : "flex-1 min-w-[300px] rounded-[12px] border border-border bg-card p-4 gap-3"
+          }
         >
           <Text class="text-[14px] font-semibold text-foreground">
             {t("pension.overview.breakdownVisualTitle")}
           </Text>
-          <View class="h-3.5 w-full rounded-[6px] bg-muted flex-row overflow-hidden">
+          <View class="h-3 w-full rounded-[6px] bg-muted flex-row overflow-hidden">
             <Each of={legs()} key={(leg) => leg.testid}>
               {(leg) => (
                 <View class={leg().barClass} style={{ width: `${pctValue(leg().share, 1)}%` }} />
@@ -190,32 +316,46 @@ export function PensionResultVisuals(props: {
           </View>
           <View class="gap-2">
             <Each of={legs()} key={(leg) => leg.testid}>
-              {(leg) => (
-                <View
-                  testID={leg().testid}
-                  class="flex-row items-center justify-between gap-2 border-b border-border/40 pb-1.5"
-                >
-                  <View class="flex-row items-center gap-2 flex-1">
-                    <View class={`w-2.5 h-2.5 rounded-full ${leg().dotClass}`} />
-                    <Text class="text-[12px] text-foreground">{leg().label}</Text>
+              {(leg) => {
+                const isZero = () =>
+                  leg().nominalCents === 0 && leg().pvCents === 0 && leg().share === 0;
+                return (
+                  <View
+                    testID={leg().testid}
+                    class="flex-row items-center justify-between gap-2 border-b border-border/40 pb-1.5"
+                  >
+                    <View class="flex-row items-center gap-2 flex-1 min-w-0">
+                      <View class={`w-2.5 h-2.5 rounded-full shrink-0 ${leg().dotClass}`} />
+                      <Text
+                        class={`text-[12px] truncate flex-1 min-w-0 ${
+                          isZero() ? "text-muted-foreground" : "text-foreground"
+                        }`}
+                      >
+                        {leg().label}
+                      </Text>
+                    </View>
+                    <View class="items-end shrink-0">
+                      <Text
+                        class={`text-[12px] font-semibold tabular-nums whitespace-nowrap ${
+                          isZero() ? "text-muted-foreground" : "text-foreground"
+                        }`}
+                      >
+                        {formatAmountFixed(leg().nominalCents, cny())}
+                      </Text>
+                      <Text class="text-[10px] text-muted-foreground tabular-nums whitespace-nowrap">
+                        {t("pension.overview.breakdownPvSub", {
+                          amount: formatAmountFixed(leg().pvCents, cny()),
+                        })}
+                      </Text>
+                    </View>
+                    <View class="w-[38px] items-end shrink-0">
+                      <Text class="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
+                        {formatShare(leg().share)}
+                      </Text>
+                    </View>
                   </View>
-                  <View class="items-end">
-                    <Text class="text-[12px] font-semibold text-foreground tabular-nums">
-                      {formatAmount(leg().nominalCents, cny())}
-                    </Text>
-                    <Text class="text-[10px] text-muted-foreground tabular-nums">
-                      {t("pension.overview.breakdownPvSub", {
-                        amount: formatAmount(leg().pvCents, cny()),
-                      })}
-                    </Text>
-                  </View>
-                  <View class="w-[52px] items-end">
-                    <Text class="text-[11px] text-muted-foreground tabular-nums">
-                      {formatShare(leg().share)}
-                    </Text>
-                  </View>
-                </View>
-              )}
+                );
+              }}
             </Each>
           </View>
           <Text class="text-[11px] text-muted-foreground">
@@ -226,7 +366,11 @@ export function PensionResultVisuals(props: {
 
         <View
           testID="pension-comparison-card"
-          class="flex-1 min-w-[300px] rounded-[12px] border border-border bg-card p-4 gap-3"
+          class={
+            isPhoneTier()
+              ? "rounded-[12px] border border-border bg-card p-3.5 gap-2.5"
+              : "flex-1 min-w-[300px] rounded-[12px] border border-border bg-card p-4 gap-3"
+          }
         >
           <Text class="text-[14px] font-semibold text-foreground">
             {t("pension.result.comparisonTitle")}
@@ -234,12 +378,12 @@ export function PensionResultVisuals(props: {
 
           <If when={est().projected_pre_retirement_monthly_expense_nominal_cents !== null}>
             <View testID="pension-compare-pre-income" class="gap-1">
-              <View class="flex-row justify-between">
-                <Text class="text-[12px] text-muted-foreground">
+              <View class="flex-row items-baseline justify-between gap-2 min-w-0">
+                <Text class="text-[12px] text-muted-foreground flex-1 min-w-0">
                   {t("pension.result.comparisonPreIncome")}
                 </Text>
-                <Text class="text-[12px] font-semibold text-foreground tabular-nums">
-                  {formatAmount(
+                <Text class="text-[12px] font-semibold text-foreground tabular-nums shrink-0 whitespace-nowrap">
+                  {formatAmountFixed(
                     est().projected_pre_retirement_monthly_expense_nominal_cents ?? 0,
                     cny(),
                   )}
@@ -257,12 +401,12 @@ export function PensionResultVisuals(props: {
           </If>
 
           <View testID="pension-compare-post-pension" class="gap-1">
-            <View class="flex-row justify-between">
-              <Text class="text-[12px] text-muted-foreground">
+            <View class="flex-row items-baseline justify-between gap-2 min-w-0">
+              <Text class="text-[12px] text-muted-foreground flex-1 min-w-0">
                 {t("pension.result.comparisonPostPension")}
               </Text>
-              <Text class="text-[12px] font-semibold text-foreground tabular-nums">
-                {formatAmount(est().total_monthly_nominal_cents, cny())}
+              <Text class="text-[12px] font-semibold text-foreground tabular-nums shrink-0 whitespace-nowrap">
+                {formatAmountFixed(est().total_monthly_nominal_cents, cny())}
               </Text>
             </View>
             <View class="h-3 rounded-[5px] bg-muted flex-row overflow-hidden">
@@ -290,12 +434,12 @@ export function PensionResultVisuals(props: {
           </View>
 
           <View testID="pension-compare-local-wage" class="gap-1">
-            <View class="flex-row justify-between">
-              <Text class="text-[12px] text-muted-foreground">
+            <View class="flex-row items-baseline justify-between gap-2 min-w-0">
+              <Text class="text-[12px] text-muted-foreground flex-1 min-w-0">
                 {t("pension.result.comparisonLocalWage")}
               </Text>
-              <Text class="text-[12px] font-semibold text-foreground tabular-nums">
-                {formatAmount(est().projected_local_avg_wage_cents, cny())}
+              <Text class="text-[12px] font-semibold text-foreground tabular-nums shrink-0 whitespace-nowrap">
+                {formatAmountFixed(est().projected_local_avg_wage_cents, cny())}
               </Text>
             </View>
             <View class="h-3 rounded-[5px] bg-muted overflow-hidden">
@@ -313,7 +457,11 @@ export function PensionResultVisuals(props: {
       <If when={hasCoverage()}>
         <View
           testID="pension-coverage-card"
-          class="rounded-[12px] border border-border bg-card p-4 gap-3"
+          class={
+            isPhoneTier()
+              ? "rounded-[12px] border border-border bg-card p-3.5 gap-2.5"
+              : "rounded-[12px] border border-border bg-card p-4 gap-3"
+          }
         >
           <Text class="text-[14px] font-semibold text-foreground">
             {t("pension.result.coverageTitle")}
@@ -361,7 +509,11 @@ export function PensionResultVisuals(props: {
       <If when={est().monthly_surplus_pv_cents !== null}>
         <View
           testID="pension-gap-card"
-          class="rounded-[12px] border border-border bg-card p-4 gap-2"
+          class={
+            isPhoneTier()
+              ? "rounded-[12px] border border-border bg-card p-3.5 gap-2"
+              : "rounded-[12px] border border-border bg-card p-4 gap-2"
+          }
         >
           <Text class="text-[14px] font-semibold text-foreground">
             {t("pension.result.gapTitle")}
@@ -369,7 +521,7 @@ export function PensionResultVisuals(props: {
           <If when={est().monthly_surplus_pv_cents! > 0}>
             <Text testID="pension-gap-surplus" class="text-[13px] text-success">
               {t("pension.result.gapSurplus", {
-                amount: formatAmount(est().monthly_surplus_pv_cents!, cny()),
+                amount: formatAmountFixed(est().monthly_surplus_pv_cents!, cny()),
               })}
             </Text>
           </If>
@@ -380,7 +532,7 @@ export function PensionResultVisuals(props: {
             <View testID="pension-gap-shortfall" class="gap-2">
               <Text class="text-[13px] font-semibold text-warning">
                 {t("pension.result.gapShortfall", {
-                  amount: formatAmount(-est().monthly_surplus_pv_cents!, cny()),
+                  amount: formatAmountFixed(-est().monthly_surplus_pv_cents!, cny()),
                 })}
               </Text>
               <If
@@ -390,8 +542,8 @@ export function PensionResultVisuals(props: {
               >
                 <Text class="text-[12px] text-muted-foreground">
                   {t("pension.result.gapReservePrompt", {
-                    pv: formatAmount(est().reserve_gap_pv_cents!, cny()),
-                    nominal: formatAmount(est().reserve_gap_nominal_cents!, cny()),
+                    pv: formatAmountFixed(est().reserve_gap_pv_cents!, cny()),
+                    nominal: formatAmountFixed(est().reserve_gap_nominal_cents!, cny()),
                   })}
                 </Text>
               </If>
@@ -415,45 +567,89 @@ export function PensionResultVisuals(props: {
 
       <View
         testID="pension-milestones-card"
-        class="rounded-[12px] border border-border bg-card p-4 gap-3"
+        class={
+          isPhoneTier()
+            ? "rounded-[12px] border border-border bg-card p-3.5 gap-2.5"
+            : "rounded-[12px] border border-border bg-card p-4 gap-3"
+        }
       >
         <Text class="text-[14px] font-semibold text-foreground">
           {t("pension.overview.milestoneTitle")}
         </Text>
-        <View class="flex-row flex-wrap gap-3">
-          <View class="flex-1 min-w-[200px] rounded-[8px] bg-muted/40 p-3 gap-1">
-            <Text class="text-[11px] text-muted-foreground">
-              {t("pension.overview.milestoneYearsLabel")}
-            </Text>
-            <Text class="text-[13px] text-foreground tabular-nums">
-              {formatDurationMonths(est().current_contributed_months)} →{" "}
-              {formatDurationMonths(est().total_contributed_months_at_retirement)}
-            </Text>
-          </View>
-          <View class="flex-1 min-w-[200px] rounded-[8px] bg-muted/40 p-3 gap-1">
-            <Text class="text-[11px] text-muted-foreground">
-              {t("pension.overview.milestoneAccountLabel")}
-            </Text>
-            <Text class="text-[13px] text-foreground tabular-nums">
-              {formatAmount(est().current_personal_account_cents, cny())} →{" "}
-              {formatAmount(est().projected_personal_account_cents, cny())}
-            </Text>
-          </View>
-          <If when={est().personal_savings_enabled}>
-            <View
-              testID="pension-projected-savings"
-              class="flex-1 min-w-[200px] rounded-[8px] bg-muted/40 p-3 gap-1"
-            >
-              <Text class="text-[11px] text-muted-foreground">
-                {t("pension.overview.milestoneSavingsLabel")}
+        <If
+          when={isPhoneTier()}
+          else={
+            <View class="flex-row flex-wrap gap-3">
+              <View class="flex-1 min-w-[200px] rounded-[8px] bg-muted/40 p-3 gap-1">
+                <Text class="text-[11px] text-muted-foreground">
+                  {t("pension.overview.milestoneYearsLabel")}
+                </Text>
+                <Text class="text-[13px] text-foreground tabular-nums">
+                  {formatDurationMonths(est().current_contributed_months)} →{" "}
+                  {formatDurationMonths(est().total_contributed_months_at_retirement)}
+                </Text>
+              </View>
+              <View class="flex-1 min-w-[200px] rounded-[8px] bg-muted/40 p-3 gap-1">
+                <Text class="text-[11px] text-muted-foreground">
+                  {t("pension.overview.milestoneAccountLabel")}
+                </Text>
+                <Text class="text-[13px] text-foreground tabular-nums">
+                  {formatAmountFixed(est().current_personal_account_cents, cny())} →{" "}
+                  {formatAmountFixed(est().projected_personal_account_cents, cny())}
+                </Text>
+              </View>
+              <If when={est().personal_savings_enabled}>
+                <View
+                  testID="pension-projected-savings"
+                  class="flex-1 min-w-[200px] rounded-[8px] bg-muted/40 p-3 gap-1"
+                >
+                  <Text class="text-[11px] text-muted-foreground">
+                    {t("pension.overview.milestoneSavingsLabel")}
+                  </Text>
+                  <Text class="text-[13px] text-foreground tabular-nums">
+                    {formatAmountFixed(est().current_personal_savings_cents, cny())} →{" "}
+                    {formatAmountFixed(est().projected_personal_savings_cents, cny())}
+                  </Text>
+                </View>
+              </If>
+            </View>
+          }
+        >
+          <View class="gap-2">
+            <View class="flex-row items-baseline justify-between gap-2 border-b border-border/40 pb-2">
+              <Text class="text-[12px] text-muted-foreground shrink-0">
+                {t("pension.overview.milestoneYearsLabel")}
               </Text>
-              <Text class="text-[13px] text-foreground tabular-nums">
-                {formatAmount(est().current_personal_savings_cents, cny())} →{" "}
-                {formatAmount(est().projected_personal_savings_cents, cny())}
+              <Text class="text-[12px] font-medium text-foreground tabular-nums text-right flex-1 min-w-0">
+                {formatDurationMonths(est().current_contributed_months)} →{" "}
+                {formatDurationMonths(est().total_contributed_months_at_retirement)}
               </Text>
             </View>
-          </If>
-        </View>
+            <View class="flex-row items-baseline justify-between gap-2 border-b border-border/40 pb-2">
+              <Text class="text-[12px] text-muted-foreground shrink-0">
+                {t("pension.overview.milestoneAccountLabel")}
+              </Text>
+              <Text class="text-[12px] font-medium text-foreground tabular-nums text-right flex-1 min-w-0">
+                {formatAmountFixed(est().current_personal_account_cents, cny())} →{" "}
+                {formatAmountFixed(est().projected_personal_account_cents, cny())}
+              </Text>
+            </View>
+            <If when={est().personal_savings_enabled}>
+              <View
+                testID="pension-projected-savings"
+                class="flex-row items-baseline justify-between gap-2 border-b border-border/40 pb-2"
+              >
+                <Text class="text-[12px] text-muted-foreground shrink-0">
+                  {t("pension.overview.milestoneSavingsLabel")}
+                </Text>
+                <Text class="text-[12px] font-medium text-foreground tabular-nums text-right flex-1 min-w-0">
+                  {formatAmountFixed(est().current_personal_savings_cents, cny())} →{" "}
+                  {formatAmountFixed(est().projected_personal_savings_cents, cny())}
+                </Text>
+              </View>
+            </If>
+          </View>
+        </If>
         <If when={props.profile?.() != null}>
           <Text class="text-[11px] text-muted-foreground">
             {futurePathSummaryText(props.profile!()!)}

@@ -24,6 +24,7 @@ import {
   amountPrivacyEnabled,
   centsToInputText,
   formatAmount,
+  formatAmountFixed,
   formatCentsDisplay,
   formatCentsFixed,
   parseYuanToCents,
@@ -231,8 +232,36 @@ test("money utilities preserve integer cents semantics and privacy mask", () => 
       decimal_places: 2,
     }),
   ).toBe("¥1,2345.67");
+  expect(
+    formatAmountFixed(12850, {
+      code: "CNY",
+      name: "人民币",
+      symbol: "¥",
+      decimal_places: 2,
+    }),
+  ).toBe("¥128.50");
+  expect(
+    formatAmountFixed(
+      12800,
+      {
+        code: "CNY",
+        name: "人民币",
+        symbol: "¥",
+        decimal_places: 2,
+      },
+      "en",
+    ),
+  ).toBe("¥128.00");
 
   amountPrivacyEnabled.set(true);
+  expect(
+    formatAmountFixed(12850, {
+      code: "CNY",
+      name: "人民币",
+      symbol: "¥",
+      decimal_places: 2,
+    }),
+  ).toBe(AMOUNT_PRIVACY_MASK);
   expect(
     formatAmount(1234567, {
       code: "CNY",

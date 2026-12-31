@@ -53,6 +53,8 @@
       },
       "searchPlaceholder": "搜索标的（代码/名称/拼音）",
       "filterAccount": "全部账户",
+      "sortLabel": "排序：",
+      "viewLedger": "查看流水",
       "columns": {
         "symbol": "标的",
         "name": "名称",
@@ -67,7 +69,8 @@
         "navDateTipAria": "净值日期说明",
         "marketValue": "市值",
         "unrealizedPnl": "持仓收益",
-        "mwr": "资金加权收益率"
+        "mwr": "资金加权收益率",
+        "mwrShort": "年化收益"
       }
     },
     "concepts": {

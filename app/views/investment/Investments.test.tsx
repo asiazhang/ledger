@@ -888,7 +888,7 @@ test("RealizedPnlPanel dual cards stack at 360x780, fit at 600x900, and sit side
   expect(accountTablet.x + accountTablet.width).toBeLessThanOrEqual(600.5);
 });
 
-test("InvestmentLedgerTab stays contained and scrolls horizontally at 360x780 and 600x900 on touch", async () => {
+test("InvestmentLedgerTab uses mobile list at 360x780 and horizontal table at 600x900 on touch", async () => {
   resetAllState();
   const mock = createInvestmentMock();
   const app = await open("../../App.tsx", {
@@ -908,22 +908,32 @@ test("InvestmentLedgerTab stays contained and scrolls horizontally at 360x780 an
 
   await app.setViewport(360, 780);
   await app.waitFor("id:mobile-shell");
-  await app.waitFor("id:investment-ledger-table-scroll");
+  await app.waitFor("id:ledger-mobile-list");
+  expect(app.shows("id:investment-ledger-table")).toBe(false);
 
-  const phoneScroll = app.layout("id:investment-ledger-table-scroll")!;
-  expect(phoneScroll.x).toBeGreaterThanOrEqual(0);
-  expect(phoneScroll.x + phoneScroll.width).toBeLessThanOrEqual(360.5);
-  const phoneTable = app.layout("id:investment-ledger-table")!;
-  expect(phoneTable.width).toBeGreaterThan(phoneScroll.width);
+  for (const id of [
+    "ledger-create-buy",
+    "ledger-create-sell",
+    "ledger-account-filter",
+    "ledger-clear-filters",
+    "ledger-mobile-list",
+    "ledger-prev-page",
+    "ledger-next-page",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
 
-  await app.scroll("id:investment-ledger-table-scroll", 700);
-  await app.waitUntil(() => {
-    const op = app.layout("id:investment-ledger-table >> text:操作");
-    return Boolean(op && !op.clipped && op.x + op.width <= 360.5);
-  });
-  const phoneOp = app.layout("id:investment-ledger-table >> text:操作")!;
-  expect(phoneOp.x).toBeGreaterThanOrEqual(0);
-  expect(phoneOp.x + phoneOp.width).toBeLessThanOrEqual(360.5);
+  await app.press("id:ledger-row-itx-buy");
+  await app.waitFor("id:ledger-detail-panel-itx-buy");
+  expect(app.shows("id:ledger-edit-itx-buy")).toBe(true);
+  expect(app.shows("id:ledger-delete-itx-buy")).toBe(true);
+  await app.press("id:ledger-detail-itx-buy");
+  await app.waitFor("id:trade-detail-body");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-detail-dialog"));
 
   await app.setViewport(600, 900);
   await app.waitUntil(() => {
@@ -936,7 +946,6 @@ test("InvestmentLedgerTab stays contained and scrolls horizontally at 360x780 an
   const tabletTable = app.layout("id:investment-ledger-table")!;
   expect(tabletTable.width).toBeGreaterThan(tabletScroll.width);
 
-  await app.scroll("id:investment-ledger-table-scroll", -500);
   await app.waitUntil(() => {
     const dateCol = app.layout("id:investment-ledger-table >> text:日期");
     return Boolean(dateCol && !dateCol.clipped && dateCol.x >= 0);
@@ -946,4 +955,100 @@ test("InvestmentLedgerTab stays contained and scrolls horizontally at 360x780 an
     const op = app.layout("id:investment-ledger-table >> text:操作");
     return Boolean(op && !op.clipped && op.x + op.width <= 600.5);
   });
+});
+
+test("HoldingsOverview renders mobile list without horizontal overflow at 360x780 and expands detail", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.press("id:mobile-menu-btn");
+  await app.waitFor("id:mobile-nav-item-investments");
+  await app.press("id:mobile-nav-item-investments");
+  await app.waitFor("id:view-investments");
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-mobile-list");
+
+  expect(app.shows("id:holdings-data-table")).toBe(false);
+
+  for (const id of [
+    "holdings-search",
+    "holdings-account-filter",
+    "holdings-clear-filters",
+    "total-market-value",
+    "total-unrealized-pnl",
+    "total-cumulative-pnl",
+    "holdings-mobile-list",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+
+  const mvBox = app.layout("id:total-market-value")!;
+  const pnlBox = app.layout("id:total-unrealized-pnl")!;
+  const cumBox = app.layout("id:total-cumulative-pnl")!;
+  expect(pnlBox.y).toBeGreaterThan(mvBox.y + mvBox.height - 1);
+  expect(Math.abs(pnlBox.y - cumBox.y)).toBeLessThanOrEqual(2);
+
+  await app.press("id:holding-row-h1");
+  await app.waitFor("id:holding-detail-h1");
+  expect(app.shows("id:holding-detail-ledger-h1")).toBe(true);
+
+  await app.press("id:holding-detail-ledger-h1");
+  await app.waitFor("id:ledger-mobile-list");
+});
+
+test("InstrumentBrowser renders mobile list without horizontal overflow at 360x780 and expands actions", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.press("id:mobile-menu-btn");
+  await app.waitFor("id:mobile-nav-item-investments");
+  await app.press("id:mobile-nav-item-investments");
+  await app.waitFor("id:view-investments");
+  await app.press("id:investments-tab-instruments");
+  await app.waitFor("id:instruments-mobile-list");
+
+  expect(app.shows("id:instruments-data-table")).toBe(false);
+
+  for (const id of [
+    "instruments-search",
+    "instruments-market-filter",
+    "only-invested-switch",
+    "add-instrument",
+    "sync-instrument-info",
+    "instruments-mobile-list",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+
+  await app.press("id:instrument-row-MYBOND");
+  await app.waitFor("id:instrument-detail-MYBOND");
+  expect(app.shows("id:quote-MYBOND")).toBe(true);
+  expect(app.shows("id:edit-instrument-MYBOND")).toBe(true);
+  expect(app.shows("id:delete-instrument-MYBOND")).toBe(true);
 });

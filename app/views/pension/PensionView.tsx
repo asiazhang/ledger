@@ -1,4 +1,4 @@
-import { cleanup, signal, Text, View } from "nsh";
+import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { LedgerPension } from "../../api";
 import { ActionIcon } from "../../components";
@@ -6,6 +6,7 @@ import { t } from "nsh/i18n";
 import { reportAppError } from "../../state/desktop";
 import { isFeatureClosed } from "../../state/featureToggles";
 import { onLedgerEvent } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import { navigate } from "../../state/router";
 import type { PensionEstimate, PensionProfile, PensionProfileSnapshot } from "../../types";
 import { PensionAlertsStrip, PensionMethodologyModal } from "./PensionAlertsStrip";
@@ -154,49 +155,71 @@ export function PensionView() {
       </If>
 
       <If when={savedProfile() !== null}>
-        <View testID="pension-overview" class="gap-3">
-          <View class="flex-row items-center justify-end gap-2">
-            <Button
-              testID="pension-methodology-btn"
-              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
-              onPress={() => methodologyOpen.set(true)}
+        <Scroll testID="pension-overview-scroll" class="flex-1 min-h-0">
+          <View testID="pension-overview" class="gap-3 pb-6">
+            <View
+              class={
+                isPhoneTier()
+                  ? "flex-row items-center gap-2"
+                  : "flex-row items-center justify-end gap-2"
+              }
             >
-              <ActionIcon name="help" tone="muted" size={13} />
-              <Text class="text-[12px] text-foreground">{t("pension.actions.howItWorks")}</Text>
-            </Button>
-            <Button
-              testID="pension-edit-config"
-              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
-              onPress={() => goToSetup()}
-            >
-              <ActionIcon name="pencil" tone="onPrimary" size={13} />
-              <Text class="text-[12px] font-medium text-primary-foreground">
-                {t("pension.actions.editConfig")}
-              </Text>
-            </Button>
-          </View>
-
-          <If when={estimate() !== null}>
-            <View class="gap-3">
-              <PensionAlertsStrip
-                estimate={() => estimate()!}
-                showFixActions
-                onGoToStep={goToSetup}
-              />
-              <PensionResultVisuals
-                estimate={() => estimate()!}
-                profile={() => (savedProfile() ? profileToInput(savedProfile()!) : null)}
-                allowGoalAction={!isFeatureClosed("savingsGoals")}
-                allowStepShortcuts
-                onGoToStep={goToSetup}
-                onGoToSavingsGoal={goToGoal}
-              />
+              <Button
+                testID="pension-methodology-btn"
+                class={
+                  isPhoneTier()
+                    ? "flex-1 h-9 px-3 rounded-[8px] border border-border bg-card active:bg-accent flex-row items-center justify-center gap-1.5"
+                    : "h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+                }
+                onPress={() => methodologyOpen.set(true)}
+              >
+                <ActionIcon name="help" tone="muted" size={13} />
+                <Text class="text-[12px] text-foreground whitespace-nowrap">
+                  {t("pension.actions.howItWorks")}
+                </Text>
+              </Button>
+              <Button
+                testID="pension-edit-config"
+                class={
+                  isPhoneTier()
+                    ? "flex-1 h-9 px-3.5 rounded-[8px] bg-primary active:bg-primary/90 flex-row items-center justify-center gap-1.5"
+                    : "h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
+                }
+                onPress={() => goToSetup()}
+              >
+                <ActionIcon name="pencil" tone="onPrimary" size={13} />
+                <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                  {t("pension.actions.editConfig")}
+                </Text>
+              </Button>
             </View>
-          </If>
-        </View>
+
+            <If when={estimate() !== null}>
+              <View class="gap-3">
+                <PensionAlertsStrip
+                  estimate={() => estimate()!}
+                  showFixActions
+                  onGoToStep={goToSetup}
+                />
+                <PensionResultVisuals
+                  estimate={() => estimate()!}
+                  profile={() => (savedProfile() ? profileToInput(savedProfile()!) : null)}
+                  allowGoalAction={!isFeatureClosed("savingsGoals")}
+                  allowStepShortcuts
+                  onGoToStep={goToSetup}
+                  onGoToSavingsGoal={goToGoal}
+                />
+              </View>
+            </If>
+          </View>
+        </Scroll>
       </If>
 
-      <PensionMethodologyModal open={methodologyOpen} onClose={() => methodologyOpen.set(false)} />
+      <PensionMethodologyModal
+        open={methodologyOpen}
+        onClose={() => methodologyOpen.set(false)}
+        estimate={estimate}
+      />
     </View>
   );
 }
