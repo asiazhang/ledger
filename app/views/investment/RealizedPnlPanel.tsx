@@ -25,6 +25,11 @@ import {
   pnlYearPage,
   selectableInvestmentAccounts,
 } from "./investmentHelpers";
+import {
+  currentInvestmentsCacheEpoch,
+  readInvestmentsCache,
+  writeInvestmentsCache,
+} from "./investmentSnapshot";
 import { MwrRateCell } from "./MwrRateCell";
 
 interface MwrRow {
@@ -36,58 +41,92 @@ interface MwrRow {
 }
 
 export function RealizedPnlPanel() {
-  const summary = signal<RealizedPnlSummary | null>(null);
+  const initialCache = readInvestmentsCache();
+  const summary = signal<RealizedPnlSummary | null>(initialCache?.pnlByFilter.get("|") ?? null);
   const loading = signal(false);
   const error = signal<string | null>(null);
 
-  const mwr = signal<MoneyWeightedReturnSummary | null>(null);
+  const mwr = signal<MoneyWeightedReturnSummary | null>(initialCache?.pnlMwr ?? null);
   const mwrLoading = signal(false);
   const mwrError = signal<string | null>(null);
 
   const selectedAccountId = signal<string | null>(null);
   const selectedInstrumentId = signal<string | null>(null);
-  const instruments = signal<Instrument[]>([]);
+  const instruments = signal<Instrument[]>(initialCache?.pnlInstruments ?? []);
+
+  let mounted = true;
+  let pnlSeq = 0;
+  let mwrSeq = 0;
+  let instSeq = 0;
 
   const loadInstruments = async () => {
+    const seq = ++instSeq;
+    const epoch = currentInvestmentsCacheEpoch();
     try {
       const res = (await LedgerInvestment.listInstruments({
         only_invested: true,
         page_size: 200,
       })) as InstrumentListResult;
+      if (!mounted || seq !== instSeq) return;
       instruments.set(res.items);
+      writeInvestmentsCache(epoch, (cache) => {
+        cache.pnlInstruments = res.items;
+      });
     } catch {
-      instruments.set([]);
+      if (!mounted || seq !== instSeq) return;
+      if (instruments().length === 0) instruments.set([]);
     }
   };
 
   const loadPnl = async () => {
+    const seq = ++pnlSeq;
+    const epoch = currentInvestmentsCacheEpoch();
+    const acct = selectedAccountId();
+    const inst = selectedInstrumentId();
+    const filterKey = `${acct ?? ""}|${inst ?? ""}`;
+    const cachedSummary = readInvestmentsCache()?.pnlByFilter.get(filterKey) ?? null;
+    if (cachedSummary !== null) {
+      summary.set(cachedSummary);
+    }
     loading.set(true);
     try {
       const filter: { account_id?: string | null; instrument_id?: string | null } = {};
-      if (selectedAccountId()) filter.account_id = selectedAccountId();
-      if (selectedInstrumentId()) filter.instrument_id = selectedInstrumentId();
+      if (acct) filter.account_id = acct;
+      if (inst) filter.instrument_id = inst;
       const res = (await LedgerInvestment.realizedPnlSummary(filter)) as RealizedPnlSummary;
+      if (!mounted || seq !== pnlSeq) return;
       summary.set(res);
       error.set(null);
+      writeInvestmentsCache(epoch, (cache) => {
+        cache.pnlByFilter.set(filterKey, res);
+      });
     } catch (err) {
+      if (!mounted || seq !== pnlSeq) return;
       error.set(reportAppError(err));
     } finally {
-      loading.set(false);
+      if (mounted && seq === pnlSeq) loading.set(false);
     }
   };
 
   const loadMwr = async () => {
+    const seq = ++mwrSeq;
+    const epoch = currentInvestmentsCacheEpoch();
     mwrLoading.set(true);
     try {
       const res = (await LedgerInvestment.moneyWeightedReturnSummary(
         null,
       )) as MoneyWeightedReturnSummary;
+      if (!mounted || seq !== mwrSeq) return;
       mwr.set(res);
       mwrError.set(null);
+      writeInvestmentsCache(epoch, (cache) => {
+        cache.pnlMwr = res;
+      });
     } catch (err) {
+      if (!mounted || seq !== mwrSeq) return;
       mwrError.set(reportAppError(err));
     } finally {
-      mwrLoading.set(false);
+      if (mounted && seq === mwrSeq) mwrLoading.set(false);
     }
   };
 
@@ -101,7 +140,10 @@ export function RealizedPnlPanel() {
       void loadMwr();
     }
   });
-  cleanup(() => offLedger());
+  cleanup(() => {
+    mounted = false;
+    offLedger();
+  });
 
   const accountOptions = () => [
     { value: "", title: t("investments.pnl.filterAccount") },

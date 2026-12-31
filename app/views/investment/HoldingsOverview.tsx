@@ -3,7 +3,9 @@ import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerSync } from "../../api";
 import { t } from "nsh/i18n";
 import { formatAmountFixed, formatPrice, formatQuantity } from "../../money";
-import { isPhoneTier } from "../../state/responsive";
+import { isMobileTier, isPhoneTier, showShortcutHints } from "../../state/responsive";
+import { TX_PAGE_SIZE_OPTIONS } from "../../state/coreDomain";
+import { onPaginationShortcut } from "../../state/shortcuts";
 import { activeTheme, pnlSemanticColor } from "../../theme";
 import type {
   CumulativePnlNativeTotal,
@@ -12,21 +14,22 @@ import type {
   MoneyWeightedReturnSummary,
 } from "../../types";
 import { ScrollableDataTable, SingleSelect } from "../../components";
-import { DashboardCard, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
+import { SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { PortfolioStatsCards } from "../dashboard/PortfolioStatsCards";
 import { reportAppError } from "../../state/desktop";
 import { accounts, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
 import { toastError, toastSuccess } from "../../state/toast";
 import {
-  HOLDINGS_PAGE_SIZE,
   INVESTED_INSTRUMENT_FETCH_LIMIT,
   drillToInstrumentLedger,
   filterHoldings,
   holdingsAccountId,
   holdingsPage,
+  holdingsPageSize,
   holdingsSearch,
   holdingsSorter,
   instrumentDisplayLabel,
+  investmentsActiveTab,
   rowStatCardValues,
   selectableInvestmentAccounts,
   sortHoldings,
@@ -34,38 +37,56 @@ import {
   type HoldingsSortColumn,
   type PortfolioRow,
 } from "./investmentHelpers";
+import {
+  currentInvestmentsCacheEpoch,
+  readInvestmentsCache,
+  writeInvestmentsCache,
+} from "./investmentSnapshot";
 import { ManualPriceModal, type PriceQuoteTarget } from "./ManualPriceModal";
 import { MwrRateCell } from "./MwrRateCell";
 
 export function HoldingsOverview() {
-  const rows = signal<PortfolioRow[]>([]);
+  const initial = readInvestmentsCache()?.holdings ?? null;
+  const rows = signal<PortfolioRow[]>(initial?.rows ?? []);
   const loading = signal(false);
   const error = signal<string | null>(null);
-  const cumulative = signal<{ cents: number; currencyCode: string } | null>(null);
+  const cumulative = signal<{ cents: number; currencyCode: string } | null>(
+    initial?.cumulative ?? null,
+  );
   const cumulativeError = signal<string | null>(null);
-  const truncated = signal(false);
-  const mwr = signal<MoneyWeightedReturnSummary | null>(null);
+  const truncated = signal(initial?.truncated ?? false);
+  const mwr = signal<MoneyWeightedReturnSummary | null>(initial?.mwr ?? null);
   const syncing = signal(false);
   const quoteTarget = signal<PriceQuoteTarget | null>(null);
   const expandedHoldingId = signal<string | null>(null);
 
+  let mounted = true;
+  let loadSeq = 0;
+
   const load = async () => {
+    const seq = ++loadSeq;
+    const epoch = currentInvestmentsCacheEpoch();
     loading.set(true);
+    let nextRows: PortfolioRow[] | null = null;
+    let nextTruncated: boolean | null = null;
+    let nextCumulative: { cents: number; currencyCode: string } | null = null;
     try {
-      const [holdingsRes, investedRes, cumRes, mwrRes] = await Promise.allSettled([
+      const [holdingsRes, investedRes, cumRes] = await Promise.allSettled([
         LedgerInvestment.listHoldings() as Promise<Holding[]>,
         LedgerInvestment.listInstruments({
           only_invested: true,
           page_size: INVESTED_INSTRUMENT_FETCH_LIMIT,
         }) as Promise<InstrumentListResult>,
         LedgerInvestment.cumulativePnlNativeTotal() as Promise<CumulativePnlNativeTotal>,
-        LedgerInvestment.moneyWeightedReturnSummary(null) as Promise<MoneyWeightedReturnSummary>,
       ]);
+      if (!mounted || seq !== loadSeq) return;
       if (holdingsRes.status === "fulfilled" && investedRes.status === "fulfilled") {
         const instMap = new Map(investedRes.value.items.map((i) => [i.id, i]));
         const acctMap = new Map(accounts().map((a) => [a.id, a]));
-        rows.set(holdingsRes.value.map((h) => toPortfolioRow(h, instMap, acctMap)));
-        truncated.set(investedRes.value.total > investedRes.value.items.length);
+        nextRows = holdingsRes.value.map((h) => toPortfolioRow(h, instMap, acctMap));
+        nextTruncated = investedRes.value.total > investedRes.value.items.length;
+        rows.set(nextRows);
+        truncated.set(nextTruncated);
         error.set(null);
       } else {
         const reason =
@@ -77,20 +98,40 @@ export function HoldingsOverview() {
         error.set(reportAppError(reason));
       }
       if (cumRes.status === "fulfilled") {
-        cumulative.set({
+        nextCumulative = {
           cents: cumRes.value.total_cents,
           currencyCode: cumRes.value.native_currency,
-        });
+        };
+        cumulative.set(nextCumulative);
         cumulativeError.set(null);
       } else {
         cumulativeError.set(reportAppError(cumRes.reason));
       }
-      if (mwrRes.status === "fulfilled") {
-        mwr.set(mwrRes.value);
+      if (nextRows !== null) {
+        writeInvestmentsCache(epoch, (cache) => {
+          cache.holdings = {
+            rows: nextRows!,
+            truncated: nextTruncated ?? false,
+            cumulative: nextCumulative ?? cache.holdings?.cumulative ?? null,
+            mwr: cache.holdings?.mwr ?? null,
+          };
+        });
       }
     } finally {
-      loading.set(false);
+      if (mounted && seq === loadSeq) loading.set(false);
     }
+    if (!mounted || seq !== loadSeq) return;
+    void (LedgerInvestment.moneyWeightedReturnSummary(null) as Promise<MoneyWeightedReturnSummary>)
+      .then((mwrRes) => {
+        if (!mounted || seq !== loadSeq) return;
+        mwr.set(mwrRes);
+        writeInvestmentsCache(epoch, (cache) => {
+          if (cache.holdings !== null) {
+            cache.holdings.mwr = mwrRes;
+          }
+        });
+      })
+      .catch(() => {});
   };
 
   void load();
@@ -99,7 +140,17 @@ export function HoldingsOverview() {
       void load();
     }
   });
-  cleanup(() => offLedger());
+  const offPage = onPaginationShortcut((dir) => {
+    if (investmentsActiveTab() !== "holdings") return;
+    const target = dir === "next" ? holdingsPage() + 1 : holdingsPage() - 1;
+    if (target < 1 || target > pageCount()) return;
+    holdingsPage.set(target);
+  });
+  cleanup(() => {
+    mounted = false;
+    offLedger();
+    offPage();
+  });
 
   const runSync = async () => {
     if (syncing()) return;
@@ -124,11 +175,11 @@ export function HoldingsOverview() {
       holdingsSorter(),
     );
 
-  const pageCount = () => Math.max(1, Math.ceil(filteredRows().length / HOLDINGS_PAGE_SIZE));
+  const pageCount = () => Math.max(1, Math.ceil(filteredRows().length / holdingsPageSize()));
+  const currentPage = () => Math.min(holdingsPage(), pageCount());
   const pagedRows = () => {
-    const p = Math.min(holdingsPage(), pageCount());
-    const start = (p - 1) * HOLDINGS_PAGE_SIZE;
-    return filteredRows().slice(start, start + HOLDINGS_PAGE_SIZE);
+    const start = (currentPage() - 1) * holdingsPageSize();
+    return filteredRows().slice(start, start + holdingsPageSize());
   };
 
   const statCards = () => rowStatCardValues(filteredRows());
@@ -332,14 +383,18 @@ export function HoldingsOverview() {
       renderCell: (cell) => {
         const row = pagedRows()[cell.row];
         if (!row) return <View />;
-        const entry = instrumentMwr(row.accountId, row.instrumentId);
         return (
           <View class="flex-1 flex-row items-center justify-end">
-            <MwrRateCell
-              name={`holding-mwr-${row.holdingId}`}
-              rate={entry?.rate}
-              basis={entry?.basis}
-            />
+            {() => {
+              const entry = instrumentMwr(row.accountId, row.instrumentId);
+              return (
+                <MwrRateCell
+                  name={`holding-mwr-${row.holdingId}`}
+                  rate={entry?.rate}
+                  basis={entry?.basis}
+                />
+              );
+            }}
           </View>
         );
       },
@@ -347,26 +402,29 @@ export function HoldingsOverview() {
   ];
 
   const tableData = () =>
-    pagedRows().map((r) => ({
-      id: r.holdingId,
-      symbol: r.symbol ?? "-",
-      name: r.instrumentName ?? "-",
-      account: r.accountName ?? "-",
-      quantity: formatQuantity(r.quantity),
-      cost: formatAmountFixed(r.costBasisCents, currencyByCode(r.costCurrencyCode)),
-      price: "",
-      navDate:
-        r.latestNavDate ??
-        (r.instrumentType === "fund"
-          ? t("investments.holdings.columns.navDateUndisclosed")
-          : t("investments.holdings.columns.navDateNotApplicable")),
-      marketValue:
-        r.marketValueCents === null
-          ? "-"
-          : formatAmountFixed(r.marketValueCents, currencyByCode(r.valueCurrencyCode)),
-      unrealizedPnl: "",
-      mwr: "",
-    }));
+    pagedRows().map((r) => {
+      const entry = instrumentMwr(r.accountId, r.instrumentId);
+      return {
+        id: r.holdingId,
+        symbol: r.symbol ?? "-",
+        name: r.instrumentName ?? "-",
+        account: r.accountName ?? "-",
+        quantity: formatQuantity(r.quantity),
+        cost: formatAmountFixed(r.costBasisCents, currencyByCode(r.costCurrencyCode)),
+        price: "",
+        navDate:
+          r.latestNavDate ??
+          (r.instrumentType === "fund"
+            ? t("investments.holdings.columns.navDateUndisclosed")
+            : t("investments.holdings.columns.navDateNotApplicable")),
+        marketValue:
+          r.marketValueCents === null
+            ? "-"
+            : formatAmountFixed(r.marketValueCents, currencyByCode(r.valueCurrencyCode)),
+        unrealizedPnl: "",
+        mwr: entry ? `${entry.basis}:${entry.rate ?? "null"}` : "",
+      };
+    });
 
   const renderMobileMissingPriceAction = (row: PortfolioRow) => (
     <View class="flex-row items-center gap-1.5">
@@ -601,6 +659,135 @@ export function HoldingsOverview() {
     </View>
   );
 
+  const renderPagination = () => (
+    <If
+      when={isPhoneTier()}
+      else={
+        <View
+          testID="holdings-pagination"
+          class="px-3 py-2 border-t border-border/70 bg-background/50 flex-row flex-wrap items-center justify-between gap-2"
+        >
+          <View class="flex-row items-center gap-2">
+            <Button
+              testID="holdings-prev-page"
+              disabled={currentPage() <= 1}
+              class={`px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center ${
+                isMobileTier() ? "h-9" : "h-7"
+              }`}
+              onPress={() => holdingsPage.set(Math.max(1, currentPage() - 1))}
+            >
+              <Text class="text-[11px] text-foreground whitespace-nowrap">
+                {showShortcutHints() ? "上一页 [" : "上一页"}
+              </Text>
+            </Button>
+            <Text
+              testID="holdings-page-indicator"
+              class="text-[11px] text-foreground min-w-[76px] text-center tabular-nums"
+            >
+              第 {currentPage()} / {pageCount()} 页
+            </Text>
+            <Button
+              testID="holdings-next-page"
+              disabled={currentPage() >= pageCount()}
+              class={`px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center ${
+                isMobileTier() ? "h-9" : "h-7"
+              }`}
+              onPress={() => holdingsPage.set(Math.min(pageCount(), currentPage() + 1))}
+            >
+              <Text class="text-[11px] text-foreground whitespace-nowrap">
+                {showShortcutHints() ? "下一页 ]" : "下一页"}
+              </Text>
+            </Button>
+            <Text testID="holdings-total" class="text-[11px] text-muted-foreground tabular-nums">
+              {t("investments.ledger.total", { n: filteredRows().length })}
+            </Text>
+          </View>
+
+          <If when={!isMobileTier()}>
+            <View class="flex-row items-center gap-1.5">
+              {TX_PAGE_SIZE_OPTIONS.map((sz) => (
+                <Button
+                  testID={`holdings-page-size-${sz}`}
+                  class={`h-6 px-2 rounded-[5px] border items-center justify-center ${
+                    holdingsPageSize() === sz
+                      ? "border-primary/50 bg-primary/12"
+                      : "border-border bg-card hover:bg-accent"
+                  }`}
+                  onPress={() => {
+                    holdingsPageSize.set(sz);
+                    holdingsPage.set(1);
+                  }}
+                >
+                  <Text
+                    class={`text-[11px] whitespace-nowrap ${
+                      holdingsPageSize() === sz
+                        ? "text-primary font-medium"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    {sz}/页
+                  </Text>
+                </Button>
+              ))}
+            </View>
+          </If>
+        </View>
+      }
+    >
+      <View
+        testID="holdings-pagination"
+        class="px-3 py-2 border-t border-border/60 bg-background/50 flex-row items-center justify-between gap-2"
+      >
+        <Button
+          testID="holdings-prev-page"
+          disabled={currentPage() <= 1}
+          class="h-9 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center shrink-0"
+          onPress={() => holdingsPage.set(Math.max(1, currentPage() - 1))}
+        >
+          <Text class="text-[12px] text-foreground whitespace-nowrap">‹ 上一页</Text>
+        </Button>
+        <View class="flex-1 min-w-0 items-center gap-0.5">
+          <Text
+            testID="holdings-page-indicator"
+            class="text-[11px] font-medium text-foreground tabular-nums"
+          >
+            第 {currentPage()} / {pageCount()} 页
+          </Text>
+          <Text testID="holdings-total" class="text-[10px] text-muted-foreground tabular-nums">
+            {t("investments.ledger.total", { n: filteredRows().length })}
+          </Text>
+        </View>
+        <Button
+          testID="holdings-next-page"
+          disabled={currentPage() >= pageCount()}
+          class="h-9 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center shrink-0"
+          onPress={() => holdingsPage.set(Math.min(pageCount(), currentPage() + 1))}
+        >
+          <Text class="text-[12px] text-foreground whitespace-nowrap">下一页 ›</Text>
+        </Button>
+      </View>
+    </If>
+  );
+
+  const renderEmptyNoMatch = () => (
+    <View testID="holdings-no-match" class="py-8 items-center gap-2">
+      <Text class="text-[12px] text-muted-foreground">
+        {t("investments.holdings.filterNoMatch")}
+      </Text>
+      <Button
+        testID="holdings-empty-clear"
+        class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary items-center justify-center"
+        onPress={() => {
+          holdingsSearch.set("");
+          holdingsAccountId.set(null);
+          holdingsPage.set(1);
+        }}
+      >
+        <Text class="text-[11px] text-primary">{t("transactions.filter.clear")}</Text>
+      </Button>
+    </View>
+  );
+
   const renderBody = () => (
     <>
       <If when={error() !== null}>
@@ -625,7 +812,7 @@ export function HoldingsOverview() {
       </If>
 
       <If when={rows().length > 0}>
-        <View class="gap-3">
+        <View class={isPhoneTier() ? "gap-3" : "flex-1 min-h-0 gap-2.5"}>
           <If
             when={isPhoneTier()}
             else={
@@ -667,7 +854,10 @@ export function HoldingsOverview() {
                   </Button>
                 </View>
 
-                {renderSortButtons("h-6")}
+                <View class="flex-row items-center gap-2">
+                  {renderSortButtons("h-6")}
+                  {syncButton()}
+                </View>
               </View>
             }
           >
@@ -720,87 +910,68 @@ export function HoldingsOverview() {
             </Text>
           </If>
 
-          <PortfolioStatsCards
-            testIdPrefix="total-"
-            marketValue={() => statCards().marketValue}
-            unrealizedPnl={() => statCards().unrealizedPnl}
-            cumulativePnl={cumulativeStat}
-            nativeCurrency={() => cumulative()?.currencyCode ?? null}
-            fixedDecimals
-            onRetry={() => {
-              void load();
-            }}
-          />
-
           <If
-            when={filteredRows().length === 0}
+            when={isPhoneTier()}
             else={
-              <View class="gap-2">
-                <If
-                  when={isPhoneTier()}
-                  else={
-                    <ScrollableDataTable
-                      testID="holdings-data-table"
-                      columns={columns()}
-                      data={tableData()}
-                      rowHeight={36}
-                      headerHeight={32}
-                      stripe
-                      class="w-full"
-                      style={{ height: Math.max(180, Math.min(520, pagedRows().length * 38 + 38)) }}
-                      classes={{
-                        header: "bg-muted/60 border-b border-border/80",
-                        headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-                        row: "border-b border-border/40",
-                        rowOdd: "bg-muted/25",
-                        rowHover: "bg-accent/50",
-                        cell: "text-[12px] text-foreground px-2.5",
-                      }}
-                    />
-                  }
-                >
-                  {renderMobileHoldingsList()}
-                </If>
-                <If when={pageCount() > 1}>
-                  <View class="flex-row items-center justify-end gap-2">
-                    <Button
-                      class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
-                      disabled={holdingsPage() <= 1}
-                      onPress={() => holdingsPage.set(Math.max(1, holdingsPage() - 1))}
-                    >
-                      <Text class="text-[11px] text-foreground">‹</Text>
-                    </Button>
-                    <Text class="text-[11px] text-muted-foreground tabular-nums">
-                      {holdingsPage()} / {pageCount()}
-                    </Text>
-                    <Button
-                      class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
-                      disabled={holdingsPage() >= pageCount()}
-                      onPress={() => holdingsPage.set(Math.min(pageCount(), holdingsPage() + 1))}
-                    >
-                      <Text class="text-[11px] text-foreground">›</Text>
-                    </Button>
-                  </View>
-                </If>
+              <View class="rounded-[12px] border border-border bg-card px-4 py-3">
+                <PortfolioStatsCards
+                  testIdPrefix="total-"
+                  marketValue={() => statCards().marketValue}
+                  unrealizedPnl={() => statCards().unrealizedPnl}
+                  cumulativePnl={cumulativeStat}
+                  nativeCurrency={() => cumulative()?.currencyCode ?? null}
+                  fixedDecimals
+                  onRetry={() => {
+                    void load();
+                  }}
+                />
               </View>
             }
           >
-            <View testID="holdings-no-match" class="py-8 items-center gap-2">
-              <Text class="text-[12px] text-muted-foreground">
-                {t("investments.holdings.filterNoMatch")}
-              </Text>
-              <Button
-                testID="holdings-empty-clear"
-                class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary items-center justify-center"
-                onPress={() => {
-                  holdingsSearch.set("");
-                  holdingsAccountId.set(null);
-                  holdingsPage.set(1);
-                }}
-              >
-                <Text class="text-[11px] text-primary">{t("transactions.filter.clear")}</Text>
-              </Button>
-            </View>
+            <PortfolioStatsCards
+              testIdPrefix="total-"
+              marketValue={() => statCards().marketValue}
+              unrealizedPnl={() => statCards().unrealizedPnl}
+              cumulativePnl={cumulativeStat}
+              nativeCurrency={() => cumulative()?.currencyCode ?? null}
+              fixedDecimals
+              onRetry={() => {
+                void load();
+              }}
+            />
+          </If>
+
+          <If
+            when={isPhoneTier()}
+            else={
+              <View class="flex-1 min-h-[260px] rounded-[12px] border border-border bg-card overflow-hidden">
+                <ScrollableDataTable
+                  testID="holdings-data-table"
+                  columns={columns()}
+                  data={tableData()}
+                  rowHeight={36}
+                  headerHeight={32}
+                  stripe
+                  loading={loading()}
+                  class="flex-1 min-h-0 h-full w-full"
+                  classes={{
+                    header: "bg-muted/60 border-b border-border/80",
+                    headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                    row: "border-b border-border/40",
+                    rowOdd: "bg-muted/25",
+                    rowHover: "bg-accent/50",
+                    cell: "text-[12px] text-foreground px-2.5",
+                  }}
+                  empty={renderEmptyNoMatch()}
+                />
+                {renderPagination()}
+              </View>
+            }
+          >
+            <If when={filteredRows().length === 0} else={renderMobileHoldingsList()}>
+              {renderEmptyNoMatch()}
+            </If>
+            {renderPagination()}
           </If>
         </View>
       </If>
@@ -823,20 +994,24 @@ export function HoldingsOverview() {
   );
 
   return (
-    <View testID="holdings-overview-panel" class="gap-3 pb-4">
+    <View
+      testID="holdings-overview-panel"
+      class={isPhoneTier() ? "gap-3 pb-4" : "flex-1 min-h-0 gap-2.5 pb-3"}
+    >
       <If
         when={isPhoneTier()}
         else={
-          <DashboardCard
-            title={
-              <Text class="text-[14px] font-semibold text-card-foreground">
-                {t("investments.holdings.title")}
-              </Text>
-            }
-            extra={syncButton()}
-          >
+          <>
+            <If when={rows().length === 0}>
+              <View class="flex-row items-center justify-between gap-2">
+                <Text class="text-[14px] font-semibold text-card-foreground">
+                  {t("investments.holdings.title")}
+                </Text>
+                {syncButton()}
+              </View>
+            </If>
             {renderBody()}
-          </DashboardCard>
+          </>
         }
       >
         <View class="rounded-[12px] bg-card px-3 py-3 gap-3 min-w-0">

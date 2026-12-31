@@ -1052,3 +1052,167 @@ test("InstrumentBrowser renders mobile list without horizontal overflow at 360x7
   expect(app.shows("id:edit-instrument-MYBOND")).toBe(true);
   expect(app.shows("id:delete-instrument-MYBOND")).toBe(true);
 });
+
+test("HoldingsOverview renders table before moneyWeightedReturnSummary resolves and backfills MWR", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  let resolveMwr!: (value: unknown) => void;
+  const mwrDeferred = new Promise((resolve) => {
+    resolveMwr = resolve;
+  });
+  const modules = {
+    ...mock.modules,
+    "ledger-native": {
+      ...(mock.modules as Record<string, Record<string, unknown>>)["ledger-native"],
+      "LedgerInvestment.moneyWeightedReturnSummary": () => mwrDeferred,
+    },
+  };
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.waitFor("id:view-investments");
+  await app.press("id:investments-tab-holdings");
+
+  await app.waitFor("id:holdings-data-table");
+  await app.waitFor("id:holding-link-i1");
+
+  resolveMwr({
+    by_instrument: [
+      {
+        account_id: "inv1",
+        instrument_id: "i1",
+        currency_code: "CNY",
+        basis: "annualized",
+        rate: 0.1234,
+      },
+    ],
+    by_account: [],
+    total: [],
+  });
+
+  await app.waitFor("id:holdings-data-table >> text:+12.34%");
+});
+
+test("InvestmentsView renders cached overview and holdings immediately when switching tabs back", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  let blockReloads = false;
+  let overviewCalls = 0;
+  let trendCalls = 0;
+  let holdingsCalls = 0;
+  const resolvers: (() => void)[] = [];
+  const hold = (fallback: () => Promise<unknown>) =>
+    new Promise<unknown>((resolve) => {
+      resolvers.push(() => {
+        void fallback().then(resolve);
+      });
+    });
+
+  const baseNative = (mock.modules as Record<string, Record<string, unknown>>)["ledger-native"];
+  const origOverview = baseNative["LedgerInvestment.investmentOverview"] as () => Promise<unknown>;
+  const origTrend = baseNative["LedgerInvestment.portfolioValueTrend"] as (
+    range: unknown,
+  ) => Promise<unknown>;
+  const origHoldings = baseNative["LedgerInvestment.listHoldings"] as () => Promise<unknown>;
+
+  const modules = {
+    ...mock.modules,
+    "ledger-native": {
+      ...baseNative,
+      "LedgerInvestment.investmentOverview": () => {
+        if (blockReloads) {
+          overviewCalls += 1;
+          return hold(origOverview);
+        }
+        return origOverview();
+      },
+      "LedgerInvestment.portfolioValueTrend": (range: unknown) => {
+        if (blockReloads) {
+          trendCalls += 1;
+          return hold(() => origTrend(range));
+        }
+        return origTrend(range);
+      },
+      "LedgerInvestment.listHoldings": () => {
+        if (blockReloads) {
+          holdingsCalls += 1;
+          return hold(origHoldings);
+        }
+        return origHoldings();
+      },
+    },
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.waitFor("id:overview-investable-assets-value");
+  await app.waitFor("id:trend-chart-summary");
+
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-data-table");
+
+  blockReloads = true;
+
+  await app.press("id:investments-tab-overview");
+  await app.waitFor("id:overview-investable-assets-value");
+  await app.waitFor("id:trend-chart-summary");
+  expect(overviewCalls).toBeGreaterThanOrEqual(1);
+  expect(trendCalls).toBeGreaterThanOrEqual(1);
+
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-data-table");
+  expect(holdingsCalls).toBeGreaterThanOrEqual(1);
+
+  for (const r of resolvers) r();
+});
+
+test("HoldingsOverview fills desktop viewport height and aligns pagination with ledger tab", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.waitFor("id:view-investments");
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-data-table");
+  await app.waitFor("id:holdings-pagination");
+
+  const viewBox = app.layout("id:view-investments")!;
+  const pagBox = app.layout("id:holdings-pagination")!;
+  expect(pagBox.y + pagBox.height).toBeGreaterThan(viewBox.y + viewBox.height - 40);
+
+  expect(app.shows("id:holdings-prev-page")).toBe(true);
+  expect(app.shows("id:holdings-page-indicator")).toBe(true);
+  expect(app.shows("id:holdings-next-page")).toBe(true);
+  expect(app.shows("id:holdings-total")).toBe(true);
+  expect(app.shows("id:holdings-page-size-20")).toBe(true);
+  expect(app.shows("id:holdings-page-size-50")).toBe(true);
+  expect(app.shows("id:holdings-page-size-100")).toBe(true);
+  await app.press("id:holdings-page-size-50");
+  expect(app.texts("id:holdings-page-indicator")[0]).toContain("第 1 / 1 页");
+});

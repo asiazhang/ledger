@@ -17,6 +17,11 @@ import {
   updateHistoryBackfillFromPayload,
   type InvestmentsTab,
 } from "./investmentHelpers";
+import {
+  currentInvestmentsCacheEpoch,
+  readInvestmentsCache,
+  writeInvestmentsCache,
+} from "./investmentSnapshot";
 import { RealizedPnlPanel } from "./RealizedPnlPanel";
 
 const TABS: { key: InvestmentsTab; labelKey: string }[] = [
@@ -28,15 +33,24 @@ const TABS: { key: InvestmentsTab; labelKey: string }[] = [
 ];
 
 export function InvestmentsView(props: { embedded?: boolean } = {}) {
-  const staleness = signal<PriceStaleness | null>(null);
+  const staleness = signal<PriceStaleness | null>(readInvestmentsCache()?.staleness ?? null);
   const tabLevel = props.embedded ? 2 : 1;
+  let mounted = true;
+  let stalenessSeq = 0;
 
   const loadStaleness = async () => {
+    const seq = ++stalenessSeq;
+    const epoch = currentInvestmentsCacheEpoch();
     try {
       const res = (await LedgerInvestment.instrumentPriceStaleness()) as PriceStaleness;
+      if (!mounted || seq !== stalenessSeq) return;
       staleness.set(res);
+      writeInvestmentsCache(epoch, (cache) => {
+        cache.staleness = res;
+      });
     } catch {
-      staleness.set(null);
+      if (!mounted || seq !== stalenessSeq) return;
+      if (staleness() === null) staleness.set(null);
     }
   };
 
@@ -58,6 +72,7 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
     if (target) investmentsActiveTab.set(target.key);
   });
   cleanup(() => {
+    mounted = false;
     offLedger();
     offTabShortcut();
   });
@@ -188,7 +203,10 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
       </View>
 
       <If
-        when={investmentsActiveTab() === "ledger"}
+        when={
+          investmentsActiveTab() === "ledger" ||
+          (investmentsActiveTab() === "holdings" && !isPhoneTier())
+        }
         else={
           <Scroll class="flex-1 min-h-0">
             <View class="gap-3 pb-6">
@@ -208,7 +226,9 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
           </Scroll>
         }
       >
-        <InvestmentLedgerTab />
+        <If when={investmentsActiveTab() === "ledger"} else={<HoldingsOverview />}>
+          <InvestmentLedgerTab />
+        </If>
       </If>
     </View>
   );

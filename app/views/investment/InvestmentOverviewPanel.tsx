@@ -8,23 +8,37 @@ import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/Da
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
 import { sharePercentClamped } from "./investmentHelpers";
+import {
+  currentInvestmentsCacheEpoch,
+  readInvestmentsCache,
+  writeInvestmentsCache,
+} from "./investmentSnapshot";
 import { PortfolioTrendPanel } from "./PortfolioTrendPanel";
 
 export function InvestmentOverviewPanel() {
-  const data = signal<InvestmentOverview | null>(null);
+  const data = signal<InvestmentOverview | null>(readInvestmentsCache()?.overview ?? null);
   const loading = signal(false);
   const error = signal<string | null>(null);
+  let mounted = true;
+  let loadSeq = 0;
 
   const load = async () => {
+    const seq = ++loadSeq;
+    const epoch = currentInvestmentsCacheEpoch();
     loading.set(true);
     try {
       const res = (await LedgerInvestment.investmentOverview()) as InvestmentOverview;
+      if (!mounted || seq !== loadSeq) return;
       data.set(res);
       error.set(null);
+      writeInvestmentsCache(epoch, (cache) => {
+        cache.overview = res;
+      });
     } catch (err) {
+      if (!mounted || seq !== loadSeq) return;
       error.set(reportAppError(err));
     } finally {
-      loading.set(false);
+      if (mounted && seq === loadSeq) loading.set(false);
     }
   };
 
@@ -34,7 +48,10 @@ export function InvestmentOverviewPanel() {
       void load();
     }
   });
-  cleanup(() => offLedger());
+  cleanup(() => {
+    mounted = false;
+    offLedger();
+  });
 
   const currency = () => currencyByCode(data()?.native_currency ?? "");
   const money = (cents: number) => formatAmount(cents, currency());
