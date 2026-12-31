@@ -19,6 +19,18 @@ export const bootErrorCode = signal<string | null>(null);
 export const rememberSupport = signal<RememberPassphraseSupport | null>(null);
 
 const autoUnlockEscapeWaiters = new Set<() => void>();
+const gateLeaveReadyListeners = new Set<() => void>();
+
+export function onGateLeaveReady(listener: () => void): () => void {
+  gateLeaveReadyListeners.add(listener);
+  return () => {
+    gateLeaveReadyListeners.delete(listener);
+  };
+}
+
+export function notifyGateLeaveReady(): void {
+  for (const listener of gateLeaveReadyListeners) listener();
+}
 
 export function escapeAutoUnlockWait(): void {
   for (const waiter of autoUnlockEscapeWaiters) waiter();

@@ -1835,16 +1835,21 @@ describe("check-structure 当期入口调用方闭集（ADR-0011 决策 3 + 2026
   });
 
   it("白名单外生产文件调用当期入口 → 红并定位文件行号（白名单外即红）", () => {
-    const r = run(
-      fixtureWith(
-        accountsCase({
-          "core.rs": 'pub fn probe() { amount::convert_to_native_current(conn, 1, "CNY") }\n',
-        }),
-      ),
-    );
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("当期入口调用方闭集");
-    expect(r.output).toContain("crates/accounts/src/core.rs:1");
+    for (const [label, src] of [
+      [
+        "convert_to_native_current",
+        'pub fn probe() { amount::convert_to_native_current(conn, 1, "CNY") }\n',
+      ],
+      [
+        "convert_to_currency_current",
+        'pub fn probe() { amount::convert_to_currency_current(conn, 1, "USD", "CNY") }\n',
+      ],
+    ] as const) {
+      const r = run(fixtureWith(accountsCase({ "core.rs": src })));
+      expect(r.status, `${label} 应拦截`).toBe(1);
+      expect(r.output).toContain("当期入口调用方闭集");
+      expect(r.output).toContain("crates/accounts/src/core.rs:1");
+    }
   });
 
   it("turbofish 与跨行左括号调用当期入口同样拦截 → 红", () => {
