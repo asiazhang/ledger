@@ -584,11 +584,11 @@
     },
     "ai": {
       "title": "AI 工具",
-      "subtitle": "配置本机 AI 工具接入、启用状态与对话框中展示的模型清单。",
       "reprobe": "重新探测",
       "enabled": "已启用",
       "disabled": "已停用",
       "disabledShort": "停用",
+      "cannotEnableUninstalled": "不可启用",
       "enableToolLabel": "启用 %{provider}",
       "executablePathLabel": "可执行文件路径",
       "customPathPlaceholder": "留空使用自动探测路径",
@@ -598,7 +598,6 @@
       "saved": "已更新 %{provider} 路径并重新探测",
       "cleared": "已清除 %{provider} 自定义路径",
       "detectedPath": "探测路径：%{path}",
-      "noPath": "未探测到可执行文件",
       "modelsTitle": "模型控制",
       "modelsHintUnconfigured": "尚未筛选，当前回退显示全部 %{count} 个可用模型。勾选或取消任意模型后将严格按白名单展示。",
       "modelsHintAllowlist": "已启用 %{selected} / %{total} 个模型（仅勾选的模型会在对话框下拉中显示）。",
@@ -612,11 +611,11 @@
       "resetAll": "恢复默认",
       "noCachedModels": "暂无缓存模型。工具就绪后可点击「刷新模型」拉取。",
       "installGuide": {
-        "codex": "请安装 Codex CLI（例如：npm i -g @openai/codex），或在上方指定可执行文件路径。",
-        "pi": "请安装 Pi CLI（例如：npm i -g @mariozechner/pi-coding-agent），或在上方指定可执行文件路径。",
-        "claude": "请安装 Claude Code CLI（例如：npm i -g @anthropic-ai/claude-code），或在上方指定可执行文件路径。",
-        "dsh": "请安装 DSH CLI，并确认支持 ACP 模式，或在上方指定可执行文件路径。",
-        "agy": "请安装反重力 Antigravity CLI（agy），或在上方指定可执行文件路径。"
+        "codex": "请安装 Codex CLI（例如：npm i -g @openai/codex），或在下方指定可执行文件路径。",
+        "pi": "请安装 Pi CLI（例如：npm i -g @mariozechner/pi-coding-agent），或在下方指定可执行文件路径。",
+        "claude": "请安装 Claude Code CLI（例如：npm i -g @anthropic-ai/claude-code），或在下方指定可执行文件路径。",
+        "dsh": "请安装 DSH CLI，并确认支持 ACP 模式，或在下方指定可执行文件路径。",
+        "agy": "请安装反重力 Antigravity CLI（agy），或在下方指定可执行文件路径。"
       },
       "loginGuide": {
         "codex": "请在终端运行 codex login 完成登录认证后点击重新探测。",
