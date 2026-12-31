@@ -510,7 +510,7 @@
       "card": "Theme",
       "darkMode": "Dark mode",
       "themes": {
-        "system": "System",
+        "system": "Default",
         "light": "Light",
         "dark": "Dark",
         "zinc": "Zinc",
