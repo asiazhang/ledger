@@ -3510,27 +3510,6 @@ code {
   color: var(--muted);
 }
 
-.ai-approval-card {
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
-  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
-  border-radius: 10px;
-  padding: 10px 12px;
-}
-
-.ai-approval-meta {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 12px;
-  margin: 8px 0;
-  font-size: 12px;
-}
-
-.ai-approval-meta small {
-  color: var(--muted);
-  display: block;
-  font-size: 11px;
-}
-
 .settings-split {
   display: grid;
   grid-template-columns: 152px minmax(0, 1fr);
@@ -3694,7 +3673,7 @@ code {
 
 .carousel-slide:has(.settings-split),
 .carousel-slide:has(.ai-workbench),
-.carousel-slide:has(.ai-approval-card) {
+.carousel-slide:has(.ai-api-grid) {
   padding-left: 38px;
   padding-right: 42px;
 }
@@ -3702,7 +3681,7 @@ code {
 @media (max-width: 720px) {
   .carousel-slide:has(.settings-split),
   .carousel-slide:has(.ai-workbench),
-  .carousel-slide:has(.ai-approval-card) {
+  .carousel-slide:has(.ai-api-grid) {
     padding-inline: 0;
   }
 
@@ -3713,9 +3692,5 @@ code {
 
   .theme-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .ai-approval-meta {
-    grid-template-columns: 1fr;
   }
 }

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#b45309" />
     <title>AI 记账 · 开源记账 OpenLedger</title>
-    <meta name="description" content="应用内本地 AI 工具对话工作台，支持 Claude Code、Codex、Pi、DSH 与 Antigravity（agy），多会话对账、导入账单与写入审批。" />
+    <meta name="description" content="应用内本地 AI 工具对话工作台，支持 Claude Code、Codex、Pi、DSH 与 Antigravity（agy），多会话对账、导入账单与余额核对。" />
     <link rel="icon" href="../icon.png" />
     <link rel="stylesheet" href="../styles.css" />
     <script>
@@ -46,7 +46,7 @@
       <a class="back-link" href="../index.html#features">← 返回功能总览</a>
       <div class="feat-head">
         <h1>AI 记账</h1>
-        <p>内置本地 AI 工具对话工作台，直连已安装的 CLI 助手完成对账、分析与账单导入；写入操作经会话临时令牌鉴权与审批门控保护。</p>
+        <p>内置本地 AI 工具对话工作台，直连已安装的 CLI 助手完成对账、分析与账单导入；外部接入通道已退役，接口仅接受应用内会话临时令牌。</p>
       </div>
 
       <figure class="preview feature-preview" data-carousel tabindex="0">
@@ -84,13 +84,13 @@
               <h2 class="app-title">AI 助手</h2>
               <div class="carousel-tabs" role="tablist" aria-label="界面视角切换">
                 <button class="carousel-tab active" type="button" data-slide-tab aria-selected="true">对话工作台</button>
-                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">写入审批与 API 状态</button>
+                <button class="carousel-tab" type="button" data-slide-tab aria-selected="false">本地 API 与知识库</button>
               </div>
             </div>
             <div class="carousel-viewport">
               <button class="carousel-arrow prev" type="button" data-slide-prev aria-label="上一张界面">‹</button>
               <div class="carousel-track">
-                <div class="carousel-slide" data-caption="1 / 2 · 对话工作台：左侧会话栏持久化本地转录，支持 5 种本地 AI 工具、模型选择、思考等级与账单附件" aria-hidden="false">
+                <div class="carousel-slide" data-caption="1 / 2 · 对话工作台：左侧会话栏持久化本地转录，输入栏底部集中切换 AI 工具、模型、思考等级与账单附件" aria-hidden="false">
                   <div class="ai-workbench">
                     <aside class="ai-rail">
                       <div class="ai-rail-head"><span>会话</span><span class="mock-btn" style="padding:2px 8px;font-size:11px">新建</span></div>
@@ -111,10 +111,7 @@
                     <div class="ai-main-pane">
                       <div class="ai-topbar">
                         <div class="ai-topbar-group">
-                          <span class="ai-pill accent">Claude Code ⌄</span>
-                          <span class="ai-pill">默认模型 ⌄</span>
-                          <span class="ai-pill">思考：中 ⌄</span>
-                          <span class="ai-pill">本会话自动允许</span>
+                          <strong style="font-size:13px">AI 助手</strong>
                         </div>
                         <div class="ai-topbar-group">
                           <span class="ai-pill ok">本地 API · 运行中</span>
@@ -131,7 +128,7 @@
                           </div>
                           已读取 <code>alipay_202612.csv</code>（共 42 条）并按「第三方账单来源知识库」匹配字段：
                           <br />• 命中既有重复流水 <strong>38 笔</strong>（已幂等跳过）
-                          <br />• 新增待录入 <strong>4 笔</strong>，合计净支出 <strong>¥318.60</strong>
+                          <br />• 新增录入 <strong>4 笔</strong>，合计净支出 <strong>¥318.60</strong>
                           <br />• 已回读相关账户余额，与账单尾号核对一致。
                         </div>
                       </div>
@@ -139,8 +136,11 @@
                         <div class="ai-composer-input">输入消息，让助手查询账本、分析或导入账单…</div>
                         <div class="ai-composer-bar">
                           <span class="ai-topbar-group">
-                            <span class="ai-pill">📎 选择文件（CSV / Excel / PDF / 图片）</span>
-                            <span>已使用 18% · 36k / 200k tokens</span>
+                            <span class="ai-pill">📎 附件</span>
+                            <span class="ai-pill accent">Claude Code ⌄</span>
+                            <span class="ai-pill">默认模型 ⌄</span>
+                            <span class="ai-pill">思考：中 ⌄</span>
+                            <span>18% · 36k / 200k</span>
                           </span>
                           <span class="mock-btn" style="padding:3px 10px;font-size:11.5px">发送</span>
                         </div>
@@ -148,25 +148,8 @@
                     </div>
                   </div>
                 </div>
-                <div class="carousel-slide" data-caption="2 / 2 · 写入审批与 API 状态：可切换「确认写入」逐条审批，本地 API 仅限会话临时令牌并保留只读诊断" aria-hidden="true">
-                  <div class="two-col-cards">
-                    <section class="ai-approval-card">
-                      <div class="card-head">
-                        <h4>写入审批请求</h4>
-                        <span class="badge">剩余 48 秒</span>
-                      </div>
-                      <div class="ai-approval-meta">
-                        <div><small>方法 / 路径</small><b>POST /api/v1/transactions</b></div>
-                        <div><small>目标账本</small><b>默认账本</b></div>
-                        <div><small>操作摘要</small><b>新增支出 ¥68.00 · 餐饮</b></div>
-                        <div><small>关键参数</small><b>工资卡 · 2026-12-28 · 午饭</b></div>
-                      </div>
-                      <div class="pension-actions" style="justify-content:flex-start;margin-top:8px">
-                        <span class="mock-btn">允许</span>
-                        <span class="mock-btn ghost">拒绝</span>
-                        <span class="mock-btn ghost">本会话自动允许写入</span>
-                      </div>
-                    </section>
+                <div class="carousel-slide" data-caption="2 / 2 · 本地 API 状态与知识库：仅接受会话临时令牌并保留只读诊断，内置 12 篇第三方账单导入规范" aria-hidden="true">
+                  <div class="two-col-cards ai-api-grid">
                     <section class="app-card">
                       <div class="card-head">
                         <h4>本地 API 状态</h4>
@@ -180,9 +163,24 @@
                       <p class="mock-note" style="margin-top:8px">外部接入通道已退役：接口仅接受应用内 AI 工具子进程注入的临时令牌（绑定当前会话与账本指纹），诊断面板不展示任何令牌或提示词。</p>
                       <div style="margin-top:8px"><span class="mock-btn ghost">复制诊断信息</span></div>
                     </section>
+                    <section class="app-card">
+                      <div class="card-head">
+                        <h4>第三方账单来源知识库</h4>
+                        <span class="badge">12 篇规范</span>
+                      </div>
+                      <div class="chips" style="margin-top:8px">
+                        <span class="chip">支付宝</span>
+                        <span class="chip">微信支付</span>
+                        <span class="chip">京东</span>
+                        <span class="chip">淘宝</span>
+                        <span class="chip">银行账单</span>
+                        <span class="chip">证券 / 基金</span>
+                      </div>
+                      <p class="mock-note" style="margin-top:10px">AI 会话按模块请求 <code>/api/v1/knowledge</code> 获取字段映射、账户匹配与去重规则，无需手动维护长提示词。</p>
+                    </section>
                   </div>
                   <div class="mock-alert info">
-                    <span>内置第三方账单来源知识库（覆盖支付宝、微信、京东等 12 篇规范文档），按模块加载 <code>/api/v1/knowledge</code>，导入更准确。</span>
+                    <span>会话退出或关闭应用时会自动终止活跃 CLI 进程；写入内置幂等去重，导入后可自动回读核对账户余额与分类汇总。</span>
                   </div>
                 </div>
               </div>
@@ -191,9 +189,9 @@
           </div>
         </div>
         <div class="carousel-bar">
-          <span class="carousel-caption" data-slide-caption>1 / 2 · 对话工作台：左侧会话栏持久化本地转录，支持 5 种本地 AI 工具、模型选择、思考等级与账单附件</span>
+          <span class="carousel-caption" data-slide-caption>1 / 2 · 对话工作台：左侧会话栏持久化本地转录，输入栏底部集中切换 AI 工具、模型、思考等级与账单附件</span>
           <div class="carousel-controls">
-            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：对话工作台" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：写入审批与 API 状态" aria-current="false"></button></div>
+            <div class="carousel-dots"><button class="carousel-dot active" type="button" data-slide-dot aria-label="第 1 张：对话工作台" aria-current="true"></button><button class="carousel-dot" type="button" data-slide-dot aria-label="第 2 张：本地 API 与知识库" aria-current="false"></button></div>
             <button class="carousel-ctrl-btn" type="button" data-slide-prev aria-label="上一张">‹</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-next aria-label="下一张">›</button>
             <button class="carousel-ctrl-btn" type="button" data-slide-autoplay aria-pressed="true">⏸ 自动轮播</button>
@@ -205,9 +203,9 @@
       <section class="feature-points">
         <h2>核心能力</h2>
         <ul class="feature-list">
-              <li><strong>多工具工作台</strong>：自动探测并接入 Codex、Pi、Claude Code、DSH 与 Antigravity（agy），支持切换模型、思考等级与上下文用量提示。</li>
+              <li><strong>多工具工作台</strong>：自动探测并接入 Codex、Pi、Claude Code、DSH 与 Antigravity（agy），在输入栏底部切换工具、模型、思考等级与查看上下文用量。</li>
               <li><strong>本地转录与续聊恢复</strong>：对话历史持久化于本机，点击会话即刻只读加载；原工具上下文失效时支持携带摘要开新会话继续。</li>
-              <li><strong>会话临时令牌与写入审批</strong>：外部接入通道已退役，仅向应用内子进程注入绑定会话与账本的临时令牌；可选「确认写入」逐条审批或本会话自动允许。</li>
+              <li><strong>会话临时令牌保护</strong>：外部接入通道已退役，本地服务仅监听 127.0.0.1:9527 并仅接受应用内子进程注入的临时令牌；诊断面板为只读状态、不展示任何令牌。</li>
               <li><strong>账单知识库与自动去重</strong>：内置 12 篇第三方账单来源文档，支持 CSV / Excel / PDF / 图片附件导入、幂等去重与余额核对；退出应用时自动终止活跃会话。</li>
         </ul>
       </section>
