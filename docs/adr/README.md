@@ -84,7 +84,7 @@
 - 0147 — 本地 HTTP API 威胁模型与会话临时令牌鉴权
 - 0155 — 桌面端 UI 立项以 NSH TSX 并行重写（`nshm` 进程内后端 + 精炼原生桌面风）（部分由 0157 替代）
 - 0156 — Rust 按需测试、执行调度增强与 Tauri 依赖彻底解耦（Tauri 已由 0157 退役）
-- 0157 — 全量退役 Tauri（桌面 + Android Tauri 壳与 Vue 前端）
+- 0157 — 全量退役 Tauri（桌面 + Android Tauri 壳与 Vue 前端；四端 NSH 发布轨）
 - 0158 — 应用内本地 CLI Agent 对话工作台与服务端写入门控
 - 0161 — 交互式终端界面（TUI）收口于 `apps/nsh-ui/` 同工程壳层（核心记账 + 养老规划）
 - 0163 — 移动端编译期能力裁剪边界——裁宿主能力不裁业务域、与功能开关正交
@@ -146,7 +146,7 @@
 - **0070** 搜索页每入重置与无预设快捷 — 例外口径已并入 0057 / 0061
 - **0071** 后端按业务域模块归位 — 被 0112 取代
 - **0072** ModalIntent 通用编排工厂 — 边界已入前端包及 `check-frontend-structure.ts`
-- **0074** Android 发布（Tauri 直装 APK） — 主线已由 0157 替代（Tauri Android 构建矩阵与 `gen/android/` 已退役），不可逆 keystore 离线备份红线已保留于 0157
+- **0074** Android 发布（Tauri 直装 APK） — 主线已由 0157 替代（Tauri Android 构建矩阵与 `gen/android/` 已退役，NSH `nsh-release` arm64 单 ABI、`nsh-latest.json` 四端键、`minSdk 26` 与 `versionCode` 规则见 0157 决策 5），不可逆 keystore 离线备份与 `com.zhangheng.ledger` 红线已保留于 0157 决策 2
 - **0077** Pinia Store 按消费边界归位 — 边界已入 `check-frontend-structure.ts` 与 `CONTEXT-MAP.md`
 - **0079** 对话框排版规范收口 `AppModal` — 已收口于 `AppModal` 与 `check-ui-guards.ts`
 - **0082** 定期储蓄/保费/订阅模板拓展 — 已并入 0051 等对应域文档
