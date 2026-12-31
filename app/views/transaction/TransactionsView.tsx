@@ -1,5 +1,12 @@
 import { cleanup, effect, Overlay, Scroll, signal, Text, View, windowSize } from "nsh";
-import { Button, DataTable, Tooltip, type DataTableColumn, type DataTableRef } from "nsh/base";
+import {
+  Button,
+  Checkbox,
+  DataTable,
+  Tooltip,
+  type DataTableColumn,
+  type DataTableRef,
+} from "nsh/base";
 import { LedgerTransactions } from "../../api";
 import {
   ActionIcon,
@@ -552,19 +559,21 @@ export function TransactionsView() {
           const checked = selectedIds().has(tx.id);
           return (
             <View class="flex-1 items-center justify-center">
-              <Button
+              <Checkbox
                 testID={`tx-select-row-${cell.row}`}
-                class={`w-5 h-5 rounded-[4px] border items-center justify-center ${
-                  checked ? "bg-primary border-primary" : "bg-background border-input"
-                }`}
-                onPress={() => {
+                checked={checked}
+                accessibilityLabel={tx.date}
+                class="w-5 h-5 items-center justify-center"
+                indicatorClass="w-5 h-5 rounded-[4px] border border-input bg-background checked:border-primary checked:bg-primary items-center justify-center"
+                indicator={
+                  <If when={checked}>
+                    <Text class="text-[11px] font-bold text-primary-foreground">✓</Text>
+                  </If>
+                }
+                onChange={() => {
                   toggleSelectRow(tx.id);
                 }}
-              >
-                <Text class="text-[11px] font-bold text-primary-foreground">
-                  {checked ? "✓" : ""}
-                </Text>
-              </Button>
+              />
             </View>
           );
         },
@@ -1422,25 +1431,23 @@ export function TransactionsView() {
                               }`}
                             >
                               <If when={batchMode()}>
-                                <Button
+                                <Checkbox
                                   testID={`tx-select-row-${idx()}`}
+                                  checked={checked()}
+                                  accessibilityLabel={titleText()}
                                   class="w-12 h-12 rounded-[8px] items-center justify-center shrink-0"
-                                  onPress={() => {
+                                  indicatorClass="w-5 h-5 rounded-[4px] border border-input bg-background checked:border-primary checked:bg-primary items-center justify-center"
+                                  indicator={
+                                    <If when={checked()}>
+                                      <Text class="text-[11px] font-bold text-primary-foreground">
+                                        ✓
+                                      </Text>
+                                    </If>
+                                  }
+                                  onChange={() => {
                                     toggleSelectRow(tx().id);
                                   }}
-                                >
-                                  <View
-                                    class={`w-5 h-5 rounded-[4px] border items-center justify-center ${
-                                      checked()
-                                        ? "bg-primary border-primary"
-                                        : "bg-background border-input"
-                                    }`}
-                                  >
-                                    <Text class="text-[11px] font-bold text-primary-foreground">
-                                      {checked() ? "✓" : ""}
-                                    </Text>
-                                  </View>
-                                </Button>
+                                />
                               </If>
 
                               <Button

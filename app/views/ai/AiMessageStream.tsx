@@ -8,7 +8,7 @@ import {
   type ScrollEvent,
   type ScrollRef,
 } from "nsh";
-import { Button, TextView, type TextViewClasses } from "nsh/base";
+import { Button, Collapsible, TextView, type TextViewClasses } from "nsh/base";
 import { toastError, toastSuccess } from "../../state/toast";
 import { SCROLL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../../components/scrollWheel";
 import { t } from "nsh/i18n";
@@ -99,11 +99,19 @@ function CopyButton(props: { testID?: string; getText: () => string }) {
 function ThinkingDetailBlock(props: { item: () => ThinkingItem }) {
   const open = signal(false);
   return (
-    <View
+    <Collapsible
       testID={`ai-thinking-${props.item().id}`}
-      class="rounded-[7px] bg-muted/35 px-2.5 py-1.5 gap-1"
+      open={open()}
+      reveal
+      class="rounded-[7px] bg-muted/35 px-2.5 py-1.5"
+      content={
+        <View selectable class="pt-1">
+          <Text class="text-[12px] leading-[1.5] text-muted-foreground">{props.item().text}</Text>
+        </View>
+      }
     >
       <Button
+        accessibilityState={{ expanded: open() }}
         class="h-6 self-start px-1 rounded-[4px] flex-row items-center justify-center gap-1.5 hover:bg-accent"
         onPress={() => open.set(!open())}
       >
@@ -117,12 +125,7 @@ function ThinkingDetailBlock(props: { item: () => ThinkingItem }) {
           {open() ? "▲" : "▼"}
         </Text>
       </Button>
-      <If when={open()}>
-        <View selectable>
-          <Text class="text-[12px] leading-[1.5] text-muted-foreground">{props.item().text}</Text>
-        </View>
-      </If>
-    </View>
+    </Collapsible>
   );
 }
 
@@ -225,9 +228,31 @@ function ActivityGroupView(props: { group: () => ActivityGroupBlock }) {
           return <CompactToolRow item={() => single} />;
         }
         return (
-          <View testID={`ai-activity-group-${props.group().id}`} class="gap-1.5">
+          <Collapsible
+            testID={`ai-activity-group-${props.group().id}`}
+            open={expanded()}
+            reveal
+            content={
+              <View class="mt-1.5 ml-2 pl-3 border-l border-border/80 gap-1.5 py-0.5">
+                <Each of={props.group().items} key={(item) => item.id}>
+                  {(subItem) => (
+                    <View>
+                      {() => {
+                        const cur = subItem();
+                        if (cur.kind === "thinking") {
+                          return <ThinkingDetailBlock item={() => cur} />;
+                        }
+                        return <CompactToolRow item={() => cur} />;
+                      }}
+                    </View>
+                  )}
+                </Each>
+              </View>
+            }
+          >
             <Button
               testID={`ai-activity-toggle-${props.group().id}`}
+              accessibilityState={{ expanded: expanded() }}
               class={`self-start max-w-full h-7 px-2.5 rounded-[7px] flex-row items-center justify-center gap-2 ${
                 expanded() ? "bg-muted/50" : "bg-muted/30 hover:bg-accent/60"
               }`}
@@ -253,24 +278,7 @@ function ActivityGroupView(props: { group: () => ActivityGroupBlock }) {
                 {expanded() ? "▲" : "▼"}
               </Text>
             </Button>
-            <If when={expanded()}>
-              <View class="ml-2 pl-3 border-l border-border/80 gap-1.5 py-0.5">
-                <Each of={props.group().items} key={(item) => item.id}>
-                  {(subItem) => (
-                    <View>
-                      {() => {
-                        const cur = subItem();
-                        if (cur.kind === "thinking") {
-                          return <ThinkingDetailBlock item={() => cur} />;
-                        }
-                        return <CompactToolRow item={() => cur} />;
-                      }}
-                    </View>
-                  )}
-                </Each>
-              </View>
-            </If>
-          </View>
+          </Collapsible>
         );
       }}
     </View>

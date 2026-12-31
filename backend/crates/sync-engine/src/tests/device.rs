@@ -10,9 +10,11 @@ fn device_id_is_generated_once_and_persisted() {
     assert_eq!(id1, id2, "同一库内设备标识恒定");
 
     let (stored, clock): (String, i64) = conn
-        .query_row("SELECT id, logical_clock FROM sync_device", [], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })
+        .query_row(
+            "SELECT device_id, lww_clock FROM sync_state WHERE id = 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
         .unwrap();
     assert_eq!(stored, id1);
     assert_eq!(clock, 0);
@@ -37,9 +39,11 @@ fn device_id_generation_rolls_back_with_transaction() {
     let id_in_tx = device_id(&conn).unwrap();
     conn.execute("ROLLBACK", []).unwrap();
 
-    let count: i64 = conn
-        .query_row("SELECT COUNT(*) FROM sync_device", [], |r| r.get(0))
+    let stored: String = conn
+        .query_row("SELECT device_id FROM sync_state WHERE id = 1", [], |r| {
+            r.get(0)
+        })
         .unwrap();
-    assert_eq!(count, 0, "事务回滚则未持久化");
+    assert!(stored.is_empty(), "事务回滚则未持久化");
     assert_ne!(device_id(&conn).unwrap(), id_in_tx, "回滚后重新生成新标识");
 }

@@ -1109,19 +1109,9 @@ fn archived_flag(conn: &rusqlite::Connection, id: &str) -> bool {
     .unwrap()
 }
 
-fn op_count(conn: &rusqlite::Connection) -> i64 {
-    conn.query_row("SELECT COUNT(*) FROM sync.sync_ops", [], |r| r.get(0))
+fn dirty_count(conn: &rusqlite::Connection) -> i64 {
+    conn.query_row("SELECT COUNT(*) FROM sync_dirty", [], |r| r.get(0))
         .unwrap()
-}
-
-fn op_payloads(conn: &rusqlite::Connection) -> Vec<serde_json::Value> {
-    let mut stmt = conn
-        .prepare("SELECT payload FROM sync.sync_ops ORDER BY clock")
-        .unwrap();
-    stmt.query_map([], |r| r.get::<_, String>(0))
-        .unwrap()
-        .map(|row| serde_json::from_str(&row.unwrap()).unwrap())
-        .collect()
 }
 
 #[test]
@@ -1232,7 +1222,7 @@ fn archived_account_stays_in_read_faces_with_flag() {
 }
 
 #[test]
-fn replay_set_archived_matches_local_protocol_without_op() {
+fn replay_set_archived_matches_local_protocol_idempotently() {
     let conn = setup();
     insert_account(&conn, "acc-arc-7", "借出·孙八", "receivable", "CNY", 0);
 
@@ -1240,7 +1230,7 @@ fn replay_set_archived_matches_local_protocol_without_op() {
     let replayed = super::get_account(&conn, "acc-arc-7").unwrap();
     assert!(replayed.is_archived, "重放后标志落定");
     assert_eq!(replayed.version, 2, "重放走同一写协议（bump version）");
-    assert_eq!(op_count(&conn), 0, "重放不产出 op");
+    assert_eq!(dirty_count(&conn), 0, "未启用同步时不产生 sync_dirty");
 
     crate::core::replay_set_archived(&conn, "acc-arc-7", true).unwrap();
     assert_eq!(
@@ -1251,9 +1241,12 @@ fn replay_set_archived_matches_local_protocol_without_op() {
 }
 
 #[test]
-fn update_account_resolves_archive_key_without_putting_it_in_update_payload() {
+fn update_account_resolves_archive_key_atomically() {
     let conn = setup();
+    conn.execute("UPDATE sync_state SET enabled = 1 WHERE id = 1", [])
+        .unwrap();
     insert_account(&conn, "acc-arc-8", "借出·周九", "receivable", "CNY", 0);
+    conn.execute("DELETE FROM sync_dirty", []).unwrap();
 
     super::update_account(
         &conn,
@@ -1275,22 +1268,11 @@ fn update_account_resolves_archive_key_without_putting_it_in_update_payload() {
         archived.name, "借出·周九（已收回）",
         "改名与归档同一事务落定"
     );
-
-    let payloads = op_payloads(&conn);
     assert_eq!(
-        payloads.len(),
-        2,
-        "Update + SetArchived 各一条：{payloads:?}"
+        dirty_count(&conn),
+        1,
+        "同一账户反复更新合并为 1 条 sync_dirty"
     );
-    assert_eq!(payloads[0]["entity"], "account");
-    let update = &payloads[0]["payload"];
-    assert_eq!(update["action"], "update", "首条仍是编辑 op");
-    assert!(
-        update.get("archived").is_none() && update.get("is_archived").is_none(),
-        "Update 载荷不携带归档态（旧日志重放不刷回未归档）：{update}"
-    );
-    assert_eq!(payloads[1]["payload"]["action"], "set_archived");
-    assert_eq!(payloads[1]["payload"]["archived"], true);
 
     super::update_account(
         &conn,
@@ -1312,9 +1294,12 @@ fn update_account_resolves_archive_key_without_putting_it_in_update_payload() {
 }
 
 #[test]
-fn update_account_with_edit_and_archive_emits_both_ops() {
+fn update_account_with_edit_and_archive_coalesces_dirty_row() {
     let conn = setup();
+    conn.execute("UPDATE sync_state SET enabled = 1 WHERE id = 1", [])
+        .unwrap();
     insert_account(&conn, "acc-arc-11", "借出·冯十二", "receivable", "CNY", 0);
+    conn.execute("DELETE FROM sync_dirty", []).unwrap();
     let version_before = super::get_account(&conn, "acc-arc-11").unwrap().version;
 
     super::update_account(
@@ -1339,16 +1324,7 @@ fn update_account_with_edit_and_archive_emits_both_ops() {
         version_before + 2,
         "改名与归档各写一次账户行"
     );
-    let actions: Vec<String> = op_payloads(&conn)
-        .iter()
-        .map(|p| {
-            p["payload"]["action"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string()
-        })
-        .collect();
-    assert_eq!(actions, vec!["update", "set_archived"], "两条 op 各一条");
+    assert_eq!(dirty_count(&conn), 1);
 }
 
 #[test]

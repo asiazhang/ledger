@@ -1,5 +1,5 @@
 import { Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Radio, RadioGroup } from "nsh/base";
 import { setThemePreference, themePreference } from "../../state/appStore";
 import { isMobileTier } from "../../state/responsive";
 import { THEME_PRESETS, type ThemePaletteTokens, type ThemePresetDefinition } from "../../theme";
@@ -132,15 +132,14 @@ function ThemeTile(props: { preset: ThemePresetDefinition }) {
 
   return (
     <View class={cellClass()}>
-      <Button
+      <Radio
         testID={`settings-theme-option-${props.preset.id}`}
-        role="radio"
+        checked={selected()}
         accessibilityLabel={label()}
-        accessibilityState={{ checked: selected() }}
         class={`w-full rounded-[8px] border-2 p-1 gap-1 ${
           selected() ? "border-primary bg-primary/5" : "border-transparent hover:bg-accent/50"
         }`}
-        onPress={() => setThemePreference(props.preset.id)}
+        onChange={() => setThemePreference(props.preset.id)}
       >
         <View class="w-full h-[54px] rounded-[6px] border border-border overflow-hidden">
           <If
@@ -157,17 +156,17 @@ function ThemeTile(props: { preset: ThemePresetDefinition }) {
         >
           {label()}
         </Text>
-      </Button>
+      </Radio>
     </View>
   );
 }
 
 export function ThemePickerGrid() {
   return (
-    <View testID="settings-theme-grid" class="flex-row flex-wrap -m-1">
+    <RadioGroup testID="settings-theme-grid" class="flex-row flex-wrap -m-1">
       <Each of={THEME_PRESETS} key={(preset) => preset.id}>
         {(preset) => <ThemeTile preset={preset()} />}
       </Each>
-    </View>
+    </RadioGroup>
   );
 }

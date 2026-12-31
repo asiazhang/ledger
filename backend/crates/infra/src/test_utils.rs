@@ -271,3 +271,7 @@ pub fn attach_in_memory_sync(conn: &rusqlite::Connection) {
     conn.execute_batch("ATTACH DATABASE ':memory:' AS sync")
         .expect("内存世界成对挂载（attached sync 侧就位）");
 }
+
+pub fn init_test_db(conn: &mut rusqlite::Connection) {
+    crate::db::init_db(conn).expect("测试库迁移应成功");
+}

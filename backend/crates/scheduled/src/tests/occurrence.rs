@@ -335,6 +335,59 @@ fn list_plans_aggregates_only_active_failed_occurrences() {
 }
 
 #[test]
+fn list_plans_aggregates_completed_occurrences_and_amount() {
+    let conn = crate::tests::common::open();
+    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
+    let plan_id = create_subscription(&conn, "acc", "CNY", 3000, Some("含已完成期次"));
+    let clean_plan = create_subscription(&conn, "acc", "CNY", 2000, Some("无已完成期次"));
+    let occ_ids: Vec<String> = get_plan_detail(&conn, &plan_id)
+        .unwrap()
+        .pending_occurrences
+        .into_iter()
+        .take(4)
+        .map(|o| o.id)
+        .collect();
+
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences SET status='completed', amount_cents=1111 WHERE id=?1",
+        params![occ_ids[0]],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences SET status='completed', amount_cents=2222, is_deleted=1 WHERE id=?1",
+        params![occ_ids[1]],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences SET status='failed', amount_cents=3333 WHERE id=?1",
+        params![occ_ids[2]],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE scheduled_transaction_occurrences SET amount_cents=4444 WHERE id=?1",
+        params![occ_ids[3]],
+    )
+    .unwrap();
+
+    let plans = list_plans(&conn).unwrap();
+    let row = plans.iter().find(|p| p.core.id == plan_id).unwrap();
+    assert_eq!(row.completed_occurrences, 1, "仅非删除已完成期次计入");
+    assert_eq!(row.completed_amount_cents, 1111);
+    let clean_row = plans.iter().find(|p| p.core.id == clean_plan).unwrap();
+    assert_eq!(clean_row.completed_occurrences, 0);
+    assert_eq!(clean_row.completed_amount_cents, 0);
+
+    execute_occurrence(&conn, &occ_ids[3]).unwrap();
+    let after = list_plans(&conn).unwrap();
+    let after_row = after.iter().find(|p| p.core.id == plan_id).unwrap();
+    assert_eq!(
+        after_row.completed_occurrences, 2,
+        "执行一期后计数应随之更新"
+    );
+    assert_eq!(after_row.completed_amount_cents, 1111 + 4444);
+}
+
+#[test]
 fn list_plans_aggregates_earliest_active_pending_occurrence() {
     let conn = crate::tests::common::open();
     test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);

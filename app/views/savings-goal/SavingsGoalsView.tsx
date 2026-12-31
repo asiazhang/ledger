@@ -1,5 +1,5 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
-import { Button, type DataTableColumn } from "nsh/base";
+import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerSavingsGoal } from "../../api";
 import { errorCodeOf } from "../../errors";
 import { t } from "nsh/i18n";
@@ -146,12 +146,12 @@ export function SavingsGoalsView() {
         <Text class="text-[12px] font-medium tabular-nums text-foreground text-right">
           {formatAmount(row.saved_cents, currencyByCode(row.currency_code))}
         </Text>
-        <View class="h-1.5 rounded-full bg-secondary overflow-hidden">
-          <View
-            class={`h-full rounded-full ${row.achieved ? "bg-success" : "bg-primary"}`}
-            style={{ width: `${barPct}%` }}
-          />
-        </View>
+        <Progress
+          value={barPct}
+          class="w-full"
+          trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
+          indicatorClass={`h-full rounded-full ${row.achieved ? "bg-success" : "bg-primary"}`}
+        />
         <Text class="text-[10px] tabular-nums text-muted-foreground text-right">
           {formatPercentValue(pct)}
         </Text>

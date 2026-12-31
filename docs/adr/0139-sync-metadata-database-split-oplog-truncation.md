@@ -1,56 +1,50 @@
-# ADR-0139: 同步元数据拆库（sync.db 独立于主库）与 OpLog 截断放开
+# ADR-0139: 退场独立 sync.db，回归单库 ledger.db 与轻量 sync_dirty 变更捕获
 
-- 状态：已接受（#1858 裁决并拆出实施；推翻 #857「v1 永不截断」；#2209 并入旧备份校验不就地迁移收敛点；ADR-0151 将四表闭集扩为五表闭集；ADR-0153 修订清单载体与检查点键隔离）
-- 日期：2026-09-28
+- 状态：已接受（2026-12-30 原位修订：由“拆库 `sync.db` + OpLog 截断”演进为“单库 `ledger.db` + `sync_dirty` 推完即清”；保留 V036–V045 已发布迁移只增不改）
+- 日期：2026-09-28（修订：2026-12-30）
 - 作者：Ledger 项目
-- 关联：ADR-0091（修订其 OpLog 只增不改与 Checkpoint 单文件语义）、ADR-0125（WAL 边界互锁）、ADR-0120（轮次落库段归位）、ADR-0151（五表闭集与 LWW 时钟解耦）、ADR-0153（manifest 按设备双子分片与检查点对象键隔离）、ADR-0089、ADR-0087；issue #1858、#857、#1729
+- 关联：ADR-0091、ADR-0125（解除 WAL 互锁）、ADR-0120、ADR-0151、ADR-0153、ADR-0089、ADR-0087
 
 ## 背景
 
-实测主库 78 MB 中 `sync_ops` 及索引即占约 26 MB（1/3，不足 20 天累积 29,616 行、年增约 400 MB，推翻 #857「年增几十 MB」估计），是主库唯一与账本规模无关的无界增长源，拖累备份体积、快照耗时与重放成本。V020 以来同步元数据表刻意不设跨表外键、SQL 均单表语句，拆分无悬挂引用。
+原 V036 拆库（`sync.db`）的动因是 `sync_ops` 永不截断且全员无条件记录 OpLog，导致主库膨胀约 1/3。但独立 `sync.db` 带来三项硬代价：① 演示账本与单机账本（以及仅备份/拷贝 `ledger.db` 的场景）因缺少 `sync.db` 直接在 `attach_sync_db` 报 `db.sync-mount-failed` 无法打开；② 跨库 `ATTACH` 事务把主库锁死在 rollback journal（禁 WAL）；③ 备份、恢复、加密与 `schema_guard` 均被迫维护双库成对逻辑。
 
-两个前置事实：① 生产主库维持 rollback journal（`DELETE` + `synchronous=FULL`，#1729），SQLite 非 WAL 下跨 ATTACH 库事务通过 master journal 保证**集合级原子**；② 投资简单写与本位币路径原缺事务包裹（范围外缺陷），须先行修补并补齐逐域「业务写失败 ⇒ op 必不存在」断言。同时放开 OpLog 截断，避免 `sync.db` 独立后继续无界增长。
+产品目标已明确为**个人/家庭多端同步**且当前无存量同步用户，因此不再保留独立 `sync.db` 与无界增长的 `sync_ops`。
 
 ## 决策
 
-### 1. 双库布局：四表闭集迁出主库
+### 1. 回归单库 `ledger.db`，停止创建与挂载 `sync.db`
 
-`sync_device`、`sync_ops`、`sync_parked_ops`、`sync_stream_positions` 四表闭集迁入独立 `sync.db`（`SyncDatabase`）并经 ATTACH 挂载，主库只存账本数据（ADR-0151 扩为含 `sync_subject_stamps` 的五表闭集）。`app_settings` 中的 `sync.channel.config` / `sync.last_sync_at` 与业务表同步审计列留主库。
+- 平时建连（`open_connection_in` / `open_connection_readonly_in`）不再 `ATTACH` 任何 `sync.db`，单机账本、演示账本与独立拷贝的 `ledger.db` 均直接可用；
+- `schema_guard` 与文件级 `Backup` / 加密同态转换全部收敛回单库 `ledger.db`。
 
-### 2. 事务边界：跨库单事务与非 WAL 强耦合
+### 2. 已发布迁移兼容窗（V001–V045 只增不改）
 
-「业务写 + op 落日志 + 逻辑时钟推进」及重放「命令执行 + 外来 op 落日志」维持跨 `main` + `attached` 单一事务。**该集合级原子性以主库非 WAL 为前提**：与 ADR-0125 双向互锁，任何切 WAL 提案必须重审本 ADR。
+- `V036`、`V042` 已随 `v0.20.0` 发布，禁止就地修改；
+- 新增 `V046__single_db_sync.sql` 在 `main` 上建立四张轻量同步表（`sync_state`、`sync_peer_positions`、`sync_dirty`、`sync_row_stamps`）与变更触发器；
+- `init_db` 仅在 `user_version < 46` 的升级/建库窗口内临时 `ATTACH DATABASE ':memory:' AS sync`（若同目录存在旧 `sync.db` 则临时挂载）以平滑跑完 `V036`–`V045`，到达 `V046` 后立即 `DETACH`，此后不再依赖 `sync.db`。
 
-测试判据：跨库原子性必须用**文件库**验证（`:memory:` 主库无跨库原子保证），并具备逐域「业务写失败 ⇒ op 必不存在」可观察断言（ADR-0087）。
+### 3. 轻量 `sync_dirty` 替代 `sync_ops`（推完即清、单机零开销）
 
-### 3. 加密、连接与迁移
+- 仅当 `sync_state.enabled = 1` 且不存在会话级临时表 `_sync_applying` 时，`AFTER INSERT/UPDATE/DELETE` 触发器将变动写入 `sync_dirty(entity_type, entity_id, op, change_seq)`（主键 `(entity_type, entity_id)` 天然合并同批多次修改）；
+- 附表（`transaction_fundings`、`transaction_purchases`、`security_transactions`、`installment_plans`、`scheduled_transfer_plans`、`subscription_plans`、`goal_accounts`、`security_lot_*`）触发器反标顶层聚合根；
+- 派生缓存表（`account_balance_cache`、`net_worth_cache`）不挂触发器；`app_settings` 仅白名单键触发；
+- 分段成功上传并更新本设备 `stream-*.json` 后立即 `DELETE FROM sync_dirty WHERE change_seq <= pushed_seq`，本地零历史 OpLog 膨胀。
 
-- **加密与挂载**：`sync.db` 与主库同加密形态、同口令派生密钥，写与只读连接建连收尾单点各自挂载（只读侧只读挂载），失败显式报错、不静默降级；
-- **迁移单链**：主库迁移链（`user_version`）继续作唯一 schema 事实源，单编号迁移完成跨库建表搬迁与删主库旧表（迁移 runner 支持事务外前置 ATTACH，因 ATTACH 不能在事务内执行），`schema_guard` 扩为双库校验；
-- **旧备份校验不就地迁移收敛点（#2209 并入）**：自 V036 拆库起，旧备份校验器的临时连接无挂载 `sync.db`，不可在其上跑跨 `sync.` 迁移（会把四表搬进随临时连接消亡的库）；旧备份 schema 升级收敛点在恢复后的原位重引导（按版本补建挂载 `sync.db` 后 `init_db` 重放待跑迁移）。
+### 4. 单库 Checkpoint 与解除 WAL 互锁
 
-### 4. Checkpoint 快照与备份双库成对
-
-- **Checkpoint 双文件**：`VACUUM INTO` 同刻产出业务快照 + 同步元数据快照，manifest 扩双指针（ADR-0153 将检查点载荷键按发布者隔离为 `checkpoint/<device_id>/cp-{generation:06}[-sync].enc`，并拆为每设备独占检查点分片）；新版可按表拆归导入旧版单文件快照，旧版遇新版双文件显式报版本过旧码化错误；
-- **应用内备份与外部容灾**：Backup/Restore / AutoBackup 默认主库 + `sync.db` 成对（支持可选轻量排除），恢复含同步身份一致回滚，不引入「新设备重加」；外部自备容灾脚本只备主库，单端丢失 `sync.db` 账本零损、仅重投首轮全量。
-
-### 5. OpLog 截断放开与通道边界
-
-- **水位与触发**：安全水位 = manifest 中各端上报位点最小值 + 已并入可达 Checkpoint 覆盖校正（ADR-0153 将其落为按设备双子分片与读时单调聚合，不走数据面）；每轮成功落库段顺带检查，达标即自动截断**自己来源设备**流中位点之前 op（无开关、无保留期，挂起 op 不受影响；单端/未配同步永不截断）；
-- **已知接受面**：审计历史随安全水位截断，离线/退役设备冻结水位使瘦身延迟（v1 不做设备退场）；
-- **通道段永不删除**：本地截错可从通道段恢复，段删错无救，通道段删除权留给更晚独立裁决。
+- Checkpoint 退回单文件加密快照 `checkpoint/<device_id>/cp-{generation:06}.enc`（压缩后 `LSE1` 加密）；
+- 解除与 ADR-0125 的非 WAL 互锁；WAL 切换作为去 `sync.db` 完成后的独立阶段评估落地。
 
 ## 否决（防重复提案）
 
-- **维持永不截断**：年增 400 MB 已推翻原估，安全机制已具备、缺的仅是水位上报；
-- **位点作为特殊 op 走数据面上报**：污染 `DomainCommand` 语义并制造非命令流量；
-- **手动截断 / 保留期保护**：把确定性机械条件交给人判断只会引入双风险与复杂度；
-- **`sync.db` 独立迁移链**：搬迁天然跨库，双链增加编排与失败恢复复杂度；
-- **切 WAL + 启动补偿对账**：将集合原子降级为最终一致，违背「日志与账本同生共死」契约；
-- **checkpoint 单文件容器**：每次快照多一次 SQL 重组，削弱「文件即真相」；应直接双文件 + 双指针。
+- **延续独立 `sync.db` 与强制挂载报错**：破坏演示账本与单文件容灾体验，并锁死非 WAL，否决；
+- **就地修改已发布的 `V036` / `V042` 迁移**：违反发布边界，导致已安装客户端升级路径分叉，否决；
+- **在主库内保留无界 `sync_ops` 历史日志**：无必要且抬高单库与备份体积，由 `sync_dirty` + `sync_row_stamps` 取代；
+- **依赖缺失 `sync.db` 时静默补建双库**：仍保留双库复杂度和 WAL 限制，不如直接回归单库。
 
 ## 后果
 
-- 主库立即减重约 26 MB 并回归账本数据线性增长；
-- 新增硬架构耦合：**跨库原子性 ⇔ 非 WAL**；全部 op 产出路径受单事务边界与「删除事务包裹即变红」负向判据看守；
-- 截断后 `sync.db` 有界，审计历史截至于安全水位。
+- 彻底消除 `db.sync-mount-failed` 与双库成对维护面；
+- 主库不再背负 `sync_ops` 体积膨胀，单机与演示账本几乎零同步开销；
+- 为 ADR-0125 开启 WAL 扫清前置阻塞。

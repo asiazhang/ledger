@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 
-use crate::channel::{ChannelOptions, RoundConn, SyncRoundReport, connection_round_key};
+use crate::channel::{RoundConn, SyncRoundReport, connection_round_key};
 use crate::envelope::EnvelopeMode;
 use ledger_infra::db::LOCK_HOLD_PROBE_THRESHOLD;
 use ledger_infra::db::boot::BootFailureGate;
@@ -281,7 +281,21 @@ fn run_round_and_bookkeep<S: RoundConn>(
     channel: &SyncChannel,
     mode: &EnvelopeMode<'_>,
 ) -> Result<SyncRoundReport> {
-    let report = match channel.run_round(locks, mode, &ChannelOptions::default()) {
+    let EnvelopeMode::Encrypted { passphrase } = mode else {
+        return Err(AppError::coded(
+            "sync-channel.passphrase-required",
+            "请设置或输入同步口令后再同步",
+        ));
+    };
+    let enabled = locks.with_connection(ledger_sync_protocol::device::is_enabled)?;
+    if !enabled {
+        return Ok(SyncRoundReport::default());
+    }
+    let row_report = match channel.run_row_round_segmented(
+        locks,
+        passphrase,
+        &crate::envelope::EnvelopeParams::default(),
+    ) {
         Ok(report) => report,
         Err(error) => {
             let code = error.code().map(str::to_string);
@@ -294,7 +308,15 @@ fn run_round_and_bookkeep<S: RoundConn>(
         }
     };
     locks.with_connection(record_sync_success)?;
-    Ok(report)
+    Ok(SyncRoundReport {
+        uploaded_segments: row_report.uploaded_segments,
+        uploaded_ops: row_report.uploaded_records,
+        downloaded_segments: row_report.downloaded_segments,
+        applied: row_report.applied + row_report.deleted,
+        skipped: row_report.skipped,
+        plaintext_mode: false,
+        ..SyncRoundReport::default()
+    })
 }
 
 fn round_lock_give_up_error() -> AppError {

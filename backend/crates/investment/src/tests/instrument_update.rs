@@ -158,8 +158,10 @@ fn update_op_failure_keeps_old_name_and_market() {
 }
 
 #[test]
-fn update_records_instrument_update_op() {
+fn update_records_instrument_dirty_row() {
     let conn = super::common::open();
+    conn.execute("UPDATE sync_state SET enabled = 1 WHERE id = 1", [])
+        .unwrap();
     insert_instrument_with_source(
         &conn,
         "inst-manual-1",
@@ -170,11 +172,16 @@ fn update_records_instrument_update_op() {
         "other",
         "manual",
     );
+    conn.execute("DELETE FROM sync_dirty", []).unwrap();
 
     update_instrument_manual(&conn, "inst-manual-1", "新名", "sz").unwrap();
 
-    let ops: i64 = conn
-        .query_row("SELECT COUNT(*) FROM sync_ops", [], |r| r.get(0))
+    let dirty: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sync_dirty WHERE entity_type = 'instruments' AND entity_id = 'inst-manual-1'",
+            [],
+            |r| r.get(0),
+        )
         .unwrap();
-    assert_eq!(ops, 1, "手动编辑应记录既有 Instrument Update op 供多端同步");
+    assert_eq!(dirty, 1, "手动编辑应由触发器记录 sync_dirty 供多端同步");
 }

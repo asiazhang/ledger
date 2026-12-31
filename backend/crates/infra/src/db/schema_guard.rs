@@ -13,11 +13,6 @@ struct SideSchema {
     table_columns: BTreeMap<String, BTreeSet<String>>,
 }
 
-struct ReferenceSchema {
-    main: SideSchema,
-    sync: SideSchema,
-}
-
 fn schema_objects(conn: &Connection, db: &str) -> rusqlite::Result<BTreeSet<(String, String)>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT type, name FROM {db}.sqlite_master \
@@ -50,16 +45,15 @@ fn side_schema(conn: &Connection, db: &str) -> rusqlite::Result<SideSchema> {
     })
 }
 
-fn reference_schema() -> Result<&'static ReferenceSchema> {
-    static REFERENCE: OnceLock<std::result::Result<ReferenceSchema, AppError>> = OnceLock::new();
+fn reference_schema() -> Result<&'static SideSchema> {
+    static REFERENCE: OnceLock<std::result::Result<SideSchema, AppError>> = OnceLock::new();
     REFERENCE
         .get_or_init(|| {
             let mut reference = super::open_in_memory()?;
+            reference.execute_batch("ATTACH DATABASE ':memory:' AS sync")?;
             super::migrations().to_latest(&mut reference)?;
-            Ok(ReferenceSchema {
-                main: side_schema(&reference, "main")?,
-                sync: side_schema(&reference, "sync")?,
-            })
+            let _ = reference.execute_batch("DETACH DATABASE sync");
+            side_schema(&reference, "main").map_err(Into::into)
         })
         .as_ref()
         .map_err(AppError::clone)
@@ -88,16 +82,8 @@ fn diff_side(side: &str, reference: &SideSchema, actual: &SideSchema) -> Vec<Str
 
 pub(crate) fn verify_schema(actual: &Connection) -> Result<()> {
     let reference = reference_schema()?;
-
     let actual_main = side_schema(actual, "main")?;
-    let actual_sync = if super::connection::sync_alias_attached(actual) {
-        side_schema(actual, "sync")?
-    } else {
-        SideSchema::default()
-    };
-
-    let mut missing: Vec<String> = diff_side("main", &reference.main, &actual_main);
-    missing.extend(diff_side("sync", &reference.sync, &actual_sync));
+    let missing = diff_side("main", reference, &actual_main);
 
     if missing.is_empty() {
         return Ok(());

@@ -61,7 +61,7 @@ fn default_dir_with_drifted_db(world: &mut LedgerWorld) {
     {
         let mut conn = open_connection(&path).unwrap();
         init_db(&mut conn).unwrap();
-        conn.execute("ALTER TABLE sync_parked_ops DROP COLUMN park_params", [])
+        conn.execute("ALTER TABLE sync_peer_positions DROP COLUMN updated_at", [])
             .unwrap();
     }
     world.boot.dl_default_dir = Some(dir);

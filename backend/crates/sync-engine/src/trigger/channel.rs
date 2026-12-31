@@ -52,11 +52,6 @@ impl std::fmt::Debug for SyncChannel {
 }
 
 impl SyncChannel {
-    #[cfg(test)]
-    pub(crate) fn from_parts(transport: Box<dyn Transport>, layout: ChannelLayout) -> Self {
-        Self { transport, layout }
-    }
-
     pub fn transport(&self) -> &dyn Transport {
         self.transport.as_ref()
     }
@@ -72,6 +67,68 @@ impl SyncChannel {
         options: &ChannelOptions,
     ) -> Result<SyncRoundReport> {
         run_round_with(locks, self.transport.as_ref(), &self.layout, mode, options)
+    }
+
+    pub fn run_row_round_segmented<S: RoundConn>(
+        &self,
+        locks: &S,
+        passphrase: &str,
+        params: &crate::envelope::EnvelopeParams,
+    ) -> Result<crate::row_sync::RowSyncRoundReport> {
+        crate::row_sync::run_row_sync_round_segmented(
+            locks,
+            self.transport.as_ref(),
+            &self.layout,
+            passphrase,
+            params,
+        )
+    }
+
+    pub fn upload_prepared_row_checkpoint(
+        &self,
+        dev_id: &str,
+        raw_sqlite: &[u8],
+        passphrase: &str,
+        params: &crate::envelope::EnvelopeParams,
+    ) -> Result<crate::row_sync::RowCheckpointShard> {
+        crate::row_sync::upload_prepared_row_checkpoint(
+            dev_id,
+            raw_sqlite,
+            self.transport.as_ref(),
+            &self.layout,
+            passphrase,
+            params,
+        )
+    }
+
+    pub fn run_row_round(
+        &self,
+        conn: &Connection,
+        passphrase: &str,
+        params: &crate::envelope::EnvelopeParams,
+    ) -> Result<crate::row_sync::RowSyncRoundReport> {
+        crate::row_sync::run_row_sync_round(
+            conn,
+            self.transport.as_ref(),
+            &self.layout,
+            passphrase,
+            params,
+        )
+    }
+
+    pub fn upload_row_checkpoint(
+        &self,
+        conn: &Connection,
+        passphrase: &str,
+        params: &crate::envelope::EnvelopeParams,
+    ) -> Result<crate::row_sync::RowCheckpointShard> {
+        crate::row_sync::upload_row_checkpoint(
+            conn,
+            self.transport.as_ref(),
+            &self.layout,
+            passphrase,
+            params,
+        )
     }
 
     pub fn checkpoint_pointer(&self) -> Result<Option<CheckpointPointer>> {

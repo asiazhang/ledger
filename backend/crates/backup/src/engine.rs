@@ -525,7 +525,6 @@ pub fn backup_db_to(
     ensure_source_snapshotable(conn)?;
 
     let tmp_db = temp_sibling(target, "db");
-    let tmp_sync = temp_sibling(target, "sync");
     let tmp_zip = temp_sibling(target, "zip");
 
     let result = (|| -> Result<BackupResult> {
@@ -535,8 +534,7 @@ pub fn backup_db_to(
             "VACUUM INTO ?1",
             rusqlite::params![tmp_db.to_string_lossy()],
         )?;
-        let paired = true;
-        db::snapshot_sync_tables_into(conn, &tmp_sync)?;
+        let paired = false;
 
         let encrypted = matches!(
             db::encryption::probe_file_kind(&tmp_db)?,
@@ -558,9 +556,6 @@ pub fn backup_db_to(
         zip.start_file(ZIP_DB_ENTRY, options)?;
         let mut db_file = File::open(&tmp_db)?;
         std::io::copy(&mut db_file, &mut zip)?;
-        zip.start_file(ZIP_SYNC_ENTRY, options)?;
-        let mut sync_file = File::open(&tmp_sync)?;
-        std::io::copy(&mut sync_file, &mut zip)?;
         zip.start_file(ZIP_META_ENTRY, options)?;
         zip.write_all(serde_json::to_string_pretty(&meta)?.as_bytes())?;
         zip.finish()?;
@@ -568,7 +563,7 @@ pub fn backup_db_to(
         replace_file(&tmp_zip, target)?;
 
         let size_bytes = std::fs::metadata(target)?.len();
-        tracing::info!(target = %target.display(), size = %size_bytes, schema = %meta.schema_version, paired, "备份完成");
+        tracing::info!(target = %target.display(), size = %size_bytes, schema = %meta.schema_version, "备份完成");
         Ok(BackupResult {
             path: target.to_string_lossy().into_owned(),
             size_bytes,
@@ -577,7 +572,6 @@ pub fn backup_db_to(
         })
     })();
     cleanup(&tmp_db);
-    cleanup(&tmp_sync);
     cleanup(&tmp_zip);
     result
 }
@@ -607,24 +601,12 @@ pub fn restore_db_from(
     let tmp_db = temp_sibling(db_path, "restore");
     let tmp_sync = temp_sibling(db_path, "restore-sync");
 
-    let sync_entry_present = match extract_db_files(backup_path, &tmp_db, &tmp_sync) {
-        Ok(found) => found,
-        Err(e) => {
-            cleanup(&tmp_db);
-            cleanup(&tmp_sync);
-            return Err(e);
-        }
-    };
-    let meta_paired = backup_paired_flag(backup_path);
-    let paired = meta_paired && sync_entry_present;
-    if meta_paired && !sync_entry_present {
+    if let Err(e) = extract_db_files(backup_path, &tmp_db, &tmp_sync) {
         cleanup(&tmp_db);
         cleanup(&tmp_sync);
-        return Err(AppError::coded(
-            "backup.sync-entry-missing",
-            format!("备份包内未找到 {ZIP_SYNC_ENTRY}，成对备份不完整"),
-        ));
+        return Err(e);
     }
+    cleanup(&tmp_sync);
 
     let backup_encrypted = match db::encryption::probe_file_kind(&tmp_db) {
         Ok(kind) => kind == DbFileKind::Encrypted,
@@ -643,13 +625,6 @@ pub fn restore_db_from(
             return Err(e);
         }
     };
-    if paired && let Err(e) = validate_backup_sync_component(&tmp_sync, passphrase) {
-        cleanup(&tmp_db);
-        cleanup(&tmp_sync);
-        return Err(e);
-    }
-
-    let mut sync_moved: Option<(std::path::PathBuf, std::path::PathBuf)> = None;
     let mut safety_copy_path: Option<String> = None;
     if db_path.exists() {
         std::fs::create_dir_all(safety_dir)?;
@@ -657,44 +632,13 @@ pub fn restore_db_from(
         let safety = safety_dir.join(format!("restore-safety-{stamp}.db"));
         std::fs::copy(db_path, &safety)?;
         safety_copy_path = Some(safety.to_string_lossy().into_owned());
-        let sync_path = db::sync_db_path(db_path);
-        if sync_path.exists() {
-            let sync_safety = safety_dir.join(format!("restore-safety-sync-{stamp}.db"));
-            std::fs::rename(&sync_path, &sync_safety)?;
-            tracing::info!(safety = %sync_safety.display(), "恢复前已移位当前同步元数据库");
-            sync_moved = Some((sync_path, sync_safety));
-        }
         tracing::info!(safety = %safety.display(), "恢复前已自动备份当前数据库");
     }
 
-    let sync_path = db::sync_db_path(db_path);
-    if paired && let Err(error) = replace_file(&tmp_sync, &sync_path) {
-        if let Some((sync_path, sync_safety)) = &sync_moved
-            && let Err(move_back) = std::fs::rename(sync_safety, sync_path)
-        {
-            tracing::error!(
-                error = %move_back,
-                "恢复 sync.db 替换失败后归位失败，保持移位现场"
-            );
-        }
-        cleanup(&tmp_db);
-        cleanup(&tmp_sync);
-        return Err(error);
-    }
-    cleanup(&tmp_sync);
+    ledger_infra::fs_util::remove_sqlite_sidecars(db_path);
     let replace_result = replace_file(&tmp_db, db_path);
     cleanup(&tmp_db);
-    if let Err(error) = replace_result {
-        if let Some((sync_path, sync_safety)) = &sync_moved
-            && let Err(move_back) = std::fs::rename(sync_safety, sync_path)
-        {
-            tracing::error!(
-                error = %move_back,
-                "恢复替换失败后同步元数据库归位失败，保持移位现场"
-            );
-        }
-        return Err(error);
-    }
+    replace_result?;
 
     let restored_at = db::now_iso();
     let open_reset = match (backup_encrypted, passphrase) {
@@ -720,7 +664,7 @@ pub fn restore_db_from(
             tracing::warn!(error = %e, "恢复后打开新库重置自动备份状态失败");
         }
     }
-    tracing::info!(schema = %backup_schema, paired, "恢复完成");
+    tracing::info!(schema = %backup_schema, "恢复完成");
     Ok(RestoreResult {
         schema_version: backup_schema,
         restored_at,
@@ -775,20 +719,6 @@ fn validate_backup(tmp_db: &Path, expected_schema: i64, passphrase: Option<&str>
         );
     }
     Ok(backup_schema)
-}
-
-fn validate_backup_sync_component(tmp_sync: &Path, passphrase: Option<&str>) -> Result<()> {
-    let conn = open_backup_db_conn(tmp_sync, passphrase)?;
-    db::check_integrity(&conn)
-}
-
-fn backup_paired_flag(backup_path: &Path) -> bool {
-    File::open(backup_path)
-        .ok()
-        .and_then(|file| zip::ZipArchive::new(file).ok())
-        .and_then(|mut archive| read_meta_from_archive(&mut archive).ok())
-        .map(|meta| meta.paired)
-        .unwrap_or(false)
 }
 
 fn extract_db_files(backup_path: &Path, out_main: &Path, out_sync: &Path) -> Result<bool> {

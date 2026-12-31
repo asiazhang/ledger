@@ -228,6 +228,8 @@ function createDashboardModules(overrides?: Record<string, unknown>) {
           total_occurrences: null,
           to_account_id: null,
           failed_occurrences: 1,
+          completed_occurrences: 0,
+          completed_amount_cents: 0,
           next_pending_occurrence: {
             id: "o1",
             scheduled_date: cur.to,
@@ -352,6 +354,8 @@ test("dashboard helpers compute monthly, budget, freedom, savings, scheduled, an
         total_occurrences: null,
         to_account_id: null,
         failed_occurrences: 2,
+        completed_occurrences: 0,
+        completed_amount_cents: 0,
         next_pending_occurrence: {
           id: "o1",
           scheduled_date: "2026-12-20",
@@ -603,6 +607,8 @@ test("clicking dashboard scheduled upcoming item opens scheduled view without re
             total_occurrences: null,
             to_account_id: null,
             failed_occurrences: 0,
+            completed_occurrences: 0,
+            completed_amount_cents: 0,
             next_pending_occurrence: {
               id: "o1",
               scheduled_date: cur.to,
@@ -629,6 +635,8 @@ test("clicking dashboard scheduled upcoming item opens scheduled view without re
             total_occurrences: 12,
             to_account_id: null,
             failed_occurrences: 0,
+            completed_occurrences: 3,
+            completed_amount_cents: 30000,
             next_pending_occurrence: {
               id: "o2",
               scheduled_date: cur.to,

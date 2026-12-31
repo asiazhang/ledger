@@ -919,7 +919,7 @@ export function SettingsView() {
               <Scroll
                 smoothWheel
                 wheelLineHeight={scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX)}
-                class="flex-1 min-h-0 pl-2 pr-2.5"
+                class="flex-1 min-h-0 pl-1.5 pr-2.5"
               >
                 <Tabs
                   orientation="vertical"
@@ -933,44 +933,40 @@ export function SettingsView() {
                         <Text class="px-2 text-[11px] font-semibold text-muted-foreground">
                           {t(`settings.groups.${group().id}`)}
                         </Text>
-                        <Each of={group().tabs} key={(tab) => tab}>
-                          {(tab) => {
-                            const selected = () => activeTab() === tab();
-                            const hint = () => tabShortcutFor(tab());
-                            return (
-                              <Tab
-                                testID={`settings-tab-${tab()}`}
-                                accessibilityLabel={t(`settings.tabs.${tab()}`)}
-                                selected={selected()}
-                                class={`h-8 w-full px-2.5 rounded-[8px] flex-row items-center justify-between gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
-                                  selected() ? "bg-accent/60" : "hover:bg-accent/40"
-                                }`}
-                                onPress={() => setTab(tab())}
-                              >
-                                <Text
-                                  class={`text-[12.5px] truncate ${
-                                    selected()
-                                      ? "font-semibold text-foreground"
-                                      : "text-secondary-foreground"
+                        <View class="gap-0.5">
+                          <Each of={group().tabs} key={(tab) => tab}>
+                            {(tab) => {
+                              const selected = () => activeTab() === tab();
+                              const hint = () => tabShortcutFor(tab());
+                              return (
+                                <Tab
+                                  testID={`settings-tab-${tab()}`}
+                                  accessibilityLabel={t(`settings.tabs.${tab()}`)}
+                                  selected={selected()}
+                                  class={`h-8 w-full px-2.5 rounded-[8px] flex-row items-center justify-between gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
+                                    selected() ? "bg-accent/60" : "hover:bg-accent/40"
                                   }`}
+                                  onPress={() => setTab(tab())}
                                 >
-                                  {t(`settings.tabs.${tab()}`)}
-                                </Text>
-                                <If when={showShortcutHints() && hint() !== null}>
                                   <Text
-                                    class={`text-[10px] whitespace-nowrap shrink-0 ${
+                                    class={`text-[13px] truncate ${
                                       selected()
-                                        ? "text-muted-foreground"
-                                        : "text-muted-foreground/70"
+                                        ? "font-semibold text-foreground"
+                                        : "text-secondary-foreground"
                                     }`}
                                   >
-                                    {hint()}
+                                    {t(`settings.tabs.${tab()}`)}
                                   </Text>
-                                </If>
-                              </Tab>
-                            );
-                          }}
-                        </Each>
+                                  <If when={showShortcutHints() && hint() !== null}>
+                                    <Text class="text-[11px] text-muted-foreground/70 whitespace-nowrap shrink-0">
+                                      {hint()}
+                                    </Text>
+                                  </If>
+                                </Tab>
+                              );
+                            }}
+                          </Each>
+                        </View>
                       </View>
                     )}
                   </Each>

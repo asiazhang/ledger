@@ -366,6 +366,8 @@ fn delete_transaction_internal_cleans_up_buy_lots() {
 #[test]
 fn delete_transaction_internal_cascades_active_sells_and_purges_buy_lots() {
     let conn = crate::tests::common::open_wired();
+    conn.execute("UPDATE sync_state SET enabled = 1 WHERE id = 1", [])
+        .unwrap();
     test_support::seed_investment_setup(&conn, "acc-casc", "inst-casc");
 
     let buy_id = create_transaction_internal(
@@ -408,15 +410,14 @@ fn delete_transaction_internal_cascades_active_sells_and_purges_buy_lots() {
     assert_eq!(buy_stx, 0, "buy 明细应清理");
     assert_eq!(sell_stx, 0, "级联 sell 的明细应随回补清理");
 
-    let delete_ops: i64 = conn
+    let dirty_rows: i64 = conn
         .query_row(
-            "SELECT COUNT(*) FROM sync_ops WHERE entity_id IN (?1, ?2) \
-             AND payload LIKE '%\"delete\"%'",
+            "SELECT COUNT(*) FROM sync_dirty WHERE entity_type = 'transactions' AND entity_id IN (?1, ?2)",
             params![buy_id, sell_id],
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(delete_ops, 2, "主删与级联删应各产出一条 delete op");
+    assert_eq!(dirty_rows, 2, "主删与级联删应各标记一条 sync_dirty");
 }
 
 #[test]

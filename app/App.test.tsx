@@ -186,6 +186,9 @@ test("i18n and error code mapping resolve shared locale messages", () => {
   expect(errorMessage({ code: "loan.not-found", params: [], message: "fallback" })).toBe(
     "fallback",
   );
+  expect(errorMessage({ code: "db.error", message: "no such table: x" })).toBe("no such table: x");
+  expect(errorMessage({ code: "parse.error", message: "bad json" })).toBe("bad json");
+  expect(errorMessage({ code: "io.error", message: "disk gone" })).toBe("disk gone");
   expect(errorMessage({ code: "loan.unknown-code", params: ["L-1"] })).toBe("[object Object]");
   setLocale("zh-Hans");
 });

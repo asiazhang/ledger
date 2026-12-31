@@ -546,46 +546,35 @@ async fn test_put_archive_account_of_active_goal_succeeds() {
     assert_eq!(archived, 1, "归档落库");
 }
 
-fn account_op_actions(conn: &Arc<Mutex<rusqlite::Connection>>, id: &str) -> Vec<String> {
-    let conn = conn.lock().unwrap();
-    let mut stmt = conn
-        .prepare("SELECT payload FROM sync.sync_ops ORDER BY clock")
-        .unwrap();
-    let payloads: Vec<serde_json::Value> = stmt
-        .query_map([], |r| r.get::<_, String>(0))
+fn account_dirty_seq(conn: &Arc<Mutex<rusqlite::Connection>>, id: &str) -> Option<i64> {
+    conn.lock()
         .unwrap()
-        .map(|row| serde_json::from_str(&row.unwrap()).unwrap())
-        .collect();
-    payloads
-        .iter()
-        .filter(|p| p["payload"]["id"] == id)
-        .map(|p| {
-            p["payload"]["action"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string()
-        })
-        .collect()
+        .query_row(
+            "SELECT change_seq FROM sync_dirty WHERE entity_type = 'accounts' AND entity_id = ?1",
+            rusqlite::params![id],
+            |r| r.get(0),
+        )
+        .ok()
 }
 
 #[tokio::test]
 async fn test_put_archive_only_emits_one_op_and_repeat_is_idempotent() {
     let (app, conn) = setup_app();
+    conn.lock()
+        .unwrap()
+        .execute("UPDATE sync_state SET enabled = 1 WHERE id = 1", [])
+        .unwrap();
     let id = create_account_via_api(&app, "借出·甲").await;
-    assert_eq!(
-        account_op_actions(&conn, &id),
-        vec!["create"],
-        "建档自身只产一条 create op"
-    );
+    let seq_created = account_dirty_seq(&conn, &id).expect("建档自身应标记 sync_dirty");
 
     let (status, first) = put_account(&app, &id, r#"{"is_archived":true}"#).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(first["is_archived"], true, "归档落定");
     let version_archived = first["version"].as_i64().unwrap();
-    assert_eq!(
-        account_op_actions(&conn, &id),
-        vec!["create", "set_archived"],
-        "归档-only PUT 只产一条 SetArchived op（无编辑键即无 Update op）"
+    let seq_archived = account_dirty_seq(&conn, &id).expect("归档应保留 sync_dirty 行");
+    assert!(
+        seq_archived > seq_created,
+        "归档-only PUT 应推进 sync_dirty change_seq"
     );
 
     let (status, again) = put_account(&app, &id, r#"{"is_archived":true}"#).await;
@@ -597,14 +586,19 @@ async fn test_put_archive_only_emits_one_op_and_repeat_is_idempotent() {
         "重复归档-only PUT 不得 bump version（零 UPDATE）"
     );
     assert_eq!(
-        account_op_actions(&conn, &id),
-        vec!["create", "set_archived"],
-        "重复归档-only PUT 不得再产 op"
+        account_dirty_seq(&conn, &id),
+        Some(seq_archived),
+        "重复归档-only PUT 不得再推进 sync_dirty"
     );
 
     let (status, restored) = put_account(&app, &id, r#"{"is_archived":false}"#).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(restored["is_archived"], false, "恢复落定");
+    let seq_restored = account_dirty_seq(&conn, &id).expect("恢复应推进 sync_dirty");
+    assert!(
+        seq_restored > seq_archived,
+        "恢复应推进 sync_dirty change_seq"
+    );
     let (status, again) = put_account(&app, &id, r#"{"is_archived":false}"#).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
@@ -613,8 +607,8 @@ async fn test_put_archive_only_emits_one_op_and_repeat_is_idempotent() {
         "重复恢复不得 bump version"
     );
     assert_eq!(
-        account_op_actions(&conn, &id),
-        vec!["create", "set_archived", "set_archived"],
-        "归档 + 恢复各一条 op，重复恢复零新 op"
+        account_dirty_seq(&conn, &id),
+        Some(seq_restored),
+        "重复恢复零新 sync_dirty 变更"
     );
 }

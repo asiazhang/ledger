@@ -293,6 +293,8 @@ pub struct ScheduledTransactionWithExt {
     pub to_account_id: Option<String>,
     pub failed_occurrences: i64,
     pub next_pending_occurrence: Option<NextPendingOccurrence>,
+    pub completed_occurrences: i64,
+    pub completed_amount_cents: i64,
 }
 
 #[derive(Debug, Serialize)]

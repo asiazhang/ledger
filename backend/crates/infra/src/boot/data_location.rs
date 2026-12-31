@@ -9,7 +9,6 @@ use super::book_registry::{
 use super::encryption::{DbFileKind, probe_file_kind};
 use crate::db::{
     check_integrity, open_connection_unmounted, open_connection_with_passphrase_unmounted,
-    sync_db_path,
 };
 use crate::error::{AppError, Result};
 use crate::fs_util::{atomic_write, cleanup, replace_file, temp_sibling};
@@ -230,10 +229,6 @@ fn relocate(
     let source = open_by_key(source_db)
         .map_err(|e| format!("原库无法打开（{}）：{e}", source_db.display()))?;
     let tmp_db = temp_sibling(target_db, "relocate");
-    let source_sync = sync_db_path(source_db);
-    let target_sync = sync_db_path(target_db);
-    let tmp_sync = temp_sibling(&target_sync, "relocate");
-    let carries_sync = source_sync.exists();
 
     let result = (|| -> std::result::Result<(), String> {
         source
@@ -241,26 +236,13 @@ fn relocate(
             .map_err(|e| format!("整库搬迁失败（VACUUM INTO）：{e}"))?;
         let check = open_by_key(&tmp_db).map_err(|e| format!("搬迁临时库无法打开：{e}"))?;
         check_integrity(&check).map_err(|e| format!("搬迁临时库完整性检查失败：{e}"))?;
-        if carries_sync {
-            let sync_source = open_by_key(&source_sync)
-                .map_err(|e| format!("同步元数据库无法打开（{}）：{e}", source_sync.display()))?;
-            sync_source
-                .execute("VACUUM INTO ?1", params![tmp_sync.to_string_lossy()])
-                .map_err(|e| format!("同步元数据搬迁失败（VACUUM INTO）：{e}"))?;
-            let check_sync =
-                open_by_key(&tmp_sync).map_err(|e| format!("同步元数据搬迁临时库无法打开：{e}"))?;
-            check_integrity(&check_sync)
-                .map_err(|e| format!("同步元数据搬迁临时库完整性检查失败：{e}"))?;
-            replace_file(&tmp_sync, &target_sync)
-                .map_err(|e| format!("同步元数据搬迁临时库替换启用失败：{e}"))?;
-        }
+        crate::fs_util::remove_sqlite_sidecars(target_db);
         replace_file(&tmp_db, target_db).map_err(|e| format!("搬迁临时库替换启用失败：{e}"))?;
         Ok(())
     })();
 
     if let Err(reason) = result {
         cleanup(&tmp_db);
-        cleanup(&tmp_sync);
         return Err(reason);
     }
     Ok(())
