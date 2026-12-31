@@ -1,7 +1,9 @@
 import { computed, Text, View } from "nsh";
 import { Button } from "nsh/base";
+import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { ActionIcon } from "../components";
 import { sidebarCollapsed } from "../state/appStore";
+import { isDesktopOnlyRoute } from "../state/responsive";
 import {
   activeGroupMoreId,
   canGoBack,
@@ -11,12 +13,14 @@ import {
   pageTitle,
 } from "../state/router";
 import { ActiveAgentBookSwitchModal } from "./ActiveAgentBookSwitchModal";
+import { DesktopOnlyNotice } from "./DesktopOnlyNotice";
 import { GroupMoreView } from "./GroupMoreView";
 import { RouteContent } from "./RouteContent";
 import { Sidebar } from "./Sidebar";
 
 export function DesktopShell() {
   const isGroupMore = computed(() => activeGroupMoreId() !== null);
+  const isBlockedOnMobile = computed(() => isDesktopOnlyRoute(currentRouteName()));
   const showHeader = computed(() => sidebarCollapsed() || isSubRoute());
 
   return (
@@ -47,12 +51,21 @@ export function DesktopShell() {
         </If>
 
         <View class="flex-1 min-h-0">
-          <If when={isGroupMore()} else={<RouteContent routeName={currentRouteName} />}>
-            <GroupMoreView group={activeGroupMoreId() ?? "bookkeeping"} />
+          <If
+            when={isBlockedOnMobile()}
+            else={
+              <If when={isGroupMore()} else={<RouteContent routeName={currentRouteName} />}>
+                <GroupMoreView group={activeGroupMoreId() ?? "bookkeeping"} />
+              </If>
+            }
+          >
+            <DesktopOnlyNotice />
           </If>
         </View>
       </View>
-      <ActiveAgentBookSwitchModal />
+      <If when={isDesktopAvailable}>
+        <ActiveAgentBookSwitchModal />
+      </If>
     </View>
   );
 }

@@ -39,6 +39,7 @@ export function PinyinCombobox(props: PinyinComboboxProps) {
       value={props.value() ? [props.value() as string] : []}
       open={open()}
       query={query()}
+      presentation="popover"
       filterable={false}
       cleanable={props.cleanable ?? true}
       disabled={props.disabled}

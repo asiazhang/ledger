@@ -1,5 +1,6 @@
 import { signal, Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
+import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { LedgerBackup, LedgerEncryption, LedgerRuntime } from "../../api";
 import { errorCodeOf, errorMessage } from "../../errors";
 import type {
@@ -97,7 +98,7 @@ export function SettingsBackupTab() {
   void loadIdentity();
 
   const createManualBackup = async () => {
-    if (backupBusy()) return;
+    if (!isDesktopAvailable || backupBusy()) return;
     backupBusy.set(true);
     backupErrorMsg.set(null);
     backupStatusMsg.set(null);
@@ -118,7 +119,7 @@ export function SettingsBackupTab() {
   };
 
   const openRestoreConfirm = async () => {
-    if (backupBusy() || restoring()) return;
+    if (!isDesktopAvailable || backupBusy() || restoring()) return;
     backupErrorMsg.set(null);
     backupStatusMsg.set(null);
     try {
@@ -371,17 +372,21 @@ export function SettingsBackupTab() {
               />
             </Field>
           </View>
-          <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
-            onPress={() => {
-              void (async () => {
-                const picked = await pickFolder();
-                if (picked) backupDirDraft.set(picked);
-              })();
-            }}
-          >
-            <Text class="text-[12px] text-foreground">{t("common.browse")}</Text>
-          </Button>
+          <If when={isDesktopAvailable}>
+            <Button
+              testID="settings-backup-browse"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+              onPress={() => {
+                if (!isDesktopAvailable) return;
+                void (async () => {
+                  const picked = await pickFolder();
+                  if (picked) backupDirDraft.set(picked);
+                })();
+              }}
+            >
+              <Text class="text-[12px] text-foreground">{t("common.browse")}</Text>
+            </Button>
+          </If>
           <Button
             testID="settings-backup-save-dir"
             class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
@@ -394,30 +399,32 @@ export function SettingsBackupTab() {
         </View>
 
         <View class="flex-row flex-wrap gap-2">
-          <Button
-            testID="settings-backup-create"
-            class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
-            disabled={backupBusy()}
-            onPress={() => {
-              void createManualBackup();
-            }}
-          >
-            <Text class="text-[12px] text-primary-foreground">
-              {t("settings.backup.createNow")}
-            </Text>
-          </Button>
-          <Button
-            testID="settings-backup-restore"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
-            disabled={backupBusy() || restoring()}
-            onPress={() => {
-              void openRestoreConfirm();
-            }}
-          >
-            <Text class="text-[12px] text-foreground">
-              {t("settings.data.backup.restoreButton")}
-            </Text>
-          </Button>
+          <If when={isDesktopAvailable}>
+            <Button
+              testID="settings-backup-create"
+              class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+              disabled={backupBusy()}
+              onPress={() => {
+                void createManualBackup();
+              }}
+            >
+              <Text class="text-[12px] text-primary-foreground">
+                {t("settings.backup.createNow")}
+              </Text>
+            </Button>
+            <Button
+              testID="settings-backup-restore"
+              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+              disabled={backupBusy() || restoring()}
+              onPress={() => {
+                void openRestoreConfirm();
+              }}
+            >
+              <Text class="text-[12px] text-foreground">
+                {t("settings.data.backup.restoreButton")}
+              </Text>
+            </Button>
+          </If>
           <Button
             class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {

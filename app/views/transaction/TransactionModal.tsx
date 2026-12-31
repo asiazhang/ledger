@@ -1,5 +1,6 @@
 import { cleanup, effect, keymap, platform, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, Input } from "nsh/base";
+import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { LedgerTransactions } from "../../api";
 import {
   AppDialog,
@@ -111,6 +112,9 @@ export function TransactionModal(props: TransactionModalProps) {
   const currencySymbol = () => activeCurrency()?.symbol ?? "¥";
 
   const isEditing = () => props.editing() !== null;
+  const hasExistingFundings = () => (props.editing()?.fundings.length ?? 0) > 0;
+  const showFundingSection = () =>
+    kind() === "expense" && (isDesktopAvailable || hasExistingFundings());
 
   const selectEditableKind = (k: EditableKind) => {
     if (kind() === k) return;
@@ -306,6 +310,7 @@ export function TransactionModal(props: TransactionModalProps) {
   });
 
   const toggleFunding = () => {
+    if (!isDesktopAvailable && !hasExistingFundings()) return;
     const next = !fundingEnabled();
     fundingEnabled.set(next);
     dirty.set(true);
@@ -672,7 +677,7 @@ export function TransactionModal(props: TransactionModalProps) {
               </View>
             </If>
 
-            <If when={kind() === "expense"}>
+            <If when={showFundingSection()}>
               <View class="rounded-[10px] border border-border bg-background/60 p-3 gap-2.5">
                 <View class="flex-row items-center justify-between gap-2">
                   <View class="gap-0.5">

@@ -1,12 +1,12 @@
 import { locale, Scroll, Text, View } from "nsh";
 import { Button, Tab, Tabs } from "nsh/base";
-import { Menu } from "nsh/desktop";
+import { isAvailable as isDesktopAvailable, Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../money";
 import { sidebarCollapsed, toggleAmountPrivacy, toggleSidebarCollapsed } from "../state/appStore";
 import { updateSidebarBadgeVisible } from "../state/appUpdate";
 import { closedFeatures, isFeatureClosed } from "../state/featureToggles";
-import { showShortcutHints } from "../state/responsive";
+import { isDesktopOnlyRoute, showShortcutHints } from "../state/responsive";
 import {
   activeNavKey,
   currentRouteName,
@@ -36,6 +36,7 @@ import { EyeIcon } from "./EyeIcon";
 import { ActionIcon, AppIcon, NavIcon } from "../components";
 
 function openSortContextMenu(name: ContainableViewName, at?: { x: number; y: number }): void {
+  if (!isDesktopAvailable) return;
   const gid = groupOfView(name);
   if (!gid) return;
   const order = sidebarGroupOrders()[gid];
@@ -342,7 +343,9 @@ export function Sidebar() {
           </Each>
 
           <View class="gap-0.5 pt-2 border-t border-border/60">
-            <NavRow name={PENULTIMATE_VIEW} collapsed={collapsed} shortcutMap={shortcutMap} />
+            <If when={!isDesktopOnlyRoute(PENULTIMATE_VIEW)}>
+              <NavRow name={PENULTIMATE_VIEW} collapsed={collapsed} shortcutMap={shortcutMap} />
+            </If>
             <NavRow name={LAST_VIEW} collapsed={collapsed} shortcutMap={shortcutMap} />
           </View>
         </Tabs>

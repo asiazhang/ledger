@@ -811,9 +811,15 @@ export function TransactionsView() {
   return (
     <View testID="view-transactions" class="flex-1 min-h-0 gap-2.5 pb-3">
       <View class="rounded-[12px] border border-border bg-card p-3 gap-2.5">
-        <View class="flex-row flex-wrap items-center justify-between gap-2">
-          <View class="flex-row flex-wrap items-center gap-2">
-            <View class="flex-row rounded-[6px] border border-border/80 bg-background p-0.5">
+        <View class="flex-row flex-wrap items-center justify-between gap-2 min-w-0">
+          <View
+            class={
+              isMobileTier()
+                ? "w-full min-w-0 flex-row items-center gap-2"
+                : "flex-row flex-wrap items-center gap-2"
+            }
+          >
+            <View class="shrink-0 flex-row rounded-[6px] border border-border/80 bg-background p-0.5">
               {(
                 [
                   { id: "month", label: "月", shortcut: "m" },
@@ -823,9 +829,9 @@ export function TransactionsView() {
               ).map((u) => (
                 <Button
                   testID={`tx-unit-${u.id}`}
-                  class={`rounded-[4px] px-2.5 flex-row items-center justify-center gap-1 ${
-                    isMobileTier() ? "h-12" : "h-7"
-                  } ${txFilterUnit() === u.id ? "bg-primary" : "hover:bg-accent"}`}
+                  class={`rounded-[4px] px-2.5 h-7 flex-row items-center justify-center gap-1 ${
+                    txFilterUnit() === u.id ? "bg-primary" : "hover:bg-accent"
+                  }`}
                   onPress={() => {
                     txFilterUnit.set(u.id);
                     txFilterPeriod.set(currentPeriodValue(u.id));
@@ -856,7 +862,7 @@ export function TransactionsView() {
               ))}
             </View>
 
-            <View class={isMobileTier() ? "flex-1 min-w-[160px]" : "w-[208px]"}>
+            <View class={isMobileTier() ? "flex-1 min-w-0" : "w-[208px]"}>
               <UnifiedPeriodPicker
                 mode={txFilterUnit()}
                 name="tx-list-period"
@@ -871,12 +877,10 @@ export function TransactionsView() {
               />
             </View>
 
-            <If when={txFilterPeriod() !== null}>
+            <If when={!isMobileTier() && txFilterPeriod() !== null}>
               <Button
                 testID="tx-period-clear"
-                class={`px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center ${
-                  isMobileTier() ? "h-12" : "h-8"
-                }`}
+                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center"
                 onPress={() => {
                   txFilterPeriod.set(null);
                   txPage.set(1);
@@ -890,10 +894,10 @@ export function TransactionsView() {
           <If
             when={!isMobileTier()}
             else={
-              <View class="flex-row items-center gap-1.5">
+              <View class="flex-row flex-wrap items-center gap-1.5">
                 <Button
                   testID="tx-mobile-filter-toggle"
-                  class={`h-12 px-3.5 rounded-[6px] border items-center justify-center ${
+                  class={`h-8 px-3 rounded-[6px] border items-center justify-center ${
                     mobileFiltersOpen() || hasFilters()
                       ? "border-primary/50 bg-primary/12"
                       : "border-border bg-background active:bg-accent"
@@ -916,7 +920,7 @@ export function TransactionsView() {
                 </Button>
                 <Button
                   testID="tx-search-btn"
-                  class="h-12 px-3.5 rounded-[6px] border border-border bg-background active:bg-accent items-center justify-center"
+                  class="h-8 px-3 rounded-[6px] border border-border bg-background active:bg-accent items-center justify-center"
                   onPress={() => {
                     navigate("search");
                   }}
@@ -925,6 +929,18 @@ export function TransactionsView() {
                     {t("transactions.filter.search")}
                   </Text>
                 </Button>
+                <If when={txFilterPeriod() !== null}>
+                  <Button
+                    testID="tx-period-clear"
+                    class="h-8 px-3 rounded-[6px] border border-border bg-background active:bg-accent items-center justify-center"
+                    onPress={() => {
+                      txFilterPeriod.set(null);
+                      txPage.set(1);
+                    }}
+                  >
+                    <Text class="text-[12px] text-foreground whitespace-nowrap">全部期间</Text>
+                  </Button>
+                </If>
               </View>
             }
           >
@@ -1076,7 +1092,7 @@ export function TransactionsView() {
               <View class="flex-row flex-wrap items-center gap-1.5 w-full">
                 <Button
                   testID="tx-hide-investment-toggle"
-                  class={`h-12 px-3 rounded-[6px] border items-center justify-center ${
+                  class={`h-7 px-3 rounded-[6px] border items-center justify-center ${
                     txHideInvestmentRelated()
                       ? "border-primary/50 bg-primary/12"
                       : "border-border bg-background active:bg-accent"
@@ -1104,9 +1120,7 @@ export function TransactionsView() {
                 return (
                   <Button
                     testID={`tx-kind-chip-${k}`}
-                    class={`px-2.5 rounded-[5px] border flex-row items-center justify-center gap-1 ${
-                      isMobileTier() ? "h-12" : "h-7"
-                    } ${
+                    class={`px-2.5 h-7 rounded-[5px] border flex-row items-center justify-center gap-1 ${
                       selected()
                         ? "border-primary/50 bg-primary/15"
                         : "border-border bg-background hover:bg-accent"
@@ -1140,9 +1154,7 @@ export function TransactionsView() {
             <If when={categoryFilterText() !== null}>
               <Button
                 testID="tx-category-filter-clear"
-                class={`px-2.5 rounded-[5px] border border-primary/40 bg-primary/10 flex-row items-center gap-1 justify-center ${
-                  isMobileTier() ? "h-12" : "h-7"
-                }`}
+                class="px-2.5 h-7 rounded-[5px] border border-primary/40 bg-primary/10 flex-row items-center gap-1 justify-center"
                 onPress={() => {
                   txFilterCategoryId.set(null);
                   txPage.set(1);
@@ -1157,9 +1169,7 @@ export function TransactionsView() {
             <If when={hasFilters()}>
               <Button
                 testID="tx-filters-reset"
-                class={`px-2.5 rounded-[5px] hover:bg-accent flex-row items-center justify-center gap-1 ${
-                  isMobileTier() ? "h-12" : "h-7"
-                }`}
+                class="px-2.5 h-7 rounded-[5px] hover:bg-accent flex-row items-center justify-center gap-1"
                 onPress={() => {
                   routeDateFrom.set(null);
                   routeDateTo.set(null);
@@ -1519,7 +1529,7 @@ export function TransactionsView() {
               testID="tx-prev-page"
               disabled={txPage() <= 1}
               class={`px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center ${
-                isMobileTier() ? "h-12" : "h-7"
+                isMobileTier() ? "h-8" : "h-7"
               }`}
               onPress={() => {
                 txPage.set(Math.max(1, txPage() - 1));
@@ -1539,7 +1549,7 @@ export function TransactionsView() {
               testID="tx-next-page"
               disabled={txPage() >= totalPages()}
               class={`px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center ${
-                isMobileTier() ? "h-12" : "h-7"
+                isMobileTier() ? "h-8" : "h-7"
               }`}
               onPress={() => {
                 txPage.set(Math.min(totalPages(), txPage() + 1));

@@ -1420,7 +1420,8 @@ test("wide business dialogs adapt cleanly across 360px / 600px / 1200px viewport
 
   await app.press("id:more-tab-subscriptions");
   await app.waitFor("id:scheduled-view-subscriptions");
-  await app.wheel("text:2027-01-15", { x: 600, y: 0 });
+  await app.waitFor("id:scheduled-mobile-row-sp1");
+  await app.press("id:scheduled-mobile-row-sp1");
   await app.waitFor("id:scheduled-detail-btn-sp1");
   await app.press("id:scheduled-detail-btn-sp1");
   await app.waitFor("id:scheduled-plan-detail-modal-card");

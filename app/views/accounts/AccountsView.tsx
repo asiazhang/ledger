@@ -32,6 +32,7 @@ import {
   txPage,
 } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
+import { isMobileTier } from "../../state/responsive";
 import {
   baseCurrency,
   currencies,
@@ -79,6 +80,7 @@ export function AccountsView() {
   const newStatementDay = signal("");
   const newDueDay = signal("");
   const creating = signal(false);
+  const createDialogOpen = signal(false);
 
   const editingRow = signal<AccountBalance | null>(null);
   const editName = signal("");
@@ -194,6 +196,7 @@ export function AccountsView() {
       newCreditLimitCents.set(null);
       newStatementDay.set("");
       newDueDay.set("");
+      createDialogOpen.set(false);
       toastSuccess(t("accounts.message.created"));
       await Promise.all([refreshReferenceKinds(["accounts"]), loadBalances()]);
     } catch (err) {
@@ -508,156 +511,85 @@ export function AccountsView() {
 
   return (
     <View testID="view-accounts" class="flex-1 min-h-0 gap-3 pb-3">
-      <View class="rounded-[12px] border border-border bg-card p-3.5 gap-2.5">
-        <Text class="text-[13px] font-semibold text-card-foreground">
-          {t("accounts.create.title")}
-        </Text>
-        <View class="flex-row flex-wrap items-end gap-2">
-          <View class="w-[160px]">
-            <Field label={t("accounts.create.name")}>
-              <Input
-                testID="account-create-name"
-                value={newName()}
-                placeholder={t("accounts.create.namePlaceholder")}
-                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-                onChange={(e: { value?: string; text?: string }) => {
-                  newName.set(String(e.value ?? e.text ?? ""));
-                }}
-              />
-            </Field>
-          </View>
-          <View class="w-[126px]">
-            <Field label={t("accounts.create.type")}>
-              <SingleSelect
-                name="account-create-type"
-                triggerTestID="account-create-type"
-                items={typeOptions()}
-                value={newType}
-                onChange={(v) => newType.set(v as AccountType)}
-              />
-            </Field>
-          </View>
-          <View class="w-[138px]">
-            <Field label={t("accounts.create.currency")}>
-              <SingleSelect
-                name="account-create-currency"
-                triggerTestID="account-create-currency"
-                items={currencyOptions()}
-                value={newCurrency}
-                onChange={(v) => newCurrency.set(v)}
-              />
-            </Field>
-          </View>
-          <View class="w-[138px]">
-            <Field label={t("accounts.create.initialBalance")}>
-              <MoneyInput
-                inputTestID="account-create-initial"
-                cents={newInitialCents}
-                symbol={currencyByCode(newCurrency())?.symbol ?? "¥"}
-                allowNegative
-                onCentsChange={(c) => newInitialCents.set(c)}
-              />
-            </Field>
-          </View>
-
-          <If when={newType() === "credit"}>
-            <View class="w-[132px]">
-              <Field label={t("accounts.credit.limit")}>
-                <MoneyInput
-                  inputTestID="account-create-credit-limit"
-                  cents={newCreditLimitCents}
-                  symbol={currencyByCode(newCurrency())?.symbol ?? "¥"}
-                  minCents={0}
-                  onCentsChange={(c) => newCreditLimitCents.set(c)}
-                />
-              </Field>
-            </View>
-            <View class="w-[82px]">
-              <Field label={t("accounts.credit.statementDay")}>
-                <Input
-                  testID="account-create-statement-day"
-                  value={newStatementDay()}
-                  placeholder="1-31"
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2 text-[12px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) =>
-                    newStatementDay.set(String(e.value ?? e.text ?? ""))
-                  }
-                />
-              </Field>
-            </View>
-            <View class="w-[82px]">
-              <Field label={t("accounts.credit.dueDay")}>
-                <Input
-                  testID="account-create-due-day"
-                  value={newDueDay()}
-                  placeholder="1-31"
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2 text-[12px] text-foreground"
-                  onChange={(e: { value?: string; text?: string }) =>
-                    newDueDay.set(String(e.value ?? e.text ?? ""))
-                  }
-                />
-              </Field>
-            </View>
-          </If>
-
-          <Button
-            testID="account-create-submit"
-            disabled={creating()}
-            class="h-8 px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
-            onPress={() => {
-              void createAccount();
-            }}
-          >
-            <ActionIcon name="plus" tone="onPrimary" size={13} />
-            <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-              {t("accounts.create.add")}
-            </Text>
-          </Button>
-        </View>
-      </View>
-
       <View class="flex-1 min-h-[220px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <View class="px-3.5 py-2.5 border-b border-border/70 flex-row flex-wrap items-center justify-between gap-2">
-          <View class="flex-row flex-wrap items-center gap-2">
+        <View class="px-3.5 py-2.5 border-b border-border/70 flex-row flex-wrap items-center justify-between gap-2 min-w-0">
+          <View
+            class={
+              isMobileTier()
+                ? "w-full min-w-0 gap-2"
+                : "flex-row flex-wrap items-center gap-2 min-w-0"
+            }
+          >
             <Input
               testID="accounts-search"
               value={searchQuery()}
               placeholder={t("accounts.list.searchPlaceholder")}
-              class="h-8 w-[180px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground"
+              class={`h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground ${
+                isMobileTier() ? "w-full min-w-0" : "w-[180px]"
+              }`}
               onChange={(e: { value?: string; text?: string }) => {
                 searchQuery.set(String(e.value ?? e.text ?? ""));
               }}
             />
-            <View class="w-[130px]">
-              <SingleSelect
-                name="accounts-filter-type"
-                items={filterTypeOptions()}
-                value={filterType}
-                onChange={(v) => filterType.set(v)}
-              />
-            </View>
-            <View class="w-[150px]">
-              <SingleSelect
-                name="accounts-filter-currency"
-                items={filterCurrencyOptions()}
-                value={filterCurrency}
-                onChange={(v) => filterCurrency.set(v)}
-              />
+            <View
+              class={
+                isMobileTier()
+                  ? "flex-row items-center gap-2 min-w-0"
+                  : "flex-row items-center gap-2"
+              }
+            >
+              <View class={isMobileTier() ? "flex-1 min-w-0" : "w-[130px]"}>
+                <SingleSelect
+                  name="accounts-filter-type"
+                  items={filterTypeOptions()}
+                  value={filterType}
+                  onChange={(v) => filterType.set(v)}
+                />
+              </View>
+              <View class={isMobileTier() ? "flex-1 min-w-0" : "w-[150px]"}>
+                <SingleSelect
+                  name="accounts-filter-currency"
+                  items={filterCurrencyOptions()}
+                  value={filterCurrency}
+                  onChange={(v) => filterCurrency.set(v)}
+                />
+              </View>
             </View>
           </View>
-          <View class="flex-row items-center gap-3">
-            <If when={normalRows().length > 0}>
-              <Text testID="accounts-main-summary" class="text-[12px] text-muted-foreground">
-                {mainSummary()}
-                {isMixedCurrency() ? "（多币种分列）" : ""}
-              </Text>
-            </If>
+          <View
+            class={
+              isMobileTier()
+                ? "w-full min-w-0 flex-row items-center justify-between gap-2"
+                : "flex-row items-center gap-3 shrink-0"
+            }
+          >
+            <View class="flex-row items-center gap-2 min-w-0 flex-1">
+              <If when={normalRows().length > 0}>
+                <Text
+                  testID="accounts-main-summary"
+                  class="text-[12px] text-muted-foreground truncate"
+                >
+                  {mainSummary()}
+                  {isMixedCurrency() ? "（多币种分列）" : ""}
+                </Text>
+              </If>
+              <Button
+                class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center shrink-0"
+                onPress={() => navigate("reports")}
+              >
+                <Text class="text-[11px] text-primary whitespace-nowrap">
+                  {t("accounts.list.balanceSheetLink")}
+                </Text>
+              </Button>
+            </View>
             <Button
-              class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
-              onPress={() => navigate("reports")}
+              testID="account-create-open"
+              class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 shrink-0"
+              onPress={() => createDialogOpen.set(true)}
             >
-              <Text class="text-[11px] text-primary whitespace-nowrap">
-                {t("accounts.list.balanceSheetLink")}
+              <ActionIcon name="plus" tone="onPrimary" size={13} />
+              <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                {t("accounts.create.add")}
               </Text>
             </Button>
           </View>
@@ -735,6 +667,128 @@ export function AccountsView() {
           </If>
         </View>
       </If>
+
+      <AppDialog
+        name="account-create"
+        testID="account-create-dialog"
+        open={() => createDialogOpen()}
+        onOpenChange={(next) => {
+          if (!next && !creating()) createDialogOpen.set(false);
+        }}
+      >
+        <ModalCard testID="account-create-dialog-card" width={440} contentClass="p-5 gap-3">
+          <Text class="text-[15px] font-semibold text-card-foreground">
+            {t("accounts.create.title")}
+          </Text>
+          <Field label={t("accounts.create.name")} required>
+            <Input
+              testID="account-create-name"
+              value={newName()}
+              placeholder={t("accounts.create.namePlaceholder")}
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              onChange={(e: { value?: string; text?: string }) => {
+                newName.set(String(e.value ?? e.text ?? ""));
+              }}
+            />
+          </Field>
+          <View class="flex-row gap-3">
+            <View class="flex-1 min-w-0">
+              <Field label={t("accounts.create.type")}>
+                <SingleSelect
+                  name="account-create-type"
+                  triggerTestID="account-create-type"
+                  items={typeOptions()}
+                  value={newType}
+                  onChange={(v) => newType.set(v as AccountType)}
+                />
+              </Field>
+            </View>
+            <View class="flex-1 min-w-0">
+              <Field label={t("accounts.create.currency")}>
+                <SingleSelect
+                  name="account-create-currency"
+                  triggerTestID="account-create-currency"
+                  items={currencyOptions()}
+                  value={newCurrency}
+                  onChange={(v) => newCurrency.set(v)}
+                />
+              </Field>
+            </View>
+          </View>
+          <Field label={t("accounts.create.initialBalance")}>
+            <MoneyInput
+              inputTestID="account-create-initial"
+              cents={newInitialCents}
+              symbol={currencyByCode(newCurrency())?.symbol ?? "¥"}
+              allowNegative
+              onCentsChange={(c) => newInitialCents.set(c)}
+            />
+          </Field>
+          <If when={newType() === "credit"}>
+            <Field label={t("accounts.credit.limit")}>
+              <MoneyInput
+                inputTestID="account-create-credit-limit"
+                cents={newCreditLimitCents}
+                symbol={currencyByCode(newCurrency())?.symbol ?? "¥"}
+                minCents={0}
+                onCentsChange={(c) => newCreditLimitCents.set(c)}
+              />
+            </Field>
+            <View class="flex-row gap-3">
+              <View class="flex-1 min-w-0">
+                <Field label={t("accounts.credit.statementDay")}>
+                  <Input
+                    testID="account-create-statement-day"
+                    value={newStatementDay()}
+                    placeholder="1-31"
+                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                    onChange={(e: { value?: string; text?: string }) =>
+                      newStatementDay.set(String(e.value ?? e.text ?? ""))
+                    }
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-0">
+                <Field label={t("accounts.credit.dueDay")}>
+                  <Input
+                    testID="account-create-due-day"
+                    value={newDueDay()}
+                    placeholder="1-31"
+                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                    onChange={(e: { value?: string; text?: string }) =>
+                      newDueDay.set(String(e.value ?? e.text ?? ""))
+                    }
+                  />
+                </Field>
+              </View>
+            </View>
+          </If>
+          <View class="flex-row justify-end gap-2 pt-1">
+            <Button
+              disabled={creating()}
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              onPress={() => createDialogOpen.set(false)}
+            >
+              <Text class="text-[12px] text-secondary-foreground">
+                {t("transactions.deleteDialog.cancel")}
+              </Text>
+            </Button>
+            <Button
+              testID="account-create-submit"
+              disabled={creating()}
+              class="h-8 px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
+              onPress={() => {
+                void createAccount();
+              }}
+            >
+              <ActionIcon name="plus" tone="onPrimary" size={13} />
+              <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                {t("accounts.create.add")}
+              </Text>
+            </Button>
+          </View>
+        </ModalCard>
+      </AppDialog>
 
       <AppDialog
         name="account-edit"
