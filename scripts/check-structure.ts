@@ -479,9 +479,29 @@ export const CONVERT_CURRENT_CALLERS: readonly SymbolCallerEntry[] = [
     reason: "读路径：投资概览市值与累计盈亏的当期折算",
   },
   {
+    file: "crates/transaction/src/amount/convert.rs",
+    reason:
+      "折算接缝内部委托：convert_to_native_current 读取本位币后转发给 convert_to_currency_current",
+  },
+  {
     file: "crates/investment/src/crud.rs",
     reason:
       "读路径：持仓行逐行当期折算的软形态（try_convert_to_native_current，issue #1797）——持仓页签合计卡与首页投资概览卡的逐行本位币列；单行缺汇率降为行级 null，命令不失败",
+  },
+  {
+    file: "crates/investment/src/reports.rs",
+    reason:
+      "读路径：累计收益折本位币单值（query_cumulative_pnl_native_total，issue #1797 / #2817）——先按币种聚合再读一次本位币并经 convert_to_currency_current 逐币种当期折算后求和，缺汇率码化上抛不给半截数字",
+  },
+  {
+    file: "crates/pension/src/store.rs",
+    reason:
+      "读路径：养老档案快照将本位币收支均值折算为 CNY（convert_to_currency_current，ADR-0011）",
+  },
+  {
+    file: "crates/pension/src/source.rs",
+    reason:
+      "读路径：养老个人储蓄来源将绑定目标与可投资资产折算为 CNY（convert_to_currency_current，ADR-0011）",
   },
   {
     file: "crates/investment/src/financial_freedom.rs",
@@ -520,7 +540,10 @@ function convertCurrentCallHits(source: string): ScanHit[] {
   const masked = maskNonCode(source);
   const rawLines = source.split("\n");
   const hits: ScanHit[] = [];
-  const re = new RegExp(`\\b(?:try_)?${CONVERT_CURRENT_CALL_SYMBOL}(?:::<[^>]*>)?\\s*\\(`, "g");
+  const re = new RegExp(
+    `\\b(?:(?:try_)?${CONVERT_CURRENT_CALL_SYMBOL}|convert_to_currency_current)(?:::<[^>]*>)?\\s*\\(`,
+    "g",
+  );
   for (const m of masked.matchAll(re)) {
     const idx = m.index ?? 0;
     if (/(?:^|[^\w])fn\s+$/.test(masked.slice(Math.max(0, idx - 4), idx))) continue;
