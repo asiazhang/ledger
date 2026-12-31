@@ -14,7 +14,7 @@ use super::channel::FetchedCheckpoint;
 use super::ops;
 use super::trigger::SyncChannel;
 
-const SNAP_ALIAS: &str = "sync_snap";
+pub(crate) const SNAP_ALIAS: &str = "sync_snap";
 
 const SNAP_META_ALIAS: &str = "sync_snap_meta";
 
@@ -172,7 +172,7 @@ fn rebuild_sync_tables_from_snapshot(conn: &Connection) -> Result<()> {
     })
 }
 
-fn attach_snapshot(
+pub(crate) fn attach_snapshot(
     conn: &Connection,
     alias: &str,
     path: &Path,
@@ -232,7 +232,7 @@ fn attach_sql(conn: &Connection, sql: &str, key: &str, path: &Path, alias: &str)
     Ok(())
 }
 
-fn rebuild_main_from_snapshot(conn: &Connection, snapshot_version: i64) -> Result<()> {
+pub(crate) fn rebuild_main_from_snapshot(conn: &Connection, snapshot_version: i64) -> Result<()> {
     conn.execute("PRAGMA foreign_keys = OFF", [])?;
     let rebuilt = ensure_transaction(conn, || {
         for drop_sql in drop_statements(conn)? {
@@ -360,7 +360,7 @@ fn quote_ident(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-fn read_snapshot_version(conn: &Connection) -> Result<i64> {
+pub(crate) fn read_snapshot_version(conn: &Connection) -> Result<i64> {
     match conn.query_row(&format!("PRAGMA {SNAP_ALIAS}.user_version"), [], |r| {
         r.get::<_, i64>(0)
     }) {
@@ -582,6 +582,6 @@ fn bootstrap_apply(
     })
 }
 
-fn temp_snapshot_path(tag: &str) -> PathBuf {
+pub(crate) fn temp_snapshot_path(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!("ledger-{tag}-{}.db", new_uuid()))
 }

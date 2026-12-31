@@ -462,29 +462,59 @@ pub fn upload_row_checkpoint(
     Ok(shard)
 }
 
-pub fn download_latest_row_checkpoint(
-    transport: &dyn Transport,
-    layout: &ChannelLayout,
-    passphrase: &str,
-) -> Result<(RowCheckpointShard, Vec<u8>)> {
-    if passphrase.is_empty() {
-        return Err(AppError::coded(
-            "sync-channel.passphrase-required",
-            "请输入同步口令",
+fn check_row_checkpoint_version(bytes: &[u8]) -> Result<()> {
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return Ok(());
+    };
+    let Some(version) = value.get("version").and_then(serde_json::Value::as_u64) else {
+        return Ok(());
+    };
+    if version > u64::from(ROW_SYNC_MANIFEST_VERSION) {
+        let v = version.to_string();
+        return Err(AppError::codedp(
+            "sync-channel.manifest-version-newer",
+            format!("同步清单来自更新版本的应用（清单版本 {v}），请升级后再同步"),
+            &[v.as_str()],
         ));
     }
-    let keys = transport.list_prefix(&layout.manifests_prefix())?;
+    if version < u64::from(ROW_SYNC_MANIFEST_VERSION) {
+        let v = version.to_string();
+        return Err(AppError::codedp(
+            "sync-channel.manifest-version-legacy",
+            format!("同步通道使用旧版清单格式（版本 {v}），请升级全部设备或重建同步通道"),
+            &[v.as_str()],
+        ));
+    }
+    Ok(())
+}
+
+pub fn peek_latest_row_checkpoint(
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+) -> Result<Option<RowCheckpointShard>> {
+    let prefix = layout.manifests_prefix();
+    let keys = transport.list_prefix(&prefix)?;
     let mut best: Option<RowCheckpointShard> = None;
     for key in keys {
-        let Some(name) = key.rsplit('/').next() else {
+        let Some(relative) = key.strip_prefix(&prefix) else {
             continue;
         };
-        if !name.starts_with("checkpoint-") || !name.ends_with(".json") {
+        if relative.contains('/') {
+            continue;
+        }
+        let Some(dev_id) = relative
+            .strip_prefix("checkpoint-")
+            .and_then(|s| s.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        if dev_id.is_empty() {
             continue;
         }
         let Some(bytes) = transport.read_file(&key)? else {
             continue;
         };
+        check_row_checkpoint_version(&bytes)?;
         let shard: RowCheckpointShard = serde_json::from_slice(&bytes).map_err(|e| {
             AppError::codedp(
                 "sync-channel.manifest-corrupt",
@@ -492,6 +522,16 @@ pub fn download_latest_row_checkpoint(
                 &[&e.to_string()],
             )
         })?;
+        if shard.publisher_device_id != dev_id {
+            return Err(AppError::codedp(
+                "sync-channel.manifest-corrupt",
+                format!(
+                    "检查点清单设备标识与文件名不符: {}",
+                    shard.publisher_device_id
+                ),
+                &[&shard.publisher_device_id],
+            ));
+        }
         let replace = match &best {
             None => true,
             Some(cur) => {
@@ -510,7 +550,21 @@ pub fn download_latest_row_checkpoint(
             best = Some(shard);
         }
     }
-    let shard = best.ok_or_else(|| {
+    Ok(best)
+}
+
+pub fn download_latest_row_checkpoint(
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    passphrase: &str,
+) -> Result<(RowCheckpointShard, Vec<u8>)> {
+    if passphrase.is_empty() {
+        return Err(AppError::coded(
+            "sync-channel.passphrase-required",
+            "请输入同步口令",
+        ));
+    }
+    let shard = peek_latest_row_checkpoint(transport, layout)?.ok_or_else(|| {
         AppError::coded("sync-channel.checkpoint-none", "同步通道上还没有检查点快照")
     })?;
     let path = layout.checkpoint_path_for(&shard.publisher_device_id, shard.generation);
