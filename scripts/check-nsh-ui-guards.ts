@@ -30,6 +30,256 @@ const DESKTOP_ONLY_WIDTH_EXEMPT_FILES = new Set([
 const DISALLOWED_ROW_HEIGHTS = new Set([34, 38]);
 const REQUIRED_HEADER_HEIGHT = 32;
 const PLACEHOLDER_TEXT_TOKEN = /^placeholder:text-/;
+const RENDER_CELL_ARRAY_METHODS = new Set([
+  "filter",
+  "sort",
+  "map",
+  "slice",
+  "reduce",
+  "reduceRight",
+  "flatMap",
+  "find",
+  "findIndex",
+  "localeCompare",
+]);
+const RENDER_CELL_EXPENSIVE_HELPERS = new Set([
+  "matchLabel",
+  "filterHoldings",
+  "sortHoldings",
+  "filterAccountBalances",
+]);
+const RENDER_CELL_DIRECT_METHODS = new Set([
+  "filter",
+  "sort",
+  "find",
+  "findIndex",
+  "localeCompare",
+]);
+
+function isAsyncFunction(
+  node: ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration,
+): boolean {
+  return Boolean(node.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword));
+}
+
+function isEventHandlerJsxAttr(node: ts.Node): boolean {
+  return ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && /^on[A-Z]/.test(node.name.text);
+}
+
+function isZeroArgFunctionLike(
+  node: ts.Node,
+): node is ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration {
+  return (
+    (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) &&
+    node.parameters.length === 0 &&
+    node.body !== undefined &&
+    !isAsyncFunction(node)
+  );
+}
+
+function collectLocalZeroArgFunctions(
+  scopeNode: ts.FunctionLikeDeclaration,
+): Map<string, ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration> {
+  const map = new Map<string, ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration>();
+  const body = scopeNode.body;
+  if (!body || !ts.isBlock(body)) return map;
+  for (const stmt of body.statements) {
+    if (ts.isFunctionDeclaration(stmt) && stmt.name && isZeroArgFunctionLike(stmt)) {
+      map.set(stmt.name.text, stmt);
+      continue;
+    }
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
+      const init = unwrapParens(decl.initializer);
+      if (isZeroArgFunctionLike(init)) {
+        map.set(decl.name.text, init);
+      }
+    }
+  }
+  return map;
+}
+
+function hasExpensiveDerivation(
+  fnBody: ts.Node,
+  localFns: Set<string>,
+  calledLocal: Set<string>,
+): boolean {
+  let found = false;
+  const walk = (node: ts.Node): void => {
+    if (found) return;
+    if (
+      ts.isPropertyAssignment(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === "renderCell"
+    ) {
+      return;
+    }
+    if (ts.isCallExpression(node)) {
+      const callee = unwrapParens(node.expression);
+      if (
+        ts.isPropertyAccessExpression(callee) &&
+        RENDER_CELL_ARRAY_METHODS.has(callee.name.text)
+      ) {
+        found = true;
+        return;
+      }
+      if (ts.isIdentifier(callee)) {
+        if (RENDER_CELL_EXPENSIVE_HELPERS.has(callee.text)) {
+          found = true;
+          return;
+        }
+        if (localFns.has(callee.text)) {
+          calledLocal.add(callee.text);
+        }
+      }
+    }
+    ts.forEachChild(node, walk);
+  };
+  walk(fnBody);
+  return found;
+}
+
+function computeUncachedDerivedFunctions(
+  localFns: Map<string, ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration>,
+): Set<string> {
+  const names = new Set(localFns.keys());
+  const expensive = new Set<string>();
+  const deps = new Map<string, Set<string>>();
+  for (const [name, fn] of localFns) {
+    const calledLocal = new Set<string>();
+    if (fn.body && hasExpensiveDerivation(fn.body, names, calledLocal)) {
+      expensive.add(name);
+    }
+    deps.set(name, calledLocal);
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [name, called] of deps) {
+      if (expensive.has(name)) continue;
+      for (const target of called) {
+        if (expensive.has(target)) {
+          expensive.add(name);
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+  return expensive;
+}
+
+function collectRenderCellUncachedViolations(
+  relPath: string,
+  sourceFile: ts.SourceFile,
+): NshUiGuardViolation[] {
+  const violations: NshUiGuardViolation[] = [];
+  const reported = new Set<string>();
+  const report = (node: ts.Node, detail: string): void => {
+    const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+    const key = `${line}:${character}:${detail}`;
+    if (reported.has(key)) return;
+    reported.add(key);
+    violations.push({
+      file: relPath,
+      line: line + 1,
+      column: character + 1,
+      rule: "render-cell-uncached-derivation",
+      detail,
+    });
+  };
+
+  const checkRenderCellBody = (
+    renderFn: ts.Node,
+    uncachedDerived: Set<string>,
+    isComponentScope: boolean,
+  ): void => {
+    const walk = (node: ts.Node): void => {
+      if (isEventHandlerJsxAttr(node)) {
+        return;
+      }
+      if (ts.isCallExpression(node)) {
+        const callee = unwrapParens(node.expression);
+        if (isComponentScope && ts.isIdentifier(callee) && uncachedDerived.has(callee.text)) {
+          report(
+            node,
+            `renderCell 内调用未缓存派生函数 ${callee.text}()，请改为 computed(() => ...)（或预建 Map），避免逐单元格重复过滤/排序/切片`,
+          );
+          return;
+        }
+        if (
+          ts.isPropertyAccessExpression(callee) &&
+          RENDER_CELL_DIRECT_METHODS.has(callee.name.text)
+        ) {
+          report(
+            node,
+            `renderCell 内直接调用 .${callee.name.text}()，请将派生结果提取为 computed(() => ...) 或预建 Map`,
+          );
+          return;
+        }
+        if (ts.isIdentifier(callee) && RENDER_CELL_EXPENSIVE_HELPERS.has(callee.text)) {
+          report(
+            node,
+            `renderCell 内直接调用 ${callee.text}()，请将过滤/排序结果提取为 computed(() => ...)`,
+          );
+          return;
+        }
+      }
+      ts.forEachChild(node, walk);
+    };
+    walk(renderFn);
+  };
+
+  const checkScope = (scopeNode: ts.FunctionLikeDeclaration): void => {
+    const localFns = collectLocalZeroArgFunctions(scopeNode);
+    const uncachedDerived = computeUncachedDerivedFunctions(localFns);
+    const visit = (node: ts.Node): void => {
+      if (node !== scopeNode && ts.isFunctionDeclaration(node)) {
+        return;
+      }
+      if (
+        ts.isPropertyAssignment(node) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === "renderCell"
+      ) {
+        const init = unwrapParens(node.initializer);
+        if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+          checkRenderCellBody(init.body, uncachedDerived, true);
+          return;
+        }
+      }
+      if (
+        ts.isMethodDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === "renderCell" &&
+        node.body
+      ) {
+        checkRenderCellBody(node.body, uncachedDerived, true);
+        return;
+      }
+      ts.forEachChild(node, visit);
+    };
+    if (scopeNode.body) {
+      visit(scopeNode.body);
+    }
+  };
+
+  const walkScopes = (node: ts.Node): void => {
+    if (
+      ts.isFunctionDeclaration(node) ||
+      ts.isFunctionExpression(node) ||
+      ts.isArrowFunction(node)
+    ) {
+      if (node.body && ts.isBlock(node.body)) {
+        checkScope(node);
+      }
+    }
+    ts.forEachChild(node, walkScopes);
+  };
+  walkScopes(sourceFile);
+  return violations;
+}
 
 function collectStringConsts(sourceFile: ts.SourceFile): Map<string, string> {
   const map = new Map<string, string>();
@@ -834,6 +1084,9 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
   };
 
   visit(sourceFile);
+  if (!isTestApp) {
+    violations.push(...collectRenderCellUncachedViolations(relPath, sourceFile));
+  }
   return violations;
 }
 
@@ -863,7 +1116,7 @@ function main(): void {
     process.exit(1);
   }
   console.log(
-    "✓ NSH UI 守门通过（固定高度 <Button> 显式对齐、禁用 JSX 直读 currentRoute().name、移动端宽度防回退、Input placeholder、h-8 圆角、flex-wrap content-center 与 DataTable 行高规范）",
+    "✓ NSH UI 守门通过（固定高度 <Button> 显式对齐、禁用 JSX 直读 currentRoute().name、移动端宽度防回退、Input placeholder、h-8 圆角、flex-wrap content-center、DataTable 行高与 renderCell 禁未缓存派生规范）",
   );
 }
 

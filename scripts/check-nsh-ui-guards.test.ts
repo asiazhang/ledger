@@ -328,4 +328,31 @@ describe("check-nsh-ui-guards", () => {
       ["datatable-height-scale", 14],
     ]);
   });
+
+  it("flags uncached derived functions and direct array scans inside renderCell while allowing signal/computed reads and event handlers", () => {
+    const src = [
+      'import { computed, signal, Text } from "nsh";',
+      'import { Button, DataTable, type DataTableColumn } from "nsh/base";',
+      "export function Demo() {",
+      "  const rows = signal([{ id: '1', name: 'a' }]);",
+      "  const filtered = () => rows().filter((r) => r.name.length > 0);",
+      "  const paged = () => filtered().slice(0, 10);",
+      "  const cached = computed(() => rows().filter((r) => r.name.length > 0));",
+      "  const runAction = async () => { rows().map((r) => r.id); };",
+      "  const columns: DataTableColumn[] = [",
+      "    { key: 'ok1', title: 'ok1', renderCell: (cell) => <Text>{rows()[cell.row]?.name}</Text> },",
+      "    { key: 'ok2', title: 'ok2', renderCell: (cell) => <Text>{cached()[cell.row]?.name}</Text> },",
+      "    { key: 'ok3', title: 'ok3', renderCell: (cell) => <Button onPress={() => { void runAction(); rows().find((r) => r.id === cell.text); }} /> },",
+      "    { key: 'bad1', title: 'bad1', renderCell: (cell) => <Text>{paged()[cell.row]?.name}</Text> },",
+      "    { key: 'bad2', title: 'bad2', renderCell: (cell) => <Text>{rows().find((r) => r.id === cell.text)?.name}</Text> },",
+      "  ];",
+      "  return <DataTable headerHeight={32} rowHeight={36} columns={columns} data={[]} />;",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/Demo.tsx", src);
+    expect(violations.map((v) => [v.rule, v.line])).toEqual([
+      ["render-cell-uncached-derivation", 13],
+      ["render-cell-uncached-derivation", 14],
+    ]);
+  });
 });
