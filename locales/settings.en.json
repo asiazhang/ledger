@@ -584,11 +584,11 @@
     },
     "ai": {
       "title": "AI Tools",
-      "subtitle": "Configure local AI tool connections, enable/disable toggles, and the model allowlist shown in chat.",
       "reprobe": "Re-probe",
       "enabled": "Enabled",
       "disabled": "Disabled",
       "disabledShort": "Off",
+      "cannotEnableUninstalled": "Unavailable",
       "enableToolLabel": "Enable %{provider}",
       "executablePathLabel": "Executable path",
       "customPathPlaceholder": "Leave empty for auto-detection",
@@ -598,7 +598,6 @@
       "saved": "Updated %{provider} path and re-probed",
       "cleared": "Cleared %{provider} custom path",
       "detectedPath": "Detected path: %{path}",
-      "noPath": "No executable detected",
       "modelsTitle": "Model Allowlist",
       "modelsHintUnconfigured": "No filter saved yet — showing all %{count} available models. Toggle any model to switch to strict allowlist mode.",
       "modelsHintAllowlist": "%{selected} of %{total} models enabled (only checked models appear in the chat picker).",
@@ -612,11 +611,11 @@
       "resetAll": "Reset default",
       "noCachedModels": "No cached models yet. Click Refresh models when the tool is ready.",
       "installGuide": {
-        "codex": "Install Codex CLI (e.g. npm i -g @openai/codex) or set a custom executable path above.",
-        "pi": "Install Pi CLI (e.g. npm i -g @mariozechner/pi-coding-agent) or set a custom executable path above.",
-        "claude": "Install Claude Code CLI (e.g. npm i -g @anthropic-ai/claude-code) or set a custom executable path above.",
-        "dsh": "Install DSH CLI with ACP support or set a custom executable path above.",
-        "agy": "Install the Antigravity CLI (agy) or set a custom executable path above."
+        "codex": "Install Codex CLI (e.g. npm i -g @openai/codex) or set a custom executable path below.",
+        "pi": "Install Pi CLI (e.g. npm i -g @mariozechner/pi-coding-agent) or set a custom executable path below.",
+        "claude": "Install Claude Code CLI (e.g. npm i -g @anthropic-ai/claude-code) or set a custom executable path below.",
+        "dsh": "Install DSH CLI with ACP support or set a custom executable path below.",
+        "agy": "Install the Antigravity CLI (agy) or set a custom executable path below."
       },
       "loginGuide": {
         "codex": "Run codex login in your terminal, then click Re-probe.",

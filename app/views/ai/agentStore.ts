@@ -588,9 +588,17 @@ export function providerConfigFor(provider: AgentProvider): ProviderConfig | und
   return providerConfigs().find((c) => c.provider === provider);
 }
 
+export function isProviderMissing(provider: AgentProvider): boolean {
+  return providerStatusFor(provider)?.availability === "missing";
+}
+
 export function isProviderEnabled(provider: AgentProvider): boolean {
   const cfg = providerConfigFor(provider);
   return cfg ? cfg.enabled : true;
+}
+
+export function isProviderUsable(provider: AgentProvider): boolean {
+  return isProviderEnabled(provider) && !isProviderMissing(provider);
 }
 
 export function orderedProviderConfigs(): ProviderConfig[] {
@@ -610,7 +618,7 @@ export function orderedProviderConfigs(): ProviderConfig[] {
 }
 
 export function enabledProviderStatuses(): ProviderStatus[] {
-  return orderedProviderStatuses().filter((st) => isProviderEnabled(st.provider));
+  return orderedProviderStatuses().filter((st) => isProviderUsable(st.provider));
 }
 
 export function allCandidateModelsForProvider(

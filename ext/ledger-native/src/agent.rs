@@ -16,11 +16,12 @@ mod desktop {
     use std::time::Duration;
 
     use ledger_app_core::agent::{
-        AgentAdapter, AgentAttachment, AgentEvent, AgentEventSink, AgentManager, AgentModelOption,
-        AgentProvider, AgentSessionRecord, AgentThinkingOption, AgyAdapter, ApprovalMode,
-        ClaudeAdapter, CodexAdapter, CreateSessionInput, DshAdapter, PermissionDecision, PiAdapter,
-        ProviderStatus, SessionSandbox, SessionStore, StartSessionParams, TranscriptEntry,
-        TranscriptNoticeReason, TranscriptRecorder, TranscriptStore,
+        AgentAdapter, AgentAttachment, AgentAvailability, AgentEvent, AgentEventSink, AgentManager,
+        AgentModelOption, AgentProvider, AgentSessionRecord, AgentThinkingOption, AgyAdapter,
+        ApprovalMode, ClaudeAdapter, CodexAdapter, CreateSessionInput, DshAdapter,
+        PermissionDecision, PiAdapter, ProviderStatus, SessionSandbox, SessionStore,
+        StartSessionParams, TranscriptEntry, TranscriptNoticeReason, TranscriptRecorder,
+        TranscriptStore,
     };
     use ledger_app_core::api_server::{
         API_SERVER_BIND_ADDR, SessionWriteMode, WriteApprovalDecision, WriteApprovalRequest,
@@ -453,11 +454,21 @@ mod desktop {
                 .collect()
         }
 
-        pub fn set_provider_enabled(
+        pub async fn set_provider_enabled(
             &self,
             provider: AgentProvider,
             enabled: bool,
         ) -> AppResult<ProviderConfig> {
+            if enabled {
+                let status = self.manager.probe(provider).await;
+                if status.availability == AgentAvailability::Missing {
+                    return Err(AppError::codedp(
+                        "agent.provider-unavailable",
+                        format!("Provider 不可用: {provider}"),
+                        &[provider.as_str()],
+                    ));
+                }
+            }
             let _guard = self.prefs_lock.lock().unwrap_or_else(|e| e.into_inner());
             let mut prefs = load_provider_prefs(&self.prefs_path);
             prefs.enabled.insert(provider.as_str().to_owned(), enabled);
@@ -1136,14 +1147,17 @@ impl LedgerAgent {
     }
 
     #[doc = "启用或停用指定 AI 工具。"]
-    pub fn set_provider_enabled(provider: String, enabled: bool) -> Result<JsonValue, JsError> {
+    pub async fn set_provider_enabled(
+        provider: String,
+        enabled: bool,
+    ) -> Result<JsonValue, JsError> {
         let _rt = crate::support::check_gate("set_provider_enabled")
             .map_err(crate::support::to_js_error)?;
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {
             let svc = agent_service().map_err(crate::support::to_js_error)?;
             let parsed = desktop::parse_provider(&provider).map_err(crate::support::to_js_error)?;
-            crate::support::finish_json(svc.set_provider_enabled(parsed, enabled))
+            crate::support::finish_json(svc.set_provider_enabled(parsed, enabled).await)
         }
         #[cfg(any(target_os = "android", target_os = "ios"))]
         {
@@ -2274,8 +2288,67 @@ mod tests {
         assert!(pi_init.enabled);
         assert!(pi_init.enabled_models.is_none());
 
-        let disabled = svc.set_provider_enabled(AgentProvider::Pi, false).unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let disabled = rt
+            .block_on(svc.set_provider_enabled(AgentProvider::Pi, false))
+            .unwrap();
         assert!(!disabled.enabled);
+        let reenabled = rt
+            .block_on(svc.set_provider_enabled(AgentProvider::Pi, true))
+            .unwrap();
+        assert!(reenabled.enabled);
+        let disabled = rt
+            .block_on(svc.set_provider_enabled(AgentProvider::Pi, false))
+            .unwrap();
+        assert!(!disabled.enabled);
+
+        struct MissingAdapter(AgentProvider);
+
+        impl AgentAdapter for MissingAdapter {
+            fn provider(&self) -> AgentProvider {
+                self.0
+            }
+
+            fn probe(&self, _custom_path: Option<&Path>) -> BoxFuture<'_, ProviderStatus> {
+                let provider = self.0;
+                Box::pin(async move {
+                    ProviderStatus {
+                        provider,
+                        availability: AgentAvailability::Missing,
+                        executable_path: None,
+                        source: None,
+                        auth_hint: None,
+                        version: None,
+                        detail: None,
+                    }
+                })
+            }
+
+            fn start_session(
+                &self,
+                _req: LaunchSessionRequest,
+                _sink: Arc<dyn AgentEventSink>,
+            ) -> BoxFuture<'_, AppResult<Arc<dyn AgentSessionHandle>>> {
+                Box::pin(async {
+                    Err(ledger_app_core::ledger_infra::error::AppError::coded(
+                        "agent.provider-unavailable",
+                        "unused",
+                    ))
+                })
+            }
+        }
+
+        svc.register_adapter(Arc::new(MissingAdapter(AgentProvider::Codex)));
+        let missing_enable = rt.block_on(svc.set_provider_enabled(AgentProvider::Codex, true));
+        assert!(
+            missing_enable
+                .unwrap_err()
+                .is_code("agent.provider-unavailable")
+        );
+        let missing_disable = rt
+            .block_on(svc.set_provider_enabled(AgentProvider::Codex, false))
+            .unwrap();
+        assert!(!missing_disable.enabled);
 
         let allowlist = svc
             .set_provider_enabled_models(

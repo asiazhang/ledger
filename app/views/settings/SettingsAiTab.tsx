@@ -74,7 +74,8 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
     };
 
   const config = () => providerConfigFor(props.provider());
-  const isEnabled = () => config()?.enabled ?? true;
+  const isMissing = () => status().availability === "missing";
+  const isEnabled = () => !isMissing() && (config()?.enabled ?? true);
   const isRefreshing = () => Boolean(refreshingModelsByProvider()[props.provider()]);
   const allModels = () => allCandidateModelsForProvider(props.provider());
   const filteredModels = () => {
@@ -115,6 +116,7 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
   const handleToggleEnabled = async (next: boolean) => {
     const p = props.provider();
     if (togglingEnabledByProvider()[p]) return;
+    if (next && status().availability === "missing") return;
     setTogglingEnabled(p, true);
     await setProviderEnabled(p, next);
     setTogglingEnabled(p, false);
@@ -197,7 +199,11 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
 
           <View class="flex-row items-center gap-2 shrink-0">
             <Text class="text-[12px] text-muted-foreground">
-              {isEnabled() ? t("settings.ai.enabled") : t("settings.ai.disabled")}
+              {isMissing()
+                ? t("settings.ai.cannotEnableUninstalled")
+                : isEnabled()
+                  ? t("settings.ai.enabled")
+                  : t("settings.ai.disabled")}
             </Text>
             <SettingsSwitch
               testID={`settings-ai-enable-${props.provider()}`}
@@ -205,7 +211,7 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
                 provider: providerDisplayName(props.provider()),
               })}
               checked={isEnabled}
-              disabled={() => togglingEnabled()}
+              disabled={() => togglingEnabled() || isMissing()}
               onChange={(next) => {
                 void handleToggleEnabled(next);
               }}
@@ -213,11 +219,11 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
           </View>
         </View>
 
-        <Text class="text-[12px] text-muted-foreground">
-          {status().executable_path
-            ? t("settings.ai.detectedPath", { path: status().executable_path ?? "" })
-            : t("settings.ai.noPath")}
-        </Text>
+        <If when={!isMissing() && Boolean(status().executable_path)}>
+          <Text class="text-[12px] text-muted-foreground">
+            {t("settings.ai.detectedPath", { path: status().executable_path ?? "" })}
+          </Text>
+        </If>
 
         <If when={guidanceText() !== null}>
           <View
@@ -428,25 +434,8 @@ export function SettingsAiTab() {
 
   return (
     <View testID="settings-ai-tab" class="gap-3">
-      <View class="flex-row flex-wrap items-center justify-between gap-2">
-        <View class="gap-0.5 flex-1 min-w-0">
-          <Text class="text-[15px] font-semibold text-foreground">{t("settings.ai.title")}</Text>
-          <Text class="text-[12px] text-muted-foreground">{t("settings.ai.subtitle")}</Text>
-        </View>
-        <Button
-          testID="ai-reprobe-providers-btn"
-          disabled={probingProviders()}
-          class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center disabled:opacity-45"
-          onPress={() => {
-            void probeAllProviders();
-          }}
-        >
-          <Text class="text-[12px] text-foreground">{t("settings.ai.reprobe")}</Text>
-        </Button>
-      </View>
-
-      <View class="gap-3">
-        <Scroll horizontal scrollbar={false} class="w-full min-w-0 border-b border-border">
+      <View class="flex-row items-center justify-between gap-2 border-b border-border">
+        <Scroll horizontal scrollbar={false} class="flex-1 min-w-0">
           <Tabs
             testID="settings-ai-tool-list"
             orientation="horizontal"
@@ -457,7 +446,9 @@ export function SettingsAiTab() {
             <Each of={orderedProviderStatuses()} key={(item) => item.provider}>
               {(item) => {
                 const selected = () => activeProvider() === item().provider;
-                const enabled = () => providerConfigFor(item().provider)?.enabled ?? true;
+                const installed = () => item().availability !== "missing";
+                const enabled = () =>
+                  installed() && (providerConfigFor(item().provider)?.enabled ?? true);
                 return (
                   <Tab
                     testID={`settings-ai-tool-item-${item().provider}`}
@@ -469,7 +460,11 @@ export function SettingsAiTab() {
                   >
                     <View
                       class={`w-2 h-2 rounded-full shrink-0 ${
-                        enabled() ? statusDotClass(item().availability) : "bg-muted-foreground/45"
+                        !installed()
+                          ? statusDotClass("missing")
+                          : enabled()
+                            ? statusDotClass(item().availability)
+                            : "bg-muted-foreground/45"
                       }`}
                     />
                     <Text
@@ -483,7 +478,7 @@ export function SettingsAiTab() {
                     >
                       {providerDisplayName(item().provider)}
                     </Text>
-                    <If when={!enabled()}>
+                    <If when={installed() && !enabled()}>
                       <Text class="text-[10px] text-muted-foreground shrink-0">
                         {t("settings.ai.disabledShort")}
                       </Text>
@@ -494,9 +489,19 @@ export function SettingsAiTab() {
             </Each>
           </Tabs>
         </Scroll>
-
-        <ToolDetailPanel provider={() => activeProvider()} />
+        <Button
+          testID="ai-reprobe-providers-btn"
+          disabled={probingProviders()}
+          class="h-7 px-2.5 mb-1 shrink-0 rounded-[7px] border border-border bg-card hover:bg-accent items-center justify-center disabled:opacity-45"
+          onPress={() => {
+            void probeAllProviders();
+          }}
+        >
+          <Text class="text-[12px] text-foreground">{t("settings.ai.reprobe")}</Text>
+        </Button>
       </View>
+
+      <ToolDetailPanel provider={() => activeProvider()} />
     </View>
   );
 }
