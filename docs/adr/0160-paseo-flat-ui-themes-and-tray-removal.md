@@ -2,11 +2,11 @@
 
 - 状态：已接受
 - 日期：2026-12-30
-- 关联：ADR-0017（轻量设置项设备级落点）、ADR-0088（移动端适配）、ADR-0155（NSH TSX 桌面端 UI 规范，演进单一 `theme.json` 口径）
+- 关联：ADR-0017（轻量设置项设备级落点）、ADR-0088（移动端适配）、ADR-0157（NSH 单一发布轨，演进单一 `theme.json` 口径）
 
 ## 背景
 
-`apps/nsh-ui` 当前仅提供「深色 / 浅色」二选一下拉框（底层依赖静态 `theme.json` 与 `setColorScheme`），且在多个图标与图表模块中硬编码了琥珀主题色值；同时 `nsh 0.11.1` 已原生支持运行时 `setTheme({ cssVars } | null)`、`token(name)` 响应式读令牌及 `setColorScheme("light" | "dark" | "system")`。用户希望参考 Paseo 官方内置的 9 套主题风格，提供可视化预览卡片供自由切换，并确认不再需要桌面端系统托盘菜单与最小化到托盘行为。
+`app/` 此前仅提供「深色 / 浅色」二选一下拉框（底层依赖静态 `app/theme.json` 与 `setColorScheme`），且在多个图标与图表模块中硬编码了琥珀主题色值；同时 `nsh`（现 `>=0.12.0, <0.13`）已原生支持运行时 `setTheme({ cssVars } | null)`、`token(name)` 响应式读令牌及 `setColorScheme("light" | "dark" | "system")`。用户希望参考 Paseo 官方内置的 9 套主题风格，提供可视化预览卡片供自由切换，并确认不再需要桌面端系统托盘菜单与最小化到托盘行为。
 
 ## 决策
 
@@ -15,7 +15,7 @@
      - `system`（界面展示文案「默认」/ `Default`）：**保留 Ledger 现有默认琥珀风格**作为 `system` 的浅/深双色板（OS 浅色 → 琥珀浅，OS 深色 → 琥珀深），保持 `theme.json` 首帧渲染一致。
      - 其余 8 套严格对齐 `getpaseo/paseo` 内置主题：`light`（浅色）、`dark`（深色 · Paseo 绿灰）、`zinc`（中性灰）、`midnight`（午夜蓝）、`claude`（暖棕橙）、`ghostty`（石板蓝）、`nikus`（暖炭金）、`pureBlack`（OLED 纯黑）。
 2. **仅切换色板、保持骨架与金融语义极性不变**：
-   - 仅通过 `setTheme` 切换 `cssVars` 色板（不动圆角、`32px` 紧凑控件、字号与布局密度，也不为圆角令牌重写现有 979 处硬编码圆角类名）；暂不新增独立 `sidebar` 色槽，侧边栏继续复用 `card` 与 `border` 令牌。
+   - 仅通过 `setTheme` 切换 `cssVars` 色板与统一圆角令牌（`RADIUS_VARS`：`radius`、`radius-card`、`radius-control`、`radius-small`，保持 `32px` 紧凑控件、字号与布局密度不变）；暂不新增独立 `sidebar` 色槽，侧边栏继续复用 `card` 与 `border` 令牌。
    - 令牌角色语义映射：Paseo 每套主题的 `accent` / `accentForeground` 映射为 Ledger 的 `primary` / `primary-foreground` / `ring`；`surface0` / `surface1` / `surface2` / `surface3` 映射为 `background` / `card` / `popover`+`secondary`+`muted` / `accent`（hover）；`foreground` / `foregroundMuted` / `destructive` 对应同名语义槽，边框按 Paseo 对比度阶梯推导。
    - 9 类交易语义色与盈亏色（红涨绿跌）角色与极性绝对不变，允许按明/暗背景微调明度保持可读性；报表分类 12 色盘保持全局统一以维持用户颜色记忆（仅未分类色随 `muted-foreground` 切换）。
    - 全部硬编码的界面/图标/图表骨架色（`theme`、`plot`、`ActionIcon`、`NavIcon`、`EyeIcon`、`AiActivitySpinner`）统一收口至活跃主题定义或 `token()` 响应式读取。
@@ -28,7 +28,7 @@
    - 桌面端不再创建系统托盘图标与托盘菜单，同时移除「关闭窗口：最小化到托盘 / 退出应用」策略设置；关闭主窗口统一走未保存/活跃 AI 确认后退出，`showMainWindow` 仅保留给 macOS Dock `reopen`。
    - 该移除在实现阶段独立成提交，不与主题功能变更混杂。
 5. **文档落盘边界**：
-   - 严守 `CONTEXT-MAP.md`「不进尚未落地的规划」规则：词汇表词条待代码落地后再补入 `docs/contexts/CONTEXT-reference-settings.md`。
+   - 词汇表词条「界面主题（UI Theme）」已随实现补入 `docs/contexts/CONTEXT-reference-settings.md`。
 
 ## 备选与否决
 

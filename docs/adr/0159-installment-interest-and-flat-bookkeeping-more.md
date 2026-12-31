@@ -11,7 +11,7 @@
 1. **维持与 `Loan` 的互斥边界**：本次扩展仅覆盖免息或**总待还锁定、不因提前还款减息**的消费分期（如信用卡账单分期、白条/花呗分期、消费品带息分期），不建专属 `debt` 账户、不支持 LPR 调息与提前还本减息；计息且需追踪剩余本金或拆本息落账的债务继续归 `Loan`（ADR-0152 决策 1）。
 2. **存储与不可变契约**：
    - 保留 `total_amount_cents` 表示**总待还金额（本金 + 利息）**，新增迁移为 `installment_plans` 增加整数分列 `total_interest_cents`（默认 `0` 兼容存量；应用层与写入校验约束 `0 ≤ total_interest_cents < total_amount_cents`，不修改已发布的 `V003`）。
-   - `CreateScheduledInput` 新增 `#[serde(default)] total_interest_cents: Option<i64>` 以保持多端同步 OpLog 历史命令向后兼容。
+   - `CreateScheduledInput` 新增 `#[serde(default)] total_interest_cents: Option<i64>` 以保持反序列化向后兼容。
    - **创建后锁定不可改**：与 `amount_cents`、`total_amount_cents` 及 ADR-0023 不可改价原则一致，`total_interest_cents` 创建后不可编辑；编辑弹窗仅可改账户、分类、商户、备注，变更本金或利息须取消旧计划后新建。
 3. **表单录入视角**：新建分期表单支持在 **「总利息 / 每期利息 / 总待还金额」** 之间等价互算，最终统一落库为整数分（`total_amount_cents` + `total_interest_cents`），不引入年化利率字段。
 4. **落账与本息拆分展示不变量**：
@@ -20,7 +20,7 @@
 
 ### 2. 移除「定时」外壳并扁平提升至「记账 · 更多」
 
-1. **移除中间层，4 个平级视图归入「记账」组**：移除 `ScheduledView`「定时」外壳页面，将 **`subscriptions`（订阅）、`installments`（分期）、`transfers`（定时转账）、`loans`（贷款）** 全部提升为 `bookkeeping` 组的一级可收纳视图（修订 ADR-0152 决策 7 的「贷款归资产组」条款，以及 ADR-0063 的出厂收纳清单）。
+1. **移除「定时」页签外壳，4 个平级视图归入「记账」组**：不再保留原「定时」多页签外壳页面，将 **`subscriptions`（订阅）、`installments`（分期）、`transfers`（定时转账）、`loans`（贷款）** 全部提升为 `bookkeeping` 组的一级可收纳视图（现 `app/views/scheduled/ScheduledView.tsx` 仅作按 `kind` 挂载的复用组件；修订 ADR-0152 决策 7 的「贷款归资产组」条款，以及 ADR-0063 的出厂收纳清单）。
 2. **默认收纳顺序**：
    - `记账 · 更多`（`bookkeeping-more`）：**`订阅 | 分期 | 定时转账 | 贷款 | 商户`**；
    - `资产 · 更多`（`assets-more`）：**`物品 | 保单 | 实物资产 | 保司管理`**。

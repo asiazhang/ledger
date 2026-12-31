@@ -26,15 +26,15 @@
 
 ### 3. 轻量 `sync_dirty` 替代 `sync_ops`（推完即清、单机零开销）
 
-- 仅当 `sync_state.enabled = 1` 且不存在会话级临时表 `_sync_applying` 时，`AFTER INSERT/UPDATE/DELETE` 触发器将变动写入 `sync_dirty(entity_type, entity_id, op, change_seq)`（主键 `(entity_type, entity_id)` 天然合并同批多次修改）；
+- 仅当 `sync_state.enabled = 1 AND sync_state.applying = 0`（`V046__single_db_sync.sql`，使用持久列 `sync_state.applying` 而非临时表）时，`AFTER INSERT/UPDATE/DELETE` 触发器将变动写入 `sync_dirty(entity_type, entity_id, op, change_seq)`（主键 `(entity_type, entity_id)` 天然合并同批多次修改，序号源自 `sync_state.dirty_seq`）；
 - 附表（`transaction_fundings`、`transaction_purchases`、`security_transactions`、`installment_plans`、`scheduled_transfer_plans`、`subscription_plans`、`goal_accounts`、`security_lot_*`）触发器反标顶层聚合根；
 - 派生缓存表（`account_balance_cache`、`net_worth_cache`）不挂触发器；`app_settings` 仅白名单键触发；
-- 分段成功上传并更新本设备 `stream-*.json` 后立即 `DELETE FROM sync_dirty WHERE change_seq <= pushed_seq`，本地零历史 OpLog 膨胀。
+- 分段成功上传并更新本设备 `stream-*.json`（`row_sync` v3，见 ADR-0153）后，经 `clear_entries_through` 按 `(entity_type, entity_id, change_seq <= entry.change_seq)` 精确清理已推脏行，本地零历史 OpLog 膨胀。
 
-### 4. 单库 Checkpoint 与解除 WAL 互锁
+### 4. 单库 Checkpoint 与已启用的 WAL
 
 - Checkpoint 退回单文件加密快照 `checkpoint/<device_id>/cp-{generation:06}.enc`（压缩后 `LSE1` 加密）；
-- 解除与 ADR-0125 的非 WAL 互锁；WAL 切换作为去 `sync.db` 完成后的独立阶段评估落地。
+- 已解除与 ADR-0125 的非 WAL 互锁，`backend/crates/infra/src/db/connection.rs` 现已启用 `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;`。
 
 ## 否决（防重复提案）
 

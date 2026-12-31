@@ -9,7 +9,7 @@
 1. **删除即撤销全部持仓影响**：
    - **删除 `sell`**：先回补其从 `security_lot_sales` 扣减的批次剩余数量，再清空卖出匹配与明细后软删交易行（消除「幽灵占用」）；
    - **删除 `buy`**：级联回退其批次上的**在用** `sell` 并将级联出的 `sell` 逐笔软删（先于主行按序产出 delete op 供重放对齐），再整批清理批次与匹配（一并火化历史遗留幽灵匹配，不单独设审计修复命令）。
-2. **「在用卖出占用」唯一谓词**：`security_lot_sales` JOIN `transactions.is_deleted=0`——修改路径继续阻断已部分卖出的 `buy`（不再被已删 `sell` 误锁），删除路径放开级联消化（`trade.partially-sold-delete` 退役，HTTP `DELETE` 为 204 隐式级联）。
+2. **「在用卖出占用」唯一谓词**：`security_lot_sales` JOIN `transactions.is_deleted=0`——修改路径继续阻断已部分卖出的 `buy`（不再被已删 `sell` 误锁），删除路径放开级联消化（`trade.partially-sold-delete` 退役，HTTP `DELETE` 返回 `200 OK` 并附带精确级联软删的 `sell` ID 列表）。
 
 ## 备选与否决
 

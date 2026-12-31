@@ -9,8 +9,8 @@
 
 ## 决策
 
-1. **显式响应式注册表取代 DOM 推断**：`apps/nsh-ui/src/overlayRegistry.ts` 维护有序 token 栈（`hasOpenOverlay()` 读栈是否非空；`closeTopOverlay()` 按打开/z 序向栈顶发送 `requestClose` 供移动返回键复用）。
-2. **统一 `useOverlay` 上报单点收口**：应用内所有会抑制快捷键的弹层/浮层必须经 `apps/nsh-ui/src/components/useOverlay.ts`（或基于它的 `AppDialog` / `AppPopover`）登记独立 token 并在关闭/卸载时清除。任何绕过注册表的交互层，失效模式反转为「当场可见的误触发」，不再静默锁死。
+1. **显式响应式注册表取代 DOM 推断**：`app/overlayRegistry.ts` 维护有序 token 栈（`hasOpenOverlay()` 读栈是否非空；`closeTopOverlay()` 按打开/z 序向栈顶发送 `requestClose` 供移动返回键复用）。
+2. **统一 `useOverlay` 上报单点收口**：应用内所有会抑制快捷键的弹层/浮层必须经 `app/components/useOverlay.ts`（或基于它的 `AppDialog` / `AppPopover`）登记独立 token 并在关闭/卸载时清除。任何绕过注册表的交互层，失效模式反转为「当场可见的误触发」，不再静默锁死。
 
 ## 备选与否决
 

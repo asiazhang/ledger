@@ -18,7 +18,7 @@
 ### 2. 双运行时严格分治（#1991 / #1995）
 
 - **门槛脚本与守门测试 = Bun（固定版本 1.5.0）**：脚本执行方式为 `bun scripts/check-*.ts`；全部守门测试 `scripts/*.test.ts` 的**唯一运行口径为 `bun test --parallel scripts/`**，测试文件显式 `from "bun:test"`，仍经 `spawnSync('bun', …)` 覆盖真实门槛路径。本地 `check.sh` 缺失 `bun` 时显式报错退出，绝不静默降级回 Node。
-- **前端检查与测试 = NSH CLI**：`nsh check` / `nsh test` 负责 `apps/nsh-ui/`。
+- **前端检查与测试 = NSH CLI**：`nsh check` / `nsh test` 负责仓根 `app/`。
 - **运行时收口 Bun（原 ADR-0047 已退役）**：保留「零 npm 依赖」，守门脚本统一运行在 Bun。
 
 ### 3. 独立类型检查工程（`tsconfig.scripts.json`）
@@ -42,5 +42,5 @@
 
 ## 后果
 
-- 本地开发机与 CI `frontend` job 需安装固定版本 Bun（1.5.0），缺失即显式报错；CI `frontend-test` 分片零 Bun 依赖。
+- 本地开发机与 CI `gates` / `backend` job 需安装固定版本 Bun（1.5.0），缺失即显式报错；CI「NSH UI 测试（`nsh check` + `nsh test`）」job 独立执行。
 - 守门测试经真进程 `spawnSync` 覆盖外部退出码与输出契约，全量 `bun test --parallel scripts/` 与 `gate-mounts.test.ts` 守住质量门槛不漏挂、不漂移。
