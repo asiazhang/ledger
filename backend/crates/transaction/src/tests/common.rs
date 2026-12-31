@@ -31,12 +31,6 @@ pub(crate) fn open_file_wired(db_dir: &std::path::Path) -> Connection {
     ledger_test_support::open_file_bare(db_dir)
 }
 
-pub(crate) fn open_file_scratch_wired(tag: &str) -> (Connection, ledger_test_support::ScratchDir) {
-    let dir = ledger_test_support::ScratchDir::new(tag);
-    let conn = open_file_wired(dir.path());
-    (conn, dir)
-}
-
 pub(crate) fn make_input(
     account_id: &str,
     kind: TransactionKind,

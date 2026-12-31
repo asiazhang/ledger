@@ -77,7 +77,7 @@ fn app_owned_plaintext_db_classifies_as_open_plaintext() {
     let path = dir.join("ledger.db");
     {
         let mut conn = crate::db::open_connection(&path).unwrap();
-        crate::db::migrations().to_latest(&mut conn).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
     }
     assert_eq!(
         classify_for_boot(&path).unwrap(),

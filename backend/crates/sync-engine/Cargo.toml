@@ -25,6 +25,7 @@ ledger-physical-asset = { path = "../physical-asset" }
 ledger-savings-goal = { path = "../savings-goal" }
 ledger-pension = { path = "../pension" }
 ledger-loan = { path = "../loan" }
+flate2 = "1"
 ledger-backup = { path = "../backup" }
 aws-sdk-s3 = { version = "1.146", default-features = false, features = [
   "behavior-version-latest",

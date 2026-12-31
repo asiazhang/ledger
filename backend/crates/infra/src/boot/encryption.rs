@@ -173,50 +173,22 @@ fn convert_db_file(
     source_passphrase: Option<&str>,
     target_passphrase: Option<&str>,
 ) -> Result<()> {
-    let sync_path = crate::db::sync_db_path(db_path);
-    let sync_exists = sync_path.exists();
     let tmp_path = temp_sibling(db_path, "convert");
-    let sync_tmp = sync_exists.then(|| temp_sibling(&sync_path, "convert"));
     let result = (|| -> Result<()> {
         let user_version =
             export_converted_copy(db_path, &tmp_path, source_passphrase, target_passphrase)?;
-        let sync_user_version = match &sync_tmp {
-            Some(path) => Some(export_converted_copy(
-                &sync_path,
-                path,
-                source_passphrase,
-                target_passphrase,
-            )?),
-            None => None,
-        };
         verify_converted_copy(&tmp_path, target_passphrase, user_version)?;
-        if let (Some(path), Some(version)) = (&sync_tmp, sync_user_version) {
-            verify_converted_copy(path, target_passphrase, version)?;
-        }
         promote_converted_copy(db_path, &tmp_path)?;
-        if let Some(path) = &sync_tmp
-            && let Err(error) = promote_converted_copy(&sync_path, path)
-        {
-            rollback_promoted_copy(db_path);
-            return Err(error);
-        }
         Ok(())
     })();
 
     if let Err(error) = result {
         cleanup(&tmp_path);
-        if let Some(path) = &sync_tmp {
-            cleanup(path);
-        }
         tracing::warn!(error = %error, "整库转换失败，原库保持原样不变");
         return Err(error);
     }
     if source_passphrase.is_none() && target_passphrase.is_some() {
-        let mut removed = remove_plaintext_bak(db_path);
-        if sync_tmp.is_some() {
-            removed &= remove_plaintext_bak(&sync_path);
-        }
-        if removed {
+        if remove_plaintext_bak(db_path) {
             tracing::info!("整库加密转换完成，已删除明文 .bak 副本");
         }
     } else {
@@ -233,29 +205,6 @@ fn remove_plaintext_bak(path: &Path) -> bool {
         Err(e) => {
             tracing::warn!(bak = %bak.display(), error = %e, "整库加密转换后删除明文 .bak 副本失败");
             false
-        }
-    }
-}
-
-fn rollback_promoted_copy(db_path: &Path) {
-    let bak = bak_path(db_path);
-    if !bak.exists() {
-        tracing::error!("转换回滚失败：找不到 .bak 原库副本，保持现场");
-        return;
-    }
-    let aside = temp_sibling(db_path, "rollback");
-    match std::fs::rename(db_path, &aside) {
-        Ok(()) => {
-            if let Err(e) = std::fs::rename(&bak, db_path) {
-                let _ = std::fs::rename(&aside, db_path);
-                tracing::error!(error = %e, "转换回滚失败：原库副本归位失败，已恢复转换副本");
-                return;
-            }
-            cleanup(&aside);
-            tracing::info!(bak = %bak.display(), "转换回滚完成：原库副本已归位");
-        }
-        Err(e) => {
-            tracing::error!(error = %e, "转换回滚失败：转换副本未能移开，保持现场");
         }
     }
 }
@@ -352,11 +301,13 @@ fn verify_converted_copy(target: &Path, passphrase: Option<&str>, user_version: 
 
 fn promote_converted_copy(db_path: &Path, tmp_path: &Path) -> Result<()> {
     let bak = bak_path(db_path);
+    crate::fs_util::remove_sqlite_sidecars(db_path);
     std::fs::rename(db_path, &bak)?;
     if let Err(e) = std::fs::rename(tmp_path, db_path) {
         std::fs::rename(&bak, db_path).ok();
         return Err(AppError::Io(format!("转换副本替换启用失败: {e}")));
     }
+    crate::fs_util::remove_sqlite_sidecars(db_path);
     Ok(())
 }
 
@@ -376,11 +327,8 @@ pub fn reset_encrypted_db_file(db_path: &Path) -> Result<Connection> {
             ));
         }
     }
-    let sync_path = crate::db::sync_db_path(db_path);
-    if sync_path.exists() {
-        std::fs::rename(&sync_path, bak_path(&sync_path))?;
-    }
     let bak = bak_path(db_path);
+    crate::fs_util::remove_sqlite_sidecars(db_path);
     std::fs::rename(db_path, &bak)?;
     match open_new_plaintext_db(db_path) {
         Ok(conn) => {
@@ -389,7 +337,6 @@ pub fn reset_encrypted_db_file(db_path: &Path) -> Result<Connection> {
         }
         Err(e) => {
             std::fs::rename(&bak, db_path).ok();
-            std::fs::rename(bak_path(&sync_path), &sync_path).ok();
             tracing::error!(error = %e, "忘记口令重置失败，原密文库已改回原位");
             Err(e)
         }

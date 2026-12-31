@@ -49,6 +49,22 @@ export const MECHANISM_TABLES: readonly MechanismTable[] = [
     table: "sync_subject_stamps",
     why: "多端同步协议表（协议 crate 唯一 SQL 收口，ADR-0151 / #2568）——同步机制非账本数据",
   },
+  {
+    table: "sync_state",
+    why: "单库多端同步状态表（ADR-0139 / ADR-0091）——同步机制非账本数据",
+  },
+  {
+    table: "sync_peer_positions",
+    why: "单库多端同步对端位点表（ADR-0139 / ADR-0091）——同步机制非账本数据",
+  },
+  {
+    table: "sync_dirty",
+    why: "单库多端同步待推变更队列表（ADR-0139 / ADR-0091）——同步机制非账本数据",
+  },
+  {
+    table: "sync_row_stamps",
+    why: "单库多端同步行级戳记表（ADR-0151 / ADR-0139）——同步机制非账本数据",
+  },
 ];
 
 export interface ExemptFile {

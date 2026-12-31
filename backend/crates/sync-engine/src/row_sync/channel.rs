@@ -1,0 +1,530 @@
+use std::collections::BTreeMap;
+
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use ledger_infra::db::now_iso;
+use ledger_infra::error::{AppError, Result};
+use ledger_sync_protocol::device;
+use ledger_sync_protocol::dirty;
+use ledger_sync_protocol::position;
+
+use crate::channel::ChannelLayout;
+use crate::envelope::EnvelopeParams;
+use crate::transport::Transport;
+
+use super::apply::apply_batch;
+use super::codec::{decode_batch, decode_snapshot, encode_batch, encode_snapshot};
+use super::export::export_pending_batches;
+use super::model::RowApplyReport;
+
+pub const ROW_SYNC_MANIFEST_VERSION: u32 = 3;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RowSegmentEntry {
+    pub seq: i64,
+    pub file: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RowStreamShard {
+    pub version: u32,
+    pub device_id: String,
+    pub segments: Vec<RowSegmentEntry>,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RowCheckpointShard {
+    pub version: u32,
+    pub publisher_device_id: String,
+    pub generation: i64,
+    pub file: String,
+    pub size: u64,
+    pub sha256: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RowSyncRoundReport {
+    pub uploaded_segments: usize,
+    pub downloaded_segments: usize,
+    pub applied: usize,
+    pub deleted: usize,
+    pub skipped: usize,
+    pub needs_full_recompute: bool,
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+fn read_own_shard(
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    dev_id: &str,
+) -> Result<RowStreamShard> {
+    let path = layout.stream_manifest_path(dev_id);
+    let Some(bytes) = transport.read_file(&path)? else {
+        return Ok(RowStreamShard {
+            version: ROW_SYNC_MANIFEST_VERSION,
+            device_id: dev_id.to_string(),
+            segments: Vec::new(),
+            updated_at: now_iso(),
+        });
+    };
+    let shard: RowStreamShard = serde_json::from_slice(&bytes).map_err(|e| {
+        AppError::codedp(
+            "sync-channel.manifest-corrupt",
+            format!("同步清单损坏或无法解析: {path}: {e}"),
+            &[&e.to_string()],
+        )
+    })?;
+    if shard.version > ROW_SYNC_MANIFEST_VERSION {
+        return Err(AppError::codedp(
+            "sync-channel.manifest-version-newer",
+            format!(
+                "同步清单版本 {} 高于当前支持版本 {ROW_SYNC_MANIFEST_VERSION}",
+                shard.version
+            ),
+            &[&shard.version.to_string()],
+        ));
+    }
+    if shard.device_id != dev_id {
+        return Err(AppError::codedp(
+            "sync-channel.manifest-corrupt",
+            format!("同步清单设备标识与文件名不符: {}", shard.device_id),
+            &[&shard.device_id],
+        ));
+    }
+    Ok(shard)
+}
+
+fn list_peer_shards(
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    own_dev_id: &str,
+) -> Result<Vec<RowStreamShard>> {
+    let prefix = layout.manifests_prefix();
+    let keys = transport.list_prefix(&prefix)?;
+    let mut out = Vec::new();
+    for key in keys {
+        let Some(name) = key.rsplit('/').next() else {
+            continue;
+        };
+        let Some(dev_id) = name
+            .strip_prefix("stream-")
+            .and_then(|s| s.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        if dev_id == own_dev_id || dev_id.is_empty() {
+            continue;
+        }
+        let Some(bytes) = transport.read_file(&key)? else {
+            continue;
+        };
+        let shard: RowStreamShard = serde_json::from_slice(&bytes).map_err(|e| {
+            AppError::codedp(
+                "sync-channel.manifest-corrupt",
+                format!("对端同步清单损坏: {key}: {e}"),
+                &[&e.to_string()],
+            )
+        })?;
+        if shard.version > ROW_SYNC_MANIFEST_VERSION {
+            return Err(AppError::codedp(
+                "sync-channel.manifest-version-newer",
+                format!(
+                    "同步清单版本 {} 高于当前支持版本 {ROW_SYNC_MANIFEST_VERSION}",
+                    shard.version
+                ),
+                &[&shard.version.to_string()],
+            ));
+        }
+        out.push(shard);
+    }
+    Ok(out)
+}
+
+pub fn run_row_sync_round_segmented<S: crate::channel::RoundConn>(
+    locks: &S,
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    passphrase: &str,
+    params: &EnvelopeParams,
+) -> Result<RowSyncRoundReport> {
+    if passphrase.is_empty() {
+        return Err(AppError::coded(
+            "sync-channel.passphrase-required",
+            "请设置或输入同步口令后再同步",
+        ));
+    }
+    let (dev_id, exported, peer_positions) = locks.with_connection(|conn| {
+        let dev_id = device::device_id(conn)?;
+        let exported = export_pending_batches(conn)?;
+        let positions: BTreeMap<String, i64> = position::list(conn)?
+            .into_iter()
+            .map(|p| (p.device_id, p.applied_through))
+            .collect();
+        Ok((dev_id, exported, positions))
+    })?;
+
+    let mut report = RowSyncRoundReport::default();
+    let mut uploaded_entries = Vec::new();
+    if !exported.is_empty() {
+        let mut shard = read_own_shard(transport, layout, &dev_id)?;
+        let mut by_seq: BTreeMap<i64, RowSegmentEntry> = shard
+            .segments
+            .into_iter()
+            .map(|seg| (seg.seq, seg))
+            .collect();
+        for item in exported {
+            let file_name = format!("seg-{:06}.enc", item.batch.seq);
+            let sealed = encode_batch(&item.batch, passphrase, params)?;
+            let path = layout.stream_file_path(&dev_id, &file_name);
+            transport.write_file(&path, &sealed)?;
+            let entry = RowSegmentEntry {
+                seq: item.batch.seq,
+                file: file_name,
+                size: sealed.len() as u64,
+                sha256: sha256_hex(&sealed),
+            };
+            by_seq.insert(entry.seq, entry);
+            uploaded_entries.extend(item.dirty_entries);
+            report.uploaded_segments += 1;
+        }
+        shard.segments = by_seq.into_values().collect();
+        shard.updated_at = now_iso();
+        let shard_bytes = serde_json::to_vec_pretty(&shard)
+            .map_err(|e| AppError::Invalid(format!("同步清单序列化失败: {e}")))?;
+        transport.write_file(&layout.stream_manifest_path(&dev_id), &shard_bytes)?;
+    }
+
+    let peer_shards = list_peer_shards(transport, layout, &dev_id)?;
+    let mut downloaded_batches = Vec::new();
+    for shard in peer_shards {
+        let last_seen = peer_positions.get(&shard.device_id).copied().unwrap_or(0);
+        for seg in shard.segments {
+            if seg.seq <= last_seen {
+                continue;
+            }
+            let path = layout.stream_file_path(&shard.device_id, &seg.file);
+            let bytes = transport.read_file(&path)?.ok_or_else(|| {
+                AppError::codedp(
+                    "sync-channel.segment-missing",
+                    format!("同步段文件缺失: {path}"),
+                    &[&path],
+                )
+            })?;
+            if bytes.len() as u64 != seg.size || sha256_hex(&bytes) != seg.sha256 {
+                return Err(AppError::codedp(
+                    "sync-channel.segment-corrupt",
+                    format!("同步段文件校验失败: {path}"),
+                    &[&path],
+                ));
+            }
+            let batch = decode_batch(&bytes, Some(passphrase))?;
+            if batch.device_id != shard.device_id {
+                return Err(AppError::codedp(
+                    "sync-channel.segment-corrupt",
+                    format!("同步段设备标识不匹配: {path}"),
+                    &[&path],
+                ));
+            }
+            downloaded_batches.push(batch);
+            report.downloaded_segments += 1;
+        }
+    }
+
+    if !uploaded_entries.is_empty() || !downloaded_batches.is_empty() {
+        locks.with_connection(|conn| {
+            if !uploaded_entries.is_empty() {
+                dirty::clear_entries_through(conn, &uploaded_entries)?;
+            }
+            for batch in &downloaded_batches {
+                let apply_report: RowApplyReport = apply_batch(conn, batch)?;
+                report.applied += apply_report.applied;
+                report.deleted += apply_report.deleted;
+                report.skipped += apply_report.skipped;
+                report.needs_full_recompute |= apply_report.needs_full_recompute;
+            }
+            Ok(())
+        })?;
+    }
+
+    Ok(report)
+}
+
+pub fn prepare_row_checkpoint_snapshot(conn: &Connection) -> Result<(String, Vec<u8>)> {
+    let dev_id = device::device_id(conn)?;
+    let tmp_path =
+        std::env::temp_dir().join(format!("ledger-row-cp-{}.db", ledger_infra::db::new_uuid()));
+    conn.execute(
+        "VACUUM INTO ?1",
+        rusqlite::params![tmp_path.to_string_lossy()],
+    )?;
+    let raw = std::fs::read(&tmp_path);
+    let _ = std::fs::remove_file(&tmp_path);
+    Ok((dev_id, raw?))
+}
+
+pub fn upload_prepared_row_checkpoint(
+    dev_id: &str,
+    raw_sqlite: &[u8],
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    passphrase: &str,
+    params: &EnvelopeParams,
+) -> Result<RowCheckpointShard> {
+    if passphrase.is_empty() {
+        return Err(AppError::coded(
+            "sync-channel.passphrase-required",
+            "请设置或输入同步口令后再发布快照",
+        ));
+    }
+    let shard_path = layout.checkpoint_manifest_path(dev_id);
+    let next_gen = transport
+        .read_file(&shard_path)?
+        .and_then(|bytes| serde_json::from_slice::<RowCheckpointShard>(&bytes).ok())
+        .map(|old| old.generation + 1)
+        .unwrap_or(1);
+
+    let sealed = encode_snapshot(raw_sqlite, passphrase, params)?;
+    let file_name = format!("cp-{next_gen:06}.enc");
+    let obj_path = layout.checkpoint_path_for(dev_id, next_gen);
+    transport.write_file(&obj_path, &sealed)?;
+
+    let shard = RowCheckpointShard {
+        version: ROW_SYNC_MANIFEST_VERSION,
+        publisher_device_id: dev_id.to_string(),
+        generation: next_gen,
+        file: file_name,
+        size: sealed.len() as u64,
+        sha256: sha256_hex(&sealed),
+        created_at: now_iso(),
+    };
+    let shard_bytes = serde_json::to_vec_pretty(&shard)
+        .map_err(|e| AppError::Invalid(format!("检查点清单序列化失败: {e}")))?;
+    transport.write_file(&shard_path, &shard_bytes)?;
+    Ok(shard)
+}
+
+pub fn run_row_sync_round(
+    conn: &Connection,
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    passphrase: &str,
+    params: &EnvelopeParams,
+) -> Result<RowSyncRoundReport> {
+    if passphrase.is_empty() {
+        return Err(AppError::coded(
+            "sync-channel.passphrase-required",
+            "请设置或输入同步口令后再同步",
+        ));
+    }
+    let dev_id = device::device_id(conn)?;
+    let mut report = RowSyncRoundReport::default();
+
+    let exported = export_pending_batches(conn)?;
+    if !exported.is_empty() {
+        let mut shard = read_own_shard(transport, layout, &dev_id)?;
+        let mut by_seq: BTreeMap<i64, RowSegmentEntry> = shard
+            .segments
+            .into_iter()
+            .map(|seg| (seg.seq, seg))
+            .collect();
+        let mut uploaded_entries = Vec::new();
+        for item in exported {
+            let file_name = format!("seg-{:06}.enc", item.batch.seq);
+            let sealed = encode_batch(&item.batch, passphrase, params)?;
+            let path = layout.stream_file_path(&dev_id, &file_name);
+            transport.write_file(&path, &sealed)?;
+            let entry = RowSegmentEntry {
+                seq: item.batch.seq,
+                file: file_name,
+                size: sealed.len() as u64,
+                sha256: sha256_hex(&sealed),
+            };
+            by_seq.insert(entry.seq, entry);
+            uploaded_entries.extend(item.dirty_entries);
+            report.uploaded_segments += 1;
+        }
+        shard.segments = by_seq.into_values().collect();
+        shard.updated_at = now_iso();
+        let shard_bytes = serde_json::to_vec_pretty(&shard)
+            .map_err(|e| AppError::Invalid(format!("同步清单序列化失败: {e}")))?;
+        transport.write_file(&layout.stream_manifest_path(&dev_id), &shard_bytes)?;
+        dirty::clear_entries_through(conn, &uploaded_entries)?;
+    }
+
+    let peer_shards = list_peer_shards(transport, layout, &dev_id)?;
+    for shard in peer_shards {
+        let last_seen = position::position_of(conn, &shard.device_id)?.unwrap_or(0);
+        for seg in shard.segments {
+            if seg.seq <= last_seen {
+                continue;
+            }
+            let path = layout.stream_file_path(&shard.device_id, &seg.file);
+            let bytes = transport.read_file(&path)?.ok_or_else(|| {
+                AppError::codedp(
+                    "sync-channel.segment-missing",
+                    format!("同步段文件缺失: {path}"),
+                    &[&path],
+                )
+            })?;
+            if bytes.len() as u64 != seg.size || sha256_hex(&bytes) != seg.sha256 {
+                return Err(AppError::codedp(
+                    "sync-channel.segment-corrupt",
+                    format!("同步段文件校验失败: {path}"),
+                    &[&path],
+                ));
+            }
+            let batch = decode_batch(&bytes, Some(passphrase))?;
+            if batch.device_id != shard.device_id {
+                return Err(AppError::codedp(
+                    "sync-channel.segment-corrupt",
+                    format!("同步段设备标识不匹配: {path}"),
+                    &[&path],
+                ));
+            }
+            let apply_report: RowApplyReport = apply_batch(conn, &batch)?;
+            report.downloaded_segments += 1;
+            report.applied += apply_report.applied;
+            report.deleted += apply_report.deleted;
+            report.skipped += apply_report.skipped;
+            report.needs_full_recompute |= apply_report.needs_full_recompute;
+        }
+    }
+
+    Ok(report)
+}
+
+pub fn upload_row_checkpoint(
+    conn: &Connection,
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    passphrase: &str,
+    params: &EnvelopeParams,
+) -> Result<RowCheckpointShard> {
+    if passphrase.is_empty() {
+        return Err(AppError::coded(
+            "sync-channel.passphrase-required",
+            "请设置或输入同步口令后再发布快照",
+        ));
+    }
+    let dev_id = device::device_id(conn)?;
+    let shard_path = layout.checkpoint_manifest_path(&dev_id);
+    let next_gen = transport
+        .read_file(&shard_path)?
+        .and_then(|bytes| serde_json::from_slice::<RowCheckpointShard>(&bytes).ok())
+        .map(|old| old.generation + 1)
+        .unwrap_or(1);
+
+    let tmp_path =
+        std::env::temp_dir().join(format!("ledger-row-cp-{}.db", ledger_infra::db::new_uuid()));
+    conn.execute(
+        "VACUUM INTO ?1",
+        rusqlite::params![tmp_path.to_string_lossy()],
+    )?;
+    let raw = std::fs::read(&tmp_path);
+    let _ = std::fs::remove_file(&tmp_path);
+    let raw = raw?;
+
+    let sealed = encode_snapshot(&raw, passphrase, params)?;
+    let file_name = format!("cp-{next_gen:06}.enc");
+    let obj_path = layout.checkpoint_path_for(&dev_id, next_gen);
+    transport.write_file(&obj_path, &sealed)?;
+
+    let shard = RowCheckpointShard {
+        version: ROW_SYNC_MANIFEST_VERSION,
+        publisher_device_id: dev_id,
+        generation: next_gen,
+        file: file_name,
+        size: sealed.len() as u64,
+        sha256: sha256_hex(&sealed),
+        created_at: now_iso(),
+    };
+    let shard_bytes = serde_json::to_vec_pretty(&shard)
+        .map_err(|e| AppError::Invalid(format!("检查点清单序列化失败: {e}")))?;
+    transport.write_file(&shard_path, &shard_bytes)?;
+    Ok(shard)
+}
+
+pub fn download_latest_row_checkpoint(
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    passphrase: &str,
+) -> Result<(RowCheckpointShard, Vec<u8>)> {
+    if passphrase.is_empty() {
+        return Err(AppError::coded(
+            "sync-channel.passphrase-required",
+            "请输入同步口令",
+        ));
+    }
+    let keys = transport.list_prefix(&layout.manifests_prefix())?;
+    let mut best: Option<RowCheckpointShard> = None;
+    for key in keys {
+        let Some(name) = key.rsplit('/').next() else {
+            continue;
+        };
+        if !name.starts_with("checkpoint-") || !name.ends_with(".json") {
+            continue;
+        }
+        let Some(bytes) = transport.read_file(&key)? else {
+            continue;
+        };
+        let shard: RowCheckpointShard = serde_json::from_slice(&bytes).map_err(|e| {
+            AppError::codedp(
+                "sync-channel.manifest-corrupt",
+                format!("检查点清单损坏: {key}: {e}"),
+                &[&e.to_string()],
+            )
+        })?;
+        let replace = match &best {
+            None => true,
+            Some(cur) => {
+                (
+                    shard.created_at.as_str(),
+                    shard.generation,
+                    shard.publisher_device_id.as_str(),
+                ) > (
+                    cur.created_at.as_str(),
+                    cur.generation,
+                    cur.publisher_device_id.as_str(),
+                )
+            }
+        };
+        if replace {
+            best = Some(shard);
+        }
+    }
+    let shard = best.ok_or_else(|| {
+        AppError::coded("sync-channel.checkpoint-none", "同步通道上还没有检查点快照")
+    })?;
+    let path = layout.checkpoint_path_for(&shard.publisher_device_id, shard.generation);
+    let sealed = transport.read_file(&path)?.ok_or_else(|| {
+        AppError::codedp(
+            "sync-channel.checkpoint-missing",
+            format!("检查点文件缺失: {path}"),
+            &[&path],
+        )
+    })?;
+    if sealed.len() as u64 != shard.size || sha256_hex(&sealed) != shard.sha256 {
+        return Err(AppError::codedp(
+            "sync-channel.checkpoint-corrupt",
+            format!("检查点文件校验失败: {path}"),
+            &[&path],
+        ));
+    }
+    let raw = decode_snapshot(&sealed, Some(passphrase))?;
+    Ok((shard, raw))
+}

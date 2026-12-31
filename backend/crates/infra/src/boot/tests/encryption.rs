@@ -5,7 +5,7 @@ use ledger_test_support::ScratchDir;
 use rusqlite::{Connection, params};
 
 use crate::db::encryption::{DbFileKind, SQLITE_HEADER_MAGIC, probe_file_kind};
-use crate::db::{migrations, open_connection, open_connection_with_passphrase};
+use crate::db::{open_connection, open_connection_with_passphrase};
 
 fn temp_dir(tag: &str) -> ScratchDir {
     ScratchDir::new(&format!("db-enc-{tag}"))
@@ -24,7 +24,7 @@ fn connection_without_key_stays_plaintext() {
     let dir = temp_dir("plain");
     let db = dir.join("ledger.db");
     let mut conn = open_connection(&db).unwrap();
-    migrations().to_latest(&mut conn).unwrap();
+    crate::test_utils::init_test_db(&mut conn);
     drop(conn);
 
     assert_eq!(
@@ -35,7 +35,7 @@ fn connection_without_key_stays_plaintext() {
     assert_eq!(probe_file_kind(&db).unwrap(), DbFileKind::Plaintext);
 
     let mut reopened = open_connection(&db).unwrap();
-    migrations().to_latest(&mut reopened).unwrap();
+    crate::test_utils::init_test_db(&mut reopened);
     let currencies: i64 = reopened
         .query_row("SELECT COUNT(*) FROM currencies", [], |r| r.get(0))
         .unwrap();
@@ -48,7 +48,7 @@ fn passphrase_connection_writes_ciphertext_and_reopens_with_same_passphrase() {
     let db = dir.join("ledger.db");
     {
         let mut conn = open_connection_with_passphrase(&db, "主口令-正确").unwrap();
-        migrations().to_latest(&mut conn).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
         conn.execute("CREATE TABLE reopen_probe(name TEXT)", [])
             .unwrap();
         conn.execute(
@@ -66,7 +66,7 @@ fn passphrase_connection_writes_ciphertext_and_reopens_with_same_passphrase() {
     assert_eq!(probe_file_kind(&db).unwrap(), DbFileKind::Encrypted);
 
     let mut conn = open_connection_with_passphrase(&db, "主口令-正确").unwrap();
-    migrations().to_latest(&mut conn).unwrap();
+    crate::test_utils::init_test_db(&mut conn);
     let name: String = conn
         .query_row("SELECT name FROM reopen_probe", [], |r| r.get(0))
         .unwrap();
@@ -79,7 +79,7 @@ fn passphrase_connection_rejects_wrong_passphrase() {
     let db = dir.join("ledger.db");
     {
         let mut conn = open_connection_with_passphrase(&db, "正确口令").unwrap();
-        migrations().to_latest(&mut conn).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
     }
     assert_eq!(probe_file_kind(&db).unwrap(), DbFileKind::Encrypted);
 
@@ -159,7 +159,7 @@ fn enable_encryption_converts_plaintext_db_and_preserves_data() {
     let db = dir.join("ledger.db");
     {
         let mut conn = open_connection(&db).unwrap();
-        migrations().to_latest(&mut conn).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
         seed_transactions(&conn, 3);
     }
     assert_eq!(probe_file_kind(&db).unwrap(), DbFileKind::Plaintext);
@@ -182,31 +182,26 @@ fn enable_encryption_converts_plaintext_db_and_preserves_data() {
     }
 
     let mut conn = reopen_with_key(&db, "correct horse").unwrap();
-    migrations().to_latest(&mut conn).unwrap();
+    crate::test_utils::init_test_db(&mut conn);
     assert_eq!(count_transactions(&conn), 3, "转换后交易数据应完整无损");
     check_integrity(&conn).unwrap();
 }
 
 #[test]
-fn enable_encryption_converts_sync_db_too() {
-    let dir = temp_dir("convert-sync-on");
+fn enable_encryption_converts_single_db_without_sync_db() {
+    let dir = temp_dir("convert-single-on");
     let db = dir.join("ledger.db");
     let sync_path = dir.join(crate::db::connection::SYNC_DB_FILE_NAME);
     {
         let mut conn = open_connection(&db).unwrap();
-        migrations().to_latest(&mut conn).unwrap();
-        conn.execute("CREATE TABLE sync.pair_probe(x)", []).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
+        conn.execute("CREATE TABLE pair_probe(x)", []).unwrap();
     }
-    assert_eq!(probe_file_kind(&sync_path).unwrap(), DbFileKind::Plaintext);
+    assert!(!sync_path.exists());
 
     crate::db::encryption::enable_encryption_for_file(&db, "correct horse").unwrap();
 
-    assert_eq!(probe_file_kind(&sync_path).unwrap(), DbFileKind::Encrypted);
-    let sync_bak = sync_path.with_extension("db.bak");
-    assert!(
-        !sync_bak.exists(),
-        "开启加密后不应残留明文 sync.db.bak 副本"
-    );
+    assert!(!sync_path.exists());
     let bak = db.with_extension("db.bak");
     assert!(!bak.exists(), "开启加密后不应残留明文 ledger.db.bak 副本");
     for entry in std::fs::read_dir(&dir).unwrap() {
@@ -222,130 +217,84 @@ fn enable_encryption_converts_sync_db_too() {
     }
 
     let conn = reopen_with_key(&db, "correct horse").unwrap();
-    conn.query_row::<i64, _, _>("SELECT count(*) FROM sync.sqlite_master", [], |r| r.get(0))
-        .expect("转换后 sync.db 应可凭新口令同 KEY 挂载读取");
+    conn.query_row::<i64, _, _>("SELECT count(*) FROM pair_probe", [], |r| r.get(0))
+        .expect("转换后单库应可凭新口令读取");
 }
 
 #[test]
-fn disable_encryption_converts_sync_db_too() {
-    let dir = temp_dir("convert-sync-off");
+fn disable_encryption_converts_single_db_without_sync_db() {
+    let dir = temp_dir("convert-single-off");
     let db = dir.join("ledger.db");
     let sync_path = dir.join(crate::db::connection::SYNC_DB_FILE_NAME);
     {
         let mut conn = open_connection_with_passphrase(&db, "旧口令").unwrap();
-        migrations().to_latest(&mut conn).unwrap();
-        conn.execute("CREATE TABLE sync.pair_probe(x)", []).unwrap();
-        conn.execute("INSERT INTO sync.pair_probe VALUES (7)", [])
+        crate::test_utils::init_test_db(&mut conn);
+        conn.execute("CREATE TABLE pair_probe(x)", []).unwrap();
+        conn.execute("INSERT INTO pair_probe VALUES (7)", [])
             .unwrap();
     }
-    assert_eq!(probe_file_kind(&sync_path).unwrap(), DbFileKind::Encrypted);
+    assert!(!sync_path.exists());
 
     crate::db::encryption::disable_encryption_for_file(&db, "旧口令").unwrap();
 
-    assert_eq!(probe_file_kind(&sync_path).unwrap(), DbFileKind::Plaintext);
-    let sync_bak = sync_path.with_extension("db.bak");
-    assert_eq!(probe_file_kind(&sync_bak).unwrap(), DbFileKind::Encrypted);
-    let old = open_connection_with_passphrase(&sync_bak, "旧口令").unwrap();
-    let kept: i64 = old
-        .query_row("SELECT x FROM pair_probe", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(kept, 7, "旧密文副本应可凭旧口令读回");
+    assert!(!sync_path.exists());
+    let bak = db.with_extension("db.bak");
+    assert_eq!(probe_file_kind(&bak).unwrap(), DbFileKind::Encrypted);
 
     let conn = open_connection(&db).unwrap();
     let kept: i64 = conn
-        .query_row("SELECT x FROM sync.pair_probe", [], |r| r.get(0))
+        .query_row("SELECT x FROM pair_probe", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(kept, 7, "明文世界的 sync.db 数据应完整");
+    assert_eq!(kept, 7);
 }
 
 #[test]
-fn change_passphrase_rekeys_sync_db_too() {
-    let dir = temp_dir("convert-sync-key");
+fn change_passphrase_rekeys_single_db_without_sync_db() {
+    let dir = temp_dir("convert-single-key");
     let db = dir.join("ledger.db");
     let sync_path = dir.join(crate::db::connection::SYNC_DB_FILE_NAME);
     {
         let mut conn = open_connection_with_passphrase(&db, "旧口令").unwrap();
-        migrations().to_latest(&mut conn).unwrap();
-        conn.execute("CREATE TABLE sync.pair_probe(x)", []).unwrap();
-        conn.execute("INSERT INTO sync.pair_probe VALUES (9)", [])
+        crate::test_utils::init_test_db(&mut conn);
+        conn.execute("CREATE TABLE pair_probe(x)", []).unwrap();
+        conn.execute("INSERT INTO pair_probe VALUES (9)", [])
             .unwrap();
     }
 
     crate::db::encryption::change_passphrase_for_file(&db, "旧口令", "新口令啊").unwrap();
 
+    assert!(!sync_path.exists());
     let conn = reopen_with_key(&db, "新口令啊").unwrap();
     let kept: i64 = conn
-        .query_row("SELECT x FROM sync.pair_probe", [], |r| r.get(0))
+        .query_row("SELECT x FROM pair_probe", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(kept, 9, "重加密后 sync.db 数据应完整");
-    let stale = open_connection_with_passphrase(&sync_path, "旧口令").unwrap();
-    let err = stale
-        .query_row::<i64, _, _>("SELECT count(*) FROM pair_probe", [], |r| r.get(0))
-        .expect_err("旧口令不应再能读重加密后的 sync.db");
-    assert!(
-        crate::db::connection::is_not_a_database_error(&err),
-        "旧口令应报 not-a-database，实际: {err}"
-    );
+    assert_eq!(kept, 9);
+    let err = open_connection_with_passphrase(&db, "旧口令").expect_err("旧口令不应再能打开");
+    assert_eq!(code_of(&err), Some("encryption.passphrase-incorrect"));
 }
 
 #[test]
-fn conversion_failure_keeps_both_dbs_intact() {
-    let dir = temp_dir("convert-sync-fail");
-    let db = dir.join("ledger.db");
-    let sync_path = dir.join(crate::db::connection::SYNC_DB_FILE_NAME);
-    {
-        let mut conn = open_connection(&db).unwrap();
-        migrations().to_latest(&mut conn).unwrap();
-        conn.execute("CREATE TABLE sync.pair_probe(x)", []).unwrap();
-    }
-    let main_bytes = std::fs::read(&db).unwrap();
-    std::fs::write(&sync_path, b"corrupt sync bytes").unwrap();
-    let sync_bytes = std::fs::read(&sync_path).unwrap();
-
-    let err = crate::db::encryption::enable_encryption_for_file(&db, "pw").unwrap_err();
-    let _ = code_of(&err);
-
-    assert_eq!(
-        std::fs::read(&sync_path).unwrap(),
-        sync_bytes,
-        "sync.db 字节应保持不变"
-    );
-    assert_eq!(
-        std::fs::read(&db).unwrap(),
-        main_bytes,
-        "主库字节应保持不变"
-    );
-    assert_eq!(probe_file_kind(&db).unwrap(), DbFileKind::Plaintext);
-}
-
-#[test]
-fn reset_encrypted_db_moves_sync_db_aside() {
-    let dir = temp_dir("reset-sync");
+fn reset_encrypted_db_creates_clean_plaintext_single_db() {
+    let dir = temp_dir("reset-single");
     let db = dir.join("ledger.db");
     let sync_path = dir.join(crate::db::connection::SYNC_DB_FILE_NAME);
     {
         let mut conn = open_connection_with_passphrase(&db, "被遗忘的口令").unwrap();
-        migrations().to_latest(&mut conn).unwrap();
-        conn.execute("CREATE TABLE sync.pair_probe(x)", []).unwrap();
-        conn.execute("INSERT INTO sync.pair_probe VALUES (3)", [])
+        crate::test_utils::init_test_db(&mut conn);
+        conn.execute("CREATE TABLE pair_probe(x)", []).unwrap();
+        conn.execute("INSERT INTO pair_probe VALUES (3)", [])
             .unwrap();
     }
 
     let conn = crate::db::encryption::reset_encrypted_db_file(&db).unwrap();
     drop(conn);
 
-    assert!(db.with_extension("db.bak").exists(), "旧密文库应保留 .bak");
-    let sync_bak = sync_path.with_extension("db.bak");
-    assert!(sync_bak.exists(), "旧密文 sync.db 应保留 .bak");
-    let old = open_connection_with_passphrase(&sync_bak, "被遗忘的口令").unwrap();
-    let kept: i64 = old
-        .query_row("SELECT x FROM pair_probe", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(kept, 3, "旧密文 sync.db 副本应可凭旧口令读回");
-
-    let conn = open_connection(&db).unwrap();
-    conn.query_row::<i64, _, _>("SELECT count(*) FROM sync.sqlite_master", [], |r| r.get(0))
-        .expect("新世界 sync.db 应按明文形态挂载可读");
+    assert!(db.with_extension("db.bak").exists());
+    assert!(!sync_path.exists());
+    let reopened = open_connection(&db).unwrap();
+    reopened
+        .query_row::<i64, _, _>("SELECT count(*) FROM sync_state", [], |r| r.get(0))
+        .expect("重置后新单库应含 sync_state");
 }
 fn readonly_trigger_available() -> bool {
     #[cfg(unix)]
@@ -375,7 +324,7 @@ fn enable_encryption_failure_keeps_original_db_intact() {
     let db = dir.join("ledger.db");
     {
         let mut conn = open_connection(&db).unwrap();
-        migrations().to_latest(&mut conn).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
         seed_transactions(&conn, 2);
     }
     let original_bytes = std::fs::read(&db).unwrap();
@@ -423,7 +372,7 @@ fn unlock_accepts_correct_passphrase_and_retries_after_wrong() {
     let db = dir.join("ledger.db");
     {
         let mut conn = open_connection(&db).unwrap();
-        migrations().to_latest(&mut conn).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
         seed_transactions(&conn, 3);
     }
     enable_encryption_for_file(&db, "正确口令").unwrap();
@@ -452,7 +401,7 @@ fn unlock_on_plaintext_file_reports_not_encrypted() {
     let db = dir.join("ledger.db");
     {
         let mut conn = open_connection(&db).unwrap();
-        migrations().to_latest(&mut conn).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
     }
     let err = unlock_db_file(&db, "pw").unwrap_err();
     assert_eq!(code_of(&err), Some("encryption.not-encrypted"));
@@ -464,7 +413,7 @@ fn enable_encryption_rejects_empty_passphrase() {
     let db = dir.join("ledger.db");
     {
         let mut conn = open_connection(&db).unwrap();
-        migrations().to_latest(&mut conn).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
     }
     let err = enable_encryption_for_file(&db, "").unwrap_err();
     assert_eq!(code_of(&err), Some("encryption.passphrase-empty"));
@@ -480,14 +429,14 @@ fn probe_detects_plaintext_encrypted_and_empty() {
     let plain = dir.join("plain.db");
     let mut conn = open_connection(&plain).unwrap();
     crate::test_utils::attach_in_memory_sync(&conn);
-    migrations().to_latest(&mut conn).unwrap();
+    crate::test_utils::init_test_db(&mut conn);
     drop(conn);
     assert_eq!(probe_file_kind(&plain).unwrap(), DbFileKind::Plaintext);
 
     let encrypted = dir.join("encrypted.db");
     let mut conn = open_connection_with_passphrase(&encrypted, "口令").unwrap();
     crate::test_utils::attach_in_memory_sync(&conn);
-    migrations().to_latest(&mut conn).unwrap();
+    crate::test_utils::init_test_db(&mut conn);
     drop(conn);
     assert_eq!(probe_file_kind(&encrypted).unwrap(), DbFileKind::Encrypted);
 
@@ -509,7 +458,7 @@ fn reset_rejects_non_encrypted_file() {
     let db = dir.join("ledger.db");
     {
         let mut conn = open_connection(&db).unwrap();
-        migrations().to_latest(&mut conn).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
     }
     let err = reset_encrypted_db_file(&db).unwrap_err();
     assert_eq!(code_of(&err), Some("encryption.not-encrypted"));
@@ -598,7 +547,7 @@ fn normalize_leaves_app_owned_plaintext_db_untouched() {
     let db = dir.join("ledger.db");
     {
         let mut conn = open_connection(&db).unwrap();
-        migrations().to_latest(&mut conn).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
         seed_transactions(&conn, 2);
     }
     let before = std::fs::read(&db).unwrap();

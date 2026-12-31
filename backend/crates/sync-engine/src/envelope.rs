@@ -91,6 +91,24 @@ pub fn seal(payload: &[u8], mode: &EnvelopeMode<'_>, params: &EnvelopeParams) ->
     Ok(out)
 }
 
+pub fn open_sealed_only(envelope: &[u8], passphrase: Option<&str>) -> Result<Vec<u8>> {
+    if !is_sealed(envelope) {
+        return Err(AppError::coded(
+            "sync-channel.envelope-plaintext-rejected",
+            "同步通道存在未加密数据，已拒绝读取",
+        ));
+    }
+    open(envelope, passphrase)
+}
+
+pub fn seal_encrypted(
+    payload: &[u8],
+    passphrase: &str,
+    params: &EnvelopeParams,
+) -> Result<Vec<u8>> {
+    seal(payload, &EnvelopeMode::Encrypted { passphrase }, params)
+}
+
 pub fn open(envelope: &[u8], passphrase: Option<&str>) -> Result<Vec<u8>> {
     if !is_sealed(envelope) {
         return Ok(envelope.to_vec());

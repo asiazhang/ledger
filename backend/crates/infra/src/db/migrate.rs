@@ -8,6 +8,8 @@ use crate::error::{AppError, Result};
 
 pub const BOOT_SCHEMA_AHEAD: &str = "boot.schema-ahead";
 
+pub const SINGLE_DB_SYNC_VERSION: i64 = 45;
+
 include!(concat!(env!("OUT_DIR"), "/migration_chain.rs"));
 
 pub fn migrations() -> &'static Migrations<'static> {
@@ -33,9 +35,20 @@ pub fn guard_schema_ahead(conn: &Connection) -> Result<()> {
 pub fn init_db(conn: &mut Connection) -> Result<()> {
     tracing::info!("开始执行数据库迁移");
     guard_schema_ahead(conn)?;
+    let current = schema_version(conn)?;
+    let temp_sync =
+        current < SINGLE_DB_SYNC_VERSION && !super::connection::sync_alias_attached(conn);
+    if temp_sync {
+        conn.execute_batch("ATTACH DATABASE ':memory:' AS sync")
+            .map_err(AppError::from)?;
+    }
     conn.execute("PRAGMA foreign_keys = OFF", [])
         .map_err(AppError::from)?;
-    migrations().to_latest(conn)?;
+    let migrate_result = migrations().to_latest(conn);
+    if temp_sync {
+        let _ = conn.execute_batch("DETACH DATABASE sync");
+    }
+    migrate_result?;
     tracing::info!("数据库迁移完成");
     schema_guard::verify_schema(conn)?;
     conn.execute("PRAGMA foreign_keys = ON", [])

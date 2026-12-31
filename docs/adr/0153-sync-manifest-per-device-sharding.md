@@ -26,7 +26,7 @@
 
 - **流分片 `book-<space>/manifests/stream-<device_id>.json`**：仅由 `<device_id>` 的 `run_round_with` 写入（同端已有 `RoundGate` 串行化）。字段包含 `version: 2`、`device_id`、`segments: Vec<SegmentEntry>`（写前与远端自身旧分片按 `file` 取并集，永不因本地截断丢失旧段指针）、`applied_positions: BTreeMap<String, i64>`（语义按 `observer` 归属反转：从「谁读了我的流」改为「我读了各端流到哪」，写前逐 `peer_id` 与远端自身旧分片取 `max`，保证单调不回退）。
 - **检查点分片 `book-<space>/manifests/checkpoint-<device_id>.json`**：仅由 `<device_id>` 的 `upload_checkpoint_with` 写入（须增加进程内每账本互斥锁防止同端 UI 连点与并发发布）。字段包含 `version: 2`、`publisher_device_id`、`checkpoint: CheckpointPointer`。
-- **检查点载荷按发布者隔离**：载荷对象键改为 `book-<space>/checkpoint/<device_id>/cp-{generation:06}.enc` 与 `cp-{generation:06}-sync.enc`（`generation` 为该发布者单调代数），根除多端并发发布 `gen=1` 碰撞同一对象键的问题。
+- **检查点载荷按发布者隔离**：载荷对象键收敛为单库快照 `book-<space>/checkpoint/<device_id>/cp-{generation:06}.enc`（不再产生伴生 `-sync.enc`，ADR-0139 修订为单库 `ledger.db`；`generation` 为该发布者单调代数）。
 - **写侧防回退守卫**：发布前读取本端旧 `checkpoint-<device_id>.json`；若新快照存在任一设备位点低于旧快照（如旧备份回滚后尚未追平），拒绝覆写高水位旧检查点，返回码化错误 `sync-channel.checkpoint-stale`。
 
 ### 2. 读时聚合：S3 `ListObjects` V1 与最终一致性补洞
@@ -98,7 +98,7 @@ OpenLedger 内置 5 家国内预设 S3 厂商（阿里云 OSS、腾讯云 COS、
 ### 与既有 ADR 的关系
 
 - **ADR-0091**：真正兑现「谁产生谁写、他端只读」单写者原则，并将通道「无列举」边界修订为仅在 `manifests/` 前缀使用 `ListObjects` V1 列举聚合（已同步修订 `docs/contexts/CONTEXT-sync.md`）。
-- **ADR-0139**：修订单文件清单载体与检查点对象键命名（按发布者隔离），保留 `sync.db` 闭集、通道段永不删除与保守安全水位契约。
+- **ADR-0139**：修订单文件清单载体与检查点对象键命名（按发布者隔离）；2026-12-30 起随 ADR-0139 退场 `sync.db`，检查点收敛为单库加密快照。
 - **ADR-0112（后端分层）**：`Transport::list_prefix`、分片读写、单调聚合与写侧防回退全部收敛在 `sync-engine`；壳层 `commands::sync_channel` 仅负责编排入口、错误码透传与触发测试连接，不引入新的业务规则或反向依赖。
 - **ADR-0151（时钟解耦与无兼容定性）**：本决策与 `lww_clock` 全序及 `sync_subject_stamps` 正交，不改变流序号与全序裁决；沿用其「无存量用户、不背向后兼容」定性。
 - **ADR-0120（轮次网络 I/O 出锁）**：`list_prefix` 与分片读取均在锁外执行，维持用户无感知迟滞。

@@ -583,7 +583,6 @@ mod tests {
         {
             let conn = Connection::open(&db_path).unwrap();
             conn.pragma_update(None, "user_version", 9999).unwrap();
-            drop(Connection::open(dir.join("sync.db")).unwrap());
         }
         let err = open_connection_in(&dir).unwrap_err();
         assert_eq!(err.code(), Some(BOOT_SCHEMA_AHEAD));

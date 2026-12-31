@@ -78,6 +78,7 @@ pub fn reset_db_file(db_dir: &Path) -> Result<Connection> {
         std::fs::rename(&sync_path, sync_path.with_extension("db.bak"))?;
     }
     let bak_path = db_path.with_extension("db.bak");
+    crate::fs_util::remove_sqlite_sidecars(&db_path);
     std::fs::rename(&db_path, &bak_path).ok();
     tracing::info!(bak = %bak_path.display(), "已备份原数据库并重置");
     let mut conn = open_connection(&db_path)?;
@@ -189,54 +190,6 @@ pub(crate) fn apply_attached_pragmas(conn: &Connection, schema: &str) -> Result<
     Ok(())
 }
 
-fn attach_sync_db(
-    conn: &Connection,
-    main_db_path: &Path,
-    passphrase: Option<&str>,
-    readonly_side: bool,
-) -> Result<()> {
-    if !is_main_db_path(main_db_path) {
-        return Ok(());
-    }
-    let sync_path = sync_db_path(main_db_path);
-    if !sync_path.exists() {
-        if readonly_side {
-            return Ok(());
-        }
-        let main_version: i64 = conn
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .map_err(|e| mount_failed_error(&e, passphrase))?;
-        if main_version >= SYNC_SPLIT_USER_VERSION {
-            let reason = "sync.db 文件缺失";
-            return Err(AppError::codedp(
-                SYNC_MOUNT_FAILED,
-                format!("同步元数据库挂载失败: {reason}"),
-                &[reason],
-            ));
-        }
-    }
-    let key_clause = passphrase
-        .map(|pass| format!(" KEY {}", sql_string_literal(pass)))
-        .unwrap_or_default();
-    let attach_sql = format!(
-        "ATTACH DATABASE {} AS sync{key_clause}",
-        sql_string_literal(&sync_path.to_string_lossy()),
-    );
-    if let Err(e) = conn.execute_batch(&attach_sql) {
-        return Err(mount_failed_error(&e, passphrase));
-    }
-    if passphrase.is_some() {
-        apply_attached_pragmas(conn, "sync")?;
-    }
-    if let Err(e) =
-        conn.query_row::<i64, _, _>("SELECT count(*) FROM sync.sqlite_master", [], |r| r.get(0))
-    {
-        return Err(mount_failed_error(&e, passphrase));
-    }
-    tracing::debug!(sync_db = %sync_path.display(), "同步元数据库已挂载");
-    Ok(())
-}
-
 pub(crate) fn passphrase_incorrect_error() -> AppError {
     AppError::coded(
         "encryption.passphrase-incorrect",
@@ -252,34 +205,30 @@ pub(crate) fn is_not_a_database_error(e: &rusqlite::Error) -> bool {
     )
 }
 
-fn mount_failed_error(e: &rusqlite::Error, passphrase: Option<&str>) -> AppError {
-    if passphrase.is_some() && is_not_a_database_error(e) {
-        return passphrase_incorrect_error();
+fn verify_passphrase_if_set(conn: &Connection, passphrase: Option<&str>) -> Result<()> {
+    if passphrase.is_some()
+        && let Err(e) =
+            conn.query_row::<i64, _, _>("SELECT count(*) FROM sqlite_master", [], |r| r.get(0))
+    {
+        if is_not_a_database_error(&e) {
+            return Err(passphrase_incorrect_error());
+        }
+        return Err(e.into());
     }
-    let reason = match e {
-        rusqlite::Error::SqliteFailure(f, _) => f.to_string(),
-        other => other.to_string(),
-    };
-    AppError::codedp(
-        SYNC_MOUNT_FAILED,
-        format!("同步元数据库挂载失败: {reason}"),
-        &[reason.as_str()],
-    )
+    Ok(())
 }
 
 fn finish_open_readonly(
     mut conn: Connection,
     passphrase: Option<&str>,
-    main_db_path: Option<&Path>,
+    _main_db_path: Option<&Path>,
 ) -> Result<Connection> {
     if let Some(passphrase) = passphrase {
         apply_passphrase(&conn, passphrase)?;
     }
     conn.busy_timeout(CONCURRENT_BUSY_TIMEOUT)?;
+    verify_passphrase_if_set(&conn, passphrase)?;
     conn.execute("PRAGMA foreign_keys = ON", [])?;
-    if let Some(path) = main_db_path {
-        attach_sync_db(&conn, path, passphrase, true)?;
-    }
     perf_trace::install_perf_trace(&mut conn, perf_trace::DEFAULT_SLOW_QUERY_THRESHOLD);
     Ok(conn)
 }
@@ -293,33 +242,26 @@ fn finish_open(
         apply_passphrase(&conn, passphrase)?;
     }
     conn.busy_timeout(CONCURRENT_BUSY_TIMEOUT)?;
-    conn.execute("PRAGMA foreign_keys = ON", [])?;
-    if let Some(path) = main_db_path {
-        attach_sync_db(&conn, path, passphrase, false)?;
+    verify_passphrase_if_set(&conn, passphrase)?;
+    if main_db_path.is_some() {
+        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
     }
+    conn.execute("PRAGMA foreign_keys = ON", [])?;
     perf_trace::install_perf_trace(&mut conn, perf_trace::DEFAULT_SLOW_QUERY_THRESHOLD);
     Ok(conn)
 }
 
 pub fn open_in_memory() -> Result<Connection> {
-    let conn = finish_open(Connection::open_in_memory()?, None, None)?;
-    conn.execute_batch("ATTACH DATABASE ':memory:' AS sync")?;
-    Ok(conn)
+    finish_open(Connection::open_in_memory()?, None, None)
 }
 pub fn open_in_memory_initialized() -> Result<Connection> {
     use std::sync::OnceLock;
 
-    static TEMPLATE: OnceLock<std::result::Result<TemplateBlob, String>> = OnceLock::new();
-    struct TemplateBlob {
-        main: Vec<u8>,
-        sync: Vec<u8>,
-    }
-    fn derive_template() -> std::result::Result<TemplateBlob, String> {
+    static TEMPLATE: OnceLock<std::result::Result<Vec<u8>, String>> = OnceLock::new();
+    fn derive_template() -> std::result::Result<Vec<u8>, String> {
         let mut conn = open_in_memory().map_err(|e| e.to_string())?;
         init_db(&mut conn).map_err(|e| e.to_string())?;
-        let main = conn.serialize("main").map_err(|e| e.to_string())?.to_vec();
-        let sync = conn.serialize("sync").map_err(|e| e.to_string())?.to_vec();
-        Ok(TemplateBlob { main, sync })
+        Ok(conn.serialize("main").map_err(|e| e.to_string())?.to_vec())
     }
     let template = TEMPLATE.get_or_init(derive_template);
     let Ok(template) = template.as_ref() else {
@@ -333,8 +275,7 @@ pub fn open_in_memory_initialized() -> Result<Connection> {
         ));
     };
     let mut conn = open_in_memory()?;
-    conn.deserialize_read_exact("main", template.main.as_slice(), template.main.len(), false)?;
-    conn.deserialize_read_exact("sync", template.sync.as_slice(), template.sync.len(), false)?;
+    conn.deserialize_read_exact("main", template.as_slice(), template.len(), false)?;
     Ok(conn)
 }
 

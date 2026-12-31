@@ -14,11 +14,13 @@ import { AppDialog, Field, ModalCard } from "../../components";
 import { reportAppError } from "../../state/desktop";
 import { restartBackendAndProbe } from "../../state/encryptionGate";
 import { toastSuccess, toastWarning } from "../../state/toast";
-import { t } from "nsh/i18n";
+import { t, type TranslationKey } from "nsh/i18n";
 import {
+  assessPassphraseStrengthLocal,
   computeNextCheckpointGeneration,
   formatIsoMinute,
   formatSizeMb,
+  type PassphraseStrengthTier,
 } from "./settingsDataHelpers";
 import { SettingsSwitch } from "./SettingsSwitch";
 
@@ -241,8 +243,34 @@ export function SettingsSyncTab() {
     return at ? formatIsoMinute(at) : "";
   };
 
-  const syncPassphraseMissing = () =>
-    Boolean(syncStatus()?.library_encrypted) && syncPassphrase() === "";
+  const syncPassphraseMissing = () => syncPassphrase() === "";
+
+  const syncPassphraseStrength = () => assessPassphraseStrengthLocal(syncPassphrase());
+  const syncStrengthColor: Record<
+    PassphraseStrengthTier,
+    { bar: string; text: string; key: string }
+  > = {
+    weak: {
+      bar: "bg-destructive",
+      text: "text-destructive",
+      key: "settings.data.encryption.passphraseStrength.weak",
+    },
+    medium: {
+      bar: "bg-warning",
+      text: "text-warning",
+      key: "settings.data.encryption.passphraseStrength.medium",
+    },
+    strong: {
+      bar: "bg-success",
+      text: "text-success",
+      key: "settings.data.encryption.passphraseStrength.strong",
+    },
+    "very-strong": {
+      bar: "bg-primary",
+      text: "text-primary",
+      key: "settings.data.encryption.passphraseStrength.veryStrong",
+    },
+  };
 
   return (
     <View testID="settings-sync-card" class="rounded-[12px] border border-border bg-card p-4 gap-3">
@@ -420,20 +448,33 @@ export function SettingsSyncTab() {
             onChange={(next) => syncPathStyle.set(next)}
           />
         </View>
-        <If when={Boolean(syncStatus()?.library_encrypted)}>
-          <View class="w-[220px]">
-            <Input
-              testID="settings-sync-passphrase"
-              value={syncPassphrase()}
-              masked
-              placeholder={t("settings.data.sync.passphrasePlaceholder")}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-              onChange={(e: { value?: string; text?: string }) => {
-                syncPassphrase.set(String(e.value ?? e.text ?? ""));
-              }}
-            />
-          </View>
-        </If>
+        <View class="w-[240px] gap-1">
+          <Input
+            testID="settings-sync-passphrase"
+            value={syncPassphrase()}
+            masked
+            placeholder={t("settings.data.sync.passphrasePlaceholder")}
+            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+            onChange={(e: { value?: string; text?: string }) => {
+              syncPassphrase.set(String(e.value ?? e.text ?? ""));
+            }}
+          />
+          <If when={!syncStatus()?.library_encrypted && syncPassphraseStrength() !== null}>
+            <View testID="settings-sync-passphrase-strength" class="flex-row items-center gap-2">
+              <View class="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                <View
+                  class={`h-1.5 rounded-full ${syncStrengthColor[syncPassphraseStrength()!.tier].bar}`}
+                  style={{ width: `${syncPassphraseStrength()!.percent}%` }}
+                />
+              </View>
+              <Text
+                class={`text-[11px] font-medium ${syncStrengthColor[syncPassphraseStrength()!.tier].text}`}
+              >
+                {t(syncStrengthColor[syncPassphraseStrength()!.tier].key as TranslationKey)}
+              </Text>
+            </View>
+          </If>
+        </View>
       </View>
 
       <View class="flex-row flex-wrap gap-2">

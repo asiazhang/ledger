@@ -1,6 +1,6 @@
 use ledger_test_support::{ScratchDir, ScratchFile};
 
-use crate::db::{migrations, open_connection, open_connection_with_passphrase};
+use crate::db::{open_connection, open_connection_with_passphrase};
 
 fn temp_dir(tag: &str) -> ScratchDir {
     ScratchDir::new(&format!("db-readonly-{tag}"))
@@ -12,7 +12,7 @@ fn seeded_db(tag: &str, account: &str, balance: i64) -> ScratchFile {
         crate::db::connection::DB_FILE_NAME,
     );
     let mut conn = open_connection(&file).unwrap();
-    migrations().to_latest(&mut conn).unwrap();
+    crate::test_utils::init_test_db(&mut conn);
     ledger_test_support::seed_account(&conn, account, "现金", "cash", "CNY", balance);
     file
 }
@@ -66,7 +66,7 @@ fn readonly_encrypted_connection_needs_passphrase() {
     let db = dir.join(crate::db::connection::DB_FILE_NAME);
     {
         let mut conn = open_connection_with_passphrase(&db, "主口令-正确").unwrap();
-        migrations().to_latest(&mut conn).unwrap();
+        crate::test_utils::init_test_db(&mut conn);
     }
     let conn = crate::db::open_connection_readonly_with_passphrase(&db, "主口令-正确").unwrap();
     let count: i64 = conn

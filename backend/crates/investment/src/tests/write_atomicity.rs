@@ -9,7 +9,7 @@ use ledger_currencies::ExchangeRateInput;
 use ledger_test_support::{FIXED_NOW, assert_op_write_failure, block_op_writes, seed_instrument};
 
 fn op_count(conn: &Connection) -> i64 {
-    conn.query_row("SELECT COUNT(*) FROM sync_ops", [], |r| r.get(0))
+    conn.query_row("SELECT COUNT(*) FROM sync_dirty", [], |r| r.get(0))
         .unwrap()
 }
 
