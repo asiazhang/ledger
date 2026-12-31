@@ -1,5 +1,5 @@
 import { cleanup, effect, Overlay, Text, View, windowSize } from "nsh";
-import { Button } from "nsh/base";
+import { Button, Progress } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
 import { hasOpenOverlay } from "../overlayRegistry";
 import { registerBeforeExitHook } from "../state/desktop";
@@ -239,15 +239,25 @@ export function UpdateReminderHost() {
           <If when={updateStage() === "downloading"}>
             <View class="gap-3">
               <View class="gap-1.5">
-                <View
+                <Progress
                   testID="update-progress-bar"
-                  class="h-2 w-full rounded-full bg-muted overflow-hidden"
-                >
-                  <View
-                    class="h-full rounded-full bg-primary"
-                    style={{ width: `${updateDownloadPercent() ?? 35}%` }}
-                  />
-                </View>
+                  value={updateDownloadPercent() ?? 0}
+                  indeterminate={updateDownloadPercent() === null}
+                  accessibilityLabel={
+                    updateDownloadPercent() === null
+                      ? t("settings.update.cardDownloading")
+                      : t("settings.update.cardDownloadingPercent", {
+                          percent: updateDownloadPercent() ?? 0,
+                        })
+                  }
+                  class="w-full"
+                  trackClass="h-2 w-full rounded-full bg-muted overflow-hidden"
+                  indicatorClass={
+                    updateDownloadPercent() === null
+                      ? "h-full w-1/3 rounded-full bg-primary"
+                      : "h-full rounded-full bg-primary"
+                  }
+                />
                 <Text testID="update-progress-text" class="text-[12px] text-muted-foreground">
                   {updateDownloadPercent() === null
                     ? t("settings.update.cardDownloading")

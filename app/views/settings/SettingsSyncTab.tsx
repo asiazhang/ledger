@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Button, Input, Progress } from "nsh/base";
 import { LedgerSyncChannel } from "../../api";
 import { errorMessage } from "../../errors";
 import type {
@@ -461,12 +461,15 @@ export function SettingsSyncTab() {
           />
           <If when={!syncStatus()?.library_encrypted && syncPassphraseStrength() !== null}>
             <View testID="settings-sync-passphrase-strength" class="flex-row items-center gap-2">
-              <View class="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
-                <View
-                  class={`h-1.5 rounded-full ${syncStrengthColor[syncPassphraseStrength()!.tier].bar}`}
-                  style={{ width: `${syncPassphraseStrength()!.percent}%` }}
-                />
-              </View>
+              <Progress
+                value={syncPassphraseStrength()!.percent}
+                accessibilityLabel={t(
+                  syncStrengthColor[syncPassphraseStrength()!.tier].key as TranslationKey,
+                )}
+                class="flex-1"
+                trackClass="h-1.5 rounded-full bg-muted overflow-hidden"
+                indicatorClass={`h-1.5 rounded-full ${syncStrengthColor[syncPassphraseStrength()!.tier].bar}`}
+              />
               <Text
                 class={`text-[11px] font-medium ${syncStrengthColor[syncPassphraseStrength()!.tier].text}`}
               >

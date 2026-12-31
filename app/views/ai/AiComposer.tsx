@@ -1,5 +1,5 @@
 import { Scroll, signal, Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Button, Input, Progress } from "nsh/base";
 import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { ActionIcon } from "../../components/ActionIcon";
 import { AppPopover } from "../../components/AppPopover";
@@ -603,12 +603,13 @@ export function AiComposer(props: AiComposerProps) {
                     class="h-7 px-2 rounded-[7px] border border-border/70 bg-background/50 hover:bg-accent flex-row items-center justify-center gap-1.5"
                   >
                     <If when={usagePct() !== null}>
-                      <View class="w-8 h-1.5 rounded-full bg-muted overflow-hidden">
-                        <View
-                          class={`h-full rounded-full ${usageBarClass()}`}
-                          style={{ width: `${usagePct() ?? 0}%` }}
-                        />
-                      </View>
+                      <Progress
+                        value={usagePct() ?? 0}
+                        accessibilityLabel={t("ai.workbench.contextWindowTitle")}
+                        class="w-8"
+                        trackClass="w-8 h-1.5 rounded-full bg-muted overflow-hidden"
+                        indicatorClass={`h-full rounded-full ${usageBarClass()}`}
+                      />
                     </If>
                     <Text class={`text-[10px] tabular-nums ${usageToneClass()}`}>
                       {contextPillLabel()}
@@ -629,12 +630,13 @@ export function AiComposer(props: AiComposerProps) {
                   </View>
 
                   <If when={usagePct() !== null}>
-                    <View class="w-full h-1.5 rounded-full bg-muted overflow-hidden">
-                      <View
-                        class={`h-full rounded-full ${usageBarClass()}`}
-                        style={{ width: `${usagePct() ?? 0}%` }}
-                      />
-                    </View>
+                    <Progress
+                      value={usagePct() ?? 0}
+                      accessibilityLabel={t("ai.workbench.contextWindowTitle")}
+                      class="w-full"
+                      trackClass="w-full h-1.5 rounded-full bg-muted overflow-hidden"
+                      indicatorClass={`h-full rounded-full ${usageBarClass()}`}
+                    />
                   </If>
 
                   <If

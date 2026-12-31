@@ -35,7 +35,7 @@ interface PlanTableRow {
   amount: string;
   total_amount: string;
   total_interest: string;
-  occurrences: string;
+  progress: string;
   cycle: string;
   next_charge: string;
   status: string;
@@ -94,6 +94,17 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   };
   const filteredPlans = () => plans().filter((p) => p.core.kind === activeKind());
 
+  const installmentProgressText = (p: ScheduledTransactionWithExt): string => {
+    if (p.total_occurrences === null) return "—";
+    const cur = currencyByCode(p.core.currency_code);
+    return t("scheduled.progress.executed", {
+      paid: formatAmount(p.completed_amount_cents, cur),
+      total: formatAmount(p.total_amount_cents ?? 0, cur),
+      count: p.completed_occurrences,
+      occurrences: p.total_occurrences,
+    });
+  };
+
   const tableRows = (): PlanTableRow[] =>
     filteredPlans().map((p) => {
       const cur = currencyByCode(p.core.currency_code);
@@ -117,13 +128,27 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         amount: formatAmount(p.core.amount_cents, cur),
         total_amount: p.total_amount_cents !== null ? formatAmount(p.total_amount_cents, cur) : "—",
         total_interest: interestCents > 0 ? formatAmount(interestCents, cur) : "—",
-        occurrences: p.total_occurrences !== null ? `${p.total_occurrences}` : "—",
+        progress: installmentProgressText(p),
         cycle,
         next_charge: formatNextCharge(p),
         status: statusLabel(p.core.status),
         actions: "",
       };
     });
+
+  const renderProgressCell = (cell: { row: number }) => {
+    const raw = filteredPlans()[cell.row];
+    if (!raw) return <View />;
+    const text = installmentProgressText(raw);
+    return (
+      <Text
+        testID={`scheduled-installment-progress-${raw.core.id}`}
+        class="text-[12px] tabular-nums text-foreground"
+      >
+        {text}
+      </Text>
+    );
+  };
 
   const toggleStatus = async (row: ScheduledTransactionWithExt) => {
     try {
@@ -248,7 +273,12 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           width: 90,
           align: "end",
         },
-        { key: "occurrences", title: t("scheduled.form.periods"), width: 64, align: "end" },
+        {
+          key: "progress",
+          title: t("scheduled.column.progress"),
+          width: 180,
+          renderCell: renderProgressCell,
+        },
         {
           key: "next_charge",
           title: t("scheduled.column.nextCharge"),
