@@ -47,7 +47,7 @@
     </filter>
   </defs>
 
-  <g transform="translate(512 500) scale(1.13) translate(-520 -520)">
+  <g transform="translate(512 500) scale(1.25) translate(-520 -520)">
     <g filter="url(#shadow-ribbon)">
       <path d="M 382 786 L 444 786 L 444 904 L 413 876 L 382 904 Z" fill="url(#ribbon)" />
       <path d="M 382 786 L 444 786 L 444 824 L 382 824 Z" fill="#78350f" fill-opacity="0.22" />
