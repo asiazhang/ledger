@@ -2,6 +2,17 @@
 
 本文件记录开源记账（OpenLedger）各版本对使用者可见的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)规则。
 
+## [0.21.1] - 2026-12-31
+
+### Changed
+
+- **演示账本**：调整退休规划假设使退休支出覆盖率为 63%（贴近账本实际薪资与月均支出），错开各分期与订阅起订时间并补齐历史关联期次。
+
+### Fixed
+
+- **演示账本**：同步内置演示账本快照至 V048（schema 47），修复打开演示账本时版本不一致报错（`book.demo-snapshot-version`）。
+- **性能基准**：将 `bench-sync` 迁移至单库 `row_sync` v3 批次重放入口（`decode_batch` + `apply_batch`），修复因查询已退场 `sync_parked_ops` 导致的失败。
+
 ## [0.21.0] - 2026-12-31
 
 ### BREAKING
