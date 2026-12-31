@@ -25,7 +25,8 @@ use super::bench_common::{self, Outcome, Parsed};
 use super::bench_import::{self, BenchImportCli, Distribution, ImportBenchConfig};
 use super::bench_market::{self, BenchMarketCli, Spread};
 use super::bench_sync::{
-    self, BenchSyncCli, EntryForm, SOURCE_DEVICE_ID, SyncBenchConfig, generate_ops, generate_wire,
+    self, BENCH_SYNC_PASSPHRASE, BenchSyncCli, EntryForm, SOURCE_DEVICE_ID, SyncBenchConfig,
+    generate_batch, generate_wire,
 };
 use super::books;
 use super::generate::{
@@ -2210,50 +2211,31 @@ fn bench_sync_cli_error_messages_are_verbatim() {
 fn bench_sync_ops_are_deterministic_and_distribution_shaped() {
     let accounts: Vec<String> = (0..3).map(|i| format!("acc-{i}")).collect();
     let date = "2026-01-01";
-    let schema_version = 99;
 
-    let concentrated = generate_ops(
-        5,
-        &accounts,
-        Distribution::Concentrated,
-        "CNY",
-        date,
-        schema_version,
-    );
-    let replay = generate_ops(
-        5,
-        &accounts,
-        Distribution::Concentrated,
-        "CNY",
-        date,
-        schema_version,
-    );
-    let uniform = generate_ops(
-        5,
-        &accounts,
-        Distribution::Uniform,
-        "CNY",
-        date,
-        schema_version,
-    );
+    let concentrated = generate_batch(5, &accounts, Distribution::Concentrated, "CNY", date);
+    let replay = generate_batch(5, &accounts, Distribution::Concentrated, "CNY", date);
+    let uniform = generate_batch(5, &accounts, Distribution::Uniform, "CNY", date);
 
     assert_eq!(concentrated, replay, "同参数两次生成应逐条相同");
 
-    let account_of = |op: &ledger_sync_engine::SyncOp| match &op.command {
-        ledger_sync_engine::DomainCommand::Transaction(
-            ledger_transaction::TransactionCommand::Create { row, .. },
-        ) => row.account_id.clone(),
-        other => panic!("op 流应全为交易创建命令，得到 {other:?}"),
+    let account_of = |rec: &ledger_sync_engine::row_sync::ChangeRecord| {
+        rec.row
+            .as_ref()
+            .and_then(|r| r.get("account_id"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
     };
     assert!(
         concentrated
+            .records
             .iter()
-            .all(|op| account_of(op) == Some(accounts[0].clone())),
+            .all(|rec| account_of(rec) == Some(accounts[0].clone())),
         "同账户集中应全部落首账户"
     );
     let uniform_accounts: Vec<String> = uniform
+        .records
         .iter()
-        .map(|op| account_of(op).unwrap_or_default())
+        .map(|rec| account_of(rec).unwrap_or_default())
         .collect();
     assert_eq!(
         uniform_accounts,
@@ -2261,44 +2243,41 @@ fn bench_sync_ops_are_deterministic_and_distribution_shaped() {
         "多账户均匀应按序轮转"
     );
 
-    let mut op_ids = std::collections::HashSet::new();
     let mut txn_ids = std::collections::HashSet::new();
-    for (i, op) in concentrated.iter().enumerate() {
-        assert!(op_ids.insert(op.op_id.clone()), "op_id 应全新全异");
-        assert_eq!(op.device_id, SOURCE_DEVICE_ID, "源端设备应恒定");
-        assert_eq!(op.clock, i as i64 + 1, "逻辑时钟应自 1 单调递增");
-        assert_eq!(op.schema_version, schema_version);
-        let ledger_sync_engine::DomainCommand::Transaction(
-            ledger_transaction::TransactionCommand::Create { id, row, .. },
-        ) = &op.command
-        else {
-            panic!("op 流应全为交易创建命令");
-        };
-        assert!(txn_ids.insert(id.clone()), "交易 id 应全新全异");
-        assert_eq!(row.kind, TransactionKind::Expense);
+    for (i, rec) in concentrated.records.iter().enumerate() {
+        assert_eq!(rec.entity_type, "transactions");
+        assert_eq!(rec.op, ledger_sync_engine::row_sync::RowOp::Upsert);
+        assert_eq!(rec.device_id, SOURCE_DEVICE_ID, "源端设备应恒定");
+        assert_eq!(rec.lww_clock, i as i64 + 1, "逻辑时钟应自 1 单调递增");
+        assert!(txn_ids.insert(rec.entity_id.clone()), "交易 id 应全新全异");
+        let row = rec.row.as_ref().unwrap();
+        assert_eq!(row.get("kind").and_then(|v| v.as_str()), Some("expense"));
+        let expected_amount = super::bench_import::BASE_AMOUNT_CENTS + i as i64;
         assert_eq!(
-            row.amount_cents,
-            super::bench_import::BASE_AMOUNT_CENTS + i as i64
+            row.get("amount_cents").and_then(|v| v.as_i64()),
+            Some(expected_amount)
         );
-        assert_eq!(row.amount_native_cents, row.amount_cents);
-        assert_eq!(row.fx_rate_used, None);
-        assert_eq!(row.fx_rate_source, None);
-        assert_eq!(row.currency_code, "CNY");
-        assert_eq!(row.date, date);
+        assert_eq!(
+            row.get("amount_native_cents").and_then(|v| v.as_i64()),
+            Some(expected_amount)
+        );
+        assert_eq!(
+            row.get("currency_code").and_then(|v| v.as_str()),
+            Some("CNY")
+        );
+        assert_eq!(row.get("date").and_then(|v| v.as_str()), Some(date));
     }
 }
 
 #[test]
 fn bench_sync_wire_form_roundtrips_to_identical_ops() {
     let accounts: Vec<String> = (0..2).map(|i| format!("acc-{i}")).collect();
-    let stream = generate_ops(4, &accounts, Distribution::Uniform, "CNY", "2026-01-01", 99);
-    let wire = generate_wire(&stream).unwrap();
+    let batch = generate_batch(4, &accounts, Distribution::Uniform, "CNY", "2026-01-01");
+    let wire = generate_wire(&batch).unwrap();
 
-    assert_eq!(wire.len(), stream.len());
-    for (raw, op) in wire.iter().zip(&stream) {
-        let parsed: ledger_sync_engine::SyncOp = serde_json::from_str(raw).unwrap();
-        assert_eq!(&parsed, op, "wire 报文反解应与原 op 逐字段相等");
-    }
+    let decoded =
+        ledger_sync_engine::row_sync::decode_batch(&wire, Some(BENCH_SYNC_PASSPHRASE)).unwrap();
+    assert_eq!(decoded, batch, "wire 封包解包应与原批次逐字段相等");
 }
 
 #[test]
@@ -2364,7 +2343,8 @@ fn bench_sync_smoke_runs_matrix_and_produces_all_metrics() {
         );
         assert!(
             r.context.contains("单 op 均摊")
-                && (r.context.contains("ingest_ops") || r.context.contains("apply_ops")),
+                && (r.context.contains("decode_batch+apply_batch")
+                    || r.context.contains("apply_batch")),
             "规模备注应携带单 op 均摊口径与入口锚点：{}",
             r.context
         );
