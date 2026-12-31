@@ -4,7 +4,7 @@ import { LedgerInvestment } from "../../api";
 import { t, type TranslationKey } from "nsh/i18n";
 import type { PriceStaleness } from "../../types";
 import { onLedgerEvent } from "../../state/referenceStore";
-import { showShortcutHints } from "../../state/responsive";
+import { isPhoneTier, showShortcutHints } from "../../state/responsive";
 import { currentRoute, groupMoreIdOf, navigate } from "../../state/router";
 import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { HistoryBackfillIndicator } from "./HistoryBackfillIndicator";
@@ -96,55 +96,92 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
 
       <HistoryBackfillIndicator />
 
-      <View class="flex-row flex-wrap items-center justify-between gap-2 border-b border-border">
-        <Tabs
-          orientation="horizontal"
-          accessibilityLabel={t("common.nav.investments")}
-          class="flex-row flex-wrap items-center gap-1"
-          indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
-        >
-          <Each of={TABS} key={(tab) => tab.key}>
-            {(tab, idx) => {
-              const item = tab();
-              const active = () => investmentsActiveTab() === item.key;
-              const hint = () => tabShortcutHint(tabLevel, idx());
-              return (
-                <Tab
-                  testID={`investments-tab-${item.key}`}
-                  selected={active()}
-                  class={`h-9 px-3 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
-                    active() ? "" : "hover:bg-accent/60"
-                  }`}
-                  onPress={() => investmentsActiveTab.set(item.key)}
-                >
-                  <Text
-                    class={`text-[13px] whitespace-nowrap ${
-                      active() ? "text-primary font-semibold" : "text-muted-foreground"
-                    }`}
-                  >
-                    {t(item.labelKey as TranslationKey)}
-                  </Text>
-                  <If when={showShortcutHints() && hint() !== null}>
-                    <Text
-                      class={`text-[10px] whitespace-nowrap ${
-                        active() ? "text-primary/75" : "text-muted-foreground/70"
+      <View class="flex-row items-center justify-between gap-2 border-b border-border">
+        <If
+          when={isPhoneTier()}
+          else={
+            <Tabs
+              orientation="horizontal"
+              accessibilityLabel={t("common.nav.investments")}
+              class="flex-row flex-wrap items-center gap-1"
+              indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+            >
+              <Each of={TABS} key={(tab) => tab.key}>
+                {(tab, idx) => {
+                  const item = tab();
+                  const active = () => investmentsActiveTab() === item.key;
+                  const hint = () => tabShortcutHint(tabLevel, idx());
+                  return (
+                    <Tab
+                      testID={`investments-tab-${item.key}`}
+                      selected={active()}
+                      class={`h-9 px-3 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
+                        active() ? "" : "hover:bg-accent/60"
                       }`}
+                      onPress={() => investmentsActiveTab.set(item.key)}
                     >
-                      {hint()}
-                    </Text>
-                  </If>
-                </Tab>
-              );
-            }}
-          </Each>
-        </Tabs>
+                      <Text
+                        class={`text-[13px] whitespace-nowrap ${
+                          active() ? "text-primary font-semibold" : "text-muted-foreground"
+                        }`}
+                      >
+                        {t(item.labelKey as TranslationKey)}
+                      </Text>
+                      <If when={showShortcutHints() && hint() !== null}>
+                        <Text
+                          class={`text-[10px] whitespace-nowrap ${
+                            active() ? "text-primary/75" : "text-muted-foreground/70"
+                          }`}
+                        >
+                          {hint()}
+                        </Text>
+                      </If>
+                    </Tab>
+                  );
+                }}
+              </Each>
+            </Tabs>
+          }
+        >
+          <Scroll horizontal class="flex-1 min-w-0">
+            <Tabs
+              orientation="horizontal"
+              accessibilityLabel={t("common.nav.investments")}
+              class="flex-row items-center gap-0.5"
+              indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+            >
+              <Each of={TABS} key={(tab) => tab.key}>
+                {(tab) => {
+                  const item = tab();
+                  const active = () => investmentsActiveTab() === item.key;
+                  return (
+                    <Tab
+                      testID={`investments-tab-${item.key}`}
+                      selected={active()}
+                      class="h-10 px-3 rounded-t-[6px] flex-row items-center justify-center shrink-0"
+                      onPress={() => investmentsActiveTab.set(item.key)}
+                    >
+                      <Text
+                        class={`text-[13px] whitespace-nowrap ${
+                          active() ? "text-primary font-semibold" : "text-muted-foreground"
+                        }`}
+                      >
+                        {t(item.labelKey as TranslationKey)}
+                      </Text>
+                    </Tab>
+                  );
+                }}
+              </Each>
+            </Tabs>
+          </Scroll>
+        </If>
 
         <Button
           testID="investments-go-cross-book"
-          class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+          class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center shrink-0"
           onPress={() => navigate("cross-book-summary")}
         >
-          <Text class="text-[11px] text-secondary-foreground">
+          <Text class="text-[11px] text-secondary-foreground whitespace-nowrap">
             {t("common.nav.cross-book-summary")}
           </Text>
         </Button>

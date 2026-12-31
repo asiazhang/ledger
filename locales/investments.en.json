@@ -53,6 +53,8 @@
       },
       "searchPlaceholder": "Search instruments (symbol / name / pinyin)",
       "filterAccount": "All accounts",
+      "sortLabel": "Sort:",
+      "viewLedger": "View ledger",
       "columns": {
         "symbol": "Instrument",
         "name": "Name",
@@ -67,7 +69,8 @@
         "navDateTipAria": "NAV date details",
         "marketValue": "Market Value",
         "unrealizedPnl": "Holding P&L",
-        "mwr": "Money-Weighted Return"
+        "mwr": "Money-Weighted Return",
+        "mwrShort": "MWR"
       }
     },
     "concepts": {

@@ -473,6 +473,62 @@ test("SavingsGoalsView supports create, edit, archive, unarchive conflict, delet
   await app.waitUntil(() => !mock.goals.some((g) => g.goal.id === "sg2"));
 });
 
+test("SavingsGoalsView renders hero summary and mobile goal cards within 360px", async () => {
+  resetAllState();
+  const mock = createPlanningMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("savingsGoals") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:savings-goal-summary");
+  await app.waitFor("id:savings-goals-mobile-list");
+  expect(app.shows("id:savings-goals-table")).toBe(false);
+
+  for (const id of [
+    "savings-goal-summary",
+    "savings-goal-shortcuts",
+    "savings-goals-mobile-list",
+    "savings-goal-card-sg1",
+    "savings-goal-edit-sg1",
+    "savings-goal-archive-sg1",
+    "savings-goal-delete-sg1",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+
+  await app.press("id:savings-goal-archived-toggle");
+  await app.waitFor("id:savings-goals-archived-mobile-list");
+  expect(app.shows("id:savings-goals-archived-table")).toBe(false);
+  expect(app.shows("id:savings-goal-unarchive-sg2")).toBe(true);
+
+  await app.press("id:savings-goal-guide-btn");
+  await app.waitFor("id:savings-goal-guide-modal");
+  for (const id of [
+    "savings-guide-model",
+    "savings-guide-flow",
+    "savings-guide-pace",
+    "savings-guide-lifecycle",
+    "savings-guide-relation",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+});
+
 test("BudgetView renders compact mobile rows with visible progress bar, create button, and row action sheet within 360px", async () => {
   resetAllState();
   const mock = createPlanningMock();
