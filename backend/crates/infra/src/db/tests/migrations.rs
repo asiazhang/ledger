@@ -1,6 +1,5 @@
 use rusqlite::{Connection, params};
 
-use crate::db::migrations;
 use ledger_test_support::{
     FIXED_NOW, seed_account, seed_exchange_rate, seed_fx_rate_history, seed_instrument,
     seed_price_history,
@@ -14,8 +13,8 @@ use super::common::{
 #[test]
 fn init_db_is_idempotent_and_seeds_defaults() {
     let mut conn = ledger_test_support::open_bare();
-    migrations().to_latest(&mut conn).unwrap();
-    migrations().to_latest(&mut conn).unwrap();
+    crate::test_utils::init_test_db(&mut conn);
+    crate::test_utils::init_test_db(&mut conn);
 
     let currency_count: i64 = conn
         .query_row("SELECT COUNT(*) FROM currencies", [], |r| r.get(0))
@@ -118,20 +117,11 @@ fn migration_from_zero_reaches_latest_completely() {
     }
 
     for table in [
-        "sync_device",
-        "sync_ops",
-        "sync_parked_ops",
-        "sync_stream_positions",
-        "sync_subject_stamps",
+        "sync_state",
+        "sync_peer_positions",
+        "sync_dirty",
+        "sync_row_stamps",
     ] {
-        let attached: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM sync.sqlite_master WHERE type='table' AND name=?1",
-                params![table],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(attached, 1, "签名表 {table} 应迁入 attached 侧");
         let main_hit: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM main.sqlite_master WHERE type='table' AND name=?1",
@@ -139,7 +129,7 @@ fn migration_from_zero_reaches_latest_completely() {
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(main_hit, 0, "签名表 {table} 不应留在主库");
+        assert_eq!(main_hit, 1, "单库同步表 {table} 应位于主库");
     }
 
     for (table, column) in [
@@ -149,10 +139,11 @@ fn migration_from_zero_reaches_latest_completely() {
         ("transactions", "funding_account_id"),
         ("instruments", "source"),
         ("subscription_plans", "policy_id"),
-        ("sync.sync_parked_ops", "park_params"),
-        ("sync.sync_device", "lww_clock"),
-        ("sync.sync_ops", "lww_clock"),
-        ("sync.sync_parked_ops", "lww_clock"),
+        ("sync_state", "lww_clock"),
+        ("sync_state", "enabled"),
+        ("sync_state", "applying"),
+        ("sync_dirty", "change_seq"),
+        ("sync_row_stamps", "max_lww_clock"),
         ("security_transactions", "to_instrument_id"),
         ("accounts", "is_archived"),
         ("accounts", "credit_limit_cents"),
@@ -491,7 +482,7 @@ fn insurer_seed_is_present_and_idempotent() {
     assert_eq!(device_id, "seed");
     assert_eq!(is_deleted, 0);
 
-    migrations().to_latest(&mut conn).unwrap();
+    crate::test_utils::init_test_db(&mut conn);
     conn.execute_batch(include_str!(
         "../../../../../migrations/V019__insurer_dictionary.sql"
     ))

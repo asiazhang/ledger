@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use ledger_test_support::{ScratchDir, ScratchFile, merge_extra_backup_meta};
@@ -72,13 +72,12 @@ fn real_managed_backup_fixture_produces_paired_product() {
     );
     let names: Vec<String> = {
         let mut archive = zip::ZipArchive::new(File::open(&path).unwrap()).unwrap();
-        assert_eq!(archive.len(), 3);
+        assert_eq!(archive.len(), 2);
         (0..archive.len())
             .map(|i| archive.by_index(i).unwrap().name().unwrap().to_string())
             .collect()
     };
     assert!(names.contains(&"ledger.db".to_string()));
-    assert!(names.contains(&"sync.db".to_string()));
     assert!(names.contains(&"backup.json".to_string()));
     let read_meta = |path: &Path| -> serde_json::Value {
         let mut archive = zip::ZipArchive::new(File::open(path).unwrap()).unwrap();
@@ -88,7 +87,7 @@ fn real_managed_backup_fixture_produces_paired_product() {
         serde_json::from_str(&buf).unwrap()
     };
     let meta = read_meta(&path);
-    assert_eq!(meta["paired"], true, "真实成对产物");
+    assert_eq!(meta["paired"], false, "单库产物");
     assert_eq!(meta["kind"], "auto");
 
     let injected = real_managed_backup_with_meta(
@@ -100,7 +99,7 @@ fn real_managed_backup_fixture_produces_paired_product() {
     let meta = read_meta(&injected);
     assert_eq!(meta["fingerprint"], "fp-1");
     assert_eq!(meta["device_id"], "dev-1");
-    assert_eq!(meta["paired"], true, "注入不破坏既有字段");
+    assert_eq!(meta["paired"], false, "注入不破坏既有字段");
     assert_eq!(meta["kind"], "manual");
 }
 
@@ -118,12 +117,11 @@ fn backup_creates_zip_with_db_and_meta() {
 
     let file = File::open(&target).unwrap();
     let mut archive = zip::ZipArchive::new(file).unwrap();
-    assert_eq!(archive.len(), 3);
+    assert_eq!(archive.len(), 2);
     let names: Vec<String> = (0..archive.len())
         .map(|i| archive.by_index(i).unwrap().name().unwrap().to_string())
         .collect();
     assert!(names.contains(&"ledger.db".to_string()));
-    assert!(names.contains(&"sync.db".to_string()));
     assert!(names.contains(&"backup.json".to_string()));
     let meta: serde_json::Value = {
         let mut entry = archive.by_name("backup.json").unwrap();
@@ -131,10 +129,7 @@ fn backup_creates_zip_with_db_and_meta() {
         entry.read_to_string(&mut buf).unwrap();
         serde_json::from_str(&buf).unwrap()
     };
-    assert_eq!(
-        meta["paired"], true,
-        "工厂世界四表住 attached 侧，paired=true"
-    );
+    assert_eq!(meta["paired"], false, "单库模式 paired=false");
 
     let extracted = temp_file("extracted");
     let mut db_entry = archive.by_name("ledger.db").unwrap();
@@ -719,11 +714,6 @@ fn encrypted_legacy_product(
         seed(&conn);
         conn.execute("VACUUM INTO ?1", params![src.to_string_lossy()])
             .unwrap();
-        conn.execute(
-            "VACUUM sync INTO ?1",
-            params![work.join(db::SYNC_DB_FILE_NAME).to_string_lossy()],
-        )
-        .unwrap();
     }
     ledger_infra::db::encryption::enable_encryption_for_file(&src, "pass-phrase-123").unwrap();
     let conn = ledger_infra::db::open_connection_with_passphrase(&src, "pass-phrase-123").unwrap();
@@ -1093,97 +1083,58 @@ fn scoped_prune_never_touches_other_device_products() {
     );
 }
 
-fn pre_split_world_file(path: &Path) {
-    let mut conn = db::open_connection_unmounted(path).expect("别名裸连接");
-    db::migrations()
-        .to_version(&mut conn, (db::SYNC_SPLIT_USER_VERSION - 1) as usize)
-        .expect("停在拆库前");
-    conn.execute(
-        "INSERT INTO sync_device (id, logical_clock, created_at, updated_at) \
-         VALUES ('dev-1', 5, '2026-05-01T00:00:00Z', '2026-05-01T00:00:00Z')",
-        [],
-    )
-    .unwrap();
-    conn.execute(
-        "INSERT INTO sync_ops (op_id, device_id, clock, schema_version, entity, entity_id, payload, recorded_at) \
-         VALUES ('op-1', 'dev-1', 1, 34, 'transaction', 'txn-1', '{\"k\":1}', '2026-05-01T00:00:00Z')",
-        [],
-    )
-    .unwrap();
-}
-
 #[test]
-fn restore_moves_stale_sync_db_aside() {
-    let dir = ScratchDir::new("backup-test-restore-sync");
-    let db_path = dir.join("ledger.db");
-    pre_split_world_file(&db_path);
+fn single_db_backup_roundtrip_restores_sync_state_without_sync_db() {
+    let dir = ScratchDir::new("backup-test-single-roundtrip");
+    let dst_dir = ScratchDir::new("backup-test-single-dst");
+    let main_path = dir.join("ledger.db");
     {
-        let conn = db::open_connection_unmounted(&db_path).unwrap();
-        seed(&conn);
+        let factory = ledger_test_support::open_bare();
+        seed(&factory);
+        factory
+            .execute(
+                "UPDATE sync_state SET device_id = 'dev-src', lww_clock = 7 WHERE id = 1",
+                [],
+            )
+            .unwrap();
+        factory
+            .execute("VACUUM INTO ?1", params![main_path.to_string_lossy()])
+            .unwrap();
     }
-    let sync_path = dir.join(db::SYNC_DB_FILE_NAME);
-    {
-        let sync = open_connection(&sync_path).unwrap();
-        sync.execute("CREATE TABLE restore_probe(x)", []).unwrap();
-    }
-    let backup = temp_file("rt-sync-backup");
-    {
-        let conn = open_connection(&db_path).unwrap();
-        backup_db_to(&conn, &backup, "0.2.0", BackupKind::Manual).unwrap();
-    }
+    let conn = open_connection(&main_path).unwrap();
+    let backup = dir.join("single.db.zip");
+    backup_db_to(&conn, &backup, "0.20.0", BackupKind::Manual).unwrap();
 
-    let safety_dir = temp_safety_dir();
-    let expected = expected_schema_version().unwrap();
-    restore_db_from(&backup, &db_path, &safety_dir, expected, None).unwrap();
+    let dst_main = dst_dir.join("ledger.db");
+    let safety = temp_safety_dir();
+    restore_db_from(
+        &backup,
+        &dst_main,
+        &safety,
+        expected_schema_version().unwrap(),
+        None,
+    )
+    .unwrap();
 
-    let entries: Vec<String> = std::fs::read_dir(&safety_dir)
-        .unwrap()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
-    let sync_safety_name = entries
-        .iter()
-        .find(|n| n.starts_with("restore-safety-") && n.contains("sync"))
-        .expect("安全目录应保留 sync.db 副本")
-        .clone();
-    let moved = open_connection(safety_dir.join(&sync_safety_name)).unwrap();
-    moved
-        .query_row::<i64, _, _>("SELECT count(*) FROM restore_probe", [], |r| r.get(0))
-        .expect("移位副本应为原位世界的 sync.db（含探针表）");
-    let conn = open_connection(&db_path).unwrap();
-    assert_eq!(count_transactions(&conn), 1);
-    conn.query_row::<i64, _, _>("SELECT count(*) FROM sync.sqlite_master", [], |r| r.get(0))
-        .expect("恢复后世界应可正常挂载 sync.db");
+    assert!(!dst_dir.join(db::SYNC_DB_FILE_NAME).exists());
+    let restored = open_connection(&dst_main).unwrap();
+    assert_eq!(count_transactions(&restored), 1);
+    let dev: String = restored
+        .query_row("SELECT device_id FROM sync_state WHERE id = 1", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(dev, "dev-src");
 }
 
-fn make_dual_db_world(dir: &Path, sync_rows: bool) -> (std::path::PathBuf, std::path::PathBuf) {
+fn make_single_db_world(dir: &Path) -> std::path::PathBuf {
     let main_path = dir.join("ledger.db");
-    let sync_path = dir.join("sync.db");
     let factory = ledger_test_support::open_bare();
     seed(&factory);
-    if sync_rows {
-        factory
-            .execute(
-                "INSERT INTO sync_device (id, logical_clock, created_at, updated_at) \
-                 VALUES ('dev-src', 7, ?1, ?1)",
-                [ledger_test_support::FIXED_NOW],
-            )
-            .unwrap();
-        factory
-            .execute(
-                "INSERT INTO sync_stream_positions (device_id, applied_through, updated_at) \
-                 VALUES ('dev-a', 3, ?1)",
-                [ledger_test_support::FIXED_NOW],
-            )
-            .unwrap();
-    }
     factory
         .execute("VACUUM INTO ?1", params![main_path.to_string_lossy()])
         .unwrap();
-    factory
-        .execute("VACUUM sync INTO ?1", params![sync_path.to_string_lossy()])
-        .unwrap();
-    (main_path, sync_path)
+    main_path
 }
 
 fn read_meta_json(path: &Path) -> serde_json::Value {
@@ -1194,285 +1145,47 @@ fn read_meta_json(path: &Path) -> serde_json::Value {
     entry.read_to_string(&mut buf).unwrap();
     serde_json::from_str(&buf).unwrap()
 }
-fn assert_sync_alias_attached(conn: &Connection, why: &str) {
-    let mounted: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM pragma_database_list WHERE name = 'sync'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(mounted, 1, "{why}");
-}
-
-fn plant_stale_sync_db(dst_dir: &Path) -> std::path::PathBuf {
-    let dst_sync = dst_dir.join("sync.db");
-    let conn = open_connection(&dst_sync).unwrap();
-    conn.execute("CREATE TABLE stale_probe(x)", []).unwrap();
-    dst_sync
-}
 
 #[test]
-fn paired_backup_restores_sync_db_when_paired() {
-    let src_dir = ScratchDir::new("backup-test-paired-src");
-    let (main_path, _sync_path) = make_dual_db_world(&src_dir, true);
-    let conn = open_connection(&main_path).unwrap();
-    assert_sync_alias_attached(&conn, "前置：挂载接线在位（attached 侧就绪）");
-
-    let backup = temp_file("paired-backup");
-    backup_db_to(&conn, &backup, "0.2.0", BackupKind::Manual).unwrap();
-
-    let meta = read_meta_json(&backup);
-    assert_eq!(meta["paired"], true, "双库世界的产物标记为成对");
-    let sync_entry_guard = temp_file("paired-sync-entry");
-    let sync_entry = sync_entry_guard.path().to_path_buf();
-    {
-        let file = File::open(&backup).unwrap();
-        let mut archive = zip::ZipArchive::new(file).unwrap();
-        let mut entry = archive.by_name("sync.db").unwrap();
-        let mut out = File::create(&sync_entry).unwrap();
-        std::io::copy(&mut entry, &mut out).unwrap();
-    };
-    {
-        let sync = db::open_connection_unmounted(&sync_entry).unwrap();
-        let dev: String = sync
-            .query_row("SELECT id FROM sync_device", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(dev, "dev-src", "sync 件携带设备身份");
-    }
-
-    let dst_dir = ScratchDir::new("backup-test-paired-dst");
-    let dst_main = dst_dir.join("ledger.db");
-    {
-        let factory = ledger_test_support::open_bare();
-        factory
-            .execute("VACUUM INTO ?1", params![dst_main.to_string_lossy()])
-            .unwrap();
-    }
-    plant_stale_sync_db(&dst_dir);
-    let safety_dir = temp_safety_dir();
-    let expected = expected_schema_version().unwrap();
-    restore_db_from(&backup, &dst_main, &safety_dir, expected, None).unwrap();
-
-    let sync = db::open_connection_unmounted(dst_dir.join("sync.db")).unwrap();
-    let dev: String = sync
-        .query_row("SELECT id FROM sync_device", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(dev, "dev-src", "设备身份随库一致回滚");
-    let applied: i64 = sync
-        .query_row(
-            "SELECT applied_through FROM sync_stream_positions",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(applied, 3, "位点随库一致回滚");
-    let restored = open_connection(&dst_main).unwrap();
-    assert_eq!(count_transactions(&restored), 1, "业务行照常恢复");
-    let moved_aside = std::fs::read_dir(&safety_dir)
-        .unwrap()
-        .filter_map(Result::ok)
-        .any(|e| {
-            e.file_name()
-                .to_string_lossy()
-                .starts_with("restore-safety-sync-")
-        });
-    assert!(moved_aside, "遗留 sync.db 应移入恢复安全备份目录");
-    restored
-        .query_row::<i64, _, _>("SELECT count(*) FROM sync.sqlite_master", [], |r| r.get(0))
-        .expect("恢复后世界应可正常挂载 sync.db（成对产物就位）");
-}
-
-#[test]
-fn legacy_form_backup_ignores_sync_entry_on_restore() {
-    let src = temp_file("legacy-form-src");
-    pre_split_world_file(&src);
-    {
-        let conn = db::open_connection_unmounted(&src).unwrap();
-        seed(&conn);
-    }
-    let backup = temp_file("legacy-form-backup");
-    {
-        let file = File::create(&backup).unwrap();
-        let mut zip = zip::ZipWriter::new(file);
-        let options = zip::write::SimpleFileOptions::default();
-        for name in ["ledger.db", "sync.db"] {
-            zip.start_file(name, options).unwrap();
-            std::io::copy(&mut File::open(&src).unwrap(), &mut zip).unwrap();
-        }
-        zip.start_file("backup.json", options).unwrap();
-        zip.write_all(
-            br#"{"created_at":"2026-05-01T00:00:00Z","app_version":"0.5.0","schema_version":35,"kind":"manual","paired":false}"#,
-        )
-        .unwrap();
-        zip.finish().unwrap();
-    }
-    assert_eq!(read_meta_json(&backup)["paired"], false);
-
-    let dst_dir = ScratchDir::new("backup-test-legacy-form");
-    let dst_main = dst_dir.join("ledger.db");
-    {
-        let factory = ledger_test_support::open_bare();
-        factory
-            .execute("VACUUM INTO ?1", params![dst_main.to_string_lossy()])
-            .unwrap();
-    }
-    plant_stale_sync_db(&dst_dir);
-    let safety_dir = temp_safety_dir();
-    let expected = expected_schema_version().unwrap();
-    restore_db_from(&backup, &dst_main, &safety_dir, expected, None).unwrap();
-
-    let restored = open_connection(&dst_main).unwrap();
-    assert_eq!(count_transactions(&restored), 1);
-    let synced_tables: i64 = restored
-        .query_row(
-            "SELECT count(*) FROM sync.sqlite_master WHERE name NOT LIKE 'sqlite_%'",
-            [],
-            |r| r.get(0),
-        )
-        .expect("重开后挂载接线应补建可挂载的空 sync.db");
-    assert_eq!(
-        synced_tables, 0,
-        "补建的 sync.db 为空库（备份 sync 条目未落盘）"
-    );
-    let moved_aside = std::fs::read_dir(&safety_dir)
-        .unwrap()
-        .filter_map(Result::ok)
-        .any(|e| {
-            e.file_name()
-                .to_string_lossy()
-                .starts_with("restore-safety-sync-")
-        });
-    assert!(moved_aside, "遗留 sync.db 应移入恢复安全备份目录");
-
-    drop(restored);
-    let converged = db::open_connection_in(&dst_dir).unwrap();
-    assert_eq!(count_transactions(&converged), 1, "业务行应原样保留在主库");
-    let ops_in_sync: i64 = converged
-        .query_row("SELECT COUNT(*) FROM sync.sync_ops", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(ops_in_sync, 1, "op 行应随 V036 搬入 sync.db");
-    let device: String = converged
-        .query_row("SELECT id FROM sync.sync_device", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(device, "dev-1", "设备身份应随 V036 搬入 sync.db");
-    let in_main: i64 = converged
-        .query_row(
-            "SELECT COUNT(*) FROM main.sqlite_master WHERE type = 'table' AND name = 'sync_ops'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(in_main, 0, "main 不应残留同步表");
-}
-
-#[test]
-fn paired_backup_missing_sync_entry_fails_loud() {
-    let src_dir = ScratchDir::new("backup-test-paired-missing");
-    let (main_path, _sync_path) = make_dual_db_world(&src_dir, true);
-    let conn = open_connection(&main_path).unwrap();
-    let backup = temp_file("paired-missing-entry");
-    backup_db_to(&conn, &backup, "0.2.0", BackupKind::Manual).unwrap();
-
-    let rewritten = temp_file("paired-missing-entry-rewritten");
-    {
-        let file = File::open(&backup).unwrap();
-        let mut archive = zip::ZipArchive::new(file).unwrap();
-        let out_file = File::create(&rewritten).unwrap();
-        let mut writer = zip::ZipWriter::new(out_file);
-        let options = zip::write::SimpleFileOptions::default();
-        for name in ["ledger.db", "backup.json"] {
-            let mut entry = archive.by_name(name).unwrap();
-            writer.start_file(name, options).unwrap();
-            std::io::copy(&mut entry, &mut writer).unwrap();
-        }
-        writer.finish().unwrap();
-    }
-
-    let dst_dir = ScratchDir::new("backup-test-paired-missing-dst");
-    let dst_main = dst_dir.join("ledger.db");
-    {
-        let factory = ledger_test_support::open_bare();
-        factory
-            .execute("VACUUM INTO ?1", params![dst_main.to_string_lossy()])
-            .unwrap();
-        factory
-            .execute(
-                "VACUUM sync INTO ?1",
-                params![dst_dir.join(db::SYNC_DB_FILE_NAME).to_string_lossy()],
-            )
-            .unwrap();
-    }
-    let safety_dir = temp_safety_dir();
-    let expected = expected_schema_version().unwrap();
-    let err = restore_db_from(&rewritten, &dst_main, &safety_dir, expected, None).unwrap_err();
-    assert_eq!(err.code(), Some("backup.sync-entry-missing"));
-    let intact = open_connection(&dst_main).unwrap();
-    assert_eq!(count_transactions(&intact), 0, "目标世界未被恢复改动");
-}
-
-#[test]
-fn paired_backup_encrypted_roundtrip_restores_sync_identity() {
+fn single_db_encrypted_backup_roundtrip() {
     use ledger_infra::db::encryption::{DbFileKind, enable_encryption_for_file, probe_file_kind};
 
-    let src_dir = ScratchDir::new("backup-test-paired-enc-src");
-    let (main_path, _sync_path) = make_dual_db_world(&src_dir, true);
+    let src_dir = ScratchDir::new("backup-test-single-enc-src");
+    let main_path = make_single_db_world(&src_dir);
     enable_encryption_for_file(&main_path, "paired-pass").unwrap();
     let conn = db::open_connection_with_passphrase(&main_path, "paired-pass").unwrap();
-    assert_sync_alias_attached(&conn, "前置：密文双库世界挂载就绪");
+    conn.execute(
+        "UPDATE sync_state SET device_id = 'dev-enc' WHERE id = 1",
+        [],
+    )
+    .unwrap();
 
-    let backup = temp_file("paired-enc-backup");
-    backup_db_to(&conn, &backup, "0.2.0", BackupKind::Manual).unwrap();
+    let backup = temp_file("single-enc-backup");
+    backup_db_to(&conn, &backup, "0.20.0", BackupKind::Manual).unwrap();
+    assert_eq!(read_meta_json(&backup)["paired"], false);
 
-    assert_eq!(read_meta_json(&backup)["paired"], true);
-    for entry in ["ledger.db", "sync.db"] {
-        let extracted = temp_file("paired-enc-entry");
-        {
-            let file = File::open(&backup).unwrap();
-            let mut archive = zip::ZipArchive::new(file).unwrap();
-            let mut zip_entry = archive.by_name(entry).unwrap();
-            let mut out = File::create(extracted.path()).unwrap();
-            std::io::copy(&mut zip_entry, &mut out).unwrap();
-        }
-        assert_eq!(
-            probe_file_kind(extracted.path()).unwrap(),
-            DbFileKind::Encrypted,
-            "{entry} 继承密文形态"
-        );
-    }
-
-    let dst_dir = ScratchDir::new("backup-test-paired-enc-dst");
+    let dst_dir = ScratchDir::new("backup-test-single-enc-dst");
     let dst_main = dst_dir.join("ledger.db");
-    {
-        let factory = ledger_test_support::open_bare();
-        factory
-            .execute("VACUUM INTO ?1", params![dst_main.to_string_lossy()])
-            .unwrap();
-    }
-    let safety_dir = temp_safety_dir();
-    let expected = expected_schema_version().unwrap();
+    let safety = temp_safety_dir();
     restore_db_from(
         &backup,
         &dst_main,
-        &safety_dir,
-        expected,
+        &safety,
+        expected_schema_version().unwrap(),
         Some("paired-pass"),
     )
     .unwrap();
 
-    let dst_sync = dst_dir.join("sync.db");
-    assert_eq!(
-        probe_file_kind(&dst_sync).unwrap(),
-        DbFileKind::Encrypted,
-        "sync.db 恢复为密文形态"
-    );
-    let sync = db::open_connection_with_passphrase(&dst_sync, "paired-pass").unwrap();
-    let dev: String = sync
-        .query_row("SELECT id FROM sync_device", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(dev, "dev-src", "设备身份随库回滚（密文形态）");
+    assert!(!dst_dir.join(db::SYNC_DB_FILE_NAME).exists());
+    assert_eq!(probe_file_kind(&dst_main).unwrap(), DbFileKind::Encrypted);
     let restored = db::open_connection_with_passphrase(&dst_main, "paired-pass").unwrap();
-    assert_eq!(count_transactions(&restored), 1, "业务行照常恢复");
+    assert_eq!(count_transactions(&restored), 1);
+    let dev: String = restored
+        .query_row("SELECT device_id FROM sync_state WHERE id = 1", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(dev, "dev-enc");
 }
 
 #[test]
@@ -1530,8 +1243,8 @@ fn pre_update_backup_is_not_managed() {
 fn fingerprint_identical_across_dirs_and_handles() {
     let dir_a = ScratchDir::new("backup-test-fp-dir-a");
     let dir_b = ScratchDir::new("backup-test-fp-dir-b");
-    let (main_a, _) = make_dual_db_world(&dir_a, false);
-    let (main_b, _) = make_dual_db_world(&dir_b, false);
+    let main_a = make_single_db_world(&dir_a);
+    let main_b = make_single_db_world(&dir_b);
     let conn_a = open_connection(&main_a).unwrap();
     let conn_b = open_connection(&main_b).unwrap();
 
@@ -1615,11 +1328,6 @@ fn encrypted_backup_carries_plaintext_watermark() {
         seed(&conn);
         conn.execute("VACUUM INTO ?1", params![src.to_string_lossy()])
             .unwrap();
-        conn.execute(
-            "VACUUM sync INTO ?1",
-            params![dir.join(db::SYNC_DB_FILE_NAME).to_string_lossy()],
-        )
-        .unwrap();
     }
     ledger_infra::db::encryption::enable_encryption_for_file(&src, "pass-phrase-123").unwrap();
     let conn = ledger_infra::db::open_connection_with_passphrase(&src, "pass-phrase-123").unwrap();
@@ -1669,7 +1377,8 @@ fn prune_skips_unknown_origin_products() {
     {
         let conn = ledger_test_support::open_bare();
         seed(&conn);
-        conn.execute("DROP TABLE sync.sync_device", []).unwrap();
+        let _ = crate::identity::book_fingerprint(&conn).unwrap();
+        conn.execute("DROP TABLE sync_state", []).unwrap();
         backup_db_to(&conn, &dir.join(unknown_name), "0.2.0", BackupKind::Auto).unwrap();
     }
     assert!(
@@ -1724,7 +1433,7 @@ fn managed_write_target_layers_device_subdir() {
 fn managed_write_target_falls_back_flat_without_device() {
     let dir = ScratchDir::new("backup-test-layout-flat");
     let conn = ledger_test_support::open_bare();
-    conn.execute("DROP TABLE sync.sync_device", []).unwrap();
+    conn.execute("DROP TABLE sync_state", []).unwrap();
     let target =
         super::engine::managed_write_target(&dir, "ledger-auto-20260101-000000.db.zip", &conn)
             .unwrap();

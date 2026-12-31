@@ -578,7 +578,7 @@ test("sync tab wires space_id, encryption/failure alerts, checkpoint publish con
   await app.waitFor("id:settings-sync-plaintext-warning");
   await app.waitFor("id:settings-sync-failure-alert");
   expect(app.shows("id:settings-sync-encrypted-hint")).toBe(false);
-  expect(app.shows("id:settings-sync-passphrase")).toBe(false);
+  expect(app.shows("id:settings-sync-passphrase")).toBe(true);
   expect(app.texts("id:settings-sync-failure-alert")[0]).toContain("4");
 
   await app.clear("id:settings-sync-space");

@@ -1,6 +1,4 @@
-use ledger_sync_engine::{DomainCommand, read_ops};
 use ledger_test_support as test_support;
-use ledger_transaction::TransactionCommand;
 use ledger_transaction::TransactionInput;
 use ledger_transaction::TransactionPurchaseInput;
 use ledger_transaction::amount::TransactionKind;
@@ -32,27 +30,28 @@ fn seed(conn: &rusqlite::Connection) {
 }
 
 #[test]
-fn create_op_payload_carries_purchases() {
+fn create_marks_parent_transaction_dirty_with_purchases() {
     let conn = crate::tests::common::open_wired();
+    conn.execute("UPDATE sync_state SET enabled = 1 WHERE id = 1", [])
+        .unwrap();
     seed(&conn);
+    conn.execute("DELETE FROM sync_dirty", []).unwrap();
     let created =
         ledger_transaction::create_transaction_internal(&conn, multi_item_input()).unwrap();
 
-    let ops = read_ops(&conn).unwrap();
-    assert_eq!(ops.len(), 1);
-    let DomainCommand::Transaction(TransactionCommand::Create { id, row, .. }) = &ops[0].command
-    else {
-        panic!("应为 create 命令");
-    };
-    assert_eq!(id, &created.id);
-    assert_eq!(
-        row.purchases.len(),
-        3,
-        "购买项随 op 搬运（Replay 形态同语义）"
-    );
-    assert_eq!(row.purchases[0].name, "猫粮");
-    assert_eq!(row.purchases[0].unit_price_cents, Some(5990));
-    assert_eq!(row.purchases[1].unit_price_cents, None, "可空单价随载荷");
+    let dirty: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sync_dirty WHERE entity_type = 'transactions' AND entity_id = ?1",
+            rusqlite::params![created.id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(dirty, 1);
+    let saved = ledger_transaction::get_transaction_internal(&conn, &created.id).unwrap();
+    assert_eq!(saved.purchases.len(), 3);
+    assert_eq!(saved.purchases[0].name, "猫粮");
+    assert_eq!(saved.purchases[0].unit_price_cents, Some(5990));
+    assert_eq!(saved.purchases[1].unit_price_cents, None);
 }
 
 #[test]
@@ -82,26 +81,4 @@ fn delete_invalidates_purchases_without_deleting_rows() {
         )
         .unwrap();
     assert_eq!(count, 3, "软删不改写子行");
-}
-
-#[test]
-fn replay_converges_purchases_to_the_other_end() {
-    let conn_a = crate::tests::common::open_wired();
-    let conn_b = crate::tests::common::open_wired();
-    seed(&conn_a);
-    seed(&conn_b);
-
-    let created =
-        ledger_transaction::create_transaction_internal(&conn_a, multi_item_input()).unwrap();
-    let ops = read_ops(&conn_a).unwrap();
-    let DomainCommand::Transaction(cmd) = &ops[0].command else {
-        panic!("应为交易命令");
-    };
-
-    ledger_transaction::replay_command(&conn_b, cmd).unwrap();
-    let replayed = ledger_transaction::get_transaction_internal(&conn_b, &created.id).unwrap();
-    assert_eq!(replayed.purchases.len(), 3);
-    assert_eq!(replayed.purchases[0].name, "猫粮");
-    assert_eq!(replayed.purchases[2].name, "纸巾");
-    assert_eq!(replayed.purchases[1].unit_price_cents, None);
 }

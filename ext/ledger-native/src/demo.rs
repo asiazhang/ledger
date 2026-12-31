@@ -61,7 +61,6 @@ mod tests {
     use super::*;
     use ledger_app_core::ledger_infra::db::book_registry;
     use ledger_app_core::ledger_infra::db::schema_version;
-    use ledger_app_core::rusqlite::Connection;
 
     #[test]
     fn embedded_snapshot_has_current_schema_and_core_data() {
@@ -70,12 +69,22 @@ mod tests {
             ledger_app_core::ledger_infra::db::new_uuid()
         ));
         install_demo_snapshot(&dir).unwrap();
-        let conn = Connection::open(dir.join(DB_FILE_NAME)).unwrap();
+        let conn = ledger_app_core::ledger_infra::db::open_connection_in(&dir).unwrap();
+        let ro = ledger_app_core::ledger_infra::db::open_connection_readonly_in(&dir).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), MIGRATION_COUNT as i64);
+        assert_eq!(schema_version(&ro).unwrap(), MIGRATION_COUNT as i64);
+        assert!(!dir.join("sync.db").exists());
         let count: i64 = conn
             .query_row("SELECT COUNT(*) FROM transactions", [], |r| r.get(0))
             .unwrap();
         assert!(count > 0);
+        let enabled: i64 = conn
+            .query_row("SELECT enabled FROM sync_state WHERE id = 1", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(enabled, 0);
+        drop(ro);
         drop(conn);
         std::fs::remove_dir_all(dir).unwrap();
     }

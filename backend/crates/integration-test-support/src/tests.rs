@@ -281,7 +281,10 @@ fn op_write_failure_probe_blocks_and_unblocks() {
     let conn = open();
     super::block_op_writes(&conn);
     let err = conn
-        .execute("INSERT INTO sync.sync_ops DEFAULT VALUES", [])
+        .execute(
+            "INSERT INTO main.sync_dirty (entity_type, entity_id, op, change_seq) VALUES ('accounts', 'a1', 'upsert', 1)",
+            [],
+        )
         .unwrap_err();
     assert!(
         err.to_string().contains("测试注入：op 写失败"),
@@ -289,11 +292,11 @@ fn op_write_failure_probe_blocks_and_unblocks() {
     );
 
     super::unblock_op_writes(&conn);
-    let err = conn
-        .execute("INSERT INTO sync.sync_ops DEFAULT VALUES", [])
-        .unwrap_err();
-    assert!(
-        !err.to_string().contains("测试注入：op 写失败"),
-        "解除后同语句不应再命中注入（应为约束错误）：{err}"
-    );
+    let inserted = conn
+        .execute(
+            "INSERT INTO main.sync_dirty (entity_type, entity_id, op, change_seq) VALUES ('accounts', 'a1', 'upsert', 1)",
+            [],
+        )
+        .unwrap();
+    assert_eq!(inserted, 1, "解除后同语句应正常写入 sync_dirty");
 }

@@ -19,6 +19,7 @@ pub mod model;
 pub mod ops;
 pub mod parked;
 pub mod registry;
+pub mod row_sync;
 pub mod transport;
 pub mod trigger;
 

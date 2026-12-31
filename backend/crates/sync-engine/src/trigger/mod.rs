@@ -12,9 +12,7 @@ pub use channel::{
 #[cfg(test)]
 pub(crate) use scheduler::sync_now_round_with_latch;
 #[cfg(test)]
-pub(crate) use scheduler::{
-    PendingWriteLatch, drain_write_signals, flush_pending_write_round_with, notify_write_signal,
-};
+pub(crate) use scheduler::{PendingWriteLatch, drain_write_signals, notify_write_signal};
 pub use scheduler::{
     SyncTriggerContext, TriggerTimings, book_unavailable_error, flush_pending_write_round_with_ctx,
     install_after_write_hook, not_configured_error, record_sync_failure, record_sync_success,

@@ -34,6 +34,14 @@ pub fn cleanup(path: &Path) {
     }
 }
 
+pub fn remove_sqlite_sidecars(db_path: &Path) {
+    for suffix in ["-wal", "-shm"] {
+        let mut s = db_path.as_os_str().to_os_string();
+        s.push(suffix);
+        cleanup(Path::new(&s));
+    }
+}
+
 pub fn atomic_write(path: &Path, contents: &[u8]) -> Result<()> {
     let tmp = temp_sibling(path, "atomic");
     let result = (|| -> Result<()> {

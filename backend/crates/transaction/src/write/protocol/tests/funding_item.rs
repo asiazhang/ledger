@@ -1,6 +1,4 @@
-use ledger_sync_engine::{DomainCommand, read_ops};
 use ledger_test_support as test_support;
-use ledger_transaction::TransactionCommand;
 use ledger_transaction::TransactionFundingInput;
 use ledger_transaction::TransactionInput;
 use ledger_transaction::amount::TransactionKind;
@@ -41,27 +39,27 @@ fn seed(conn: &rusqlite::Connection) {
 }
 
 #[test]
-fn create_op_payload_carries_funding_breakdown() {
+fn create_marks_parent_transaction_dirty_with_funding_breakdown() {
     let conn = crate::tests::common::open_wired();
+    conn.execute("UPDATE sync_state SET enabled = 1 WHERE id = 1", [])
+        .unwrap();
     seed(&conn);
+    conn.execute("DELETE FROM sync_dirty", []).unwrap();
     let created =
         ledger_transaction::create_transaction_internal(&conn, combined_payment_input()).unwrap();
 
-    let ops = read_ops(&conn).unwrap();
-    assert_eq!(ops.len(), 1);
-    let DomainCommand::Transaction(TransactionCommand::Create { id, row, .. }) = &ops[0].command
-    else {
-        panic!("应为 create 命令");
-    };
-    assert_eq!(id, &created.id);
-    assert_eq!(row.account_id, None, "分解行主列随载荷为 None");
-    assert_eq!(
-        row.funding.len(),
-        2,
-        "出资分解随 op 搬运（Replay 形态同语义）"
-    );
-    assert_eq!(row.funding[0].account_id, "acc-wallet");
-    assert_eq!(row.funding[1].amount_cents, 25307);
+    let dirty: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sync_dirty WHERE entity_type = 'transactions' AND entity_id = ?1",
+            rusqlite::params![created.id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(dirty, 1);
+    let detail = ledger_transaction::get_transaction_internal(&conn, &created.id).unwrap();
+    assert_eq!(detail.fundings.len(), 2);
+    assert_eq!(detail.fundings[0].account_id, "acc-wallet");
+    assert_eq!(detail.fundings[1].amount_cents, 25307);
 }
 
 #[test]
@@ -114,75 +112,4 @@ fn delete_funding_row_restores_all_funded_accounts() {
         )
         .unwrap();
     assert_eq!(count, 2, "子行不随软删删除（失效由主行口径承载）");
-}
-
-#[test]
-fn replay_rejects_dead_funding_item_account() {
-    let conn = crate::tests::common::open_wired();
-    seed(&conn);
-    let created =
-        ledger_transaction::create_transaction_internal(&conn, combined_payment_input()).unwrap();
-    let ops = read_ops(&conn).unwrap();
-    let DomainCommand::Transaction(TransactionCommand::Create { id, row, .. }) = &ops[0].command
-    else {
-        panic!("应为 create 命令");
-    };
-
-    conn.execute(
-        "UPDATE accounts SET is_deleted=1 WHERE id='acc-balance'",
-        [],
-    )
-    .unwrap();
-    conn.execute("DELETE FROM transaction_fundings", [])
-        .unwrap();
-    conn.execute(
-        "UPDATE transactions SET account_id='acc-wallet', version=version+1 WHERE id=?1",
-        rusqlite::params![created.id],
-    )
-    .unwrap();
-    let err = ledger_transaction::replay_command(
-        &conn,
-        &TransactionCommand::Create {
-            id: id.clone(),
-            row: row.clone(),
-            investment: None,
-            convert: None,
-            split: None,
-        },
-    )
-    .unwrap_err();
-    assert_eq!(err.code(), Some("account.not-found"), "出资端缺行码化拒绝");
-}
-
-#[test]
-fn replay_rejects_funding_item_currency_mismatch() {
-    let conn = crate::tests::common::open_wired();
-    seed(&conn);
-    test_support::seed_account(&conn, "acc-usd", "美元户", "cash", "USD", 0);
-    let _created =
-        ledger_transaction::create_transaction_internal(&conn, combined_payment_input()).unwrap();
-    let ops = read_ops(&conn).unwrap();
-    let DomainCommand::Transaction(TransactionCommand::Create { id, mut row, .. }) =
-        ops[0].command.clone()
-    else {
-        panic!("应为 create 命令");
-    };
-
-    row.funding[0].account_id = "acc-usd".into();
-    let err = ledger_transaction::replay_command(
-        &conn,
-        &TransactionCommand::Create {
-            id,
-            row,
-            investment: None,
-            convert: None,
-            split: None,
-        },
-    )
-    .unwrap_err();
-    assert_eq!(
-        err.code(),
-        Some("funding.currency-mismatch"),
-        "出资子行币种复验码化拒绝"
-    );
 }

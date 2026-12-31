@@ -415,7 +415,7 @@ fn stub_channels_with_days(days: Vec<EcbDayRates>) -> FxSyncChannels {
 }
 
 fn op_count(conn: &Connection) -> i64 {
-    conn.query_row("SELECT count(*) FROM sync_ops", [], |r| r.get(0))
+    conn.query_row("SELECT count(*) FROM sync_dirty", [], |r| r.get(0))
         .unwrap()
 }
 
