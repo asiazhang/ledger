@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Button, Progress } from "nsh/base";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../../money";
 import { AppPopover } from "../../components/AppPopover";
@@ -174,11 +174,12 @@ export function ProgressBar(props: { percentage: number; danger?: boolean; testI
   const clamped = () => (amountPrivacyEnabled() ? 0 : Math.max(0, Math.min(100, props.percentage)));
 
   return (
-    <View testID={props.testID} class="flex-1 h-2 rounded-full bg-secondary overflow-hidden">
-      <View
-        class={`h-full rounded-full ${props.danger ? "bg-destructive" : "bg-primary"}`}
-        style={{ width: `${clamped()}%` }}
-      />
-    </View>
+    <Progress
+      testID={props.testID}
+      value={clamped()}
+      class="flex-1"
+      trackClass="h-2 rounded-full bg-secondary overflow-hidden"
+      indicatorClass={`h-full rounded-full ${props.danger ? "bg-destructive" : "bg-primary"}`}
+    />
   );
 }

@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Button, Collapsible } from "nsh/base";
 import { activeBook } from "../../state/bookStore";
 import { t } from "nsh/i18n";
 import { respondCliPermission, respondWriteApproval } from "./agentStore";
@@ -83,31 +83,36 @@ export function WriteApprovalCard(props: {
 
       <Text class="text-[13px] font-medium text-foreground">{req().summary}</Text>
 
-      <View class="flex-row flex-wrap items-center gap-3">
-        <Text class="text-[11px] text-muted-foreground">
-          {t("ai.approval.targetBook")}: {bookLabel()}
-        </Text>
-        <If when={keyFieldsText().length > 0}>
-          <Button
-            testID={`approval-toggle-fields-${req().approvalId}`}
-            class="h-6 px-2 rounded-[5px] border border-border bg-card items-center justify-center"
-            onPress={() => expanded.set(!expanded())}
+      <Collapsible
+        open={expanded() && keyFieldsText().length > 0}
+        reveal
+        content={
+          <View
+            testID={`approval-fields-${req().approvalId}`}
+            class="mt-2 rounded-[6px] border border-border bg-background/70 p-2"
           >
-            <Text class="text-[11px] text-muted-foreground">
-              {t("ai.approval.keyFields")} {expanded() ? "▲" : "▼"}
-            </Text>
-          </Button>
-        </If>
-      </View>
-
-      <If when={expanded() && keyFieldsText().length > 0}>
-        <View
-          testID={`approval-fields-${req().approvalId}`}
-          class="rounded-[6px] border border-border bg-background/70 p-2"
-        >
-          <Text class="text-[11px] text-foreground">{keyFieldsText()}</Text>
+            <Text class="text-[11px] text-foreground">{keyFieldsText()}</Text>
+          </View>
+        }
+      >
+        <View class="flex-row flex-wrap items-center gap-3">
+          <Text class="text-[11px] text-muted-foreground">
+            {t("ai.approval.targetBook")}: {bookLabel()}
+          </Text>
+          <If when={keyFieldsText().length > 0}>
+            <Button
+              testID={`approval-toggle-fields-${req().approvalId}`}
+              accessibilityState={{ expanded: expanded() }}
+              class="h-6 px-2 rounded-[5px] border border-border bg-card items-center justify-center"
+              onPress={() => expanded.set(!expanded())}
+            >
+              <Text class="text-[11px] text-muted-foreground">
+                {t("ai.approval.keyFields")} {expanded() ? "▲" : "▼"}
+              </Text>
+            </Button>
+          </If>
         </View>
-      </If>
+      </Collapsible>
 
       <If when={canDecide()}>
         <View class="flex-row flex-wrap items-center gap-2 pt-1">
@@ -185,19 +190,25 @@ export function PermissionRequestCard(props: { sessionId: string; item: () => Pe
       <Text class="text-[12px] text-foreground">{props.item().summary}</Text>
 
       <If when={props.item().detailsText.length > 0}>
-        <Button
-          class="h-6 self-start px-2 rounded-[5px] border border-border bg-card items-center justify-center"
-          onPress={() => expanded.set(!expanded())}
+        <Collapsible
+          open={expanded()}
+          reveal
+          content={
+            <View class="mt-2 rounded-[6px] border border-border bg-background/70 p-2">
+              <Text class="text-[11px] text-foreground">{props.item().detailsText}</Text>
+            </View>
+          }
         >
-          <Text class="text-[11px] text-muted-foreground">
-            {expanded() ? t("ai.workbench.collapse") : t("ai.workbench.expand")}
-          </Text>
-        </Button>
-        <If when={expanded()}>
-          <View class="rounded-[6px] border border-border bg-background/70 p-2">
-            <Text class="text-[11px] text-foreground">{props.item().detailsText}</Text>
-          </View>
-        </If>
+          <Button
+            accessibilityState={{ expanded: expanded() }}
+            class="h-6 self-start px-2 rounded-[5px] border border-border bg-card items-center justify-center"
+            onPress={() => expanded.set(!expanded())}
+          >
+            <Text class="text-[11px] text-muted-foreground">
+              {expanded() ? t("ai.workbench.collapse") : t("ai.workbench.expand")}
+            </Text>
+          </Button>
+        </Collapsible>
       </If>
 
       <If when={props.item().status === "pending"}>

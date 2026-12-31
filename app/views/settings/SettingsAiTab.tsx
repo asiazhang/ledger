@@ -1,5 +1,5 @@
 import { effect, Scroll, signal, Text, View } from "nsh";
-import { Button, Input, Tab, Tabs } from "nsh/base";
+import { Button, Checkbox, Input, Tab, Tabs } from "nsh/base";
 import { FileDialog, isAvailable as isDesktopAvailable } from "nsh/desktop";
 import type { AgentProvider, ProviderStatus } from "../../types";
 import { t } from "nsh/i18n";
@@ -382,22 +382,20 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
                           : "border-border/70 bg-background/40"
                       }`}
                     >
-                      <Button
+                      <Checkbox
                         testID={`settings-ai-model-toggle-${props.provider()}-${item().id}`}
+                        checked={checked()}
                         class="flex-1 min-w-0 flex-row items-center justify-start gap-2.5"
-                        onPress={() => {
-                          void handleToggleModel(item().id);
-                        }}
-                      >
-                        <View
-                          class={`w-4 h-4 rounded-[4px] border items-center justify-center shrink-0 ${
-                            checked() ? "bg-primary border-primary" : "bg-background border-input"
-                          }`}
-                        >
+                        indicatorClass="w-4 h-4 rounded-[4px] border border-input bg-background checked:border-primary checked:bg-primary items-center justify-center shrink-0"
+                        indicator={
                           <If when={checked()}>
                             <Text class="text-[10px] font-bold text-primary-foreground">✓</Text>
                           </If>
-                        </View>
+                        }
+                        onChange={() => {
+                          void handleToggleModel(item().id);
+                        }}
+                      >
                         <View class="flex-1 min-w-0 items-start">
                           <Text class="text-[12px] font-medium text-foreground truncate">
                             {item().label || item().id}
@@ -408,7 +406,7 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
                             </Text>
                           </If>
                         </View>
-                      </Button>
+                      </Checkbox>
                     </View>
                   );
                 }}

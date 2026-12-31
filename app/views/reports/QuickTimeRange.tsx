@@ -1,5 +1,5 @@
 import { cleanup, effect, signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { Button, Toggle, ToggleGroup } from "nsh/base";
 import { LedgerReports } from "../../api";
 import { t } from "nsh/i18n";
 import type { ReportDateRange } from "../../types";
@@ -124,18 +124,22 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
   return (
     <View testID={prefix()} class="flex-row flex-wrap items-center justify-between gap-2">
       <View class="flex-row flex-wrap items-center gap-1.5 min-w-0 max-w-full">
-        <View class="flex-row flex-wrap items-center rounded-[8px] border border-border bg-card p-0.5 gap-0.5 max-w-full">
+        <ToggleGroup
+          axis="horizontal"
+          class="flex-row flex-wrap items-center rounded-[8px] border border-border bg-card p-0.5 gap-0.5 max-w-full"
+        >
           <Each of={presets()} key={(p) => p}>
             {(preset) => {
               const selected = () => activePreset() === preset();
               const hint = () => presetShortcut(preset());
               return (
-                <Button
+                <Toggle
                   testID={`${prefix()}-preset-${preset()}`}
+                  pressed={selected()}
                   class={`h-7 px-2.5 rounded-[6px] flex-row items-center justify-center gap-1 ${
                     selected() ? "bg-primary/15 border border-primary/40" : "hover:bg-accent"
                   }`}
-                  onPress={() => {
+                  onChange={() => {
                     props.onChange(presetRange(preset(), new Date()));
                   }}
                 >
@@ -155,11 +159,11 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
                       {hint() ?? ""}
                     </Text>
                   </If>
-                </Button>
+                </Toggle>
               );
             }}
           </Each>
-        </View>
+        </ToggleGroup>
 
         <If when={currentPeriod() !== null}>
           <View class="flex-row items-center gap-1">
