@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Button, Checkbox, Input, Tooltip } from "nsh/base";
+import { Button, Checkbox, Input, Progress, Tooltip } from "nsh/base";
 import { LedgerEncryption } from "../../api";
 import { errorMessage } from "../../errors";
 import type { EncryptionStatus } from "../../types";
@@ -51,12 +51,13 @@ function StrengthMeter(props: { testID: string; value: () => string }) {
     <If when={assessment() !== null}>
       <View testID={props.testID} class="gap-1">
         <View class="flex-row items-center gap-2">
-          <View class="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
-            <View
-              class={`h-1.5 rounded-full ${STRENGTH_COLOR[assessment()!.tier].bar}`}
-              style={{ width: `${assessment()!.percent}%` }}
-            />
-          </View>
+          <Progress
+            value={assessment()!.percent}
+            accessibilityLabel={t(STRENGTH_COLOR[assessment()!.tier].key as TranslationKey)}
+            class="flex-1"
+            trackClass="h-1.5 rounded-full bg-muted overflow-hidden"
+            indicatorClass={`h-1.5 rounded-full ${STRENGTH_COLOR[assessment()!.tier].bar}`}
+          />
           <Text class={`text-[11px] font-medium ${STRENGTH_COLOR[assessment()!.tier].text}`}>
             {t(STRENGTH_COLOR[assessment()!.tier].key as TranslationKey)}
           </Text>

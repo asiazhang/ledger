@@ -1,5 +1,5 @@
 import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
-import { Button, type DataTableColumn } from "nsh/base";
+import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerBudget, LedgerReports } from "../../api";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
@@ -376,12 +376,13 @@ export function BudgetView() {
           const barPct = amountPrivacyEnabled() ? 0 : budgetProgressPercent(row);
           return (
             <View class="flex-1 flex-row items-center gap-2">
-              <View class="flex-1 h-2 rounded-full bg-secondary overflow-hidden">
-                <View
-                  class={`h-full rounded-full ${row.over_budget ? "bg-destructive" : "bg-success"}`}
-                  style={{ width: `${barPct}%` }}
-                />
-              </View>
+              <Progress
+                value={barPct}
+                accessibilityLabel={t("budget.list.colProgress")}
+                class="flex-1"
+                trackClass="h-2 rounded-full bg-secondary overflow-hidden"
+                indicatorClass={`h-full rounded-full ${row.over_budget ? "bg-destructive" : "bg-success"}`}
+              />
               <Text
                 testID={`budget-progress-percent-${row.budget.id}`}
                 class={`text-[11px] tabular-nums w-[38px] text-right ${
@@ -666,16 +667,15 @@ export function BudgetView() {
                 </Text>
               </View>
             </View>
-            <View class="h-2.5 w-full rounded-full bg-secondary overflow-hidden">
-              <View
-                class={`h-full rounded-full ${
-                  summary()!.over_budget ? "bg-destructive" : "bg-primary"
-                }`}
-                style={{
-                  width: `${amountPrivacyEnabled() ? 0 : summaryPercentage()}%`,
-                }}
-              />
-            </View>
+            <Progress
+              value={amountPrivacyEnabled() ? 0 : summaryPercentage()}
+              accessibilityLabel={t("budget.list.colProgress")}
+              class="w-full"
+              trackClass="h-2.5 w-full rounded-full bg-secondary overflow-hidden"
+              indicatorClass={`h-full rounded-full ${
+                summary()!.over_budget ? "bg-destructive" : "bg-primary"
+              }`}
+            />
             <Text testID="budget-summary-remaining" class="text-[12px] text-muted-foreground">
               {summary()!.over_budget
                 ? t("budget.summary.overBy", {
