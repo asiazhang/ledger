@@ -92,9 +92,13 @@ impl LedgerScheduled {
     }
 
     #[doc = "查询订阅支出总览。"]
-    pub async fn subscription_spend_overview() -> Result<JsonValue, JsError> {
-        gated_read("subscription_spend_overview", |conn| {
-            scheduled_domain::query_subscription_spend(conn, Local::now().date_naive())
+    pub async fn subscription_spend_overview(year: Option<i32>) -> Result<JsonValue, JsError> {
+        gated_read("subscription_spend_overview", move |conn| {
+            scheduled_domain::query_subscription_spend_for_year(
+                conn,
+                Local::now().date_naive(),
+                year,
+            )
         })
         .await
     }

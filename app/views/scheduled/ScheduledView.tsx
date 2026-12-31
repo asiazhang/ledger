@@ -1,6 +1,6 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button, Progress, type DataTableColumn } from "nsh/base";
-import { LedgerScheduled } from "../../api";
+import { LedgerReports, LedgerScheduled } from "../../api";
 import {
   ActionIcon,
   AppDialog,
@@ -9,7 +9,12 @@ import {
   UnifiedPeriodPicker,
 } from "../../components";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
-import { currentPeriodValue, periodToDateRange, type PeriodUnit } from "../../state/coreDomain";
+import {
+  currentPeriodValue,
+  periodToDateRange,
+  todayIsoDate,
+  type PeriodUnit,
+} from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import {
   accountById,
@@ -18,8 +23,13 @@ import {
   onLedgerEvent,
 } from "../../state/referenceStore";
 import { isMobileTier } from "../../state/responsive";
-import { toastSuccess } from "../../state/toast";
-import type { ScheduledKind, ScheduledTransactionWithExt } from "../../types";
+import type {
+  ReportDateRange,
+  ScheduledKind,
+  ScheduledTransactionWithExt,
+  SubscriptionSpendOverview,
+  SubscriptionSpendRow,
+} from "../../types";
 import { t } from "nsh/i18n";
 import { AutoExecStatusIcon } from "./AutoExecStatusIcon";
 import { PlanDetailModal } from "./PlanDetailModal";
@@ -27,12 +37,19 @@ import {
   KIND_TO_TAB,
   canTogglePauseResume,
   computeDueRelative,
+  cycleBadgeClass,
+  cycleBadgeTextClass,
   formatNextCharge,
+  isZeroExecutionActive,
+  planNameTextClass,
   recurrenceLabel,
+  resolveEarliestSubscriptionYear,
   statusBadgeClass,
+  statusBadgeTextClass,
   statusLabel,
 } from "./scheduledHelpers";
 import { ScheduledPlanModal } from "./ScheduledPlanModal";
+import { SubscriptionGuideModal } from "./SubscriptionGuideModal";
 import { SubscriptionSpendPanel } from "./SubscriptionSpendPanel";
 
 interface PlanTableRow {
@@ -41,6 +58,7 @@ interface PlanTableRow {
   account: string;
   to_account: string;
   amount: string;
+  this_year_spent: string;
   total_amount: string;
   total_interest: string;
   progress: string;
@@ -51,15 +69,38 @@ interface PlanTableRow {
 }
 
 export function ScheduledView(props: { kind: ScheduledKind }) {
+  const currentYear = Number(todayIsoDate().slice(0, 4));
+  const selectedYear = signal(currentYear);
+  const reportDateRange = signal<ReportDateRange | null>(null);
   const plans = signal<ScheduledTransactionWithExt[]>([]);
+  const spendOverview = signal<SubscriptionSpendOverview | null>(null);
   const loading = signal(false);
   const loadError = signal<string | null>(null);
   const refreshTick = signal(0);
+
+  const isPastYear = () => selectedYear() < currentYear;
+  const earliestYear = () =>
+    resolveEarliestSubscriptionYear(
+      [
+        reportDateRange()?.min_date,
+        ...plans()
+          .filter((p) => p.core.kind === "subscription")
+          .map((p) => p.core.start_date),
+      ],
+      currentYear,
+    );
+  const canStepPrevYear = () => selectedYear() > earliestYear();
+  const canStepNextYear = () => selectedYear() < currentYear;
+  const selectYear = (year: number) => {
+    const clamped = Math.min(currentYear, Math.max(earliestYear(), year));
+    if (clamped !== selectedYear()) selectedYear.set(clamped);
+  };
 
   const modalOpen = signal(false);
   const editingPlan = signal<ScheduledTransactionWithExt | null>(null);
   const detailPlanId = signal<string | null>(null);
   const actionPlan = signal<ScheduledTransactionWithExt | null>(null);
+  const subGuideOpen = signal(false);
   const installmentUnit = signal<PeriodUnit>("month");
   const installmentPeriod = signal<string | null>(null);
 
@@ -85,7 +126,19 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     }
   };
 
+  const loadDateRange = async () => {
+    try {
+      const range = (await LedgerReports.reportDateRange()) as ReportDateRange;
+      if (mounted) reportDateRange.set(range);
+    } catch {
+      if (mounted) reportDateRange.set(null);
+    }
+  };
+
   void loadPlans();
+  if (activeKind() === "subscription") {
+    void loadDateRange();
+  }
 
   const off = onLedgerEvent((ev) => {
     if (ev.event === "ledger:changed" || ev.event === "ledger:scheduled-catch-up") {
@@ -97,6 +150,18 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     off();
   });
 
+  const guideLabel = () => {
+    const tab = activeTab();
+    if (tab === "installments") return t("scheduled.installmentGuide.button");
+    if (tab === "transfers") return t("scheduled.transferGuide.button");
+    return t("scheduled.guide.button");
+  };
+  const guideBtnTestId = () => {
+    const tab = activeTab();
+    if (tab === "installments") return "installment-guide-btn";
+    if (tab === "transfers") return "transfer-guide-btn";
+    return "subscription-guide-btn";
+  };
   const createLabel = () => {
     const tab = activeTab();
     if (tab === "installments") return t("scheduled.create.installmentTitle");
@@ -127,9 +192,16 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     });
   };
 
+  const spendRowByPlanId = (planId: string): SubscriptionSpendRow | undefined =>
+    spendOverview()?.rows.find((row) => row.plan_id === planId);
+
   const tableRows = (): PlanTableRow[] =>
     filteredPlans().map((p) => {
       const cur = currencyByCode(p.core.currency_code);
+      const nativeCur = spendOverview()?.native_currency
+        ? currencyByCode(spendOverview()!.native_currency)
+        : cur;
+      const spendRow = spendRowByPlanId(p.core.id);
       const merchant = p.merchant_id ? merchantById(p.merchant_id)?.name : null;
       const label = p.core.note ?? merchant ?? accountById(p.core.account_id)?.name ?? p.core.id;
       const fromAcc = accountById(p.core.account_id)?.name ?? p.core.account_id;
@@ -148,6 +220,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         account: fromAcc,
         to_account: toAcc ?? "—",
         amount: formatAmount(p.core.amount_cents, cur),
+        this_year_spent: spendRow ? formatAmount(spendRow.this_year_native_cents, nativeCur) : "—",
         total_amount: p.total_amount_cents !== null ? formatAmount(p.total_amount_cents, cur) : "—",
         total_interest: interestCents > 0 ? formatAmount(interestCents, cur) : "—",
         progress: installmentProgressText(p),
@@ -214,7 +287,6 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         id: row.core.id,
         new_status: next,
       });
-      toastSuccess(t("scheduled.msg.statusUpdated"));
       await loadPlans();
     } catch (err) {
       reportAppError(err);
@@ -254,19 +326,37 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     const statusCol: DataTableColumn = {
       key: "status",
       title: t("scheduled.column.status"),
-      width: 140,
+      width: tab === "subscriptions" ? 162 : 145,
       renderCell: (cell) => {
         const raw = filteredPlans()[cell.row];
         if (!raw) return <View />;
+        const spendRow = tab === "subscriptions" ? spendRowByPlanId(raw.core.id) : undefined;
+        const zeroExec =
+          !isPastYear() &&
+          spendRow !== undefined &&
+          isZeroExecutionActive(spendRow.status, spendRow.this_year_native_cents);
         return (
-          <View class="flex-1 flex-row items-center gap-1">
-            <View class={`rounded-[5px] px-1.5 py-0.5 ${statusBadgeClass(raw.core.status)}`}>
-              <Text class="text-[11px]">{statusLabel(raw.core.status)}</Text>
+          <View class="flex-1 flex-row items-center gap-1.5 min-w-0">
+            <View
+              class={`rounded-[5px] px-1.5 py-0.5 shrink-0 ${statusBadgeClass(raw.core.status)}`}
+            >
+              <Text
+                class={`text-[11px] whitespace-nowrap ${statusBadgeTextClass(raw.core.status)}`}
+              >
+                {statusLabel(raw.core.status)}
+              </Text>
             </View>
             <If when={raw.failed_occurrences > 0}>
-              <View class="rounded-[5px] bg-destructive/15 px-1.5 py-0.5">
-                <Text class="text-[11px] text-destructive">
+              <View class="rounded-[5px] bg-destructive/15 px-1.5 py-0.5 shrink-0">
+                <Text class="text-[11px] text-destructive whitespace-nowrap">
                   {t("scheduled.failedCount", { count: raw.failed_occurrences })}
+                </Text>
+              </View>
+            </If>
+            <If when={zeroExec}>
+              <View class="rounded-[5px] bg-muted px-1.5 py-0.5 shrink-0">
+                <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                  {t("scheduled.spend.noExecutionThisYear")}
                 </Text>
               </View>
             </If>
@@ -277,36 +367,38 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     const actionsCol: DataTableColumn = {
       key: "actions",
       title: t("scheduled.column.actions"),
-      width: 180,
+      width: 138,
       renderCell: (cell) => {
         const raw = filteredPlans()[cell.row];
         if (!raw) return <View />;
         return (
-          <View class="flex-1 flex-row items-center gap-1">
+          <View class="flex-1 flex-row items-center gap-0.5">
             <Button
               testID={`scheduled-detail-btn-${raw.core.id}`}
-              class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent items-center justify-center"
+              class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
               onPress={() => detailPlanId.set(raw.core.id)}
             >
-              <Text class="text-[11px] text-foreground">{t("scheduled.action.detail")}</Text>
+              <Text class="text-[12px] font-medium text-primary">
+                {t("scheduled.action.detail")}
+              </Text>
             </Button>
             <Button
-              class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent items-center justify-center"
+              class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
               onPress={() => {
                 editingPlan.set(raw);
                 modalOpen.set(true);
               }}
             >
-              <Text class="text-[11px] text-foreground">{t("scheduled.action.edit")}</Text>
+              <Text class="text-[12px] text-foreground">{t("scheduled.action.edit")}</Text>
             </Button>
             <If when={canTogglePauseResume(raw.core.status)}>
               <Button
-                class="h-6 px-2 rounded-[5px] border border-border bg-card hover:bg-accent items-center justify-center"
+                class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
                 onPress={() => {
                   void toggleStatus(raw);
                 }}
               >
-                <Text class="text-[11px] text-foreground">
+                <Text class="text-[12px] text-muted-foreground">
                   {raw.core.status === "active"
                     ? t("scheduled.action.pause")
                     : t("scheduled.action.resume")}
@@ -366,14 +458,72 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     }
 
     return [
-      { key: "label", title: t("scheduled.column.subscription"), width: 180 },
-      { key: "account", title: t("scheduled.column.account"), width: 145 },
-      { key: "amount", title: t("scheduled.column.amount"), width: 110, align: "end" },
-      { key: "cycle", title: t("scheduled.column.recurrence"), width: 95 },
+      {
+        key: "label",
+        title: t("scheduled.column.subscription"),
+        width: 150,
+        grow: 1,
+        renderCell: (cell) => {
+          const raw = filteredPlans()[cell.row];
+          if (!raw) return <View />;
+          return (
+            <View class="flex-1 justify-center min-w-0">
+              <Text
+                class={`text-[12px] font-medium truncate ${planNameTextClass(raw.core.status)}`}
+              >
+                {planLabel(raw)}
+              </Text>
+            </View>
+          );
+        },
+      },
+      { key: "account", title: t("scheduled.column.account"), width: 112 },
+      {
+        key: "amount",
+        title: t("scheduled.column.amount"),
+        width: 126,
+        align: "end",
+        renderCell: (cell) => {
+          const raw = filteredPlans()[cell.row];
+          if (!raw) return <View />;
+          const cur = currencyByCode(raw.core.currency_code);
+          const cycleText = recurrenceLabel(raw.core.recurrence_type, raw.core.recurrence_interval);
+          return (
+            <View class="flex-1 flex-row items-center justify-end gap-1.5 min-w-0">
+              <Text class="text-[12px] font-medium tabular-nums text-foreground">
+                {formatAmount(raw.core.amount_cents, cur)}
+              </Text>
+              <View
+                class={`rounded-[4px] px-1.5 py-0.5 shrink-0 min-w-[34px] items-center justify-center ${cycleBadgeClass(
+                  raw.core.recurrence_type,
+                  raw.core.recurrence_interval,
+                )}`}
+              >
+                <Text
+                  class={`text-[10px] font-medium whitespace-nowrap ${cycleBadgeTextClass(
+                    raw.core.recurrence_type,
+                    raw.core.recurrence_interval,
+                  )}`}
+                >
+                  {cycleText}
+                </Text>
+              </View>
+            </View>
+          );
+        },
+      },
+      {
+        key: "this_year_spent",
+        title: isPastYear()
+          ? t("scheduled.spend.yearPaidColumn", { year: String(selectedYear()) })
+          : t("scheduled.spend.thisYearShort"),
+        width: 82,
+        align: "end",
+      },
       {
         key: "next_charge",
         title: t("scheduled.column.nextCharge"),
-        width: 170,
+        width: 152,
         renderCell: renderNextDateCell,
       },
       statusCol,
@@ -508,14 +658,18 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                 >
                   <View class="flex-row items-center justify-between gap-2 min-w-0">
                     <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
-                      <Text class="text-[13px] font-medium text-foreground truncate">
+                      <Text
+                        class={`text-[13px] font-medium truncate ${planNameTextClass(p().core.status)}`}
+                      >
                         {planLabel(p())}
                       </Text>
                       <If when={p().core.status !== "active"}>
                         <View
                           class={`rounded-[4px] px-1.5 py-0.5 shrink-0 ${statusBadgeClass(p().core.status)}`}
                         >
-                          <Text class="text-[10px]">{statusLabel(p().core.status)}</Text>
+                          <Text class={`text-[10px] ${statusBadgeTextClass(p().core.status)}`}>
+                            {statusLabel(p().core.status)}
+                          </Text>
                         </View>
                       </If>
                       <If when={p().failed_occurrences > 0}>
@@ -524,11 +678,34 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                         </Text>
                       </If>
                     </View>
-                    <View class="flex-row items-baseline gap-1 shrink-0">
+                    <View class="flex-row items-center gap-1.5 shrink-0">
                       <Text class="text-[13px] font-semibold tabular-nums text-foreground">
                         {formatAmount(p().core.amount_cents, cur())}
                       </Text>
-                      <Text class="text-[10px] text-muted-foreground">{planCycleText(p())}</Text>
+                      <If
+                        when={p().core.kind === "subscription"}
+                        else={
+                          <Text class="text-[10px] text-muted-foreground">
+                            {planCycleText(p())}
+                          </Text>
+                        }
+                      >
+                        <View
+                          class={`rounded-[4px] px-1.5 py-0.5 shrink-0 items-center justify-center ${cycleBadgeClass(
+                            p().core.recurrence_type,
+                            p().core.recurrence_interval,
+                          )}`}
+                        >
+                          <Text
+                            class={`text-[10px] font-medium whitespace-nowrap ${cycleBadgeTextClass(
+                              p().core.recurrence_type,
+                              p().core.recurrence_interval,
+                            )}`}
+                          >
+                            {planCycleText(p())}
+                          </Text>
+                        </View>
+                      </If>
                     </View>
                   </View>
                   <View class="flex-row items-center justify-between gap-2 min-w-0">
@@ -597,6 +774,55 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     </View>
   );
 
+  const renderYearStepper = () => (
+    <View testID="scheduled-year-bar" class="flex-row items-center gap-1.5">
+      <Button
+        testID="scheduled-year-prev"
+        disabled={!canStepPrevYear()}
+        class="h-8 w-8 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent disabled:opacity-40"
+        onPress={() => selectYear(selectedYear() - 1)}
+      >
+        <Text class="text-[13px] text-foreground">‹</Text>
+      </Button>
+      <Text
+        testID="scheduled-year-label"
+        class="min-w-[68px] text-center text-[13px] font-semibold tabular-nums text-foreground"
+      >
+        {t("scheduled.review.yearLabel", { year: String(selectedYear()) })}
+      </Text>
+      <Button
+        testID="scheduled-year-next"
+        disabled={!canStepNextYear()}
+        class="h-8 w-8 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent disabled:opacity-40"
+        onPress={() => selectYear(selectedYear() + 1)}
+      >
+        <Text class="text-[13px] text-foreground">›</Text>
+      </Button>
+      <If when={isPastYear()}>
+        <Button
+          testID="scheduled-year-current"
+          class="h-8 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
+          onPress={() => selectYear(currentYear)}
+        >
+          <Text class="text-[12px] text-primary font-medium whitespace-nowrap">
+            {t("scheduled.review.backToCurrent")}
+          </Text>
+        </Button>
+      </If>
+    </View>
+  );
+
+  const renderPastYearBanner = () => (
+    <View
+      testID="scheduled-past-banner"
+      class="rounded-[10px] border border-info/35 bg-info/10 px-3.5 py-2"
+    >
+      <Text class="text-[12px] text-info">
+        {t("scheduled.review.pastBanner", { year: String(selectedYear()) })}
+      </Text>
+    </View>
+  );
+
   const modals = (
     <>
       <AppDialog
@@ -617,7 +843,9 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                 <View
                   class={`rounded-[5px] px-2 py-0.5 shrink-0 ${statusBadgeClass(actionPlan()!.core.status)}`}
                 >
-                  <Text class="text-[11px]">{statusLabel(actionPlan()!.core.status)}</Text>
+                  <Text class={`text-[11px] ${statusBadgeTextClass(actionPlan()!.core.status)}`}>
+                    {statusLabel(actionPlan()!.core.status)}
+                  </Text>
                 </View>
               </View>
               <Text class="text-[12px] text-muted-foreground tabular-nums">
@@ -741,6 +969,12 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           void loadPlans();
         }}
       />
+
+      <SubscriptionGuideModal
+        open={subGuideOpen}
+        kind={activeKind}
+        onClose={() => subGuideOpen.set(false)}
+      />
     </>
   );
 
@@ -750,11 +984,22 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       else={
         <View testID={`scheduled-view-${activeTab()}`} class="flex-1 min-h-0 gap-3">
           <View class="flex-row flex-wrap items-center justify-between gap-2">
-            <Text class="text-[16px] font-semibold text-foreground">
-              {t(`scheduled.tab.${activeTab()}`)}
-            </Text>
+            <View class="flex-row flex-wrap items-center gap-3">
+              <Text class="text-[16px] font-semibold text-foreground">
+                {t(`scheduled.tab.${activeTab()}`)}
+              </Text>
+              <If when={activeTab() === "subscriptions"}>{renderYearStepper()}</If>
+            </View>
             <View class="flex-row flex-wrap items-center gap-2">
               <AutoExecStatusIcon />
+              <Button
+                testID={guideBtnTestId()}
+                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+                onPress={() => subGuideOpen.set(true)}
+              >
+                <ActionIcon name="help" tone="muted" size={13} />
+                <Text class="text-[12px] text-foreground">{guideLabel()}</Text>
+              </Button>
               <Button
                 testID="scheduled-create-btn"
                 class="h-8 px-3 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
@@ -783,8 +1028,15 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             </View>
           </If>
 
+          <If when={activeTab() === "subscriptions" && isPastYear()}>{renderPastYearBanner()}</If>
+
           <If when={activeTab() === "subscriptions"}>
-            <SubscriptionSpendPanel refreshTick={refreshTick} />
+            <SubscriptionSpendPanel
+              refreshTick={refreshTick}
+              year={() => selectedYear()}
+              isPastYear={isPastYear}
+              onOverview={(res) => spendOverview.set(res)}
+            />
           </If>
 
           <If when={activeTab() === "installments"}>{renderInstallmentPeriodBar()}</If>
@@ -793,7 +1045,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             <ScrollableDataTable
               columns={columns()}
               data={tableRows()}
-              rowHeight={36}
+              rowHeight={40}
               headerHeight={32}
               stripe
               loading={loading()}
@@ -821,8 +1073,16 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       <Scroll class="flex-1 min-h-0">
         <View testID={`scheduled-view-${activeTab()}`} class="gap-3 pb-6">
           <View class="flex-row items-center justify-between gap-2 min-w-0">
-            <View class="flex-1 min-w-0">
-              <AutoExecStatusIcon showLabel />
+            <View class="flex-row items-center gap-2 shrink-0">
+              <AutoExecStatusIcon />
+              <Button
+                testID={guideBtnTestId()}
+                class="h-8 px-3 rounded-[8px] border border-border bg-card active:bg-accent flex-row items-center justify-center gap-1.5"
+                onPress={() => subGuideOpen.set(true)}
+              >
+                <ActionIcon name="help" tone="muted" size={13} />
+                <Text class="text-[12px] text-foreground whitespace-nowrap">{guideLabel()}</Text>
+              </Button>
             </View>
             <Button
               testID="scheduled-create-btn"
@@ -853,8 +1113,15 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             </View>
           </If>
 
+          <If when={activeTab() === "subscriptions"}>{renderYearStepper()}</If>
+          <If when={activeTab() === "subscriptions" && isPastYear()}>{renderPastYearBanner()}</If>
+
           <If when={activeTab() === "subscriptions"}>
-            <SubscriptionSpendPanel refreshTick={refreshTick} />
+            <SubscriptionSpendPanel
+              refreshTick={refreshTick}
+              year={() => selectedYear()}
+              isPastYear={isPastYear}
+            />
           </If>
 
           <If when={activeTab() === "installments"}>{renderInstallmentPeriodBar()}</If>

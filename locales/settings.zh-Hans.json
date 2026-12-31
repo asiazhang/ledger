@@ -510,7 +510,7 @@
       "card": "界面主题",
       "darkMode": "深色模式",
       "themes": {
-        "system": "跟随系统",
+        "system": "默认",
         "light": "浅色",
         "dark": "深色",
         "zinc": "Zinc",

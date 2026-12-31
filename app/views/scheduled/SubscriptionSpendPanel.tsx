@@ -1,10 +1,9 @@
-import { cleanup, signal, Text, View } from "nsh";
-import { Button, type DataTableColumn } from "nsh/base";
+import { cleanup, effect, signal, Text, View } from "nsh";
+import { Button } from "nsh/base";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
 import { LedgerScheduled } from "../../api";
 import {
   PlotKpiCell,
-  ScrollableDataTable,
   axisAmountFormatter,
   categoryAxisLabelFormatter,
   chartPalette,
@@ -19,39 +18,56 @@ import { reportAppError } from "../../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
 import { isMobileTier, isPhoneTier } from "../../state/responsive";
 import { InfoTip } from "../dashboard/DashboardParts";
-import type { SubscriptionSpendOverview, SubscriptionSpendRow } from "../../types";
-import { isZeroExecutionActive, statusBadgeClass, statusLabel } from "./scheduledHelpers";
+import type { SubscriptionSpendOverview } from "../../types";
 
-interface SpendTableRow {
-  plan_id: string;
-  label: string;
-  status: string;
-  this_month: string;
-  this_year: string;
-}
-
-export function SubscriptionSpendPanel(_props: { refreshTick?: () => number }) {
+export function SubscriptionSpendPanel(props: {
+  refreshTick?: () => number;
+  year?: () => number;
+  isPastYear?: () => boolean;
+  onOverview?: (overview: SubscriptionSpendOverview | null) => void;
+}) {
   const overview = signal<SubscriptionSpendOverview | null>(null);
   const loading = signal(false);
   const loadFailed = signal(false);
   const loadError = signal<string | null>(null);
 
+  let mounted = true;
+  let requestVersion = 0;
+
+  const isPastYear = () => Boolean(props.isPastYear?.());
+  const activeYear = () => props.year?.() ?? new Date().getFullYear();
+
   const load = async () => {
+    requestVersion += 1;
+    const ticket = requestVersion;
+    const yearParam = isPastYear() ? activeYear() : null;
     loading.set(true);
     loadFailed.set(false);
     loadError.set(null);
     try {
-      const res = (await LedgerScheduled.subscriptionSpendOverview()) as SubscriptionSpendOverview;
+      const res = (await LedgerScheduled.subscriptionSpendOverview(
+        yearParam,
+      )) as SubscriptionSpendOverview;
+      if (!mounted || ticket !== requestVersion) return;
       overview.set(res);
+      props.onOverview?.(res);
     } catch (err) {
+      if (!mounted || ticket !== requestVersion) return;
       loadFailed.set(true);
       loadError.set(reportAppError(err));
+      props.onOverview?.(null);
     } finally {
-      loading.set(false);
+      if (mounted && ticket === requestVersion) loading.set(false);
     }
   };
 
-  void load();
+  effect(() => {
+    props.year?.();
+    props.isPastYear?.();
+    queueMicrotask(() => {
+      if (mounted) void load();
+    });
+  });
 
   const off = onLedgerEvent((ev) => {
     if (ev.event === "ledger:changed" || ev.event === "ledger:scheduled-catch-up") {
@@ -59,6 +75,7 @@ export function SubscriptionSpendPanel(_props: { refreshTick?: () => number }) {
     }
   });
   cleanup(() => {
+    mounted = false;
     off();
   });
 
@@ -69,6 +86,7 @@ export function SubscriptionSpendPanel(_props: { refreshTick?: () => number }) {
 
   const months = () => overview()?.months ?? [];
   const hasActualSpend = () => months().some((item) => item.native_cents > 0);
+  const monthlyAvgCents = () => Math.round((overview()?.this_year_native_cents ?? 0) / 12);
   const maxVal = () => {
     let m = 0;
     for (const item of months()) {
@@ -77,48 +95,83 @@ export function SubscriptionSpendPanel(_props: { refreshTick?: () => number }) {
     return niceAxisMax(m, 1.18);
   };
   const yDomain = (): [number, number] => [0, maxVal()];
-  const yTicks = () => linearTicks(yDomain(), 4);
+  const yTicks = () => linearTicks(yDomain(), 3);
 
-  const tableRows = (): SpendTableRow[] => {
-    const cur = currency();
-    return (overview()?.rows ?? []).map((r: SubscriptionSpendRow) => ({
-      plan_id: r.plan_id,
-      label: r.note ?? r.merchant_name ?? "—",
-      status: statusLabel(r.status),
-      this_month: formatAmount(r.this_month_native_cents, cur),
-      this_year: formatAmount(r.this_year_native_cents, cur),
-    }));
-  };
-
-  const columns = (): DataTableColumn[] => [
-    { key: "label", title: t("scheduled.column.subscription"), width: 220 },
-    {
-      key: "status",
-      title: t("scheduled.column.status"),
-      width: 170,
-      renderCell: (cell) => {
-        const raw = overview()?.rows[cell.row];
-        if (!raw) return <View />;
-        const zeroExec = isZeroExecutionActive(raw.status, raw.this_year_native_cents);
-        return (
-          <View class="flex-1 flex-row items-center gap-1.5">
-            <View class={`rounded-[5px] px-1.5 py-0.5 ${statusBadgeClass(raw.status)}`}>
-              <Text class="text-[11px]">{statusLabel(raw.status)}</Text>
+  const renderChart = (desktop: boolean) => (
+    <View
+      testID="spend-chart-summary"
+      class="rounded-[8px] border border-border/60 bg-background/40 p-2"
+    >
+      {() => {
+        const list = months();
+        if (list.length === 0 || (desktop && !hasActualSpend())) {
+          return (
+            <View
+              class={
+                desktop
+                  ? "h-[124px] items-center justify-center"
+                  : "h-[168px] items-center justify-center"
+              }
+            >
+              <Text class="text-[12px] text-muted-foreground">
+                {list.length === 0
+                  ? t("common.table.empty")
+                  : isPastYear()
+                    ? t("scheduled.spend.noSpendInYear", { year: String(activeYear()) })
+                    : t("scheduled.spend.noSpendYet")}
+              </Text>
             </View>
-            <If when={zeroExec}>
-              <View class="rounded-[5px] bg-muted px-1.5 py-0.5">
-                <Text class="text-[11px] text-muted-foreground">
-                  {t("scheduled.spend.noExecutionThisYear")}
-                </Text>
-              </View>
-            </If>
-          </View>
+          );
+        }
+        const palette = chartPalette();
+        const xFormat = isPhoneTier()
+          ? (index: number) => {
+              const rounded = Math.round(index);
+              const item = list[rounded];
+              if (!item || rounded % 2 !== 0) return "";
+              return String(Number(item.month.slice(5, 7)));
+            }
+          : categoryAxisLabelFormatter(list, (d) => d.month.slice(2));
+        return (
+          <Plot
+            data={list}
+            xScale={{ type: "band", paddingInner: 0.28, paddingOuter: 0.14 }}
+            yScale={{ type: "linear", domain: yDomain() }}
+            accessibilityLabel={plotA11yLabel(t("scheduled.spend.title"), list.length)}
+            style={
+              desktop
+                ? { height: 124, marginLeft: 48, marginRight: 12, marginBottom: 20 }
+                : { height: 168, marginLeft: 44, marginRight: 8, marginBottom: 22 }
+            }
+          >
+            <Grid y={yTicks()} style={{ stroke: palette.grid, strokeWidth: 1 }} />
+            <Bar
+              value="native_cents"
+              cornerRadii={{ topLeft: 4, topRight: 4 }}
+              backgroundStyle={softBarFill(palette.transfer, "to top")}
+            />
+            <PlotAxis
+              placement="left"
+              tickValues={yTicks()}
+              format={axisAmountFormatter(amountPrivacyEnabled())}
+              labelStyle={{
+                width: isPhoneTier() ? 40 : 44,
+                paddingRight: 6,
+                textAlign: "right",
+                fontSize: 10,
+                color: palette.ticks,
+              }}
+            />
+            <PlotAxis
+              placement="bottom"
+              format={xFormat}
+              labelStyle={{ paddingTop: 4, fontSize: 10, color: palette.ticks }}
+            />
+          </Plot>
         );
-      },
-    },
-    { key: "this_month", title: t("scheduled.spend.thisMonth"), width: 120, align: "end" },
-    { key: "this_year", title: t("scheduled.spend.thisYear"), width: 120, align: "end" },
-  ];
+      }}
+    </View>
+  );
 
   return (
     <View
@@ -130,16 +183,16 @@ export function SubscriptionSpendPanel(_props: { refreshTick?: () => number }) {
       <View class="flex-row items-center justify-between gap-2">
         <View class="flex-row items-center gap-1 min-w-0">
           <Text class="text-[14px] font-semibold text-foreground">
-            {t("scheduled.spend.title")}
+            {isPastYear()
+              ? t("scheduled.spend.pastTitle", { year: String(activeYear()) })
+              : t("scheduled.spend.title")}
           </Text>
-          <If when={isMobileTier()}>
-            <InfoTip
-              name="spend-projected-tip"
-              text={t("scheduled.spend.projectedNote")}
-              ariaLabel={t("scheduled.spend.title")}
-              testID="spend-projected-info"
-            />
-          </If>
+          <InfoTip
+            name="spend-projected-tip"
+            text={t("scheduled.spend.projectedNote")}
+            ariaLabel={t("scheduled.spend.title")}
+            testID="spend-projected-info"
+          />
         </View>
         <Text class="text-[11px] text-muted-foreground shrink-0">
           {() =>
@@ -173,176 +226,155 @@ export function SubscriptionSpendPanel(_props: { refreshTick?: () => number }) {
       </If>
 
       <If when={!loadFailed() && overview() !== null}>
-        <View class={isMobileTier() ? "gap-2.5" : "gap-3"}>
-          <If
-            when={isMobileTier()}
-            else={
-              <View class="flex-row flex-wrap gap-3">
-                <View class="flex-1 min-w-[140px]">
-                  <PlotKpiCell
-                    testID="spend-this-month"
-                    label={t("scheduled.spend.thisMonth")}
-                    value={formatAmount(overview()?.this_month_native_cents ?? 0, currency())}
-                  />
-                </View>
-                <View class="flex-1 min-w-[140px]">
-                  <PlotKpiCell
-                    testID="spend-this-year"
-                    label={t("scheduled.spend.thisYear")}
-                    value={formatAmount(overview()?.this_year_native_cents ?? 0, currency())}
-                  />
-                </View>
-                <View class="flex-1 min-w-[140px]">
-                  <PlotKpiCell
-                    testID="spend-projected-month"
-                    label={t("scheduled.spend.projectedMonth")}
-                    value={formatAmount(overview()?.projected_month_native_cents ?? 0, currency())}
-                  />
-                </View>
-                <View class="flex-1 min-w-[140px]">
-                  <PlotKpiCell
-                    testID="spend-projected-year"
-                    label={t("scheduled.spend.projectedYear")}
-                    value={formatAmount(overview()?.projected_year_native_cents ?? 0, currency())}
-                  />
-                </View>
-              </View>
-            }
-          >
-            <View class="gap-2">
-              <View class="flex-row gap-3">
-                <View class="flex-1 min-w-0">
-                  <PlotKpiCell
-                    testID="spend-this-month"
-                    label={t("scheduled.spend.thisMonth")}
-                    value={formatAmount(overview()?.this_month_native_cents ?? 0, currency())}
-                  />
-                </View>
-                <View class="flex-1 min-w-0">
-                  <PlotKpiCell
-                    testID="spend-this-year"
-                    label={t("scheduled.spend.thisYear")}
-                    value={formatAmount(overview()?.this_year_native_cents ?? 0, currency())}
-                  />
-                </View>
-              </View>
-              <View class="flex-row gap-3">
-                <View class="flex-1 min-w-0">
-                  <PlotKpiCell
-                    testID="spend-projected-month"
-                    label={t("scheduled.spend.projectedMonth")}
-                    value={formatAmount(overview()?.projected_month_native_cents ?? 0, currency())}
-                  />
-                </View>
-                <View class="flex-1 min-w-0">
-                  <PlotKpiCell
-                    testID="spend-projected-year"
-                    label={t("scheduled.spend.projectedYear")}
-                    value={formatAmount(overview()?.projected_year_native_cents ?? 0, currency())}
-                  />
-                </View>
-              </View>
-            </View>
-          </If>
-
-          <If when={!isMobileTier()}>
-            <Text testID="spend-projected-note" class="text-[12px] text-muted-foreground">
-              {t("scheduled.spend.projectedNote")}
-            </Text>
-          </If>
-
-          <If when={!isMobileTier() || hasActualSpend()}>
-            <View
-              testID="spend-chart-summary"
-              class="rounded-[8px] border border-border/60 bg-background/40 p-2"
-            >
-              {() => {
-                const list = months();
-                if (list.length === 0) {
-                  return (
-                    <View class="h-[180px] items-center justify-center">
-                      <Text class="text-[12px] text-muted-foreground">
-                        {t("common.table.empty")}
-                      </Text>
-                    </View>
-                  );
-                }
-                const palette = chartPalette();
-                const xFormat = isPhoneTier()
-                  ? (index: number) => {
-                      const rounded = Math.round(index);
-                      const item = list[rounded];
-                      if (!item || rounded % 2 !== 0) return "";
-                      return String(Number(item.month.slice(5, 7)));
-                    }
-                  : categoryAxisLabelFormatter(list, (d) => d.month.slice(2));
-                return (
-                  <Plot
-                    data={list}
-                    xScale={{ type: "band", paddingInner: 0.28, paddingOuter: 0.14 }}
-                    yScale={{ type: "linear", domain: yDomain() }}
-                    accessibilityLabel={plotA11yLabel(t("scheduled.spend.title"), list.length)}
-                    style={
-                      isPhoneTier()
-                        ? { height: 168, marginLeft: 44, marginRight: 8, marginBottom: 22 }
-                        : { height: 200, marginLeft: 56, marginRight: 16, marginBottom: 24 }
+        <If
+          when={isMobileTier()}
+          else={
+            <View class="flex-row items-stretch gap-4 min-w-0">
+              <View class="w-[300px] shrink-0 justify-center gap-3 pr-4 border-r border-border/60">
+                <View class="gap-1.5">
+                  <Text class="text-[10px] font-medium text-muted-foreground">
+                    {t("scheduled.spend.actualGroup")}
+                  </Text>
+                  <If
+                    when={isPastYear()}
+                    else={
+                      <View class="flex-row gap-4">
+                        <View class="flex-1 min-w-0">
+                          <PlotKpiCell
+                            testID="spend-this-month"
+                            label={t("scheduled.spend.thisMonth")}
+                            value={formatAmount(
+                              overview()?.this_month_native_cents ?? 0,
+                              currency(),
+                            )}
+                          />
+                        </View>
+                        <View class="flex-1 min-w-0">
+                          <PlotKpiCell
+                            testID="spend-this-year"
+                            label={t("scheduled.spend.thisYear")}
+                            value={formatAmount(
+                              overview()?.this_year_native_cents ?? 0,
+                              currency(),
+                            )}
+                          />
+                        </View>
+                      </View>
                     }
                   >
-                    <Grid y={yTicks()} style={{ stroke: palette.grid, strokeWidth: 1 }} />
-                    <Bar
-                      value="native_cents"
-                      cornerRadii={{ topLeft: 4, topRight: 4 }}
-                      backgroundStyle={softBarFill(palette.transfer, "to top")}
-                    />
-                    <PlotAxis
-                      placement="left"
-                      tickValues={yTicks()}
-                      format={axisAmountFormatter(amountPrivacyEnabled())}
-                      labelStyle={{
-                        width: isPhoneTier() ? 40 : 52,
-                        paddingRight: 6,
-                        textAlign: "right",
-                        fontSize: 11,
-                        color: palette.ticks,
-                      }}
-                    />
-                    <PlotAxis
-                      placement="bottom"
-                      format={xFormat}
-                      labelStyle={{ paddingTop: 6, fontSize: 11, color: palette.ticks }}
-                    />
-                  </Plot>
-                );
-              }}
-            </View>
-          </If>
+                    <View class="flex-row gap-4">
+                      <View class="flex-1 min-w-0">
+                        <PlotKpiCell
+                          testID="spend-this-year"
+                          label={t("scheduled.spend.yearPaidTotal")}
+                          value={formatAmount(overview()?.this_year_native_cents ?? 0, currency())}
+                        />
+                      </View>
+                      <View class="flex-1 min-w-0">
+                        <PlotKpiCell
+                          testID="spend-year-monthly-avg"
+                          label={t("scheduled.spend.yearMonthlyAvg")}
+                          value={formatAmount(monthlyAvgCents(), currency())}
+                        />
+                      </View>
+                    </View>
+                  </If>
+                </View>
 
-          <If when={!isMobileTier()}>
-            <View testID="spend-rows" class="h-[180px]">
-              <ScrollableDataTable
-                columns={columns()}
-                data={tableRows()}
-                rowHeight={34}
-                headerHeight={30}
-                stripe
-                class="flex-1 min-h-0 h-full w-full"
-                classes={{
-                  header: "bg-muted/60 border-b border-border/80",
-                  headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-                  row: "border-b border-border/40",
-                  rowOdd: "bg-muted/25",
-                  rowHover: "bg-accent/50",
-                  cell: "text-[12px] text-foreground px-2.5",
-                }}
-                empty={
-                  <View class="py-6 items-center justify-center">
-                    <Text class="text-[12px] text-muted-foreground">{t("common.table.empty")}</Text>
+                <View class="border-t border-border/50 pt-2.5 gap-1.5">
+                  <Text class="text-[10px] font-medium text-primary">
+                    {t("scheduled.spend.projectedGroup")}
+                  </Text>
+                  <View class="flex-row gap-4">
+                    <View class="flex-1 min-w-0">
+                      <PlotKpiCell
+                        testID="spend-projected-month"
+                        label={t("scheduled.spend.projectedMonth")}
+                        value={formatAmount(
+                          overview()?.projected_month_native_cents ?? 0,
+                          currency(),
+                        )}
+                      />
+                    </View>
+                    <View class="flex-1 min-w-0">
+                      <PlotKpiCell
+                        testID="spend-projected-year"
+                        label={t("scheduled.spend.projectedYear")}
+                        value={formatAmount(
+                          overview()?.projected_year_native_cents ?? 0,
+                          currency(),
+                        )}
+                      />
+                    </View>
+                  </View>
+                </View>
+              </View>
+
+              <View class="flex-1 min-w-0 justify-center">{renderChart(true)}</View>
+            </View>
+          }
+        >
+          <View class="gap-2.5">
+            <View class="gap-2">
+              <If
+                when={isPastYear()}
+                else={
+                  <View class="flex-row gap-3">
+                    <View class="flex-1 min-w-0">
+                      <PlotKpiCell
+                        testID="spend-this-month"
+                        label={t("scheduled.spend.thisMonth")}
+                        value={formatAmount(overview()?.this_month_native_cents ?? 0, currency())}
+                      />
+                    </View>
+                    <View class="flex-1 min-w-0">
+                      <PlotKpiCell
+                        testID="spend-this-year"
+                        label={t("scheduled.spend.thisYear")}
+                        value={formatAmount(overview()?.this_year_native_cents ?? 0, currency())}
+                      />
+                    </View>
                   </View>
                 }
-              />
+              >
+                <View class="flex-row gap-3">
+                  <View class="flex-1 min-w-0">
+                    <PlotKpiCell
+                      testID="spend-this-year"
+                      label={t("scheduled.spend.yearPaidTotal")}
+                      value={formatAmount(overview()?.this_year_native_cents ?? 0, currency())}
+                    />
+                  </View>
+                  <View class="flex-1 min-w-0">
+                    <PlotKpiCell
+                      testID="spend-year-monthly-avg"
+                      label={t("scheduled.spend.yearMonthlyAvg")}
+                      value={formatAmount(monthlyAvgCents(), currency())}
+                    />
+                  </View>
+                </View>
+              </If>
+              <View class="flex-row gap-3">
+                <View class="flex-1 min-w-0">
+                  <PlotKpiCell
+                    testID="spend-projected-month"
+                    label={t("scheduled.spend.projectedMonth")}
+                    value={formatAmount(overview()?.projected_month_native_cents ?? 0, currency())}
+                  />
+                </View>
+                <View class="flex-1 min-w-0">
+                  <PlotKpiCell
+                    testID="spend-projected-year"
+                    label={t("scheduled.spend.projectedYear")}
+                    value={formatAmount(overview()?.projected_year_native_cents ?? 0, currency())}
+                  />
+                </View>
+              </View>
             </View>
-          </If>
-        </View>
+
+            <If when={hasActualSpend()}>{renderChart(false)}</If>
+          </View>
+        </If>
       </If>
 
       <If when={loading() && overview() === null}>

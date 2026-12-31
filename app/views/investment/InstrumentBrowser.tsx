@@ -16,6 +16,7 @@ import { AppDialog, ModalCard, ScrollableDataTable, SingleSelect } from "../../c
 import { SlotAlert } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import { toastError, toastSuccess } from "../../state/toast";
 import { AddInstrumentModal } from "./AddInstrumentModal";
 import { EditInstrumentModal } from "./EditInstrumentModal";
@@ -48,6 +49,7 @@ export function InstrumentBrowser() {
   const quoteTarget = signal<PriceQuoteTarget | null>(null);
   const deleteTarget = signal<Instrument | null>(null);
   const deleting = signal(false);
+  const expandedId = signal<string | null>(null);
 
   const load = async () => {
     loading.set(true);
@@ -249,84 +251,339 @@ export function InstrumentBrowser() {
       actions: "",
     }));
 
+  const renderEmpty = () => (
+    <View
+      testID={hasActiveFilter() ? "instruments-no-match" : "instruments-empty"}
+      class="py-10 items-center"
+    >
+      <Text class="text-[12px] text-muted-foreground">
+        {hasActiveFilter()
+          ? t("investments.browser.filterNoMatch")
+          : t("investments.browser.empty")}
+      </Text>
+    </View>
+  );
+
+  const renderMobileInstrumentList = () => (
+    <If
+      when={instruments().length === 0}
+      else={
+        <View testID="instruments-mobile-list" class="px-3">
+          <Each of={instruments()} key={(item) => item.id}>
+            {(itemGetter) => {
+              const row = itemGetter();
+              const expanded = () => expandedId() === row.id;
+              const marketLabel = enumLabel("market", MARKET_TYPES, row.market);
+              const typeLabel = enumLabel("type", INSTRUMENT_TYPES, row.type);
+              const channelLabel = enumLabel(
+                "priceChannel",
+                INSTRUMENT_PRICE_CHANNELS,
+                row.price_channel,
+              );
+              const priceText =
+                row.price_cents === null || row.price_cents === undefined
+                  ? "-"
+                  : formatPrice(row.price_cents, currencyByCode(row.currency_code));
+              const hasActions = row.price_channel === "manual" || row.source === "manual";
+
+              return (
+                <View class="border-b border-border/50">
+                  <Button
+                    testID={`instrument-row-${row.symbol}`}
+                    class="w-full py-3 px-0.5 flex-row items-center justify-between gap-3 active:bg-accent/40"
+                    onPress={() => {
+                      expandedId.set(expanded() ? null : row.id);
+                    }}
+                  >
+                    <View class="flex-1 min-w-0 gap-1">
+                      <View class="flex-row items-center gap-1.5 min-w-0">
+                        <Text class="text-[14px] font-medium text-foreground truncate flex-1 min-w-0">
+                          {row.name ?? row.symbol}
+                        </Text>
+                        <If when={row.invested}>
+                          <View class="px-1.5 h-[18px] rounded-full bg-success/15 border border-success/30 flex-row items-center shrink-0">
+                            <Text class="text-[10px] leading-[12px] text-success whitespace-nowrap">
+                              {t("investments.browser.investedTag")}
+                            </Text>
+                          </View>
+                        </If>
+                      </View>
+                      <View class="flex-row items-center gap-1.5 min-w-0">
+                        <Text class="text-[11px] font-medium text-primary shrink-0">
+                          {row.symbol}
+                        </Text>
+                        <Text class="text-[11px] text-muted-foreground shrink-0">·</Text>
+                        <Text class="text-[11px] text-muted-foreground shrink-0">{typeLabel}</Text>
+                        <Text class="text-[11px] text-muted-foreground shrink-0">·</Text>
+                        <Text class="text-[11px] text-muted-foreground truncate flex-1 min-w-0">
+                          {channelLabel}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View class="items-end gap-1 shrink-0">
+                      <Text class="text-[14px] font-semibold tabular-nums text-foreground whitespace-nowrap">
+                        {priceText}
+                      </Text>
+                      <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
+                        {row.currency_code}
+                      </Text>
+                    </View>
+                  </Button>
+
+                  <If when={expanded()}>
+                    <View
+                      testID={`instrument-detail-${row.symbol}`}
+                      class="px-2.5 pb-3 pt-2.5 rounded-[8px] bg-muted/35 mb-2 gap-2.5"
+                    >
+                      <View class="flex-row gap-3">
+                        <View class="flex-1 min-w-0 gap-0.5">
+                          <Text class="text-[11px] text-muted-foreground">
+                            {t("investments.browser.columns.market")}
+                          </Text>
+                          <Text class="text-[12px] font-medium text-foreground">{marketLabel}</Text>
+                        </View>
+                        <View class="flex-1 min-w-0 gap-0.5">
+                          <Text class="text-[11px] text-muted-foreground">
+                            {t("investments.browser.columns.priceSource")}
+                          </Text>
+                          <Text class="text-[12px] font-medium text-foreground">
+                            {channelLabel}
+                          </Text>
+                        </View>
+                      </View>
+                      <View class="flex-row gap-3">
+                        <View class="flex-1 min-w-0 gap-0.5">
+                          <Text class="text-[11px] text-muted-foreground">
+                            {t("investments.browser.columns.type")}
+                          </Text>
+                          <Text class="text-[12px] font-medium text-foreground">{typeLabel}</Text>
+                        </View>
+                        <View class="flex-1 min-w-0 gap-0.5">
+                          <Text class="text-[11px] text-muted-foreground">
+                            {t("investments.browser.columns.currency")}
+                          </Text>
+                          <Text class="text-[12px] font-medium text-foreground">
+                            {row.currency_code}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <If when={hasActions}>
+                        <View class="flex-row items-center justify-end gap-2">
+                          <If when={row.price_channel === "manual"}>
+                            <Button
+                              testID={`quote-${row.symbol}`}
+                              class="h-8 px-3 rounded-[6px] border border-primary/40 bg-primary/10 active:bg-primary/20 items-center justify-center"
+                              onPress={() =>
+                                quoteTarget.set({
+                                  id: row.id,
+                                  symbol: row.symbol,
+                                  currency_code: row.currency_code,
+                                })
+                              }
+                            >
+                              <Text class="text-[12px] font-medium text-primary">
+                                {t("investments.browser.quoteAction")}
+                              </Text>
+                            </Button>
+                          </If>
+                          <If when={row.source === "manual"}>
+                            <Button
+                              testID={`edit-instrument-${row.symbol}`}
+                              class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+                              onPress={() => editTarget.set(row)}
+                            >
+                              <Text class="text-[12px] font-medium text-foreground">
+                                {t("investments.browser.editAction")}
+                              </Text>
+                            </Button>
+                            <Button
+                              testID={`delete-instrument-${row.symbol}`}
+                              class="h-8 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 items-center justify-center"
+                              onPress={() => deleteTarget.set(row)}
+                            >
+                              <Text class="text-[12px] font-medium text-destructive">
+                                {t("investments.browser.deleteAction")}
+                              </Text>
+                            </Button>
+                          </If>
+                        </View>
+                      </If>
+                    </View>
+                  </If>
+                </View>
+              );
+            }}
+          </Each>
+        </View>
+      }
+    >
+      {renderEmpty()}
+    </If>
+  );
+
   return (
     <View testID="instrument-browser-panel" class="gap-3 pb-4">
-      <View class="flex-row flex-wrap items-center justify-between gap-2">
-        <View class="flex-row flex-wrap items-center gap-2">
+      <If
+        when={isPhoneTier()}
+        else={
+          <View class="flex-row flex-wrap items-center justify-between gap-2">
+            <View class="flex-row flex-wrap items-center gap-2">
+              <Input
+                testID="instruments-search"
+                value={search()}
+                placeholder={t("investments.browser.searchPlaceholder")}
+                class="h-8 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground"
+                onChange={(e: { value?: string; text?: string }) => {
+                  search.set(String(e.value ?? e.text ?? ""));
+                  page.set(1);
+                  void load();
+                }}
+              />
+              <View class="w-[140px]">
+                <SingleSelect
+                  name="instruments-market-filter"
+                  triggerTestID="instruments-market-filter"
+                  items={marketOptions()}
+                  value={market}
+                  onChange={(v) => {
+                    market.set(v);
+                    page.set(1);
+                    void load();
+                  }}
+                />
+              </View>
+              <Button
+                testID="only-invested-switch"
+                class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
+                  onlyInvested()
+                    ? "border-primary bg-primary/12"
+                    : "border-border bg-background hover:bg-accent"
+                }`}
+                onPress={() => {
+                  const next = !onlyInvested();
+                  onlyInvested.set(next);
+                  saveOnlyInvestedPref(next);
+                  page.set(1);
+                  void load();
+                }}
+              >
+                <Text
+                  class={`text-[12px] ${
+                    onlyInvested() ? "text-primary font-medium" : "text-muted-foreground"
+                  }`}
+                >
+                  {onlyInvested() ? "✓ " : ""}
+                  {t("investments.browser.onlyInvested")}
+                </Text>
+              </Button>
+            </View>
+
+            <View class="flex-row items-center gap-2">
+              <Button
+                testID="add-instrument"
+                class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                onPress={() => addOpen.set(true)}
+              >
+                <Text class="text-[12px] text-secondary-foreground">
+                  {t("investments.browser.addInstrument")}
+                </Text>
+              </Button>
+              <Button
+                testID="sync-instrument-info"
+                disabled={syncing()}
+                class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+                onPress={() => {
+                  void runSync();
+                }}
+              >
+                <Text class="text-[12px] font-medium text-primary-foreground">
+                  {t("investments.browser.syncInstrumentInfo")}
+                </Text>
+              </Button>
+            </View>
+          </View>
+        }
+      >
+        <View class="gap-2">
           <Input
             testID="instruments-search"
             value={search()}
             placeholder={t("investments.browser.searchPlaceholder")}
-            class="h-8 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground"
+            class="h-9 w-full rounded-[8px] border border-border/80 bg-background px-3 text-[13px] text-foreground"
             onChange={(e: { value?: string; text?: string }) => {
               search.set(String(e.value ?? e.text ?? ""));
               page.set(1);
               void load();
             }}
           />
-          <View class="w-[140px]">
-            <SingleSelect
-              name="instruments-market-filter"
-              triggerTestID="instruments-market-filter"
-              items={marketOptions()}
-              value={market}
-              onChange={(v) => {
-                market.set(v);
+
+          <View class="flex-row items-center gap-2 min-w-0">
+            <View class="flex-1 min-w-0">
+              <SingleSelect
+                name="instruments-market-filter"
+                triggerTestID="instruments-market-filter"
+                items={marketOptions()}
+                value={market}
+                onChange={(v) => {
+                  market.set(v);
+                  page.set(1);
+                  void load();
+                }}
+              />
+            </View>
+            <Button
+              testID="only-invested-switch"
+              class={`h-8 px-3 rounded-[6px] border items-center justify-center shrink-0 ${
+                onlyInvested()
+                  ? "border-primary bg-primary/12"
+                  : "border-border bg-background active:bg-accent"
+              }`}
+              onPress={() => {
+                const next = !onlyInvested();
+                onlyInvested.set(next);
+                saveOnlyInvestedPref(next);
                 page.set(1);
                 void load();
               }}
-            />
-          </View>
-          <Button
-            testID="only-invested-switch"
-            class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
-              onlyInvested()
-                ? "border-primary bg-primary/12"
-                : "border-border bg-background hover:bg-accent"
-            }`}
-            onPress={() => {
-              const next = !onlyInvested();
-              onlyInvested.set(next);
-              saveOnlyInvestedPref(next);
-              page.set(1);
-              void load();
-            }}
-          >
-            <Text
-              class={`text-[12px] ${
-                onlyInvested() ? "text-primary font-medium" : "text-muted-foreground"
-              }`}
             >
-              {onlyInvested() ? "✓ " : ""}
-              {t("investments.browser.onlyInvested")}
-            </Text>
-          </Button>
-        </View>
+              <Text
+                class={`text-[12px] whitespace-nowrap ${
+                  onlyInvested() ? "text-primary font-medium" : "text-muted-foreground"
+                }`}
+              >
+                {onlyInvested() ? "✓ " : ""}
+                {t("investments.browser.onlyInvested")}
+              </Text>
+            </Button>
+          </View>
 
-        <View class="flex-row items-center gap-2">
-          <Button
-            testID="add-instrument"
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
-            onPress={() => addOpen.set(true)}
-          >
-            <Text class="text-[12px] text-secondary-foreground">
-              {t("investments.browser.addInstrument")}
-            </Text>
-          </Button>
-          <Button
-            testID="sync-instrument-info"
-            disabled={syncing()}
-            class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
-            onPress={() => {
-              void runSync();
-            }}
-          >
-            <Text class="text-[12px] font-medium text-primary-foreground">
-              {t("investments.browser.syncInstrumentInfo")}
-            </Text>
-          </Button>
+          <View class="flex-row items-center gap-2 min-w-0">
+            <Button
+              testID="add-instrument"
+              class="flex-1 h-9 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center active:bg-accent"
+              onPress={() => addOpen.set(true)}
+            >
+              <Text class="text-[12px] font-medium text-secondary-foreground whitespace-nowrap">
+                {t("investments.browser.addInstrument")}
+              </Text>
+            </Button>
+            <Button
+              testID="sync-instrument-info"
+              disabled={syncing()}
+              class="flex-1 h-9 px-3 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+              onPress={() => {
+                void runSync();
+              }}
+            >
+              <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                {t("investments.browser.syncInstrumentInfo")}
+              </Text>
+            </Button>
+          </View>
         </View>
-      </View>
+      </If>
 
       <If when={error() !== null}>
         <SlotAlert
@@ -339,65 +596,96 @@ export function InstrumentBrowser() {
         />
       </If>
 
-      <View class="rounded-[12px] border border-border bg-card overflow-hidden">
-        <ScrollableDataTable
-          testID="instruments-data-table"
-          columns={columns}
-          data={tableData()}
-          rowHeight={36}
-          headerHeight={32}
-          stripe
-          loading={loading()}
-          class="w-full"
-          style={{ height: Math.max(220, Math.min(540, instruments().length * 36 + 38)) }}
-          classes={{
-            header: "bg-muted/60 border-b border-border/80",
-            headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-            row: "border-b border-border/40",
-            rowOdd: "bg-muted/25",
-            rowHover: "bg-accent/50",
-            cell: "text-[12px] text-foreground px-2.5",
-          }}
-          empty={
-            <View
-              testID={hasActiveFilter() ? "instruments-no-match" : "instruments-empty"}
-              class="py-10 items-center"
-            >
-              <Text class="text-[12px] text-muted-foreground">
-                {hasActiveFilter()
-                  ? t("investments.browser.filterNoMatch")
-                  : t("investments.browser.empty")}
-              </Text>
-            </View>
+      <View
+        class={`rounded-[12px] bg-card overflow-hidden ${
+          isPhoneTier() ? "" : "border border-border"
+        }`}
+      >
+        <If
+          when={isPhoneTier()}
+          else={
+            <ScrollableDataTable
+              testID="instruments-data-table"
+              columns={columns}
+              data={tableData()}
+              rowHeight={36}
+              headerHeight={32}
+              stripe
+              loading={loading()}
+              class="w-full"
+              style={{ height: Math.max(220, Math.min(540, instruments().length * 36 + 38)) }}
+              classes={{
+                header: "bg-muted/60 border-b border-border/80",
+                headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                row: "border-b border-border/40",
+                rowOdd: "bg-muted/25",
+                rowHover: "bg-accent/50",
+                cell: "text-[12px] text-foreground px-2.5",
+              }}
+              empty={renderEmpty()}
+            />
           }
-        />
+        >
+          {renderMobileInstrumentList()}
+        </If>
 
         <If when={pageCount() > 1}>
-          <View class="px-3.5 py-2 border-t border-border/70 flex-row items-center justify-end gap-2">
-            <Button
-              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
-              disabled={page() <= 1}
-              onPress={() => {
-                page.set(Math.max(1, page() - 1));
-                void load();
-              }}
-            >
-              <Text class="text-[11px] text-foreground">‹</Text>
-            </Button>
-            <Text class="text-[11px] text-muted-foreground tabular-nums">
-              {page()} / {pageCount()}
-            </Text>
-            <Button
-              class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
-              disabled={page() >= pageCount()}
-              onPress={() => {
-                page.set(Math.min(pageCount(), page() + 1));
-                void load();
-              }}
-            >
-              <Text class="text-[11px] text-foreground">›</Text>
-            </Button>
-          </View>
+          <If
+            when={isPhoneTier()}
+            else={
+              <View class="px-3.5 py-2 border-t border-border/70 flex-row items-center justify-end gap-2">
+                <Button
+                  class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
+                  disabled={page() <= 1}
+                  onPress={() => {
+                    page.set(Math.max(1, page() - 1));
+                    void load();
+                  }}
+                >
+                  <Text class="text-[11px] text-foreground">‹</Text>
+                </Button>
+                <Text class="text-[11px] text-muted-foreground tabular-nums">
+                  {page()} / {pageCount()}
+                </Text>
+                <Button
+                  class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
+                  disabled={page() >= pageCount()}
+                  onPress={() => {
+                    page.set(Math.min(pageCount(), page() + 1));
+                    void load();
+                  }}
+                >
+                  <Text class="text-[11px] text-foreground">›</Text>
+                </Button>
+              </View>
+            }
+          >
+            <View class="px-3 py-2 border-t border-border/60 bg-background/50 flex-row items-center justify-between gap-2">
+              <Button
+                class="h-9 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center"
+                disabled={page() <= 1}
+                onPress={() => {
+                  page.set(Math.max(1, page() - 1));
+                  void load();
+                }}
+              >
+                <Text class="text-[12px] text-foreground whitespace-nowrap">‹ 上一页</Text>
+              </Button>
+              <Text class="text-[11px] font-medium text-foreground tabular-nums">
+                {page()} / {pageCount()}
+              </Text>
+              <Button
+                class="h-9 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center"
+                disabled={page() >= pageCount()}
+                onPress={() => {
+                  page.set(Math.min(pageCount(), page() + 1));
+                  void load();
+                }}
+              >
+                <Text class="text-[12px] text-foreground whitespace-nowrap">下一页 ›</Text>
+              </Button>
+            </View>
+          </If>
         </If>
       </View>
 

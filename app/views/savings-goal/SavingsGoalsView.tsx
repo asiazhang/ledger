@@ -3,7 +3,12 @@ import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerSavingsGoal } from "../../api";
 import { errorCodeOf } from "../../errors";
 import { t } from "nsh/i18n";
-import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
+import {
+  amountPrivacyEnabled,
+  formatAmount,
+  formatAmountFixed,
+  formatPercentValue,
+} from "../../money";
 import type { SavingsGoal, SavingsGoalProgress } from "../../types";
 import {
   ActionIcon,
@@ -18,6 +23,7 @@ import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { isFeatureClosed } from "../../state/featureToggles";
 import { accountById, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import { isPhoneTier } from "../../state/responsive";
 import { navigate } from "../../state/router";
 import { toastError, toastSuccess } from "../../state/toast";
 import { SavingsGoalFormModal } from "./SavingsGoalFormModal";
@@ -449,6 +455,200 @@ export function SavingsGoalsView() {
       actions: "",
     }));
 
+  const renderMobileGoalCard = (row: SavingsGoalProgress, archived: boolean) => {
+    const pct = goalSavedPercent(row);
+    const barPct = amountPrivacyEnabled() ? 0 : Math.max(0, Math.min(100, pct));
+    const cur = currencyByCode(row.currency_code);
+    const overdue = !archived && isGoalOverdue(row, todayIsoDate());
+    const excluded = new Set(row.excluded_account_ids);
+    const visibleIds = archived
+      ? row.goal.account_ids
+      : row.goal.account_ids.filter((id) => !excluded.has(id));
+    const lines = archived ? [] : buildGoalProjectionLines(row, cur);
+    const busy = () => busyId() === row.goal.id;
+
+    return (
+      <View
+        testID={`savings-goal-card-${row.goal.id}`}
+        class="rounded-[12px] border border-border bg-card p-3.5 gap-2.5"
+      >
+        <View class="flex-row items-center justify-between gap-2 min-w-0">
+          <Text class="text-[15px] font-semibold text-card-foreground truncate flex-1 min-w-0">
+            {row.goal.name}
+          </Text>
+          <View
+            class={`px-2 h-5 rounded-full border flex-row items-center shrink-0 ${
+              overdue
+                ? "bg-warning/12 border-warning/30"
+                : row.achieved
+                  ? "bg-success/12 border-success/30"
+                  : "bg-secondary border-border"
+            }`}
+          >
+            <Text
+              class={`text-[10px] font-medium whitespace-nowrap ${
+                overdue ? "text-warning" : row.achieved ? "text-success" : "text-muted-foreground"
+              }`}
+            >
+              {overdue
+                ? t("savingsGoals.status.overdue")
+                : row.achieved
+                  ? t("savingsGoals.status.achieved")
+                  : t("savingsGoals.status.inProgress")}
+            </Text>
+          </View>
+        </View>
+
+        <View class="gap-1.5">
+          <View class="flex-row items-baseline justify-between gap-2">
+            <View class="flex-row items-baseline gap-1 min-w-0 flex-1">
+              <Text
+                class={`text-[18px] font-semibold tabular-nums whitespace-nowrap ${
+                  row.achieved ? "text-success" : "text-foreground"
+                }`}
+              >
+                {formatAmountFixed(row.saved_cents, cur)}
+              </Text>
+              <Text class="text-[12px] tabular-nums text-muted-foreground whitespace-nowrap">
+                / {formatAmountFixed(row.goal.target_amount_cents, cur)}
+              </Text>
+            </View>
+            <Text
+              class={`text-[13px] font-semibold tabular-nums shrink-0 ${
+                row.achieved ? "text-success" : "text-primary"
+              }`}
+            >
+              {formatPercentValue(pct)}
+            </Text>
+          </View>
+          <Progress
+            value={barPct}
+            class="w-full"
+            trackClass="h-2 rounded-full bg-secondary overflow-hidden"
+            indicatorClass={`h-full rounded-full ${row.achieved ? "bg-success" : "bg-primary"}`}
+          />
+        </View>
+
+        <View class="flex-row flex-wrap items-center gap-1.5">
+          <If when={visibleIds.length === 0 && (archived || row.goal.account_ids.length === 0)}>
+            <Text class="text-[11px] text-muted-foreground">{t("savingsGoals.noAccounts")}</Text>
+          </If>
+          <Each of={visibleIds} key={(id) => id}>
+            {(id) => (
+              <Button
+                class="px-2 h-6 rounded-[5px] border border-border bg-secondary/50 active:bg-accent items-center justify-center"
+                onPress={() => navigate("accounts")}
+              >
+                <Text class="text-[11px] text-foreground">{accountName(id())}</Text>
+              </Button>
+            )}
+          </Each>
+          <If when={!archived && row.remaining_cents > 0}>
+            <Text class="text-[11px] text-muted-foreground tabular-nums">
+              {t("savingsGoals.columns.remaining")} {formatAmountFixed(row.remaining_cents, cur)}
+            </Text>
+          </If>
+          <If when={row.goal.deadline !== null && row.goal.deadline !== undefined}>
+            <Text class="text-[11px] text-muted-foreground tabular-nums">
+              · {row.goal.deadline}
+            </Text>
+          </If>
+          <If when={!archived && row.unpriced_holdings_count > 0}>
+            <Text class="text-[11px] text-muted-foreground">
+              {t("savingsGoals.unpricedHoldings", { n: row.unpriced_holdings_count })}
+            </Text>
+          </If>
+          <If when={!archived && row.excluded_account_ids.length > 0}>
+            <Button
+              testID={`savings-goal-excluded-${row.goal.id}`}
+              class="px-1.5 h-6 rounded-[5px] bg-warning/15 border border-warning/30 items-center justify-center"
+              onPress={() => openEdit(row.goal)}
+            >
+              <Text class="text-[10px] text-warning">{t("savingsGoals.excludedAccounts")}</Text>
+            </Button>
+          </If>
+        </View>
+
+        <If when={!archived && lines.length > 0}>
+          <View class="gap-0.5">
+            <Each of={lines} key={(l) => l.text}>
+              {(l) => {
+                const line = l();
+                return (
+                  <Text
+                    class={`text-[11px] leading-[16px] ${
+                      line.tone === "success"
+                        ? "text-success"
+                        : line.tone === "error"
+                          ? "text-destructive"
+                          : "text-muted-foreground"
+                    }`}
+                  >
+                    {line.text}
+                  </Text>
+                );
+              }}
+            </Each>
+          </View>
+        </If>
+
+        <If when={!archived && row.achieved && row.pace_source === "plan"}>
+          <Text class="text-[11px] text-muted-foreground">
+            {t("savingsGoals.achievedPlanHint")}
+          </Text>
+        </If>
+
+        <View class="border-t border-border/50 pt-2 flex-row items-center justify-end gap-2">
+          <If when={!archived}>
+            <Button
+              testID={`savings-goal-edit-${row.goal.id}`}
+              class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+              onPress={() => openEdit(row.goal)}
+            >
+              <Text class="text-[12px] font-medium text-primary">
+                {t("savingsGoals.actions.edit")}
+              </Text>
+            </Button>
+            <Button
+              testID={`savings-goal-archive-${row.goal.id}`}
+              disabled={busy()}
+              class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent disabled:opacity-40 items-center justify-center"
+              onPress={() => {
+                void archiveGoal(row.goal);
+              }}
+            >
+              <Text class="text-[12px] text-foreground">{t("savingsGoals.actions.archive")}</Text>
+            </Button>
+          </If>
+          <If when={archived}>
+            <Button
+              testID={`savings-goal-unarchive-${row.goal.id}`}
+              disabled={busy()}
+              class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent disabled:opacity-40 items-center justify-center"
+              onPress={() => {
+                void unarchiveGoal(row.goal);
+              }}
+            >
+              <Text class="text-[12px] font-medium text-primary">
+                {t("savingsGoals.actions.unarchive")}
+              </Text>
+            </Button>
+          </If>
+          <Button
+            testID={`savings-goal-delete-${row.goal.id}`}
+            disabled={busy()}
+            class="h-8 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 disabled:opacity-40 items-center justify-center"
+            onPress={() => deleteTarget.set(row.goal)}
+          >
+            <Text class="text-[12px] font-medium text-destructive">
+              {t("savingsGoals.actions.delete")}
+            </Text>
+          </Button>
+        </View>
+      </View>
+    );
+  };
+
   const capabilityTags = () => [
     t("savingsGoals.empty.capabilities.multiAccount"),
     t("savingsGoals.empty.capabilities.balanceProgress"),
@@ -573,167 +773,335 @@ export function SavingsGoalsView() {
             </If>
 
             <If when={goals().length > 0}>
-              <View class="gap-4">
+              <View class="gap-3">
                 <If when={activeSummary() !== null}>
-                  <View testID="savings-goal-summary" class="flex-row flex-wrap gap-3">
-                    <View class="flex-1 min-w-[140px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
-                      <Text class="text-[12px] text-muted-foreground">
-                        {t("savingsGoals.summary.inProgress")}
-                      </Text>
-                      <Text
-                        testID="savings-goal-summary-count"
-                        class="text-[20px] font-semibold tabular-nums text-card-foreground"
-                      >
-                        {activeSummary()!.count}
-                      </Text>
+                  <If
+                    when={isPhoneTier()}
+                    else={
+                      <View testID="savings-goal-summary" class="flex-row flex-wrap gap-3">
+                        <View class="flex-1 min-w-[140px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+                          <Text class="text-[12px] text-muted-foreground">
+                            {t("savingsGoals.summary.inProgress")}
+                          </Text>
+                          <Text
+                            testID="savings-goal-summary-count"
+                            class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                          >
+                            {activeSummary()!.count}
+                          </Text>
+                        </View>
+                        <View class="flex-1 min-w-[160px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+                          <Text class="text-[12px] text-muted-foreground">
+                            {t("savingsGoals.summary.totalSaved")}
+                          </Text>
+                          <Text
+                            testID="savings-goal-summary-saved"
+                            class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                          >
+                            {formatAmount(
+                              activeSummary()!.savedCents,
+                              currencyByCode(activeSummary()!.currencyCode),
+                            )}
+                          </Text>
+                        </View>
+                        <View class="flex-1 min-w-[160px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+                          <Text class="text-[12px] text-muted-foreground">
+                            {t("savingsGoals.summary.totalTarget")}
+                          </Text>
+                          <Text
+                            testID="savings-goal-summary-target"
+                            class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                          >
+                            {formatAmount(
+                              activeSummary()!.targetCents,
+                              currencyByCode(activeSummary()!.currencyCode),
+                            )}
+                          </Text>
+                        </View>
+                        <View class="flex-1 min-w-[160px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+                          <Text class="text-[12px] text-muted-foreground">
+                            {t("savingsGoals.summary.totalRemaining")}
+                          </Text>
+                          <Text
+                            testID="savings-goal-summary-remaining"
+                            class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                          >
+                            {formatAmount(
+                              activeSummary()!.remainingCents,
+                              currencyByCode(activeSummary()!.currencyCode),
+                            )}
+                          </Text>
+                        </View>
+                        <View class="flex-1 min-w-[140px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+                          <Text class="text-[12px] text-muted-foreground">
+                            {t("savingsGoals.summary.overallProgress")}
+                          </Text>
+                          <Text
+                            testID="savings-goal-summary-percent"
+                            class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                          >
+                            {formatPercentValue(activeSummary()!.percent)}
+                          </Text>
+                        </View>
+                      </View>
+                    }
+                  >
+                    <View
+                      testID="savings-goal-summary"
+                      class="rounded-[12px] border border-border bg-card p-4 gap-3"
+                    >
+                      <View class="gap-1">
+                        <View class="flex-row items-center justify-between gap-2">
+                          <Text class="text-[12px] text-muted-foreground">
+                            {t("savingsGoals.summary.totalSaved")}
+                          </Text>
+                          <View class="px-2 h-5 rounded-full bg-secondary flex-row items-center gap-1">
+                            <Text class="text-[11px] text-muted-foreground">
+                              {t("savingsGoals.summary.inProgress")}
+                            </Text>
+                            <Text
+                              testID="savings-goal-summary-count"
+                              class="text-[11px] font-semibold tabular-nums text-foreground"
+                            >
+                              {activeSummary()!.count}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text
+                          testID="savings-goal-summary-saved"
+                          class="text-[26px] font-semibold tabular-nums text-card-foreground"
+                        >
+                          {formatAmountFixed(
+                            activeSummary()!.savedCents,
+                            currencyByCode(activeSummary()!.currencyCode),
+                          )}
+                        </Text>
+                      </View>
+
+                      <View class="flex-row items-center gap-2.5">
+                        <View class="flex-1">
+                          <Progress
+                            value={
+                              amountPrivacyEnabled()
+                                ? 0
+                                : Math.max(0, Math.min(100, activeSummary()!.percent))
+                            }
+                            class="w-full"
+                            trackClass="h-2 rounded-full bg-secondary overflow-hidden"
+                            indicatorClass={`h-full rounded-full ${
+                              activeSummary()!.percent >= 100 ? "bg-success" : "bg-primary"
+                            }`}
+                          />
+                        </View>
+                        <Text
+                          testID="savings-goal-summary-percent"
+                          class="text-[13px] font-semibold tabular-nums text-primary shrink-0"
+                        >
+                          {formatPercentValue(activeSummary()!.percent)}
+                        </Text>
+                      </View>
+
+                      <View class="border-t border-border/50 pt-2.5 flex-row gap-3">
+                        <View class="flex-1 min-w-0 gap-0.5">
+                          <Text class="text-[11px] text-muted-foreground">
+                            {t("savingsGoals.summary.totalTarget")}
+                          </Text>
+                          <Text
+                            testID="savings-goal-summary-target"
+                            class="text-[15px] font-semibold tabular-nums text-card-foreground"
+                          >
+                            {formatAmountFixed(
+                              activeSummary()!.targetCents,
+                              currencyByCode(activeSummary()!.currencyCode),
+                            )}
+                          </Text>
+                        </View>
+                        <View class="flex-1 min-w-0 gap-0.5">
+                          <Text class="text-[11px] text-muted-foreground">
+                            {t("savingsGoals.summary.totalRemaining")}
+                          </Text>
+                          <Text
+                            testID="savings-goal-summary-remaining"
+                            class="text-[15px] font-semibold tabular-nums text-card-foreground"
+                          >
+                            {formatAmountFixed(
+                              activeSummary()!.remainingCents,
+                              currencyByCode(activeSummary()!.currencyCode),
+                            )}
+                          </Text>
+                        </View>
+                      </View>
                     </View>
-                    <View class="flex-1 min-w-[160px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
-                      <Text class="text-[12px] text-muted-foreground">
-                        {t("savingsGoals.summary.totalSaved")}
-                      </Text>
-                      <Text
-                        testID="savings-goal-summary-saved"
-                        class="text-[20px] font-semibold tabular-nums text-card-foreground"
-                      >
-                        {formatAmount(
-                          activeSummary()!.savedCents,
-                          currencyByCode(activeSummary()!.currencyCode),
-                        )}
-                      </Text>
-                    </View>
-                    <View class="flex-1 min-w-[160px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
-                      <Text class="text-[12px] text-muted-foreground">
-                        {t("savingsGoals.summary.totalTarget")}
-                      </Text>
-                      <Text
-                        testID="savings-goal-summary-target"
-                        class="text-[20px] font-semibold tabular-nums text-card-foreground"
-                      >
-                        {formatAmount(
-                          activeSummary()!.targetCents,
-                          currencyByCode(activeSummary()!.currencyCode),
-                        )}
-                      </Text>
-                    </View>
-                    <View class="flex-1 min-w-[160px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
-                      <Text class="text-[12px] text-muted-foreground">
-                        {t("savingsGoals.summary.totalRemaining")}
-                      </Text>
-                      <Text
-                        testID="savings-goal-summary-remaining"
-                        class="text-[20px] font-semibold tabular-nums text-card-foreground"
-                      >
-                        {formatAmount(
-                          activeSummary()!.remainingCents,
-                          currencyByCode(activeSummary()!.currencyCode),
-                        )}
-                      </Text>
-                    </View>
-                    <View class="flex-1 min-w-[140px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
-                      <Text class="text-[12px] text-muted-foreground">
-                        {t("savingsGoals.summary.overallProgress")}
-                      </Text>
-                      <Text
-                        testID="savings-goal-summary-percent"
-                        class="text-[20px] font-semibold tabular-nums text-card-foreground"
-                      >
-                        {formatPercentValue(activeSummary()!.percent)}
-                      </Text>
-                    </View>
-                  </View>
+                  </If>
                 </If>
 
-                <View testID="savings-goal-shortcuts" class="flex-row flex-wrap items-center gap-2">
+                <View testID="savings-goal-shortcuts" class="flex-row items-center gap-2">
                   <Button
                     testID="savings-goal-shortcut-transactions"
-                    class="h-7 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
+                    class={
+                      isPhoneTier()
+                        ? "flex-1 h-9 px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                        : "h-7 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
+                    }
                     onPress={goTransactions}
                   >
-                    <Text class="text-[12px] text-primary">
+                    <Text class="text-[12px] font-medium text-primary whitespace-nowrap">
                       {t("savingsGoals.actions.goToTransactions")}
                     </Text>
                   </Button>
                   <If when={showScheduledShortcut()}>
                     <Button
                       testID="savings-goal-shortcut-scheduled"
-                      class="h-7 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
+                      class={
+                        isPhoneTier()
+                          ? "flex-1 h-9 px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                          : "h-7 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
+                      }
                       onPress={goScheduled}
                     >
-                      <Text class="text-[12px] text-muted-foreground">
+                      <Text class="text-[12px] text-foreground whitespace-nowrap">
                         {t("savingsGoals.actions.goToScheduledTransfers")}
                       </Text>
                     </Button>
                   </If>
                 </View>
 
-                <DashboardCard
-                  testID="savings-goal-active-card"
-                  title={
-                    <Text class="text-[14px] font-semibold text-card-foreground">
-                      {t("savingsGoals.inProgressTitle")}
-                    </Text>
-                  }
-                  extra={
-                    <View class="flex-row items-center gap-2">
-                      <Button
-                        testID="savings-goal-guide-btn"
-                        class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent flex-row items-center justify-center gap-1.5"
-                        onPress={() => guideOpen.set(true)}
-                      >
-                        <ActionIcon name="help" tone="muted" size={13} />
-                        <Text class="text-[12px] text-secondary-foreground">
-                          {t("savingsGoals.actions.howItWorks")}
+                <If
+                  when={isPhoneTier()}
+                  else={
+                    <DashboardCard
+                      testID="savings-goal-active-card"
+                      title={
+                        <Text class="text-[14px] font-semibold text-card-foreground">
+                          {t("savingsGoals.inProgressTitle")}
                         </Text>
-                      </Button>
-                      <Button
-                        testID="savings-goal-new"
-                        class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5"
-                        onPress={openCreate}
-                      >
-                        <ActionIcon name="plus" tone="onPrimary" size={13} />
-                        <Text class="text-[12px] font-medium text-primary-foreground">
-                          {t("savingsGoals.newButton")}
-                        </Text>
-                      </Button>
-                    </View>
+                      }
+                      extra={
+                        <View class="flex-row items-center gap-2">
+                          <Button
+                            testID="savings-goal-guide-btn"
+                            class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent flex-row items-center justify-center gap-1.5"
+                            onPress={() => guideOpen.set(true)}
+                          >
+                            <ActionIcon name="help" tone="muted" size={13} />
+                            <Text class="text-[12px] text-secondary-foreground">
+                              {t("savingsGoals.actions.howItWorks")}
+                            </Text>
+                          </Button>
+                          <Button
+                            testID="savings-goal-new"
+                            class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5"
+                            onPress={openCreate}
+                          >
+                            <ActionIcon name="plus" tone="onPrimary" size={13} />
+                            <Text class="text-[12px] font-medium text-primary-foreground">
+                              {t("savingsGoals.newButton")}
+                            </Text>
+                          </Button>
+                        </View>
+                      }
+                    >
+                      <If when={status() === "error"}>
+                        <SlotAlert
+                          testID="savings-goal-load-error"
+                          message={error() ?? ""}
+                          onRetry={() => {
+                            void refresh();
+                          }}
+                          retryTestID="savings-goal-retry"
+                        />
+                      </If>
+                      <ScrollableDataTable
+                        testID="savings-goals-table"
+                        columns={activeColumns}
+                        data={toRows(activeGoals())}
+                        rowHeight={56}
+                        headerHeight={32}
+                        stripe
+                        class="w-full"
+                        style={{
+                          height: Math.max(160, Math.min(520, activeGoals().length * 56 + 38)),
+                        }}
+                        classes={{
+                          header: "bg-muted/60 border-b border-border/80",
+                          headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                          row: "border-b border-border/40",
+                          rowOdd: "bg-muted/25",
+                          rowHover: "bg-accent/50",
+                          cell: "text-[12px] text-foreground px-2.5",
+                        }}
+                        empty={
+                          <View testID="savings-goal-active-empty" class="py-8 items-center">
+                            <Text class="text-[12px] text-muted-foreground">
+                              {t("savingsGoals.activeEmpty")}
+                            </Text>
+                          </View>
+                        }
+                      />
+                    </DashboardCard>
                   }
                 >
-                  <If when={status() === "error"}>
-                    <SlotAlert
-                      testID="savings-goal-load-error"
-                      message={error() ?? ""}
-                      onRetry={() => {
-                        void refresh();
-                      }}
-                      retryTestID="savings-goal-retry"
-                    />
-                  </If>
-                  <ScrollableDataTable
-                    testID="savings-goals-table"
-                    columns={activeColumns}
-                    data={toRows(activeGoals())}
-                    rowHeight={56}
-                    headerHeight={32}
-                    stripe
-                    class="w-full"
-                    style={{ height: Math.max(160, Math.min(520, activeGoals().length * 56 + 38)) }}
-                    classes={{
-                      header: "bg-muted/60 border-b border-border/80",
-                      headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-                      row: "border-b border-border/40",
-                      rowOdd: "bg-muted/25",
-                      rowHover: "bg-accent/50",
-                      cell: "text-[12px] text-foreground px-2.5",
-                    }}
-                    empty={
-                      <View testID="savings-goal-active-empty" class="py-8 items-center">
+                  <View testID="savings-goal-active-card" class="gap-2.5">
+                    <View class="flex-row items-center justify-between gap-2 px-0.5">
+                      <Text class="text-[14px] font-semibold text-foreground">
+                        {t("savingsGoals.inProgressTitle")}
+                      </Text>
+                      <View class="flex-row items-center gap-2">
+                        <Button
+                          testID="savings-goal-guide-btn"
+                          class="h-8 px-2.5 rounded-[6px] border border-border bg-secondary active:bg-accent flex-row items-center justify-center gap-1"
+                          onPress={() => guideOpen.set(true)}
+                        >
+                          <ActionIcon name="help" tone="muted" size={13} />
+                          <Text class="text-[12px] text-secondary-foreground whitespace-nowrap">
+                            {t("savingsGoals.actions.howItWorks")}
+                          </Text>
+                        </Button>
+                        <Button
+                          testID="savings-goal-new"
+                          class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1"
+                          onPress={openCreate}
+                        >
+                          <ActionIcon name="plus" tone="onPrimary" size={13} />
+                          <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                            {t("savingsGoals.newButton")}
+                          </Text>
+                        </Button>
+                      </View>
+                    </View>
+
+                    <If when={status() === "error"}>
+                      <SlotAlert
+                        testID="savings-goal-load-error"
+                        message={error() ?? ""}
+                        onRetry={() => {
+                          void refresh();
+                        }}
+                        retryTestID="savings-goal-retry"
+                      />
+                    </If>
+
+                    <If
+                      when={activeGoals().length === 0}
+                      else={
+                        <View testID="savings-goals-mobile-list" class="gap-2.5">
+                          <Each of={activeGoals()} key={(row) => row.goal.id}>
+                            {(row) => renderMobileGoalCard(row(), false)}
+                          </Each>
+                        </View>
+                      }
+                    >
+                      <View
+                        testID="savings-goal-active-empty"
+                        class="py-8 rounded-[12px] border border-border bg-card items-center"
+                      >
                         <Text class="text-[12px] text-muted-foreground">
                           {t("savingsGoals.activeEmpty")}
                         </Text>
                       </View>
-                    }
-                  />
-                </DashboardCard>
+                    </If>
+                  </View>
+                </If>
 
                 <If when={archivedGoals().length > 0}>
                   <View
@@ -744,7 +1112,7 @@ export function SavingsGoalsView() {
                       <View class="flex-row items-center gap-1.5">
                         <Button
                           testID="savings-goal-archived-toggle"
-                          class="h-7 px-2 rounded-[6px] hover:bg-accent flex-row items-center gap-1.5 justify-center"
+                          class="h-8 px-2 rounded-[6px] hover:bg-accent flex-row items-center gap-1.5 justify-center"
                           onPress={() => archivedExpanded.set(!archivedExpanded())}
                         >
                           <Text class="text-[12px] font-semibold text-muted-foreground">
@@ -761,25 +1129,42 @@ export function SavingsGoalsView() {
                       </View>
                     </View>
                     <If when={archivedExpanded()}>
-                      <View class="border-t border-border/70">
-                        <ScrollableDataTable
-                          testID="savings-goals-archived-table"
-                          columns={archivedColumns}
-                          data={toRows(archivedGoals())}
-                          rowHeight={48}
-                          headerHeight={30}
-                          class="w-full"
-                          style={{
-                            height: Math.max(120, Math.min(360, archivedGoals().length * 48 + 34)),
-                          }}
-                          classes={{
-                            header: "bg-muted/60 border-b border-border/80",
-                            headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-                            row: "border-b border-border/40",
-                            cell: "text-[12px] text-foreground px-2.5",
-                          }}
-                        />
-                      </View>
+                      <If
+                        when={isPhoneTier()}
+                        else={
+                          <View class="border-t border-border/70">
+                            <ScrollableDataTable
+                              testID="savings-goals-archived-table"
+                              columns={archivedColumns}
+                              data={toRows(archivedGoals())}
+                              rowHeight={48}
+                              headerHeight={30}
+                              class="w-full"
+                              style={{
+                                height: Math.max(
+                                  120,
+                                  Math.min(360, archivedGoals().length * 48 + 34),
+                                ),
+                              }}
+                              classes={{
+                                header: "bg-muted/60 border-b border-border/80",
+                                headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                                row: "border-b border-border/40",
+                                cell: "text-[12px] text-foreground px-2.5",
+                              }}
+                            />
+                          </View>
+                        }
+                      >
+                        <View
+                          testID="savings-goals-archived-mobile-list"
+                          class="border-t border-border/70 p-2.5 gap-2.5 bg-background/40"
+                        >
+                          <Each of={archivedGoals()} key={(row) => row.goal.id}>
+                            {(row) => renderMobileGoalCard(row(), true)}
+                          </Each>
+                        </View>
+                      </If>
                     </If>
                   </View>
                 </If>

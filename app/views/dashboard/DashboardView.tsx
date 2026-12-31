@@ -30,6 +30,7 @@ import {
   computeMonthlyMetrics,
   scheduledKindLabelKey,
   scheduledTabByKind,
+  shortMonthDay,
 } from "./dashboardHelpers";
 import { createDashboardController } from "./useDashboardData";
 
@@ -765,9 +766,41 @@ export function DashboardView() {
                 testID="dashboard-scheduled-card"
                 class="flex-1 min-w-[260px]"
                 title={
-                  <Text class="text-[14px] font-semibold text-card-foreground">
-                    {t("dashboard.scheduledReminders.title")}
-                  </Text>
+                  <View class="flex-row flex-wrap items-center gap-1.5 min-w-0">
+                    <Text class="text-[14px] font-semibold text-card-foreground">
+                      {t("dashboard.scheduledReminders.title")}
+                    </Text>
+                    <If
+                      when={
+                        controller.scheduled.error() === null &&
+                        scheduledData() !== null &&
+                        scheduledData()!.activeCount > 0
+                      }
+                    >
+                      <StageBadge
+                        testID="dashboard-scheduled-active-badge"
+                        tone="neutral"
+                        label={t("dashboard.scheduledReminders.activeBadge", {
+                          count: scheduledData()!.activeCount,
+                        })}
+                      />
+                    </If>
+                    <If
+                      when={
+                        controller.scheduled.error() === null &&
+                        scheduledData() !== null &&
+                        scheduledData()!.failedCount > 0
+                      }
+                    >
+                      <StageBadge
+                        testID="dashboard-scheduled-failed-badge"
+                        tone="error"
+                        label={t("dashboard.scheduledReminders.failedCount", {
+                          count: scheduledData()!.failedCount,
+                        })}
+                      />
+                    </If>
+                  </View>
                 }
                 extra={
                   <DrillLink
@@ -814,108 +847,171 @@ export function DashboardView() {
                     </If>
                   }
                 >
-                  <View class="gap-1.5">
-                    <View class="flex-row items-center gap-2">
-                      <Text class="text-[12px] text-muted-foreground">
-                        {t("dashboard.scheduledReminders.activeCount", {
-                          count: scheduledData()!.activeCount,
-                        })}
-                      </Text>
-                      <If when={scheduledData()!.failedCount > 0}>
-                        <StageBadge
-                          testID="dashboard-scheduled-failed-badge"
-                          tone="error"
-                          label={t("dashboard.scheduledReminders.failedCount", {
-                            count: scheduledData()!.failedCount,
-                          })}
-                        />
+                  <View class="gap-3">
+                    <View class="gap-2">
+                      <If when={scheduledData()!.hasActiveSubscriptions}>
+                        <View class="flex-row flex-wrap gap-x-8 gap-y-2">
+                          <View class="gap-0.5">
+                            <Text class="text-[12px] text-muted-foreground">
+                              {t("dashboard.scheduledReminders.projectedMonth")}
+                            </Text>
+                            <Text
+                              testID="dashboard-scheduled-projected"
+                              class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                            >
+                              {formatAmount(
+                                scheduledData()!.projectedMonthCents,
+                                scheduledCurrency(),
+                              )}
+                            </Text>
+                          </View>
+                          <View class="gap-0.5">
+                            <Text class="text-[12px] text-muted-foreground">
+                              {t("dashboard.scheduledReminders.thisMonthPaid")}
+                            </Text>
+                            <Text
+                              testID="dashboard-scheduled-this-month"
+                              class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                            >
+                              {formatAmount(scheduledData()!.thisMonthCents, scheduledCurrency())}
+                            </Text>
+                          </View>
+                        </View>
+                      </If>
+
+                      <If when={scheduledData()!.breakdown.length > 0}>
+                        <Text
+                          testID="dashboard-scheduled-breakdown"
+                          class="text-[12px] tabular-nums text-muted-foreground"
+                        >
+                          {scheduledData()!
+                            .breakdown.map(
+                              (entry) =>
+                                `${t(scheduledKindLabelKey(entry.kind) as TranslationKey)} ${entry.count}`,
+                            )
+                            .join(" · ")}
+                        </Text>
                       </If>
                     </View>
 
-                    <If when={scheduledData()!.hasActiveSubscriptions}>
-                      <View class="gap-0.5">
-                        <Text class="text-[12px] text-muted-foreground">
-                          {t("dashboard.scheduledReminders.projectedMonth")}
-                        </Text>
-                        <Text
-                          testID="dashboard-scheduled-projected"
-                          class="text-[20px] font-semibold tabular-nums text-card-foreground"
-                        >
-                          {formatAmount(scheduledData()!.projectedMonthCents, scheduledCurrency())}
-                        </Text>
-                      </View>
-                    </If>
+                    <View class="border-t border-border/60 pt-2.5 gap-1.5">
+                      <Text class="text-[12px] font-medium text-muted-foreground">
+                        {t("dashboard.scheduledReminders.upcomingTitle")}
+                      </Text>
 
-                    <Text
-                      testID="dashboard-scheduled-this-month"
-                      class="text-[12px] tabular-nums text-muted-foreground"
-                    >
-                      {`${t("dashboard.scheduledReminders.thisMonth")} ${formatAmount(
-                        scheduledData()!.thisMonthCents,
-                        scheduledCurrency(),
-                      )}${
-                        scheduledData()!.breakdown.length > 0
-                          ? ` · ${scheduledData()!
-                              .breakdown.map(
-                                (entry) =>
-                                  `${t(scheduledKindLabelKey(entry.kind) as TranslationKey)} ${entry.count}`,
-                              )
-                              .join(" · ")}`
-                          : ""
-                      }`}
-                    </Text>
-
-                    <Text class="text-[12px] text-muted-foreground pt-1">
-                      {t("dashboard.scheduledReminders.upcomingTitle")}
-                    </Text>
-
-                    <If
-                      when={scheduledData()!.upcoming.length > 0}
-                      else={
-                        <Text
-                          testID="dashboard-scheduled-upcoming-empty"
-                          class="text-[12px] text-muted-foreground"
-                        >
-                          {t("dashboard.scheduledReminders.upcomingEmpty")}
-                        </Text>
-                      }
-                    >
-                      <Each
-                        of={scheduledData()!.upcoming.slice(0, 3)}
-                        key={(occ) => `${occ.planId}-${occ.date}`}
+                      <If
+                        when={scheduledData()!.upcoming.length > 0}
+                        else={
+                          <Text
+                            testID="dashboard-scheduled-upcoming-empty"
+                            class="text-[12px] text-muted-foreground py-1"
+                          >
+                            {t("dashboard.scheduledReminders.upcomingEmpty")}
+                          </Text>
+                        }
                       >
-                        {(occ) => {
-                          const item = occ();
-                          const overdue = item.overdueDays > 0;
-                          return (
-                            <Button
-                              testID={`dashboard-scheduled-upcoming-${item.planId}`}
-                              class="items-start py-0.5 rounded-[4px] hover:bg-accent"
-                              onPress={() => {
-                                navigate(scheduledTabByKind(item.kind), {
-                                  focus: item.planId,
-                                });
-                              }}
-                            >
-                              <Text
-                                class={`text-[12px] tabular-nums ${
-                                  overdue ? "text-destructive" : "text-muted-foreground"
-                                }`}
-                              >
-                                {`${item.date} · ${item.note ?? t(scheduledKindLabelKey(item.kind) as TranslationKey)} ${formatAmount(
-                                  item.amountCents,
-                                  currencyByCode(item.currencyCode),
-                                )}${
-                                  overdue
-                                    ? ` · ${t("scheduled.list.overdueDays", { n: item.overdueDays })}`
-                                    : ""
-                                }`}
-                              </Text>
-                            </Button>
-                          );
-                        }}
-                      </Each>
-                    </If>
+                        <View class="gap-1">
+                          <Each
+                            of={scheduledData()!.upcoming.slice(0, 3)}
+                            key={(occ) => `${occ.planId}-${occ.date}`}
+                          >
+                            {(occ) => {
+                              const item = occ();
+                              const overdue = item.overdueDays > 0;
+                              const soon = !overdue && item.daysUntil <= 3;
+                              const relativeLabel = overdue
+                                ? t("scheduled.list.overdueDays", { n: item.overdueDays })
+                                : item.daysUntil === 0
+                                  ? t("scheduled.list.dueToday")
+                                  : item.daysUntil === 1
+                                    ? t("dashboard.scheduledReminders.dueTomorrow")
+                                    : t("scheduled.list.dueInDays", { n: item.daysUntil });
+                              const barClass = masked()
+                                ? "bg-border"
+                                : overdue
+                                  ? "bg-destructive"
+                                  : soon
+                                    ? "bg-primary"
+                                    : "bg-border";
+                              const relativeTextClass = masked()
+                                ? "text-muted-foreground"
+                                : overdue
+                                  ? "text-destructive font-medium"
+                                  : soon
+                                    ? "text-primary font-medium"
+                                    : "text-muted-foreground";
+                              return (
+                                <Button
+                                  testID={`dashboard-scheduled-upcoming-${item.planId}`}
+                                  class={`w-full min-h-[48px] flex-row items-center gap-2.5 px-2.5 py-2 rounded-[8px] border border-transparent hover:bg-accent ${
+                                    !masked() && overdue ? "bg-destructive/5" : "bg-secondary/35"
+                                  }`}
+                                  onPress={() => {
+                                    navigate(scheduledTabByKind(item.kind), {
+                                      focus: item.planId,
+                                    });
+                                  }}
+                                >
+                                  <View class={`w-[3px] self-stretch rounded-full ${barClass}`} />
+                                  <View class="flex-1 min-w-0 gap-0.5">
+                                    <Text class="w-full text-left text-[13px] font-medium text-card-foreground truncate">
+                                      {item.note ??
+                                        t(scheduledKindLabelKey(item.kind) as TranslationKey)}
+                                    </Text>
+                                    <View class="flex-row items-center gap-1 min-w-0">
+                                      <Text class={`text-[11px] tabular-nums ${relativeTextClass}`}>
+                                        {relativeLabel}
+                                      </Text>
+                                      <Text class="flex-1 min-w-0 text-left text-[11px] tabular-nums text-muted-foreground truncate">
+                                        {`(${shortMonthDay(item.date)}) · ${t(
+                                          scheduledKindLabelKey(item.kind) as TranslationKey,
+                                        )}`}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                  <View class="shrink-0 flex-row items-center gap-1.5">
+                                    <Text
+                                      class={`text-[14px] font-semibold tabular-nums text-right ${
+                                        !masked() && overdue
+                                          ? "text-destructive"
+                                          : "text-card-foreground"
+                                      }`}
+                                    >
+                                      {formatAmount(
+                                        item.amountCents,
+                                        currencyByCode(item.currencyCode),
+                                      )}
+                                    </Text>
+                                    <Text class="text-[14px] text-muted-foreground pb-[1px]">
+                                      ›
+                                    </Text>
+                                  </View>
+                                </Button>
+                              );
+                            }}
+                          </Each>
+                        </View>
+                      </If>
+
+                      <If when={scheduledData()!.upcoming.length > 3}>
+                        <Button
+                          testID="dashboard-scheduled-upcoming-more"
+                          class="self-start px-2 py-1 rounded-[6px] hover:bg-accent"
+                          onPress={() => {
+                            const nextItem = scheduledData()!.upcoming[3];
+                            navigate(
+                              nextItem ? scheduledTabByKind(nextItem.kind) : "subscriptions",
+                            );
+                          }}
+                        >
+                          <Text class="text-[12px] font-medium text-primary">
+                            {t("dashboard.scheduledReminders.moreUpcoming", {
+                              count: scheduledData()!.upcoming.length - 3,
+                            })}
+                          </Text>
+                        </Button>
+                      </If>
+                    </View>
                   </View>
                 </If>
               </DashboardCard>

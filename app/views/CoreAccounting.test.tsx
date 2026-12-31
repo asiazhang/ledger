@@ -691,6 +691,24 @@ test("search view guards IME composition, validates amount range, and locates tr
   await app.press("id:search-submit-btn");
   await app.waitUntil(() => app.texts("id:search-total-indicator")[0]?.includes("1") ?? false);
 
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:search-keyword-clear"));
+  expect(app.texts("id:search-total-indicator")[0]).toContain("0");
+  expect(app.shows("text:输入关键词或筛选条件开始搜索")).toBe(true);
+
+  await app.press("id:search-guide-btn");
+  await app.waitFor("id:search-guide-modal");
+  await app.waitFor("id:search-guide-syntax");
+  await app.waitFor("id:search-guide-fields");
+  await app.waitFor("id:search-guide-filters");
+  await app.waitFor("id:search-guide-shortcuts");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:search-guide-modal"));
+
+  await app.type("id:search-keyword-input", "咖啡");
+  await app.press("id:search-submit-btn");
+  await app.waitUntil(() => app.texts("id:search-total-indicator")[0]?.includes("1") ?? false);
+
   await app.press("text:拿铁咖啡");
   await app.press("text:拿铁咖啡");
   await app.waitFor("id:tx-detail-dialog");

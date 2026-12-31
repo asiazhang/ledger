@@ -41,6 +41,44 @@
       "amountMax": "Max %{amount}",
       "dateFrom": "From %{date}",
       "dateTo": "To %{date}"
+    },
+    "guide": {
+      "button": "Guide",
+      "title": "How Search Works",
+      "exampleTag": "Example",
+      "syntaxTitle": "Multi-word & Pinyin Initials",
+      "termA": "coffee",
+      "termB": "card",
+      "andResult": "Matches both (AND)",
+      "andHint": "Separate multiple keywords with spaces in any order; you can also filter by amount or date alone.",
+      "pinyinEx1Code": "cy",
+      "pinyinEx1Name": "Dining",
+      "pinyinEx2Code": "zhxyk",
+      "pinyinEx2Name": "Credit card",
+      "pinyinHint": "Accounts, categories, merchants, and instruments support Pinyin initial subsequence matching; IME composition never triggers premature searches.",
+      "fieldsTitle": "7 Fields Searched by Keywords",
+      "field": {
+        "note": "Note",
+        "item": "Line items & category",
+        "account": "Account / to-account",
+        "category": "Category (full path)",
+        "merchant": "Merchant",
+        "instrument": "Instrument symbol/name",
+        "orderNo": "Source order no."
+      },
+      "fieldsHint": "A term matches if any of these fields match; transfers match both source and destination accounts.",
+      "filtersTitle": "Filters & Cross-page Summary",
+      "amountTitle": "Amount range (base currency)",
+      "amountDesc": "Filtered in base currency; fill min, max, or both. Inverted ranges report an error immediately.",
+      "dateTitle": "Date range",
+      "dateDesc": "Fill start, end, or both; combined with keyword and amount filters.",
+      "summaryTitle": "Live totals",
+      "summaryDesc": "Sums net income, net expense & transfers across all pages",
+      "shortcutsTitle": "Shortcuts & Drilldown",
+      "desktopTitle": "Desktop",
+      "desktopDesc": "Double-click a row for details (locate/refund) · [ / ] paginate · ESC clears all",
+      "mobileTitle": "Mobile",
+      "mobileDesc": "Tap a card for details · × clears keyword · Clear resets all filters"
     }
   }
 }

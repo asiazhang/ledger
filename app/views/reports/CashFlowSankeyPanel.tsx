@@ -148,13 +148,17 @@ export function CashFlowSankeyPanel(props: {
     return `${((amount / pool) * 100).toFixed(1)}%`;
   };
 
+  const NODE_PADDING = 14;
+  const SANKEY_TOP_MARGIN = 28;
+  const MIN_LABEL_SLOT_PX = 16;
+
   const chartHeight = () => {
     const r = props.report();
     const maxRows = Math.max(r.inflows.length, r.outflows.length, 4);
-    return Math.max(280, maxRows * 38 + 32);
+    return Math.max(300, maxRows * 48 + 40);
   };
 
-  const sankeyHorizontalMargin = () => (isTabletPortraitTier() ? 76 : 120);
+  const sankeyHorizontalMargin = () => (isTabletPortraitTier() ? 76 : 168);
 
   const shareBarWidthPct = (amount: number) => {
     const pool = props.report().pool_total_cents;
@@ -197,12 +201,26 @@ export function CashFlowSankeyPanel(props: {
     return idx !== null ? (graph().nodes[idx] ?? null) : null;
   };
 
-  const makeValueLabel = (masked: boolean, sym: string) => {
-    return (_d: SankeyDatum, value: number) => formatChartAmount(value, masked, sym);
-  };
-
   const visibleInflows = () => props.report().inflows.filter((n) => n.amount_cents > 0);
   const visibleOutflows = () => props.report().outflows.filter((n) => n.amount_cents > 0);
+
+  const shouldShowInlineLabel = (datum: SankeyDatum): boolean => {
+    if (datum.nodeType === "pool") return true;
+    const pool = props.report().pool_total_cents;
+    if (pool <= 0) return false;
+    const sideNodes = datum.side === "inflow" ? visibleInflows() : visibleOutflows();
+    const innerH = chartHeight() - SANKEY_TOP_MARGIN;
+    const totalPad = Math.max(0, sideNodes.length - 1) * NODE_PADDING;
+    const usableH = Math.max(0, innerH - totalPad);
+    const nodeH = (datum.amountCents / pool) * usableH;
+    return nodeH + NODE_PADDING >= MIN_LABEL_SLOT_PX;
+  };
+
+  const formatNodeInlineLabel = (datum: SankeyDatum, masked: boolean, sym: string): string => {
+    if (!shouldShowInlineLabel(datum)) return "";
+    if (isTabletPortraitTier()) return datum.label;
+    return `${datum.label}  ${formatChartAmount(datum.amountCents, masked, sym)}`;
+  };
 
   const renderMobileSection = (title: string, nodes: () => SankeyNode[]) => (
     <View class="w-full gap-1.5">
@@ -316,7 +334,7 @@ export function CashFlowSankeyPanel(props: {
                   tooltipPlacement="pointer"
                   style={{
                     height: chartHeight(),
-                    marginTop: 28,
+                    marginTop: SANKEY_TOP_MARGIN,
                     marginLeft: sankeyHorizontalMargin(),
                     marginRight: sankeyHorizontalMargin(),
                   }}
@@ -324,21 +342,21 @@ export function CashFlowSankeyPanel(props: {
                   <Sankey
                     links={graph().links}
                     nodeWidth={16}
-                    nodePadding={10}
+                    nodePadding={NODE_PADDING}
                     nodeAlign="justify"
                     nodeCornerRadius={3}
                     minLinkWidth={2}
                     hoverDim={0.72}
                     nodeClass={(d: SankeyDatum) => nodeVisual(d.nodeType, d.side).fillClass}
                     linkClass="fill-foreground/15"
-                    nodeLabel={(d: SankeyDatum) => d.label}
-                    valueLabel={makeValueLabel(amountPrivacyEnabled(), symbol())}
+                    nodeLabel={(d: SankeyDatum) =>
+                      formatNodeInlineLabel(d, amountPrivacyEnabled(), symbol())
+                    }
                     nodeLabelStyle={{
                       fontSize: 11,
-                      color: chartPalette().muted,
+                      color: chartPalette().text,
                       paddingHorizontal: 6,
                     }}
-                    valueLabelStyle={{ fontSize: 11, color: chartPalette().text }}
                   />
                 </Plot>
               </View>

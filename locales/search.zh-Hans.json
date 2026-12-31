@@ -41,6 +41,44 @@
       "amountMax": "最高 %{amount}",
       "dateFrom": "起始 %{date}",
       "dateTo": "结束 %{date}"
+    },
+    "guide": {
+      "button": "说明",
+      "title": "搜索功能说明",
+      "exampleTag": "示例",
+      "syntaxTitle": "多词组合与拼音首字母",
+      "termA": "咖啡",
+      "termB": "招行",
+      "andResult": "同时命中（AND）",
+      "andHint": "多个关键词用空格分隔，顺序不限；留空时也可仅靠金额或日期筛选。",
+      "pinyinEx1Code": "cy",
+      "pinyinEx1Name": "餐饮",
+      "pinyinEx2Code": "zhxyk",
+      "pinyinEx2Name": "招行信用卡",
+      "pinyinHint": "账户、分类、商户与投资标的名称支持拼音首字母子序列匹配；中文 IME 组词期间不会误触发搜索。",
+      "fieldsTitle": "关键词覆盖的 7 大字段",
+      "field": {
+        "note": "备注",
+        "item": "商品明细与分类",
+        "account": "账户 / 转入账户",
+        "category": "分类（含父子路径）",
+        "merchant": "商户",
+        "instrument": "投资标的代码/名称",
+        "orderNo": "原始订单号"
+      },
+      "fieldsHint": "只要任一字段命中单个关键词即算满足该词；转账可搜转出或转入账户。",
+      "filtersTitle": "筛选条件与跨页汇总",
+      "amountTitle": "金额区间（本位币）",
+      "amountDesc": "按本位币折算筛选，可只填最低或最高；填反会实时提示错误。",
+      "dateTitle": "起止日期",
+      "dateDesc": "可单填开始或结束日期，与关键词、金额条件取交集。",
+      "summaryTitle": "实时合计汇总",
+      "summaryDesc": "跨全部分页统计净收入、净支出与转账",
+      "shortcutsTitle": "快捷操作与下钻",
+      "desktopTitle": "桌面端",
+      "desktopDesc": "双击行看详情（可定位交易页或退款）· [ / ] 翻页 · ESC 一键清空",
+      "mobileTitle": "手机端",
+      "mobileDesc": "点卡片看详情 · × 仅清关键词 · 「清空」重置全部筛选"
     }
   }
 }

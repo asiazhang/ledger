@@ -174,6 +174,12 @@ export interface ScheduledUpcomingOccurrence {
   amountCents: number;
   currencyCode: string;
   overdueDays: number;
+  daysUntil: number;
+}
+
+export function shortMonthDay(isoDate: string): string {
+  const m = /^\d{4}-(\d{2}-\d{2})$/.exec(isoDate.trim());
+  return m ? m[1] : isoDate;
 }
 
 export interface ScheduledSummary {
@@ -229,6 +235,7 @@ export function summarizeScheduled(
       amountCents: next.amount_cents,
       currencyCode: plan.core.currency_code,
       overdueDays: diff < 0 ? -diff : 0,
+      daysUntil: diff,
     });
   }
   upcoming.sort((a, b) => a.date.localeCompare(b.date));

@@ -358,6 +358,10 @@
       "already-archived": "目标已归档: %{0}",
       "already-active": "目标已是进行中状态: %{0}"
     },
+    "scheduled": {
+      "year-invalid": "年份无效: %{0}",
+      "year-in-future": "不支持查看未来年份的订阅回顾: %{0}"
+    },
     "scheduled-plan": {
       "amount-positive": "金额必须大于 0",
       "kind-unknown": "未知定时交易类型: %{0}",

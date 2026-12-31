@@ -400,6 +400,7 @@ test("BudgetView supports create, edit period/amount, delete, and past-year read
   await app.press("id:budget-year-prev");
   await app.waitFor("id:budget-past-banner");
   expect(app.shows("id:budget-create-card")).toBe(false);
+  expect(app.shows("id:budget-create-open")).toBe(false);
   await app.press("id:budget-year-current");
   await app.waitUntil(() => !app.shows("id:budget-past-banner"));
 
@@ -407,12 +408,15 @@ test("BudgetView supports create, edit period/amount, delete, and past-year read
   await app.waitUntil(() => app.texts("id:budget-progress-percent-bg1")[0] === AMOUNT_PRIVACY_MASK);
   await app.press("id:privacy-toggle-btn");
 
+  expect(app.shows("id:budget-create-card")).toBe(false);
+  await app.press("id:budget-create-open");
+  await app.waitFor("id:budget-create-dialog");
   await app.press("id:budget-create-category");
   await app.keyboard.press("down");
   await app.keyboard.press("enter");
   await app.type("id:budget-create-amount", "500");
   await app.press("id:budget-create-submit");
-  await app.waitUntil(() => mock.budgets.length === 2);
+  await app.waitUntil(() => !app.shows("id:budget-create-dialog") && mock.budgets.length === 2);
 
   await app.press("id:budget-delete-bg1");
   await app.waitFor("id:budget-delete-dialog");
@@ -473,6 +477,62 @@ test("SavingsGoalsView supports create, edit, archive, unarchive conflict, delet
   await app.waitUntil(() => !mock.goals.some((g) => g.goal.id === "sg2"));
 });
 
+test("SavingsGoalsView renders hero summary and mobile goal cards within 360px", async () => {
+  resetAllState();
+  const mock = createPlanningMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("savingsGoals") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:savings-goal-summary");
+  await app.waitFor("id:savings-goals-mobile-list");
+  expect(app.shows("id:savings-goals-table")).toBe(false);
+
+  for (const id of [
+    "savings-goal-summary",
+    "savings-goal-shortcuts",
+    "savings-goals-mobile-list",
+    "savings-goal-card-sg1",
+    "savings-goal-edit-sg1",
+    "savings-goal-archive-sg1",
+    "savings-goal-delete-sg1",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+
+  await app.press("id:savings-goal-archived-toggle");
+  await app.waitFor("id:savings-goals-archived-mobile-list");
+  expect(app.shows("id:savings-goals-archived-table")).toBe(false);
+  expect(app.shows("id:savings-goal-unarchive-sg2")).toBe(true);
+
+  await app.press("id:savings-goal-guide-btn");
+  await app.waitFor("id:savings-goal-guide-modal");
+  for (const id of [
+    "savings-guide-model",
+    "savings-guide-flow",
+    "savings-guide-pace",
+    "savings-guide-lifecycle",
+    "savings-guide-relation",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+});
+
 test("BudgetView renders compact mobile rows with visible progress bar, create button, and row action sheet within 360px", async () => {
   resetAllState();
   const mock = createPlanningMock();
@@ -492,7 +552,7 @@ test("BudgetView renders compact mobile rows with visible progress bar, create b
   await app.waitFor("id:budget-mobile-list");
   expect(app.shows("id:budget-data-table")).toBe(false);
   expect(app.shows("id:budget-create-card")).toBe(false);
-  expect(app.shows("id:budget-mobile-create-open")).toBe(true);
+  expect(app.shows("id:budget-create-open")).toBe(true);
   await app.waitFor("id:budget-mobile-card-bg1");
   await app.waitFor("id:budget-progress-percent-bg1");
 
@@ -560,8 +620,8 @@ test("mobile PinyinCombobox anchors filtered popover directly under input above 
     },
   });
 
-  await app.waitFor("id:budget-mobile-create-open");
-  await app.press("id:budget-mobile-create-open");
+  await app.waitFor("id:budget-create-open");
+  await app.press("id:budget-create-open");
   await app.waitFor("id:budget-create-dialog");
   await app.press("id:budget-create-category");
   await app.setKeyboardHeight(300);
@@ -575,4 +635,32 @@ test("mobile PinyinCombobox anchors filtered popover directly under input above 
   expect(row!.clipped).toBe(false);
   expect(row!.y).toBeGreaterThan(input!.y);
   expect(row!.y).toBeLessThan(input!.y + 120);
+});
+
+test("BudgetGuideModal opens from budget header and fits within 360x780 mobile viewport", async () => {
+  resetAllState();
+  const mock = createPlanningMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("budget") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:budget-guide-btn");
+  await app.press("id:budget-guide-btn");
+  await app.waitFor("id:budget-guide-modal");
+  await app.waitFor("id:budget-guide-annual");
+  await app.waitFor("id:budget-guide-hierarchy");
+  await app.waitFor("id:budget-guide-spent");
+  await app.waitFor("id:budget-guide-review");
+
+  const card = app.layout("id:budget-guide-modal-card");
+  expect(card).not.toBeNull();
+  expect(card!.x + card!.width).toBeLessThanOrEqual(360.5);
 });

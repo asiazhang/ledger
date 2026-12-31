@@ -35,6 +35,7 @@ import {
 import { currentRoute, navigate, replaceRoute } from "../../state/router";
 import { isMobileTier } from "../../state/responsive";
 import { toastError, toastSuccess, toastWarning } from "../../state/toast";
+import { BudgetGuideModal } from "./BudgetGuideModal";
 import {
   budgetActualPercent,
   budgetPeriodProgress,
@@ -70,6 +71,7 @@ export function BudgetView() {
   const createAmountCents = signal<number | null>(null);
   const creating = signal(false);
   const createDialogOpen = signal(false);
+  const guideOpen = signal(false);
   const actionTarget = signal<BudgetProgress | null>(null);
 
   const editTarget = signal<BudgetProgress | null>(null);
@@ -547,92 +549,6 @@ export function BudgetView() {
           />
         </If>
 
-        <If when={!isPastYear() && !isMobileTier()}>
-          <DashboardCard
-            testID="budget-create-card"
-            title={
-              <Text class="text-[14px] font-semibold text-card-foreground">
-                {t("budget.create.title")}
-              </Text>
-            }
-          >
-            <View class="flex-row flex-wrap items-end gap-3">
-              <View class="w-[220px]">
-                <Field label={t("budget.create.category")}>
-                  <PinyinCombobox
-                    name="budget-create-category"
-                    inputTestID="budget-create-category"
-                    items={categoryOptions()}
-                    value={createCategoryId}
-                    placeholder={t("budget.create.categoryPlaceholder")}
-                    cleanable
-                    onChange={(v) => createCategoryId.set(v)}
-                  />
-                </Field>
-              </View>
-
-              <Field label={t("budget.create.period")}>
-                <View class="flex-row items-center gap-1">
-                  <Each of={BUDGET_PERIODS} key={(p) => p}>
-                    {(p) => {
-                      const period = p();
-                      const active = () => createPeriod() === period;
-                      return (
-                        <Button
-                          testID={`budget-create-period-${period}`}
-                          class={`h-8 px-3 rounded-[6px] border items-center justify-center ${
-                            active()
-                              ? "border-primary bg-primary/12"
-                              : "border-border bg-background hover:bg-accent"
-                          }`}
-                          onPress={() => createPeriod.set(period)}
-                        >
-                          <Text
-                            class={`text-[12px] ${
-                              active() ? "text-primary font-medium" : "text-muted-foreground"
-                            }`}
-                          >
-                            {t(`budget.period.${period}`)}
-                          </Text>
-                        </Button>
-                      );
-                    }}
-                  </Each>
-                </View>
-              </Field>
-
-              <View class="w-[150px]">
-                <Field label={t("budget.create.amount")}>
-                  <MoneyInput
-                    inputTestID="budget-create-amount"
-                    cents={createAmountCents}
-                    symbol={defaultCurrency()?.symbol ?? "¥"}
-                    minCents={1}
-                    onCentsChange={(c) => createAmountCents.set(c)}
-                  />
-                </Field>
-              </View>
-
-              <Button
-                testID="budget-create-submit"
-                disabled={creating()}
-                class="h-8 px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
-                onPress={() => {
-                  void createBudget();
-                }}
-              >
-                <ActionIcon name="plus" tone="onPrimary" size={13} />
-                <Text class="text-[12px] font-medium text-primary-foreground">
-                  {t("budget.create.add")}
-                </Text>
-              </Button>
-            </View>
-            <Text testID="budget-period-hint" class="text-[12px] text-muted-foreground">
-              {periodHintText(createPeriod())}
-            </Text>
-          </DashboardCard>
-        </If>
-
         <If when={summary() !== null && (summary()?.annual_budget_total_cents ?? 0) > 0}>
           <If
             when={isMobileTier()}
@@ -844,18 +760,38 @@ export function BudgetView() {
             </View>
           }
           extra={
-            <If when={isMobileTier() && !isPastYear()}>
+            <View class="flex-row items-center gap-2">
               <Button
-                testID="budget-mobile-create-open"
-                class="h-7 px-2.5 rounded-[6px] bg-primary flex-row items-center justify-center gap-1"
-                onPress={() => createDialogOpen.set(true)}
+                testID="budget-guide-btn"
+                class={
+                  isMobileTier()
+                    ? "h-7 px-2.5 rounded-[6px] border border-border bg-card active:bg-accent flex-row items-center justify-center gap-1"
+                    : "h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+                }
+                onPress={() => guideOpen.set(true)}
               >
-                <ActionIcon name="plus" tone="onPrimary" size={12} />
-                <Text class="text-[12px] font-medium text-primary-foreground">
-                  {t("budget.create.add")}
+                <ActionIcon name="help" tone="muted" size={isMobileTier() ? 12 : 13} />
+                <Text class="text-[12px] text-foreground whitespace-nowrap">
+                  {t("budget.actions.howItWorks")}
                 </Text>
               </Button>
-            </If>
+              <If when={!isPastYear()}>
+                <Button
+                  testID="budget-create-open"
+                  class={
+                    isMobileTier()
+                      ? "h-7 px-2.5 rounded-[6px] bg-primary flex-row items-center justify-center gap-1"
+                      : "h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5"
+                  }
+                  onPress={() => createDialogOpen.set(true)}
+                >
+                  <ActionIcon name="plus" tone="onPrimary" size={isMobileTier() ? 12 : 13} />
+                  <Text class="text-[12px] font-medium text-primary-foreground">
+                    {isMobileTier() ? t("budget.create.add") : t("budget.create.title")}
+                  </Text>
+                </Button>
+              </If>
+            </View>
           }
         >
           <If
@@ -994,7 +930,7 @@ export function BudgetView() {
             <View class="gap-3">
               <Field label={t("budget.create.category")} required>
                 <PinyinCombobox
-                  name="budget-create-category-mobile"
+                  name="budget-create-category"
                   inputTestID="budget-create-category"
                   items={categoryOptions()}
                   value={createCategoryId}
@@ -1032,7 +968,7 @@ export function BudgetView() {
                   </Each>
                 </View>
               </Field>
-              <Text class="text-[12px] text-muted-foreground">
+              <Text testID="budget-period-hint" class="text-[12px] text-muted-foreground">
                 {periodHintText(createPeriod())}
               </Text>
               <Field label={t("budget.create.amount")} required>
@@ -1317,6 +1253,7 @@ export function BudgetView() {
             </View>
           </ModalCard>
         </AppDialog>
+        <BudgetGuideModal open={guideOpen} onClose={() => guideOpen.set(false)} />
       </View>
     </Scroll>
   );
