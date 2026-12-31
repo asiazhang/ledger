@@ -12,7 +12,7 @@ import { hydrateAppStore } from "./state/appStore";
 import { refreshBooks } from "./state/bookStore";
 import { hydrateTransactionPrefs } from "./state/coreDomain";
 import { handleMainWindowClose, setupDesktopLifecycle } from "./state/desktop";
-import { bootstrapAndProbe, gatePhase } from "./state/encryptionGate";
+import { bootstrapAndProbe, gatePhase, notifyGateLeaveReady } from "./state/encryptionGate";
 import { hydrateFeatureToggles } from "./state/featureToggles";
 import { setupMobileBackHandler } from "./state/mobile";
 import {
@@ -25,7 +25,6 @@ import { restoreLastView } from "./state/router";
 import { registerGlobalShortcuts } from "./state/shortcuts";
 import { hydrateSidebarOrder } from "./state/sidebarOrder";
 import { hydrateStorage } from "./state/storage";
-import { resetDashboardSnapshot } from "./views/dashboard/useDashboardData";
 
 export function LedgerAppRoot() {
   const disposeLifecycle = isDesktopAvailable ? setupDesktopLifecycle() : () => {};
@@ -41,7 +40,7 @@ export function LedgerAppRoot() {
 
   effect(() => {
     if (gatePhase() !== "ready") {
-      resetDashboardSnapshot();
+      notifyGateLeaveReady();
       queueMicrotask(() => {
         stopReferencePushSync();
       });

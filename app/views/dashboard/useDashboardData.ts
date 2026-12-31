@@ -28,6 +28,7 @@ import type {
   SubscriptionSpendOverview,
 } from "../../types";
 import { activeBookId, onBookReset, onBookSwitched } from "../../state/bookStore";
+import { onGateLeaveReady } from "../../state/encryptionGate";
 import { onLedgerEvent } from "../../state/referenceStore";
 import {
   computeSavingsGoalAggregate,
@@ -51,10 +52,13 @@ export interface DashboardSlot<T> {
 
 const INVESTED_INSTRUMENT_FETCH_LIMIT = 500;
 
-interface DashboardSnapshot {
-  bookId: string | null;
-  emptyLedgerResolved: boolean;
-  emptyLedgerIsEmpty: boolean;
+interface PortfolioSnapshot {
+  rows: PortfolioRow[];
+  truncated: boolean;
+  cumulative: { cents: number; currencyCode: string } | null;
+}
+
+interface DashboardSlotMap {
   overview: DashboardOverview | null;
   sheet: BalanceSheetReport | null;
   trend: NetWorthTrendReport | null;
@@ -64,9 +68,13 @@ interface DashboardSnapshot {
   freedom: FinancialFreedomOverview | null;
   scheduled: ScheduledSummary | null;
   savings: SavingsGoalAggregate | null;
-  portfolioRows: PortfolioRow[];
-  portfolioTruncated: boolean;
-  portfolioCumulative: { cents: number; currencyCode: string } | null;
+}
+
+interface DashboardSnapshot extends DashboardSlotMap {
+  bookId: string | null;
+  emptyLedgerResolved: boolean;
+  emptyLedgerIsEmpty: boolean;
+  portfolio: PortfolioSnapshot;
 }
 
 function createEmptySnapshot(bookId: string | null): DashboardSnapshot {
@@ -83,9 +91,11 @@ function createEmptySnapshot(bookId: string | null): DashboardSnapshot {
     freedom: null,
     scheduled: null,
     savings: null,
-    portfolioRows: [],
-    portfolioTruncated: false,
-    portfolioCumulative: null,
+    portfolio: {
+      rows: [],
+      truncated: false,
+      cumulative: null,
+    },
   };
 }
 
@@ -98,17 +108,22 @@ export function resetDashboardSnapshot(): void {
 }
 
 onBookReset(resetDashboardSnapshot);
+onGateLeaveReady(resetDashboardSnapshot);
 
-function readValidSnapshot(): DashboardSnapshot | null {
-  if (cachedSnapshot === null) return null;
+function ensureSnapshotForCurrentBook(createIfMissing: boolean): DashboardSnapshot | null {
   const currentBookId = activeBookId();
   if (
+    cachedSnapshot !== null &&
     cachedSnapshot.bookId !== null &&
     currentBookId !== null &&
     cachedSnapshot.bookId !== currentBookId
   ) {
     resetDashboardSnapshot();
-    return null;
+  }
+  if (cachedSnapshot === null) {
+    if (!createIfMissing) return null;
+    cachedSnapshot = createEmptySnapshot(currentBookId);
+    return cachedSnapshot;
   }
   if (cachedSnapshot.bookId === null && currentBookId !== null) {
     cachedSnapshot.bookId = currentBookId;
@@ -118,22 +133,16 @@ function readValidSnapshot(): DashboardSnapshot | null {
 
 function writeSnapshot(epoch: number, patch: Partial<Omit<DashboardSnapshot, "bookId">>): void {
   if (epoch !== snapshotEpoch) return;
-  const currentBookId = activeBookId();
-  if (
-    cachedSnapshot !== null &&
-    cachedSnapshot.bookId !== null &&
-    currentBookId !== null &&
-    cachedSnapshot.bookId !== currentBookId
-  ) {
-    resetDashboardSnapshot();
-    return;
-  }
-  if (cachedSnapshot === null) {
-    cachedSnapshot = createEmptySnapshot(currentBookId);
-  } else if (cachedSnapshot.bookId === null && currentBookId !== null) {
-    cachedSnapshot.bookId = currentBookId;
-  }
-  Object.assign(cachedSnapshot, patch);
+  const target = ensureSnapshotForCurrentBook(true);
+  if (target === null) return;
+  Object.assign(target, patch);
+}
+
+function writePortfolioSnapshot(epoch: number, patch: Partial<PortfolioSnapshot>): void {
+  if (epoch !== snapshotEpoch) return;
+  const target = ensureSnapshotForCurrentBook(true);
+  if (target === null) return;
+  Object.assign(target.portfolio, patch);
 }
 
 interface InternalSlot<T> extends DashboardSlot<T> {
@@ -203,11 +212,7 @@ interface InternalPortfolioState extends PortfolioState {
   reset: () => void;
 }
 
-function createPortfolioState(initial?: {
-  rows: PortfolioRow[];
-  truncated: boolean;
-  cumulative: { cents: number; currencyCode: string } | null;
-}): InternalPortfolioState {
+function createPortfolioState(initial?: PortfolioSnapshot): InternalPortfolioState {
   const rows = signal<PortfolioRow[]>(initial?.rows ?? []);
   const loading = signal(false);
   const error = signal<string | null>(null);
@@ -240,9 +245,9 @@ function createPortfolioState(initial?: {
       if (outcome.stale || epoch !== snapshotEpoch) return;
       rows.set(outcome.value.rows);
       truncated.set(outcome.value.truncated);
-      writeSnapshot(epoch, {
-        portfolioRows: outcome.value.rows,
-        portfolioTruncated: outcome.value.truncated,
+      writePortfolioSnapshot(epoch, {
+        rows: outcome.value.rows,
+        truncated: outcome.value.truncated,
       });
     } catch (err) {
       if (epoch !== snapshotEpoch) return;
@@ -267,7 +272,7 @@ function createPortfolioState(initial?: {
         currencyCode: outcome.value.native_currency,
       };
       cumulativeData.set(value);
-      writeSnapshot(epoch, { portfolioCumulative: value });
+      writePortfolioSnapshot(epoch, { cumulative: value });
     } catch (err) {
       if (epoch !== snapshotEpoch) return;
       cumulativeError.set(normalizeNativeError(err).message);
@@ -330,58 +335,47 @@ export function createDashboardController(): DashboardController {
   const currentMonthRange = () => monthRangeOffset(0);
   const prevMonthRange = () => monthRangeOffset(-1);
 
-  const snapshot = readValidSnapshot();
+  const snapshot = ensureSnapshotForCurrentBook(false);
   const initial = snapshot?.emptyLedgerResolved ? snapshot : null;
 
-  const overview = createSlot<DashboardOverview>(
+  function createSnapshotSlot<K extends keyof DashboardSlotMap>(
+    key: K,
+    task: () => Promise<NonNullable<DashboardSlotMap[K]>>,
+    options?: { preserveOnError?: boolean },
+  ): InternalSlot<NonNullable<DashboardSlotMap[K]>> {
+    return createSlot<NonNullable<DashboardSlotMap[K]>>(task, {
+      preserveOnError: options?.preserveOnError,
+      initialData: (initial?.[key] ?? null) as NonNullable<DashboardSlotMap[K]> | null,
+      onResolved: (value, epoch) => {
+        writeSnapshot(epoch, { [key]: value } as Partial<DashboardSlotMap>);
+      },
+    });
+  }
+
+  const overview = createSnapshotSlot(
+    "overview",
     () => LedgerDashboard.dashboardOverview() as Promise<DashboardOverview>,
-    {
-      initialData: initial?.overview ?? null,
-      onResolved: (value, epoch) => {
-        writeSnapshot(epoch, { overview: value });
-      },
-    },
   );
-  const sheet = createSlot<BalanceSheetReport>(
+  const sheet = createSnapshotSlot(
+    "sheet",
     () => LedgerReports.balanceSheet() as Promise<BalanceSheetReport>,
-    {
-      preserveOnError: false,
-      initialData: initial?.sheet ?? null,
-      onResolved: (value, epoch) => {
-        writeSnapshot(epoch, { sheet: value });
-      },
-    },
+    { preserveOnError: false },
   );
-  const trend = createSlot<NetWorthTrendReport>(
-    () => {
-      const range = recentTrendRange();
-      return LedgerReports.netWorthTrend(range.from, range.to) as Promise<NetWorthTrendReport>;
-    },
-    {
-      initialData: initial?.trend ?? null,
-      onResolved: (value, epoch) => {
-        writeSnapshot(epoch, { trend: value });
-      },
-    },
-  );
-  const monthly = createSlot<{ month: MonthlySummary | null }>(
-    async () => {
-      const range = currentMonthRange();
-      const rows = (await LedgerReports.monthlySummary(
-        range.year,
-        range.from,
-        range.to,
-      )) as MonthlySummary[];
-      return { month: rows.find((m) => m.month === range.monthKey) ?? null };
-    },
-    {
-      initialData: initial?.monthly ?? null,
-      onResolved: (value, epoch) => {
-        writeSnapshot(epoch, { monthly: value });
-      },
-    },
-  );
-  const prevMonth = createSlot<{ month: MonthlySummary | null }>(
+  const trend = createSnapshotSlot("trend", () => {
+    const range = recentTrendRange();
+    return LedgerReports.netWorthTrend(range.from, range.to) as Promise<NetWorthTrendReport>;
+  });
+  const monthly = createSnapshotSlot("monthly", async () => {
+    const range = currentMonthRange();
+    const rows = (await LedgerReports.monthlySummary(
+      range.year,
+      range.from,
+      range.to,
+    )) as MonthlySummary[];
+    return { month: rows.find((m) => m.month === range.monthKey) ?? null };
+  });
+  const prevMonth = createSnapshotSlot(
+    "prevMonth",
     async () => {
       const range = prevMonthRange();
       const rows = (await LedgerReports.monthlySummary(
@@ -391,68 +385,28 @@ export function createDashboardController(): DashboardController {
       )) as MonthlySummary[];
       return { month: rows.find((m) => m.month === range.monthKey) ?? null };
     },
-    {
-      preserveOnError: false,
-      initialData: initial?.prevMonth ?? null,
-      onResolved: (value, epoch) => {
-        writeSnapshot(epoch, { prevMonth: value });
-      },
-    },
+    { preserveOnError: false },
   );
-  const budget = createSlot<BudgetAnnualSummary>(
+  const budget = createSnapshotSlot(
+    "budget",
     () => LedgerBudget.budgetAnnualSummary(null) as Promise<BudgetAnnualSummary>,
-    {
-      initialData: initial?.budget ?? null,
-      onResolved: (value, epoch) => {
-        writeSnapshot(epoch, { budget: value });
-      },
-    },
   );
-  const freedom = createSlot<FinancialFreedomOverview>(
+  const freedom = createSnapshotSlot(
+    "freedom",
     () => LedgerFinancialFreedom.financialFreedom() as Promise<FinancialFreedomOverview>,
-    {
-      initialData: initial?.freedom ?? null,
-      onResolved: (value, epoch) => {
-        writeSnapshot(epoch, { freedom: value });
-      },
-    },
   );
-  const scheduled = createSlot<ScheduledSummary>(
-    async () => {
-      const [plans, spent] = await Promise.all([
-        LedgerScheduled.listScheduledTransactions() as Promise<ScheduledTransactionWithExt[]>,
-        LedgerScheduled.subscriptionSpendOverview(null) as Promise<SubscriptionSpendOverview>,
-      ]);
-      return summarizeScheduled(plans, spent);
-    },
-    {
-      initialData: initial?.scheduled ?? null,
-      onResolved: (value, epoch) => {
-        writeSnapshot(epoch, { scheduled: value });
-      },
-    },
-  );
-  const savings = createSlot<SavingsGoalAggregate>(
-    async () => {
-      const rows = (await LedgerSavingsGoal.savingsGoalProgress()) as SavingsGoalProgress[];
-      return computeSavingsGoalAggregate(rows);
-    },
-    {
-      initialData: initial?.savings ?? null,
-      onResolved: (value, epoch) => {
-        writeSnapshot(epoch, { savings: value });
-      },
-    },
-  );
-  const portfolio = createPortfolioState(
-    initial
-      ? {
-          rows: initial.portfolioRows,
-          truncated: initial.portfolioTruncated,
-          cumulative: initial.portfolioCumulative,
-        }
-      : undefined,
-  );
+  const scheduled = createSnapshotSlot("scheduled", async () => {
+    const [plans, spent] = await Promise.all([
+      LedgerScheduled.listScheduledTransactions() as Promise<ScheduledTransactionWithExt[]>,
+      LedgerScheduled.subscriptionSpendOverview(null) as Promise<SubscriptionSpendOverview>,
+    ]);
+    return summarizeScheduled(plans, spent);
+  });
+  const savings = createSnapshotSlot("savings", async () => {
+    const rows = (await LedgerSavingsGoal.savingsGoalProgress()) as SavingsGoalProgress[];
+    return computeSavingsGoalAggregate(rows);
+  });
+  const portfolio = createPortfolioState(initial?.portfolio);
 
   const emptyLedgerResolved = signal(initial?.emptyLedgerResolved ?? false);
   const emptyLedgerIsEmpty = signal(initial?.emptyLedgerIsEmpty ?? false);
@@ -495,10 +449,6 @@ export function createDashboardController(): DashboardController {
       if (epoch !== snapshotEpoch) return;
       emptyLedgerIsEmpty.set(false);
       emptyLedgerResolved.set(true);
-      writeSnapshot(epoch, {
-        emptyLedgerResolved: true,
-        emptyLedgerIsEmpty: false,
-      });
     }
   }
 

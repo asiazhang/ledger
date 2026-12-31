@@ -17,30 +17,28 @@ export const booksLoadFailed = signal(false);
 export const booksError = signal<string | null>(null);
 export const demoBusy = signal(false);
 
-const bookResetListeners = new Set<() => void>();
-const bookSwitchedListeners = new Set<() => void>();
-
-export function onBookReset(listener: () => void): () => void {
-  bookResetListeners.add(listener);
-  return () => {
-    bookResetListeners.delete(listener);
+function createListenerSet() {
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (listener: () => void): (() => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    notify: (): void => {
+      for (const listener of listeners) listener();
+    },
   };
 }
 
-export function onBookSwitched(listener: () => void): () => void {
-  bookSwitchedListeners.add(listener);
-  return () => {
-    bookSwitchedListeners.delete(listener);
-  };
-}
+const bookReset = createListenerSet();
+const bookSwitched = createListenerSet();
 
-function notifyBookReset(): void {
-  for (const listener of bookResetListeners) listener();
-}
-
-function notifyBookSwitched(): void {
-  for (const listener of bookSwitchedListeners) listener();
-}
+export const onBookReset = bookReset.subscribe;
+export const onBookSwitched = bookSwitched.subscribe;
+const notifyBookReset = bookReset.notify;
+const notifyBookSwitched = bookSwitched.notify;
 
 export function activeBook(): Book | null {
   const id = activeBookId();

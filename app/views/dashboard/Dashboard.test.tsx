@@ -812,11 +812,17 @@ test("empty-ledger check dispatches ahead of slow reads and does not wait for pe
   await app.waitFor("id:net-worth-trend-empty");
 });
 
-test("SWR snapshot renders immediately on return, revalidates silently, and transitions cached empty ledger", async () => {
+test("SWR snapshot renders immediately on return, revalidates silently, preserves cold-start null-to-bookId, and transitions cached empty ledger", async () => {
   resetAllState();
   let overviewCalls = 0;
   let pendingReturnOverview: ReturnType<typeof createDeferred<Record<string, unknown>>> | null =
     null;
+  const pendingInitialBooks = createDeferred<{
+    books: Array<{ id: string; name: string; dir: string }>;
+    active_id: string;
+    mutable: boolean;
+    fallback_reason: null;
+  }>();
 
   const app = await open("../../App.tsx", {
     locale: "zh-Hans",
@@ -826,6 +832,7 @@ test("SWR snapshot renders immediately on return, revalidates silently, and tran
     height: 900,
     colorScheme: "dark",
     modules: createDashboardModules({
+      "LedgerBook.listBooks": () => pendingInitialBooks.promise,
       "LedgerDashboard.dashboardOverview": async () => {
         overviewCalls += 1;
         if (pendingReturnOverview) return pendingReturnOverview.promise;
@@ -842,6 +849,13 @@ test("SWR snapshot renders immediately on return, revalidates silently, and tran
 
   await app.waitFor("id:net-worth-value");
   expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+  pendingInitialBooks.resolve({
+    books: [{ id: "b1", name: "默认账本", dir: "/tmp/b1" }],
+    active_id: "b1",
+    mutable: true,
+    fallback_reason: null,
+  });
+  await app.waitUntil(() => app.texts("id:book-entry-name")[0] === "默认账本");
   const callsBeforeLeave = overviewCalls;
 
   await app.press("id:nav-item-settings");
@@ -905,6 +919,36 @@ test("SWR snapshot renders immediately on return, revalidates silently, and tran
   ]);
   await emptyApp.waitFor("id:net-worth-value");
   expect(emptyApp.shows("id:empty-ledger-guide")).toBe(false);
+
+  resetAllState();
+  let failEmptyCheck = true;
+  let pendingEmptyRetry: ReturnType<typeof createDeferred<unknown[]>> | null = null;
+  const failEmptyApp = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 900,
+    colorScheme: "light",
+    modules: createDashboardModules({
+      "LedgerAccounts.listAccounts": async () => {
+        if (failEmptyCheck) throw new Error("暂不可用");
+        if (pendingEmptyRetry) return pendingEmptyRetry.promise;
+        return [];
+      },
+      "LedgerReports.reportDateRange": async () => ({ min_date: null, max_date: null }),
+    }),
+  });
+  await failEmptyApp.waitFor("id:net-worth-value");
+  await failEmptyApp.press("id:nav-item-settings");
+  await failEmptyApp.waitFor("id:settings-view");
+  failEmptyCheck = false;
+  pendingEmptyRetry = createDeferred<unknown[]>();
+  await failEmptyApp.press("id:nav-item-dashboard");
+  await failEmptyApp.waitFor("id:dashboard-empty-ledger-skeleton");
+  expect(failEmptyApp.shows("id:net-worth-value")).toBe(false);
+  pendingEmptyRetry.resolve([]);
+  await failEmptyApp.waitFor("id:empty-ledger-guide");
 });
 
 test("ledger:changed refreshes mounted dashboard and background failure preserves snapshot data", async () => {
@@ -1072,13 +1116,12 @@ test("switchBook and non-ready gatePhase isolate dashboard snapshot across books
   await app.waitUntil(() => app.texts("id:net-worth-value")[0] === "¥1,2300");
 });
 
-test("leaving ready gatePhase clears dashboard snapshot before unlock", async () => {
+test("leaving ready gatePhase clears dashboard snapshot on same book before unlock", async () => {
   resetAllState();
-  const bookA = { id: "b1", name: "账本A", dir: "/tmp/b1" };
-  const bookB = { id: "b2", name: "账本B", dir: "/tmp/b2" };
-  let activeId = "b1";
   let bootPhase: "ready" | "locked" = "ready";
+  let fileEncrypted = false;
   let pendingAccounts: ReturnType<typeof createDeferred<unknown[]>> | null = null;
+  let netWorthCents = 52000000;
 
   const app = await open("../../App.tsx", {
     locale: "zh-Hans",
@@ -1093,19 +1136,16 @@ test("leaving ready gatePhase clears dashboard snapshot before unlock", async ()
         bootPhase = "locked";
         return { phase: "locked" };
       },
+      "LedgerEncryption.getEncryptionStatus": async () => ({
+        locked: bootPhase === "locked",
+        file_encrypted: fileEncrypted,
+      }),
+      "LedgerEncryption.enableEncryption": async () => {
+        fileEncrypted = true;
+      },
       "LedgerEncryption.unlockEncryption": async () => {
         bootPhase = "ready";
         return { relocated: false };
-      },
-      "LedgerBook.listBooks": async () => ({
-        books: [bookA, bookB],
-        active_id: activeId,
-        mutable: true,
-        fallback_reason: null,
-      }),
-      "LedgerBook.switchBook": async (id: string) => {
-        activeId = id;
-        return { id };
       },
       "LedgerAccounts.listAccounts": async (includeHidden?: boolean) => {
         if (pendingAccounts && !includeHidden) return pendingAccounts.promise;
@@ -1115,10 +1155,10 @@ test("leaving ready gatePhase clears dashboard snapshot before unlock", async ()
       },
       "LedgerDashboard.dashboardOverview": async () => ({
         native_currency: "CNY",
-        net_worth_cents: activeId === "b1" ? 52000000 : 990000,
-        accounts_balance_cents: activeId === "b1" ? 12000000 : 990000,
-        holdings_market_value_cents: activeId === "b1" ? 30000000 : 0,
-        physical_assets_value_cents: activeId === "b1" ? 10000000 : 0,
+        net_worth_cents: netWorthCents,
+        accounts_balance_cents: netWorthCents,
+        holdings_market_value_cents: 0,
+        physical_assets_value_cents: 0,
       }),
     }),
   });
@@ -1126,16 +1166,23 @@ test("leaving ready gatePhase clears dashboard snapshot before unlock", async ()
   await app.waitFor("id:net-worth-value");
   expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
 
-  await app.press("id:book-entry");
-  await app.waitFor("id:book-row-b2");
-  await app.press("text:账本B");
-  await app.waitFor("id:book-switch-confirm");
-  await app.press("id:book-switch-confirm");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-tab-encryption");
+  await app.press("id:settings-tab-encryption");
+  await app.waitFor("id:settings-encryption-passphrase");
+  await app.type("id:settings-encryption-passphrase", "Str0ng!Pass#2026");
+  await app.type("id:settings-encryption-confirm-passphrase", "Str0ng!Pass#2026");
+  await app.press("id:settings-encryption-enable-btn");
+  await app.waitFor("id:settings-encryption-enable-confirm-modal-confirm");
+  await app.press("id:settings-encryption-enable-confirm-modal-confirm");
   await app.waitFor("id:unlock-screen");
 
+  netWorthCents = 990000;
   pendingAccounts = createDeferred<unknown[]>();
-  await app.type("id:unlock-passphrase-input", "secret");
+  await app.type("id:unlock-passphrase-input", "Str0ng!Pass#2026");
   await app.press("id:unlock-submit-btn");
+  await app.waitFor("id:nav-item-dashboard");
+  await app.press("id:nav-item-dashboard");
   await app.waitFor("id:dashboard-empty-ledger-skeleton");
   expect(app.shows("id:net-worth-value")).toBe(false);
 
