@@ -5,6 +5,7 @@ import { resetOverlays } from "../../overlayRegistry";
 import { resetAppStore } from "../../state/appStore";
 import { resetBookStore } from "../../state/bookStore";
 import { resetEncryptionGateState } from "../../state/encryptionGate";
+import { resetDashboardSnapshot } from "./useDashboardData";
 import { resetFeatureToggles } from "../../state/featureToggles";
 import { resetReferenceStore } from "../../state/referenceStore";
 import { resetRouter } from "../../state/router";
@@ -25,6 +26,7 @@ import {
 } from "./dashboardHelpers";
 
 function resetAllState() {
+  resetDashboardSnapshot();
   resetOverlays();
   resetStorageCache();
   resetAppStore();
@@ -696,4 +698,450 @@ test("clicking dashboard scheduled upcoming item opens scheduled view without re
   await app.waitUntil(() => app.texts("id:scheduled-create-btn")[0] === "新建分期");
   await new Promise((r) => setTimeout(r, 80));
   expect(listCalls - listBeforeInstallment).toBe(1);
+});
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+test("empty-ledger check dispatches ahead of slow reads and does not wait for pending trend/sheet", async () => {
+  resetAllState();
+  const dispatchOrder: string[] = [];
+  const pendingSheet = createDeferred<Record<string, unknown>>();
+  const pendingTrend = createDeferred<Record<string, unknown>>();
+  const cur = monthRangeOffset(0);
+
+  const base = createDashboardModules();
+  const baseNative = base["ledger-native"];
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 900,
+    colorScheme: "dark",
+    modules: createDashboardModules({
+      "LedgerAccounts.listAccounts": async () => {
+        dispatchOrder.push("listAccounts");
+        return baseNative["LedgerAccounts.listAccounts"]();
+      },
+      "LedgerReports.reportDateRange": async () => {
+        dispatchOrder.push("reportDateRange");
+        return baseNative["LedgerReports.reportDateRange"]();
+      },
+      "LedgerDashboard.dashboardOverview": async () => {
+        dispatchOrder.push("dashboardOverview");
+        return baseNative["LedgerDashboard.dashboardOverview"]();
+      },
+      "LedgerReports.balanceSheet": () => {
+        dispatchOrder.push("balanceSheet");
+        return pendingSheet.promise;
+      },
+      "LedgerReports.netWorthTrend": () => {
+        dispatchOrder.push("netWorthTrend");
+        return pendingTrend.promise;
+      },
+      "LedgerReports.monthlySummary": async (year: number, from?: string | null) => {
+        dispatchOrder.push("monthlySummary");
+        return baseNative["LedgerReports.monthlySummary"](year, from);
+      },
+      "LedgerBudget.budgetAnnualSummary": async () => {
+        dispatchOrder.push("budgetAnnualSummary");
+        return baseNative["LedgerBudget.budgetAnnualSummary"]();
+      },
+      "LedgerFinancialFreedom.financialFreedom": async () => {
+        dispatchOrder.push("financialFreedom");
+        return baseNative["LedgerFinancialFreedom.financialFreedom"]();
+      },
+      "LedgerInvestment.listHoldings": async () => {
+        dispatchOrder.push("listHoldings");
+        return baseNative["LedgerInvestment.listHoldings"]();
+      },
+      "LedgerScheduled.listScheduledTransactions": async () => {
+        dispatchOrder.push("listScheduledTransactions");
+        return baseNative["LedgerScheduled.listScheduledTransactions"]();
+      },
+      "LedgerSavingsGoal.savingsGoalProgress": async () => {
+        dispatchOrder.push("savingsGoalProgress");
+        return baseNative["LedgerSavingsGoal.savingsGoalProgress"]();
+      },
+    }),
+  });
+
+  await app.waitFor("id:net-worth-value");
+  expect(app.shows("id:dashboard-empty-ledger-skeleton")).toBe(false);
+  expect(app.shows("id:net-worth-trend-skeleton")).toBe(true);
+  expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+
+  const firstOverview = dispatchOrder.indexOf("dashboardOverview");
+  const firstEmptyAccounts = dispatchOrder.indexOf("listAccounts");
+  const firstEmptyRange = dispatchOrder.indexOf("reportDateRange");
+  expect(firstEmptyAccounts).toBeGreaterThanOrEqual(0);
+  expect(firstEmptyRange).toBeGreaterThanOrEqual(0);
+  expect(firstEmptyAccounts).toBeLessThan(firstOverview);
+  expect(firstEmptyRange).toBeLessThan(firstOverview);
+
+  pendingSheet.resolve({
+    native_currency: "CNY",
+    as_of_date: cur.to,
+    total_assets_cents: 56000000,
+    total_liabilities_cents: 4000000,
+    net_worth_cents: 52000000,
+    accounts_balance_cents: 12000000,
+    holdings_market_value_cents: 30000000,
+    physical_assets_value_cents: 10000000,
+    hidden_holdings_native_cents: 0,
+    unpriced_holding_count: 0,
+    buckets: [],
+  });
+  pendingTrend.resolve({
+    native_currency: "CNY",
+    granularity: "month",
+    points: [],
+    missing_price_total: 0,
+    missing_fx_total: 0,
+  });
+  await app.waitFor("id:net-worth-total-assets");
+  await app.waitFor("id:net-worth-trend-empty");
+});
+
+test("SWR snapshot renders immediately on return, revalidates silently, and transitions cached empty ledger", async () => {
+  resetAllState();
+  let overviewCalls = 0;
+  let pendingReturnOverview: ReturnType<typeof createDeferred<Record<string, unknown>>> | null =
+    null;
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 900,
+    colorScheme: "dark",
+    modules: createDashboardModules({
+      "LedgerDashboard.dashboardOverview": async () => {
+        overviewCalls += 1;
+        if (pendingReturnOverview) return pendingReturnOverview.promise;
+        return {
+          native_currency: "CNY",
+          net_worth_cents: 52000000,
+          accounts_balance_cents: 12000000,
+          holdings_market_value_cents: 30000000,
+          physical_assets_value_cents: 10000000,
+        };
+      },
+    }),
+  });
+
+  await app.waitFor("id:net-worth-value");
+  expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+  const callsBeforeLeave = overviewCalls;
+
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+
+  pendingReturnOverview = createDeferred<Record<string, unknown>>();
+  await app.press("id:nav-item-dashboard");
+  await app.waitFor("id:dashboard-view");
+  expect(app.shows("id:dashboard-empty-ledger-skeleton")).toBe(false);
+  expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+  await app.waitUntil(() => overviewCalls > callsBeforeLeave);
+
+  pendingReturnOverview.resolve({
+    native_currency: "CNY",
+    net_worth_cents: 60000000,
+    accounts_balance_cents: 20000000,
+    holdings_market_value_cents: 30000000,
+    physical_assets_value_cents: 10000000,
+  });
+  await app.waitUntil(() => app.texts("id:net-worth-value")[0] === "¥60,0000");
+
+  resetAllState();
+  const cur = monthRangeOffset(0);
+  let hasData = false;
+  let pendingEmptyCheck: ReturnType<typeof createDeferred<unknown[]>> | null = null;
+
+  const emptyApp = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 900,
+    colorScheme: "light",
+    modules: createDashboardModules({
+      "LedgerAccounts.listAccounts": async () => {
+        if (pendingEmptyCheck) return pendingEmptyCheck.promise;
+        return hasData
+          ? [{ id: "a1", name: "招商储蓄", type: "bank", currency_code: "CNY", is_archived: false }]
+          : [];
+      },
+      "LedgerReports.reportDateRange": async () => ({
+        min_date: hasData ? "2026-01-01" : null,
+        max_date: hasData ? cur.to : null,
+      }),
+    }),
+  });
+
+  await emptyApp.waitFor("id:empty-ledger-guide");
+  await emptyApp.press("id:nav-item-settings");
+  await emptyApp.waitFor("id:settings-view");
+
+  hasData = true;
+  pendingEmptyCheck = createDeferred<unknown[]>();
+  await emptyApp.press("id:nav-item-dashboard");
+  await emptyApp.waitFor("id:dashboard-view");
+  expect(emptyApp.shows("id:dashboard-empty-ledger-skeleton")).toBe(false);
+  expect(emptyApp.shows("id:empty-ledger-guide")).toBe(true);
+
+  pendingEmptyCheck.resolve([
+    { id: "a1", name: "招商储蓄", type: "bank", currency_code: "CNY", is_archived: false },
+  ]);
+  await emptyApp.waitFor("id:net-worth-value");
+  expect(emptyApp.shows("id:empty-ledger-guide")).toBe(false);
+});
+
+test("ledger:changed refreshes mounted dashboard and background failure preserves snapshot data", async () => {
+  resetAllState();
+  let emitEvents: ((batch: { seq: number; events: Array<{ event: string }> }) => void) | null =
+    null;
+  let eventSeq = 0;
+  let netWorthCents = 52000000;
+  let failOverview = false;
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 900,
+    colorScheme: "dark",
+    modules: createDashboardModules({
+      "LedgerRuntime.waitEvents": () =>
+        new Promise((resolve) => {
+          emitEvents = resolve;
+        }),
+      "LedgerDashboard.dashboardOverview": async () => {
+        if (failOverview) throw new Error("网络异常");
+        return {
+          native_currency: "CNY",
+          net_worth_cents: netWorthCents,
+          accounts_balance_cents: 12000000,
+          holdings_market_value_cents: 30000000,
+          physical_assets_value_cents: 10000000,
+        };
+      },
+    }),
+  });
+
+  await app.waitFor("id:net-worth-value");
+  expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+
+  await app.waitUntil(() => emitEvents !== null);
+  netWorthCents = 77000000;
+  const resolveEvent = emitEvents! as (batch: {
+    seq: number;
+    events: Array<{ event: string }>;
+  }) => void;
+  emitEvents = null;
+  eventSeq += 1;
+  resolveEvent({ seq: eventSeq, events: [{ event: "ledger:changed" }] });
+  await app.waitUntil(() => app.texts("id:net-worth-value")[0] === "¥77,0000");
+
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+
+  failOverview = true;
+  await app.press("id:nav-item-dashboard");
+  await app.waitFor("id:net-worth-overview-retry");
+  expect(app.shows("id:net-worth-skeleton")).toBe(false);
+  expect(app.texts("id:net-worth-value")).toEqual(["¥77,0000"]);
+
+  failOverview = false;
+  netWorthCents = 88000000;
+  await app.press("id:net-worth-overview-retry");
+  await app.waitUntil(() => app.texts("id:net-worth-value")[0] === "¥88,0000");
+  expect(app.shows("id:net-worth-overview-retry")).toBe(false);
+});
+
+test("switchBook and non-ready gatePhase isolate dashboard snapshot across books and lock", async () => {
+  resetAllState();
+  const bookA = { id: "b1", name: "账本A", dir: "/tmp/b1" };
+  const bookB = { id: "b2", name: "账本B", dir: "/tmp/b2" };
+  let activeId = "b1";
+  let pendingBookBAccounts: ReturnType<typeof createDeferred<unknown[]>> | null = null;
+  let bookBEmpty = true;
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 900,
+    colorScheme: "dark",
+    modules: createDashboardModules({
+      "LedgerBook.listBooks": async () => ({
+        books: [bookA, bookB],
+        active_id: activeId,
+        mutable: true,
+        fallback_reason: null,
+      }),
+      "LedgerBook.switchBook": async (id: string) => {
+        activeId = id;
+        return { id };
+      },
+      "LedgerAccounts.listAccounts": async (includeHidden?: boolean) => {
+        if (activeId === "b2") {
+          if (pendingBookBAccounts && !includeHidden) return pendingBookBAccounts.promise;
+          return bookBEmpty
+            ? []
+            : [
+                {
+                  id: "b2a",
+                  name: "现金B",
+                  type: "cash",
+                  currency_code: "CNY",
+                  is_archived: false,
+                },
+              ];
+        }
+        return [
+          { id: "a1", name: "招商储蓄", type: "bank", currency_code: "CNY", is_archived: false },
+        ];
+      },
+      "LedgerReports.reportDateRange": async () => {
+        if (activeId === "b2" && bookBEmpty) {
+          return { min_date: null, max_date: null };
+        }
+        return { min_date: "2026-01-01", max_date: monthRangeOffset(0).to };
+      },
+      "LedgerDashboard.dashboardOverview": async () => ({
+        native_currency: "CNY",
+        net_worth_cents: activeId === "b1" ? 52000000 : 1230000,
+        accounts_balance_cents: activeId === "b1" ? 12000000 : 1230000,
+        holdings_market_value_cents: activeId === "b1" ? 30000000 : 0,
+        physical_assets_value_cents: activeId === "b1" ? 10000000 : 0,
+      }),
+    }),
+  });
+
+  await app.waitFor("id:net-worth-value");
+  expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+
+  pendingBookBAccounts = createDeferred<unknown[]>();
+  await app.press("id:book-entry");
+  await app.waitFor("id:book-row-b2");
+  await app.press("text:账本B");
+  await app.waitFor("id:book-switch-confirm");
+  await app.press("id:book-switch-confirm");
+  await app.waitUntil(() => activeId === "b2");
+  await app.waitUntil(() => !app.shows("id:book-row-b2"));
+
+  await app.press("id:nav-item-dashboard");
+  await app.waitFor("id:dashboard-empty-ledger-skeleton");
+  expect(app.shows("id:net-worth-value")).toBe(false);
+
+  pendingBookBAccounts.resolve([]);
+  await app.waitFor("id:empty-ledger-guide");
+  expect(app.shows("id:net-worth-value")).toBe(false);
+
+  bookBEmpty = false;
+  pendingBookBAccounts = null;
+  await app.press("id:book-entry");
+  await app.waitFor("id:book-row-b1");
+  await app.press("text:账本A");
+  await app.waitFor("id:book-switch-confirm");
+  await app.press("id:book-switch-confirm");
+  await app.waitFor("id:net-worth-value");
+  expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+
+  await app.press("id:book-entry");
+  await app.waitFor("id:book-row-b2");
+  await app.press("text:账本B");
+  await app.waitFor("id:book-switch-confirm");
+  await app.press("id:book-switch-confirm");
+  await app.waitUntil(() => app.texts("id:net-worth-value")[0] === "¥1,2300");
+});
+
+test("leaving ready gatePhase clears dashboard snapshot before unlock", async () => {
+  resetAllState();
+  const bookA = { id: "b1", name: "账本A", dir: "/tmp/b1" };
+  const bookB = { id: "b2", name: "账本B", dir: "/tmp/b2" };
+  let activeId = "b1";
+  let bootPhase: "ready" | "locked" = "ready";
+  let pendingAccounts: ReturnType<typeof createDeferred<unknown[]>> | null = null;
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 900,
+    colorScheme: "dark",
+    modules: createDashboardModules({
+      "LedgerRuntime.getBootStatus": () => ({ phase: bootPhase, error_code: null }),
+      "LedgerRuntime.restartApp": async () => {
+        bootPhase = "locked";
+        return { phase: "locked" };
+      },
+      "LedgerEncryption.unlockEncryption": async () => {
+        bootPhase = "ready";
+        return { relocated: false };
+      },
+      "LedgerBook.listBooks": async () => ({
+        books: [bookA, bookB],
+        active_id: activeId,
+        mutable: true,
+        fallback_reason: null,
+      }),
+      "LedgerBook.switchBook": async (id: string) => {
+        activeId = id;
+        return { id };
+      },
+      "LedgerAccounts.listAccounts": async (includeHidden?: boolean) => {
+        if (pendingAccounts && !includeHidden) return pendingAccounts.promise;
+        return [
+          { id: "a1", name: "招商储蓄", type: "bank", currency_code: "CNY", is_archived: false },
+        ];
+      },
+      "LedgerDashboard.dashboardOverview": async () => ({
+        native_currency: "CNY",
+        net_worth_cents: activeId === "b1" ? 52000000 : 990000,
+        accounts_balance_cents: activeId === "b1" ? 12000000 : 990000,
+        holdings_market_value_cents: activeId === "b1" ? 30000000 : 0,
+        physical_assets_value_cents: activeId === "b1" ? 10000000 : 0,
+      }),
+    }),
+  });
+
+  await app.waitFor("id:net-worth-value");
+  expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+
+  await app.press("id:book-entry");
+  await app.waitFor("id:book-row-b2");
+  await app.press("text:账本B");
+  await app.waitFor("id:book-switch-confirm");
+  await app.press("id:book-switch-confirm");
+  await app.waitFor("id:unlock-screen");
+
+  pendingAccounts = createDeferred<unknown[]>();
+  await app.type("id:unlock-passphrase-input", "secret");
+  await app.press("id:unlock-submit-btn");
+  await app.waitFor("id:dashboard-empty-ledger-skeleton");
+  expect(app.shows("id:net-worth-value")).toBe(false);
+
+  pendingAccounts.resolve([
+    { id: "a1", name: "招商储蓄", type: "bank", currency_code: "CNY", is_archived: false },
+  ]);
+  await app.waitFor("id:net-worth-value");
+  expect(app.texts("id:net-worth-value")).toEqual(["¥9900"]);
 });
