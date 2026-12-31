@@ -107,6 +107,67 @@ interface TableRow {
   note: string;
 }
 
+const CELL_DRILL_BUTTON_HORIZONTAL_PADDING = 8;
+const TRUNCATION_EPSILON = 0.5;
+
+function OverflowTooltipButton(props: {
+  testID: string;
+  tooltipTestID?: string;
+  displayText: string;
+  fullText: string;
+  active: () => boolean;
+  onPress: () => void;
+}) {
+  const lineWidth = signal(-1);
+  const buttonWidth = signal(-1);
+  const showTooltip = () => {
+    if (props.fullText.length === 0) return false;
+    if (props.displayText !== props.fullText) return true;
+    const textW = lineWidth();
+    const boxW = buttonWidth();
+    return (
+      textW >= 0 &&
+      boxW > 0 &&
+      textW > boxW - CELL_DRILL_BUTTON_HORIZONTAL_PADDING + TRUNCATION_EPSILON
+    );
+  };
+
+  return (
+    <Button
+      testID={props.testID}
+      tooltip={
+        showTooltip() ? (
+          <Tooltip
+            testID={props.tooltipTestID}
+            class="max-w-[320px] rounded-[6px] border border-border bg-popover px-2 py-1 shadow-lg"
+          >
+            <Text class="text-[12px] text-popover-foreground">{props.fullText}</Text>
+          </Tooltip>
+        ) : undefined
+      }
+      class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0 overflow-hidden"
+      onLayout={(e) => {
+        const next = e.bounds.size.width;
+        if (next !== buttonWidth()) buttonWidth.set(next);
+      }}
+      onPress={props.onPress}
+    >
+      <Text
+        class={`text-[12px] truncate min-w-0 ${
+          props.active() ? "text-primary font-medium" : "text-foreground hover:text-primary"
+        }`}
+        style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
+        onTextLayout={(e) => {
+          const next = e.lines[0]?.bounds.size.width ?? 0;
+          if (next !== lineWidth()) lineWidth.set(next);
+        }}
+      >
+        {props.displayText}
+      </Text>
+    </Button>
+  );
+}
+
 export function TransactionsView() {
   const rows = signal<Transaction[]>([]);
   const total = signal(0);
@@ -537,12 +598,6 @@ export function TransactionsView() {
     return chars.length > 3 ? chars.slice(0, 3).join("") : name;
   };
 
-  const renderTextTooltip = (text: string) => (
-    <Tooltip class="max-w-[320px] rounded-[6px] border border-border bg-popover px-2 py-1 shadow-lg">
-      <Text class="text-[12px] text-popover-foreground">{text}</Text>
-    </Tooltip>
-  );
-
   const columns = (): DataTableColumn[] => {
     const cols: DataTableColumn[] = [];
     if (batchMode()) {
@@ -663,45 +718,29 @@ export function TransactionsView() {
                   </Text>
                 }
               >
-                <Button
+                <OverflowTooltipButton
                   testID={`tx-account-drill-${cell.row}`}
-                  tooltip={renderTextTooltip(fromName)}
-                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0 overflow-hidden"
+                  tooltipTestID={`tx-account-tooltip-${cell.row}`}
+                  displayText={fromDisplay}
+                  fullText={fromName}
+                  active={fromActive}
                   onPress={() => {
                     if (fromId) applyAccountDrill(fromId);
                   }}
-                >
-                  <Text
-                    class={`text-[12px] truncate min-w-0 ${
-                      fromActive()
-                        ? "text-primary font-medium"
-                        : "text-foreground hover:text-primary"
-                    }`}
-                    style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
-                  >
-                    {fromDisplay}
-                  </Text>
-                </Button>
+                />
               </If>
               <If when={toId !== null && toName !== null && toDisplay !== null}>
                 <Text class="text-[11px] text-muted-foreground shrink-0">→</Text>
-                <Button
+                <OverflowTooltipButton
                   testID={`tx-to-account-drill-${cell.row}`}
-                  tooltip={toName ? renderTextTooltip(toName) : undefined}
-                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0 overflow-hidden"
+                  tooltipTestID={`tx-to-account-tooltip-${cell.row}`}
+                  displayText={toDisplay ?? ""}
+                  fullText={toName ?? ""}
+                  active={toActive}
                   onPress={() => {
                     if (toId) applyAccountDrill(toId);
                   }}
-                >
-                  <Text
-                    class={`text-[12px] truncate min-w-0 ${
-                      toActive() ? "text-primary font-medium" : "text-foreground hover:text-primary"
-                    }`}
-                    style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
-                  >
-                    {toDisplay ?? ""}
-                  </Text>
-                </Button>
+                />
               </If>
               <If when={suffix.length > 0}>
                 <Text class="text-[11px] text-muted-foreground shrink-0">{suffix}</Text>
@@ -734,23 +773,16 @@ export function TransactionsView() {
                   </Text>
                 }
               >
-                <Button
+                <OverflowTooltipButton
                   testID={`tx-merchant-drill-${cell.row}`}
-                  tooltip={renderTextTooltip(name)}
-                  class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0 overflow-hidden"
+                  tooltipTestID={`tx-merchant-tooltip-${cell.row}`}
+                  displayText={name}
+                  fullText={name}
+                  active={active}
                   onPress={() => {
                     if (mid) applyMerchantDrill(mid);
                   }}
-                >
-                  <Text
-                    class={`text-[12px] truncate min-w-0 ${
-                      active() ? "text-primary font-medium" : "text-foreground hover:text-primary"
-                    }`}
-                    style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
-                  >
-                    {name}
-                  </Text>
-                </Button>
+                />
               </If>
             </View>
           );
