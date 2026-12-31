@@ -7,9 +7,9 @@ import {
 } from "./scrollWheel";
 
 test("scrollWheelLineHeight overrides line height only on linux", () => {
-  expect(scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX, "linux")).toBe(192);
-  expect(scrollWheelLineHeight(MODAL_WHEEL_LINE_HEIGHT_PX, "linux")).toBe(128);
-  expect(scrollWheelLineHeight(COMPACT_WHEEL_LINE_HEIGHT_PX, "linux")).toBe(80);
+  expect(scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX, "linux")).toBe(120);
+  expect(scrollWheelLineHeight(MODAL_WHEEL_LINE_HEIGHT_PX, "linux")).toBe(96);
+  expect(scrollWheelLineHeight(COMPACT_WHEEL_LINE_HEIGHT_PX, "linux")).toBe(64);
   expect(scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX, "windows")).toBe(0);
   expect(scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX, "macos")).toBe(0);
   expect(scrollWheelLineHeight(SCROLL_WHEEL_LINE_HEIGHT_PX, "android")).toBe(0);
