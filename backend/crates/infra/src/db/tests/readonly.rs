@@ -42,19 +42,29 @@ fn readonly_connection_reads_committed_row_and_rejects_writes() {
     );
 }
 
+fn all_slots<'a>(
+    write_label: &str,
+    write: &'a std::sync::Arc<std::sync::Mutex<rusqlite::Connection>>,
+    read_prefix: &str,
+    reads: &'a [std::sync::Arc<std::sync::Mutex<rusqlite::Connection>>],
+) -> Vec<(
+    String,
+    &'a std::sync::Arc<std::sync::Mutex<rusqlite::Connection>>,
+)> {
+    let mut slots = Vec::with_capacity(1 + reads.len());
+    slots.push((write_label.to_string(), write));
+    for (idx, slot) in reads.iter().enumerate() {
+        slots.push((format!("{read_prefix}-{idx}"), slot));
+    }
+    slots
+}
+
 #[test]
 fn paired_connections_share_concurrent_busy_timeout() {
     let dir = temp_dir("busy");
     let state = crate::db::open_db_in(&dir).unwrap();
     assert_eq!(state.read_conns.len(), crate::db::READ_POOL_SIZE);
-    let mut slots: Vec<(
-        String,
-        &std::sync::Arc<std::sync::Mutex<rusqlite::Connection>>,
-    )> = vec![("write".into(), &state.conn)];
-    for (idx, conn) in state.read_conns.iter().enumerate() {
-        slots.push((format!("read-{idx}"), conn));
-    }
-    for (label, conn) in slots {
+    for (label, conn) in all_slots("write", &state.conn, "read", &state.read_conns) {
         let busy_ms: i64 = conn
             .lock()
             .unwrap()
@@ -240,14 +250,7 @@ fn swap_pair_swaps_both_slots_visible_via_held_clones() {
         )
         .unwrap();
 
-    let mut slots: Vec<(
-        String,
-        &std::sync::Arc<std::sync::Mutex<rusqlite::Connection>>,
-    )> = vec![("写槽".into(), &write_clone)];
-    for (idx, slot) in read_clones.iter().enumerate() {
-        slots.push((format!("读槽-{idx}"), slot));
-    }
-    for (slot_name, slot) in slots {
+    for (slot_name, slot) in all_slots("写槽", &write_clone, "读槽", &read_clones) {
         let guard = slot.lock().unwrap();
         let balance: i64 = guard
             .query_row(

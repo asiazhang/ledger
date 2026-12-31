@@ -189,37 +189,14 @@ impl DbState {
                 read_conns.len()
             )));
         }
-        let mut write_guard = self.conn.lock().map_err(|e| AppError::Db(e.to_string()))?;
-        let mut locked_slots: Vec<(
-            &Arc<Mutex<Connection>>,
-            std::sync::MutexGuard<'_, Connection>,
-        )> = Vec::with_capacity(self.read_conns.len());
-        let mut replacements: Vec<Connection> = Vec::with_capacity(self.read_conns.len());
-        let mut dropped_aliases: Vec<Connection> = Vec::new();
-        for (slot, new_conn) in self.read_conns.iter().zip(read_conns) {
-            if Arc::ptr_eq(&self.conn, slot)
-                || locked_slots
-                    .iter()
-                    .any(|(locked, _)| Arc::ptr_eq(locked, slot))
-            {
-                dropped_aliases.push(new_conn);
-                continue;
-            }
-            let guard = slot.lock().map_err(|e| AppError::Db(e.to_string()))?;
-            locked_slots.push((slot, guard));
-            replacements.push(new_conn);
-        }
-        let mut old_conns = Vec::with_capacity(1 + locked_slots.len());
-        old_conns.push(std::mem::replace(&mut *write_guard, conn));
-        for ((slot, guard), new_conn) in locked_slots.iter_mut().zip(replacements) {
-            old_conns.push(std::mem::replace(&mut **guard, new_conn));
-            bump_slot_swap_epoch(slot);
-        }
-        bump_slot_swap_epoch(&self.conn);
-        drop(locked_slots);
-        drop(write_guard);
-        drop(old_conns);
-        drop(dropped_aliases);
+        let write_guard = self.conn.lock().map_err(|e| AppError::Db(e.to_string()))?;
+        let (locked_reads, dropped_aliases) =
+            lock_distinct_slots(&self.read_conns, read_conns, Some(&self.conn))?;
+        replace_locked_slots(
+            Some((&self.conn, write_guard, conn)),
+            locked_reads,
+            dropped_aliases,
+        );
         Ok(())
     }
 
@@ -245,6 +222,59 @@ impl DbState {
     }
 }
 
+type LockedSlotReplacement<'a> = (
+    &'a Arc<Mutex<Connection>>,
+    std::sync::MutexGuard<'a, Connection>,
+    Connection,
+);
+
+fn lock_distinct_slots<'a>(
+    slots: &'a [Arc<Mutex<Connection>>],
+    conns: Vec<Connection>,
+    skip: Option<&Arc<Mutex<Connection>>>,
+) -> Result<(Vec<LockedSlotReplacement<'a>>, Vec<Connection>)> {
+    let mut locked = Vec::with_capacity(slots.len());
+    let mut dropped_aliases = Vec::new();
+    for (slot, new_conn) in slots.iter().zip(conns) {
+        if skip.is_some_and(|s| Arc::ptr_eq(s, slot))
+            || locked
+                .iter()
+                .any(|(existing, _, _): &LockedSlotReplacement<'a>| Arc::ptr_eq(existing, slot))
+        {
+            dropped_aliases.push(new_conn);
+            continue;
+        }
+        let guard = slot.lock().map_err(|e| AppError::Db(e.to_string()))?;
+        locked.push((slot, guard, new_conn));
+    }
+    Ok((locked, dropped_aliases))
+}
+
+fn replace_locked_slots(
+    write: Option<LockedSlotReplacement<'_>>,
+    locked_reads: Vec<LockedSlotReplacement<'_>>,
+    dropped_aliases: Vec<Connection>,
+) {
+    let mut old_conns = Vec::with_capacity(locked_reads.len() + usize::from(write.is_some()));
+    let write_guard = write.map(|(slot, mut guard, new_conn)| {
+        old_conns.push(std::mem::replace(&mut *guard, new_conn));
+        bump_slot_swap_epoch(slot);
+        guard
+    });
+    let read_guards: Vec<_> = locked_reads
+        .into_iter()
+        .map(|(slot, mut guard, new_conn)| {
+            old_conns.push(std::mem::replace(&mut *guard, new_conn));
+            bump_slot_swap_epoch(slot);
+            guard
+        })
+        .collect();
+    drop(read_guards);
+    drop(write_guard);
+    drop(old_conns);
+    drop(dropped_aliases);
+}
+
 pub fn replace_read_conn_slots(
     slots: &[Arc<Mutex<Connection>>],
     conns: Vec<Connection>,
@@ -259,32 +289,8 @@ pub fn replace_read_conn_slots(
             conns.len()
         )));
     }
-    let mut locked_slots: Vec<(
-        &Arc<Mutex<Connection>>,
-        std::sync::MutexGuard<'_, Connection>,
-    )> = Vec::with_capacity(slots.len());
-    let mut replacements: Vec<Connection> = Vec::with_capacity(slots.len());
-    let mut dropped_aliases: Vec<Connection> = Vec::new();
-    for (slot, new_conn) in slots.iter().zip(conns) {
-        if locked_slots
-            .iter()
-            .any(|(locked, _)| Arc::ptr_eq(locked, slot))
-        {
-            dropped_aliases.push(new_conn);
-            continue;
-        }
-        let guard = slot.lock().map_err(|e| AppError::Db(e.to_string()))?;
-        locked_slots.push((slot, guard));
-        replacements.push(new_conn);
-    }
-    let mut old_conns = Vec::with_capacity(locked_slots.len());
-    for ((slot, guard), new_conn) in locked_slots.iter_mut().zip(replacements) {
-        old_conns.push(std::mem::replace(&mut **guard, new_conn));
-        bump_slot_swap_epoch(slot);
-    }
-    drop(locked_slots);
-    drop(old_conns);
-    drop(dropped_aliases);
+    let (locked_reads, dropped_aliases) = lock_distinct_slots(slots, conns, None)?;
+    replace_locked_slots(None, locked_reads, dropped_aliases);
     Ok(())
 }
 
