@@ -17,8 +17,8 @@ import {
   supportsRowDetail,
   supportsRowDuplicate,
   supportsRowEdit,
+  todayIsoDate,
   toggleKindInSelection,
-  txFilterPeriod,
 } from "../state/coreDomain";
 import { resetDesktopState } from "../state/desktop";
 import { resetEncryptionGateState } from "../state/encryptionGate";
@@ -605,7 +605,6 @@ test("domain helpers handle period ranges, kinds, row capabilities, credit profi
 
 test("transactions view supports create, funding split validation, edit, refund, batch delete, and category manager", async () => {
   resetAllState();
-  txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock();
   const app = await open("../App.tsx", {
     locale: "zh-Hans",
@@ -620,6 +619,7 @@ test("transactions view supports create, funding split validation, edit, refund,
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:view-transactions");
+  await app.press("id:tx-period-clear");
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
 
   await app.press("id:tx-create-btn");
@@ -793,7 +793,6 @@ test("accounts and merchants views support create, adjust, archive, credit profi
 
 test("transactions view covers transfer, edit failure draft preservation, single delete, and shortcut suppression", async () => {
   resetAllState();
-  txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock({ rejectUpdate: true });
   const app = await open("../App.tsx", {
     locale: "zh-Hans",
@@ -808,6 +807,7 @@ test("transactions view covers transfer, edit failure draft preservation, single
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:view-transactions");
+  await app.press("id:tx-period-clear");
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
 
   await app.press("id:tx-create-btn");
@@ -874,6 +874,8 @@ test("transactions view covers transfer, edit failure draft preservation, single
 test("transactions view ESC resets filters after table or combobox focus", async () => {
   resetAllState();
   const mock = createCoreBackendMock();
+  const latte = mock.txs.find((t) => t.id === "tx1");
+  if (latte) latte.date = todayIsoDate();
   const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
@@ -916,7 +918,6 @@ test("transactions view ESC resets filters after table or combobox focus", async
 
 test("black-hole transfer resolves name without leaking hidden account into filters", async () => {
   resetAllState();
-  txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock();
   const blackHoleId = "6f5f0000-0000-0000-0000-000000000000";
   const blackHole = makeAccount({
@@ -958,6 +959,7 @@ test("black-hole transfer resolves name without leaking hidden account into filt
   await app.waitFor("id:nav-item-transactions");
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:view-transactions");
+  await app.press("id:tx-period-clear");
   await app.waitFor("text:余额调整测试");
   await app.waitFor("id:tx-to-account-drill-0");
   expect(app.texts("id:tx-to-account-drill-0")[0]).toBe("无");

@@ -4,7 +4,7 @@ import { AMOUNT_PRIVACY_MASK } from "../money";
 import { resetOverlays } from "../overlayRegistry";
 import { resetAppStore } from "../state/appStore";
 import { resetBookStore } from "../state/bookStore";
-import { resetCoreDomainState, txFilterPeriod } from "../state/coreDomain";
+import { resetCoreDomainState } from "../state/coreDomain";
 import { resetDesktopState } from "../state/desktop";
 import { resetEncryptionGateState } from "../state/encryptionGate";
 import { resetFeatureToggles } from "../state/featureToggles";
@@ -244,7 +244,6 @@ test("840dp single breakpoint switches cleanly between desktop shell and mobile 
 
 test("android mobile shell renders drawer without desktop-only views, handles back stack, and suppresses bare shortcuts", async () => {
   resetAllState();
-  txFilterPeriod.set("2026-12");
   const mock = createMobileMockModules();
   const app = await open("../App.tsx", {
     locale: "zh-Hans",
