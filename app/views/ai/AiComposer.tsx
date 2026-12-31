@@ -18,7 +18,7 @@ import {
   draftModel,
   draftThinkingLevel,
   enabledProviderStatuses,
-  isProviderEnabled,
+  isProviderUsable,
   isSessionGenerating,
   providerStatusFor,
   removeComposerAttachment,
@@ -61,7 +61,7 @@ export function AiComposer(props: AiComposerProps) {
   const composerWidth = signal(900);
 
   const activeTool = (): AgentProvider => currentSession()?.provider ?? selectedProvider();
-  const activeToolEnabled = () => isProviderEnabled(activeTool());
+  const activeToolEnabled = () => isProviderUsable(activeTool());
   const enabledTools = () => enabledProviderStatuses();
 
   const activeGenerating = () => {

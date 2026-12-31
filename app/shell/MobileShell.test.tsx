@@ -340,6 +340,7 @@ test("android mobile shell renders drawer without desktop-only views, handles ba
   await app.waitFor("id:tx-fab-create-expense");
   await app.press("id:tx-fab-create-expense");
   await app.waitFor("id:tx-form-dialog");
+  expect(app.shows("id:tx-form-funding-toggle")).toBe(false);
   await app.setKeyboardHeight(280);
   await app.type("id:tx-form-amount", "66.50");
   await app.type("id:tx-form-note", "手机记账");
@@ -399,6 +400,142 @@ test("narrow desktop window keeps ai route reachable instead of blocking by widt
   await app.press("id:mobile-menu-btn");
   await app.waitFor("id:mobile-nav-drawer");
   expect(app.shows("id:mobile-nav-item-ai")).toBe(true);
+});
+
+test("wide mobile tablet hides desktop-only ai entry in DesktopShell and blocks restored ai route", async () => {
+  resetAllState();
+  const mock = createMobileMockModules();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 1024,
+    height: 760,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("ai") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  expect(app.shows("id:nav-item-ai")).toBe(false);
+  await app.waitFor("id:mobile-desktop-only-notice");
+  await app.press("id:mobile-desktop-only-back");
+  await app.waitFor("id:dashboard-view");
+  expect(app.shows("id:nav-item-ai")).toBe(false);
+});
+
+test("mobile hides desktop-only settings entries and file-dialog actions", async () => {
+  resetAllState();
+  const base = createMobileMockModules();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 390,
+    height: 844,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    storage: { last_route_name: JSON.stringify("settings") },
+    modules: {
+      "ledger-native": {
+        ...base.modules["ledger-native"],
+        "LedgerBackup.getAutoBackupState": async () => ({
+          enabled: false,
+          last_backup_at: null,
+          consecutive_failures: 0,
+          failure_alerting: false,
+        }),
+        "LedgerBackup.listBackups": async () => [],
+        "LedgerBackup.getBookFingerprint": async () => null,
+        "LedgerBackup.getDeviceId": async () => null,
+      },
+    },
+  });
+
+  await app.waitFor("id:settings-view");
+  await app.waitFor("id:settings-mobile-list");
+  expect(app.shows("id:settings-tab-ai")).toBe(false);
+  expect(app.shows("id:settings-tab-location")).toBe(false);
+  expect(app.shows("id:settings-tab-backup")).toBe(true);
+
+  await app.press("id:settings-tab-backup");
+  await app.waitFor("id:settings-auto-backup-switch");
+  expect(app.shows("id:settings-backup-browse")).toBe(false);
+  expect(app.shows("id:settings-backup-create")).toBe(false);
+  expect(app.shows("id:settings-backup-restore")).toBe(false);
+  expect(app.shows("id:settings-backup-list")).toBe(true);
+});
+
+test("mobile startup failure hides desktop file-dialog restore channel", async () => {
+  resetAllState();
+  const base = createMobileMockModules();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 390,
+    height: 844,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    modules: {
+      "ledger-native": {
+        ...base.modules["ledger-native"],
+        "LedgerRuntime.bootstrap": async () => ({
+          phase: "failed",
+          error_code: "boot.schema-drift",
+        }),
+        "LedgerRuntime.getBootStatus": () => ({
+          phase: "failed",
+          error_code: "boot.schema-drift",
+        }),
+      },
+    },
+  });
+
+  await app.waitFor("id:startup-failure-screen");
+  expect(app.shows("id:failure-restore-open")).toBe(false);
+  expect(app.shows("id:failure-reset-open")).toBe(true);
+});
+
+test("mobile transactions default to 20 per page even when stored desktop pref is 100", async () => {
+  resetAllState();
+  const base = createMobileMockModules();
+  const requestedPageSizes: number[] = [];
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 390,
+    height: 844,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    storage: {
+      last_route_name: JSON.stringify("transactions"),
+      tx_view_prefs: JSON.stringify({ hideInvestmentRelated: false, pageSize: 100 }),
+    },
+    modules: {
+      "ledger-native": {
+        ...base.modules["ledger-native"],
+        "LedgerTransactions.listTransactions": async (filter: { page_size?: number }) => {
+          if (typeof filter?.page_size === "number") {
+            requestedPageSizes.push(filter.page_size);
+          }
+          return {
+            items: [...base.txs],
+            total: base.txs.length,
+            summary: {
+              income_net_cents: 0,
+              expense_net_cents: 0,
+              transfer_cents: 0,
+              buy_cents: 0,
+              sell_cents: 0,
+            },
+          };
+        },
+      },
+    },
+  });
+
+  await app.waitFor("id:view-transactions");
+  await app.waitUntil(() => requestedPageSizes.length > 0);
+  expect(requestedPageSizes[0]).toBe(20);
 });
 
 test("toolbars, tabs, pagination bars, and InfoTip stay within 360x780 and 600x900 viewports in English", async () => {
@@ -551,6 +688,9 @@ test("toolbars, tabs, pagination bars, and InfoTip stay within 360x780 and 600x9
   assertFitsViewport("group-more-view-bookkeeping", 360);
   await app.waitFor("id:scheduled-view-subscriptions");
   assertFitsViewport("scheduled-create-btn", 360);
+  expect(app.shows("id:spend-rows")).toBe(false);
+  expect(app.shows("id:spend-projected-note")).toBe(false);
+  expect(app.shows("id:spend-chart-summary")).toBe(false);
 
   await app.press("id:more-tab-loans");
   await app.waitFor("id:loans-view");

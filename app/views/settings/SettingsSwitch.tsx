@@ -1,28 +1,9 @@
 import { Text, View } from "nsh";
-import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
+import { AppSwitch, type AppSwitchProps } from "../../components";
 
-export function SettingsSwitch(props: {
-  testID?: string;
-  checked: () => boolean;
-  disabled?: () => boolean;
-  accessibilityLabel?: string;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <Button
-      testID={props.testID}
-      accessibilityLabel={props.accessibilityLabel}
-      selected={props.checked()}
-      disabled={props.disabled?.() ?? false}
-      class={`h-6 w-11 rounded-full p-0.5 flex-row items-center shrink-0 disabled:opacity-45 ${
-        props.checked() ? "bg-primary justify-end" : "bg-muted justify-start"
-      }`}
-      onPress={() => props.onChange(!props.checked())}
-    >
-      <View class="h-5 w-5 rounded-full bg-card shadow-sm" />
-    </Button>
-  );
+export function SettingsSwitch(props: AppSwitchProps) {
+  return <AppSwitch {...props} />;
 }
 
 export function SettingScopeBadge(props: { scope: "device" | "book" }) {

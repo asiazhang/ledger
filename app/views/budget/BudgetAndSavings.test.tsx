@@ -472,3 +472,107 @@ test("SavingsGoalsView supports create, edit, archive, unarchive conflict, delet
   await app.press("id:savings-goal-delete-confirm");
   await app.waitUntil(() => !mock.goals.some((g) => g.goal.id === "sg2"));
 });
+
+test("BudgetView renders compact mobile rows with visible progress bar, create button, and row action sheet within 360px", async () => {
+  resetAllState();
+  const mock = createPlanningMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("budget") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:budget-mobile-list");
+  expect(app.shows("id:budget-data-table")).toBe(false);
+  expect(app.shows("id:budget-create-card")).toBe(false);
+  expect(app.shows("id:budget-mobile-create-open")).toBe(true);
+  await app.waitFor("id:budget-mobile-card-bg1");
+  await app.waitFor("id:budget-progress-percent-bg1");
+
+  const card = app.layout("id:budget-mobile-card-bg1");
+  const pct = app.layout("id:budget-progress-percent-bg1");
+  expect(card).not.toBeNull();
+  expect(pct).not.toBeNull();
+  expect(card!.height).toBeLessThanOrEqual(72);
+  expect(card!.x + card!.width).toBeLessThanOrEqual(360.5);
+  expect(pct!.x + pct!.width).toBeLessThanOrEqual(360.5);
+
+  await app.press("id:budget-mobile-card-bg1");
+  await app.waitFor("id:budget-row-actions-dialog");
+  expect(app.shows("id:budget-spent-bg1")).toBe(true);
+  expect(app.shows("id:budget-edit-bg1")).toBe(true);
+  expect(app.shows("id:budget-delete-bg1")).toBe(true);
+  await app.press("id:budget-edit-bg1");
+  await app.waitFor("id:budget-edit-dialog");
+});
+
+test("mobile PinyinCombobox anchors filtered popover directly under input above keyboard", async () => {
+  resetAllState();
+  const mock = createPlanningMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 390,
+    height: 844,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("budget") },
+    modules: {
+      "ledger-native": {
+        ...mock.modules["ledger-native"],
+        "LedgerCategories.listCategories": async () => [
+          {
+            id: "p1",
+            name: "人情",
+            kind: "expense",
+            parent_id: null,
+            icon: null,
+            sort_order: 0,
+            created_at: "2026-01-01T00:00:00Z",
+            version: 1,
+            device_id: "dev1",
+            updated_at: "2026-01-01T00:00:00Z",
+            is_deleted: false,
+          },
+          {
+            id: "c-hb",
+            name: "礼金红包",
+            kind: "expense",
+            parent_id: "p1",
+            icon: null,
+            sort_order: 0,
+            created_at: "2026-01-01T00:00:00Z",
+            version: 1,
+            device_id: "dev1",
+            updated_at: "2026-01-01T00:00:00Z",
+            is_deleted: false,
+          },
+        ],
+      },
+    },
+  });
+
+  await app.waitFor("id:budget-mobile-create-open");
+  await app.press("id:budget-mobile-create-open");
+  await app.waitFor("id:budget-create-dialog");
+  await app.press("id:budget-create-category");
+  await app.setKeyboardHeight(300);
+  await app.type("id:budget-create-category", "Hb");
+  await app.waitUntil(() => app.shows("text:人情 > 礼金红包"));
+
+  const input = app.layout("id:budget-create-category");
+  const row = app.layout("text:人情 > 礼金红包");
+  expect(input).not.toBeNull();
+  expect(row).not.toBeNull();
+  expect(row!.clipped).toBe(false);
+  expect(row!.y).toBeGreaterThan(input!.y);
+  expect(row!.y).toBeLessThan(input!.y + 120);
+});

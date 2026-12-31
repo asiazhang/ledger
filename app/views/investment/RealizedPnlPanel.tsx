@@ -17,7 +17,7 @@ import { PinyinCombobox, ScrollableDataTable, SingleSelect } from "../../compone
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
 import { accounts, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
-import { isPhoneTier } from "../../state/responsive";
+import { isMobileTier, isPhoneTier } from "../../state/responsive";
 import {
   PNL_PAGE_SIZE,
   instrumentDisplayLabel,
@@ -255,10 +255,88 @@ export function RealizedPnlPanel() {
     },
   ];
 
+  const renderMobilePnlRows = (
+    rows: (YearPnl | AccountPnl)[],
+    labelOf: (r: any) => string,
+    keyOf: (r: any) => string,
+  ) => {
+    const theme = activeTheme();
+    if (rows.length === 0) {
+      return (
+        <View class="py-6 items-center">
+          <Text class="text-[12px] text-muted-foreground">{t("investments.pnl.emptyTable")}</Text>
+        </View>
+      );
+    }
+    return (
+      <View class="border-t border-border/60">
+        <Each of={rows} key={keyOf}>
+          {(row) => {
+            const computable = () =>
+              row().realized_gain_cents !== null &&
+              row().realized_pnl_cents !== null &&
+              row().dividend_cents !== null;
+            const cur = () => currencyByCode(row().native_currency);
+            return (
+              <View class="py-2.5 border-b border-border/50 gap-1 min-w-0">
+                <View class="flex-row items-center justify-between gap-2 min-w-0">
+                  <Text class="text-[13px] font-medium text-foreground truncate flex-1 min-w-0">
+                    {labelOf(row())}
+                  </Text>
+                  <If
+                    when={computable()}
+                    else={
+                      <Text class="text-[12px] text-muted-foreground shrink-0">
+                        {t("investments.pnl.notComputable")}
+                      </Text>
+                    }
+                  >
+                    <Text
+                      class="text-[13px] font-semibold tabular-nums shrink-0"
+                      style={{
+                        color: pnlSemanticColor(row().realized_gain_cents as number, theme),
+                      }}
+                    >
+                      {formatAmount(row().realized_gain_cents as number, cur())}
+                    </Text>
+                  </If>
+                </View>
+                <If when={computable()}>
+                  <View class="flex-row flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 min-w-0">
+                    <Text class="text-[11px] text-muted-foreground">
+                      {t("investments.pnl.columns.realizedPnl")}
+                    </Text>
+                    <Text
+                      class="text-[11px] tabular-nums"
+                      style={{
+                        color: pnlSemanticColor(row().realized_pnl_cents as number, theme),
+                      }}
+                    >
+                      {formatAmount(row().realized_pnl_cents as number, cur())}
+                    </Text>
+                    <Text class="text-[11px] text-muted-foreground">
+                      · {t("investments.pnl.columns.dividend")}
+                    </Text>
+                    <Text
+                      class="text-[11px] tabular-nums"
+                      style={{ color: kindSemanticColor("dividend", theme) }}
+                    >
+                      {formatAmount(row().dividend_cents as number, cur())}
+                    </Text>
+                  </View>
+                </If>
+              </View>
+            );
+          }}
+        </Each>
+      </View>
+    );
+  };
+
   return (
     <View testID="realized-pnl-panel" class="gap-4 pb-4">
-      <View class="flex-row flex-wrap items-center gap-2">
-        <View class="w-[180px]">
+      <View class={isMobileTier() ? "flex-col gap-2" : "flex-row flex-wrap items-center gap-2"}>
+        <View class={isMobileTier() ? "w-full min-w-0" : "w-[180px]"}>
           <SingleSelect
             name="pnl-account-filter"
             triggerTestID="pnl-account-filter"
@@ -272,7 +350,7 @@ export function RealizedPnlPanel() {
             }}
           />
         </View>
-        <View class="w-[240px]">
+        <View class={isMobileTier() ? "w-full min-w-0" : "w-[240px]"}>
           <PinyinCombobox
             name="pnl-instrument-filter"
             inputTestID="pnl-instrument-filter"
@@ -306,9 +384,11 @@ export function RealizedPnlPanel() {
       </If>
 
       <If when={summary() !== null}>
-        <Text testID="pnl-calibration-note" class="text-[12px] text-muted-foreground">
-          {t("investments.pnl.calibrationNote")}
-        </Text>
+        <If when={!isMobileTier()}>
+          <Text testID="pnl-calibration-note" class="text-[12px] text-muted-foreground">
+            {t("investments.pnl.calibrationNote")}
+          </Text>
+        </If>
 
         <View class={isPhoneTier() ? "flex-col gap-4" : "flex-row flex-wrap gap-4"}>
           <View class={isPhoneTier() ? "w-full min-w-0" : "flex-1 min-w-[320px]"}>
@@ -321,6 +401,17 @@ export function RealizedPnlPanel() {
                   </Text>
                   <InfoTip
                     name="pnl-realized-gain-year"
+                    lines={
+                      isMobileTier()
+                        ? [
+                            t("investments.concepts.tipTemplate", {
+                              body: t("investments.concepts.realizedGainTip"),
+                              scope: t("investments.concepts.scopeWholeLedger"),
+                            }),
+                            t("investments.pnl.calibrationNote"),
+                          ]
+                        : undefined
+                    }
                     text={t("investments.concepts.tipTemplate", {
                       body: t("investments.concepts.realizedGainTip"),
                       scope: t("investments.concepts.scopeWholeLedger"),
@@ -333,28 +424,39 @@ export function RealizedPnlPanel() {
                 </View>
               }
             >
-              <ScrollableDataTable
-                testID="pnl-year-table"
-                columns={yearColumns}
-                data={pagedYearRows().map((r) => ({ id: r.year, year: r.year, gain: "" }))}
-                rowHeight={46}
-                headerHeight={32}
-                class="w-full"
-                style={{ height: Math.max(120, pagedYearRows().length * 46 + 38) }}
-                classes={{
-                  header: "bg-muted/60 border-b border-border/80",
-                  headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-                  row: "border-b border-border/40",
-                  cell: "text-[12px] text-foreground px-2.5",
-                }}
-                empty={
-                  <View class="py-8 items-center">
-                    <Text class="text-[12px] text-muted-foreground">
-                      {t("investments.pnl.emptyTable")}
-                    </Text>
-                  </View>
+              <If
+                when={isMobileTier()}
+                else={
+                  <ScrollableDataTable
+                    testID="pnl-year-table"
+                    columns={yearColumns}
+                    data={pagedYearRows().map((r) => ({ id: r.year, year: r.year, gain: "" }))}
+                    rowHeight={46}
+                    headerHeight={32}
+                    class="w-full"
+                    style={{ height: Math.max(120, pagedYearRows().length * 46 + 38) }}
+                    classes={{
+                      header: "bg-muted/60 border-b border-border/80",
+                      headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                      row: "border-b border-border/40",
+                      cell: "text-[12px] text-foreground px-2.5",
+                    }}
+                    empty={
+                      <View class="py-8 items-center">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("investments.pnl.emptyTable")}
+                        </Text>
+                      </View>
+                    }
+                  />
                 }
-              />
+              >
+                {renderMobilePnlRows(
+                  pagedYearRows(),
+                  (r: YearPnl) => r.year,
+                  (r: YearPnl) => r.year,
+                )}
+              </If>
               <If when={yearRows().length > PNL_PAGE_SIZE}>
                 <View class="flex-row items-center justify-end gap-2 pt-1">
                   <Button
@@ -388,32 +490,43 @@ export function RealizedPnlPanel() {
                 </Text>
               }
             >
-              <ScrollableDataTable
-                testID="pnl-account-table"
-                columns={accountColumns}
-                data={pagedAccountRows().map((r) => ({
-                  id: r.account_id,
-                  account_name: r.account_name,
-                  gain: "",
-                }))}
-                rowHeight={46}
-                headerHeight={32}
-                class="w-full"
-                style={{ height: Math.max(120, pagedAccountRows().length * 46 + 38) }}
-                classes={{
-                  header: "bg-muted/60 border-b border-border/80",
-                  headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-                  row: "border-b border-border/40",
-                  cell: "text-[12px] text-foreground px-2.5",
-                }}
-                empty={
-                  <View class="py-8 items-center">
-                    <Text class="text-[12px] text-muted-foreground">
-                      {t("investments.pnl.emptyTable")}
-                    </Text>
-                  </View>
+              <If
+                when={isMobileTier()}
+                else={
+                  <ScrollableDataTable
+                    testID="pnl-account-table"
+                    columns={accountColumns}
+                    data={pagedAccountRows().map((r) => ({
+                      id: r.account_id,
+                      account_name: r.account_name,
+                      gain: "",
+                    }))}
+                    rowHeight={46}
+                    headerHeight={32}
+                    class="w-full"
+                    style={{ height: Math.max(120, pagedAccountRows().length * 46 + 38) }}
+                    classes={{
+                      header: "bg-muted/60 border-b border-border/80",
+                      headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                      row: "border-b border-border/40",
+                      cell: "text-[12px] text-foreground px-2.5",
+                    }}
+                    empty={
+                      <View class="py-8 items-center">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("investments.pnl.emptyTable")}
+                        </Text>
+                      </View>
+                    }
+                  />
                 }
-              />
+              >
+                {renderMobilePnlRows(
+                  pagedAccountRows(),
+                  (r: AccountPnl) => r.account_name,
+                  (r: AccountPnl) => r.account_id,
+                )}
+              </If>
               <If when={accountRows().length > PNL_PAGE_SIZE}>
                 <View class="flex-row items-center justify-end gap-2 pt-1">
                   <Button
@@ -480,26 +593,56 @@ export function RealizedPnlPanel() {
             <If
               when={mwrRows().length === 0}
               else={
-                <ScrollableDataTable
-                  testID="mwr-table"
-                  columns={mwrColumns}
-                  data={mwrRows().map((r) => ({
-                    id: r.testid,
-                    scope: r.scope,
-                    currency_code: r.currency_code,
-                    rate: "",
-                  }))}
-                  rowHeight={36}
-                  headerHeight={32}
-                  class="w-full"
-                  style={{ height: Math.max(120, mwrRows().length * 36 + 38) }}
-                  classes={{
-                    header: "bg-muted/60 border-b border-border/80",
-                    headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-                    row: "border-b border-border/40",
-                    cell: "text-[12px] text-foreground px-2.5",
-                  }}
-                />
+                <If
+                  when={isMobileTier()}
+                  else={
+                    <ScrollableDataTable
+                      testID="mwr-table"
+                      columns={mwrColumns}
+                      data={mwrRows().map((r) => ({
+                        id: r.testid,
+                        scope: r.scope,
+                        currency_code: r.currency_code,
+                        rate: "",
+                      }))}
+                      rowHeight={36}
+                      headerHeight={32}
+                      class="w-full"
+                      style={{ height: Math.max(120, mwrRows().length * 36 + 38) }}
+                      classes={{
+                        header: "bg-muted/60 border-b border-border/80",
+                        headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                        row: "border-b border-border/40",
+                        cell: "text-[12px] text-foreground px-2.5",
+                      }}
+                    />
+                  }
+                >
+                  <View testID="mwr-mobile-list" class="border-t border-border/60">
+                    <Each of={mwrRows()} key={(r) => r.testid}>
+                      {(r) => (
+                        <View class="py-2.5 border-b border-border/50 flex-row items-center justify-between gap-2 min-w-0">
+                          <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
+                            <Text class="text-[13px] font-medium text-foreground truncate">
+                              {r().scope}
+                            </Text>
+                            <Text class="text-[11px] text-muted-foreground shrink-0">
+                              {r().currency_code}
+                            </Text>
+                          </View>
+                          <View class="shrink-0">
+                            <MwrRateCell
+                              name={r().testid}
+                              testID={r().testid}
+                              rate={r().rate}
+                              basis={r().basis}
+                            />
+                          </View>
+                        </View>
+                      )}
+                    </Each>
+                  </View>
+                </If>
               }
             >
               <View testID="mwr-empty" class="py-8 items-center">

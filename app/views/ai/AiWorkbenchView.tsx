@@ -16,6 +16,7 @@ import {
   deleteAgentSession,
   enabledProviderStatuses,
   isProviderEnabled,
+  isProviderMissing,
   isSessionGenerating,
   loadApiStatus,
   markExpiredApprovals,
@@ -99,14 +100,15 @@ export function AiWorkbenchView() {
   const currentToolDisabled = () => {
     const s = currentSession();
     const target = s ? s.provider : selectedProvider();
-    return !isProviderEnabled(target);
+    return !isProviderEnabled(target) && !isProviderMissing(target);
   };
 
   const allToolsDisabled = () => enabledProviderStatuses().length === 0;
 
   const selectedProviderMissing = () => {
     if (currentToolDisabled() || allToolsDisabled()) return false;
-    const st = providerStatusFor(selectedProvider());
+    const target = currentSession()?.provider ?? selectedProvider();
+    const st = providerStatusFor(target);
     return st !== undefined && st.availability !== "available";
   };
 

@@ -202,7 +202,7 @@ export function SettingsView() {
   const mobileDetailOpen = signal(normalizeSettingsTab(currentRoute().query?.tab) !== null);
 
   const isTabVisible = (tab: SettingsTab): boolean => {
-    if (tab === "ai" && !isDesktopAvailable) return false;
+    if ((tab === "ai" || tab === "location") && !isDesktopAvailable) return false;
     return true;
   };
 
@@ -601,7 +601,7 @@ export function SettingsView() {
               <SettingsEncryptionTab />
             </If>
 
-            <If when={activeTab() === "location"}>
+            <If when={activeTab() === "location" && isDesktopAvailable}>
               <SettingsLocationSection />
             </If>
 

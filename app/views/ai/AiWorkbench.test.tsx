@@ -175,6 +175,7 @@ function createWorkbenchMock(opts?: {
   const setModelCalls: { sessionId: string; model: string }[] = [];
   const setThinkingCalls: { sessionId: string; level: string | null }[] = [];
   const refreshModelsCalls: string[] = [];
+  const setProviderEnabledCalls: { provider: AgentProvider; enabled: boolean }[] = [];
   const providerConfigsState = new Map<
     AgentProvider,
     {
@@ -246,6 +247,7 @@ function createWorkbenchMock(opts?: {
       "LedgerAgent.getProviderExecutableOverrides": () => ({ ...overrides }),
       "LedgerAgent.getProviderConfigs": () => [...providerConfigsState.values()],
       "LedgerAgent.setProviderEnabled": (provider: AgentProvider, enabled: boolean) => {
+        setProviderEnabledCalls.push({ provider, enabled });
         const cur = providerConfigsState.get(provider)!;
         const next = { ...cur, enabled };
         providerConfigsState.set(provider, next);
@@ -465,6 +467,7 @@ function createWorkbenchMock(opts?: {
     setModelCalls,
     setThinkingCalls,
     refreshModelsCalls,
+    setProviderEnabledCalls,
     getPrepareExitCalls: () => prepareExitCalls,
     getListAccountsCalls: () => listAccountsCalls,
     setActiveWork: (next: ActiveAgentWork) => {
@@ -625,6 +628,8 @@ test("ai workbench guides new session on tool switch, updates model and thinking
 
   await app.press("id:ai-tool-popover-btn");
   await app.waitFor("id:ai-provider-select-claude");
+  expect(app.shows("id:ai-provider-select-pi")).toBe(false);
+  expect(app.shows("id:ai-provider-select-agy")).toBe(false);
   await app.press("id:ai-provider-select-claude");
   await app.waitFor("id:ai-provider-switch-guide");
   await app.press("id:ai-provider-switch-cancel");
@@ -952,6 +957,10 @@ test("settings ai tab manages tool enablement, custom path, refresh models, and 
   await app.waitFor("id:settings-tab-ai");
   await app.press("id:settings-tab-ai");
   await app.waitFor("id:settings-ai-tab");
+  expect(app.texts("id:settings-ai-tab")).not.toContain("AI 工具");
+  expect(app.texts("id:settings-ai-tab").join("|")).not.toContain(
+    "配置本机 AI 工具接入、启用状态与对话框中展示的模型清单。",
+  );
   expect(app.accessibility("id:settings-ai-tool-item-codex")?.role).toBe("tab");
   expect(app.accessibility("id:settings-ai-tool-item-codex")?.selected).toBe(true);
 
@@ -959,6 +968,13 @@ test("settings ai tab manages tool enablement, custom path, refresh models, and 
   await app.waitFor("id:ai-provider-guide-pi");
   expect(app.accessibility("id:settings-ai-tool-item-pi")?.selected).toBe(true);
   expect(app.accessibility("id:settings-ai-tool-item-codex")?.selected).toBe(false);
+  expect(app.enabled("id:settings-ai-enable-pi")).toBe(false);
+  expect(app.accessibility("id:settings-ai-enable-pi")?.selected).toBe(false);
+  expect(app.texts("id:settings-ai-detail-pi").join("|")).toContain("不可启用");
+  expect(app.texts("id:settings-ai-detail-pi").join("|")).not.toContain("未探测到可执行文件");
+  expect(app.texts("id:ai-provider-guide-pi").join("|")).toContain("下方");
+  expect(app.texts("id:settings-ai-tool-item-pi").join("|")).not.toContain("停用");
+  expect(mock.setProviderEnabledCalls).toEqual([]);
   await app.type("id:ai-provider-path-pi", "/opt/custom/pi");
   await app.press("id:ai-provider-save-pi");
   await app.waitUntil(() => mock.overrideCalls.length === 1);
@@ -976,7 +992,9 @@ test("settings ai tab manages tool enablement, custom path, refresh models, and 
   expect(dshTexts.indexOf("dsh-m1")).toBeLessThan(dshTexts.indexOf("dsh-m2"));
 
   await app.press("id:settings-ai-enable-dsh");
-  await app.waitFor("id:settings-ai-tool-item-dsh");
+  await app.waitUntil(() => mock.setProviderEnabledCalls.length === 1);
+  expect(mock.setProviderEnabledCalls[0]).toEqual({ provider: "dsh", enabled: false });
+  await app.waitUntil(() => app.texts("id:settings-ai-tool-item-dsh").join("|").includes("停用"));
 
   await app.type("id:settings-ai-model-search-dsh", "dsh-m1");
   await app.waitUntil(() => !app.shows("id:settings-ai-model-toggle-dsh-dsh-m2"));

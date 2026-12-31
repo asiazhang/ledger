@@ -1,4 +1,4 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
+import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerMerchants } from "../../api";
 import {
@@ -14,6 +14,7 @@ import { formatCount } from "../../money";
 import type { Merchant, MerchantTransactionCount } from "../../types";
 import { txFilterMerchantId, txFilterPeriod, txPage } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
+import { isMobileTier } from "../../state/responsive";
 import {
   deletedMerchants,
   merchants,
@@ -171,6 +172,8 @@ export function MerchantManager() {
   const countsLoaded = signal(false);
   const editing = signal<Merchant | null>(null);
   const deleting = signal<Merchant | null>(null);
+  const addDialogOpen = signal(false);
+  const actionMerchant = signal<MerchantRow | null>(null);
 
   let mounted = true;
   cleanup(() => {
@@ -245,6 +248,7 @@ export function MerchantManager() {
       await LedgerMerchants.createMerchant({ name: trimmed });
       await refreshReferenceKinds(["merchants"]);
       newName.set("");
+      addDialogOpen.set(false);
       toastSuccess(t("settings.merchants.msg.added"));
     } catch (err) {
       toastError(t("settings.merchants.msg.addFailed", { msg: reportAppError(err) }));
@@ -345,117 +349,162 @@ export function MerchantManager() {
 
   return (
     <View testID="view-merchants" class="flex-1 min-h-0 gap-3 pb-4">
-      <View class="rounded-[12px] border border-border bg-card p-3.5 flex-row flex-wrap items-end gap-2.5">
-        <View class="w-[220px]">
-          <Field label={t("settings.merchants.form.name")}>
-            <Input
-              testID="merchant-add-name"
-              value={newName()}
-              placeholder={t("settings.merchants.form.namePlaceholder")}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
-              onChange={(e: { value?: string; text?: string }) => {
-                newName.set(String(e.value ?? e.text ?? ""));
-              }}
-              onSubmit={() => {
-                void addMerchant();
-              }}
-            />
-          </Field>
-        </View>
-        <Button
-          testID="merchant-add-submit"
-          disabled={adding()}
-          class="h-8 px-3.5 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
-          onPress={() => {
-            void addMerchant();
-          }}
-        >
-          <ActionIcon name="plus" tone="onPrimary" size={13} />
-          <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-            {t("settings.merchants.form.add")}
-          </Text>
-        </Button>
-      </View>
-
       <View class="flex-1 min-h-0 rounded-[12px] border border-border bg-card overflow-hidden">
-        <View class="px-3.5 py-2.5 border-b border-border/70 flex-row flex-wrap items-center justify-between gap-2">
-          <View class="flex-row flex-wrap items-center gap-2.5">
+        <View class="px-3.5 py-2.5 border-b border-border/70 flex-row flex-wrap items-center justify-between gap-2 min-w-0">
+          <View
+            class={
+              isMobileTier()
+                ? "w-full min-w-0 gap-2"
+                : "flex-row flex-wrap items-center gap-2.5 min-w-0"
+            }
+          >
             <Input
               testID="merchant-search-input"
               value={searchTerm()}
               placeholder={t("settings.merchants.searchPlaceholder")}
-              class="h-8 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class={`h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground ${
+                isMobileTier() ? "w-full min-w-0" : "w-[220px]"
+              }`}
               onChange={(e: { value?: string; text?: string }) => {
                 searchTerm.set(String(e.value ?? e.text ?? ""));
                 page.set(1);
               }}
             />
+            <View class="flex-row flex-wrap items-center gap-2 min-w-0">
+              <Button
+                testID="merchant-show-deleted"
+                class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
+                  showDeleted() ? "border-primary/50 bg-primary/12" : "border-border bg-background"
+                }`}
+                onPress={() => {
+                  showDeleted.set(!showDeleted());
+                  page.set(1);
+                }}
+              >
+                <Text
+                  class={`text-[12px] whitespace-nowrap ${
+                    showDeleted() ? "text-primary font-medium" : "text-foreground"
+                  }`}
+                >
+                  {t("settings.merchants.showDeleted")}
+                </Text>
+              </Button>
+              <Button
+                testID="merchant-only-zero"
+                class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
+                  onlyZero() ? "border-primary/50 bg-primary/12" : "border-border bg-background"
+                }`}
+                onPress={() => {
+                  onlyZero.set(!onlyZero());
+                  page.set(1);
+                }}
+              >
+                <Text
+                  class={`text-[12px] whitespace-nowrap ${
+                    onlyZero() ? "text-primary font-medium" : "text-foreground"
+                  }`}
+                >
+                  {t("settings.merchants.onlyZeroTransactions")}
+                </Text>
+              </Button>
+            </View>
+          </View>
+          <View
+            class={
+              isMobileTier()
+                ? "w-full min-w-0 flex-row items-center justify-between gap-2"
+                : "flex-row items-center gap-3 shrink-0"
+            }
+          >
+            <Text testID="merchant-total" class="text-[12px] text-muted-foreground">
+              {t("settings.merchants.total", { n: allFilteredRows().length })}
+            </Text>
             <Button
-              testID="merchant-show-deleted"
-              class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
-                showDeleted() ? "border-primary/50 bg-primary/12" : "border-border bg-background"
-              }`}
+              testID="merchant-add-open"
+              class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 shrink-0"
               onPress={() => {
-                showDeleted.set(!showDeleted());
-                page.set(1);
+                addDialogOpen.set(true);
               }}
             >
-              <Text
-                class={`text-[12px] whitespace-nowrap ${
-                  showDeleted() ? "text-primary font-medium" : "text-foreground"
-                }`}
-              >
-                {t("settings.merchants.showDeleted")}
-              </Text>
-            </Button>
-            <Button
-              testID="merchant-only-zero"
-              class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
-                onlyZero() ? "border-primary/50 bg-primary/12" : "border-border bg-background"
-              }`}
-              onPress={() => {
-                onlyZero.set(!onlyZero());
-                page.set(1);
-              }}
-            >
-              <Text
-                class={`text-[12px] whitespace-nowrap ${
-                  onlyZero() ? "text-primary font-medium" : "text-foreground"
-                }`}
-              >
-                {t("settings.merchants.onlyZeroTransactions")}
+              <ActionIcon name="plus" tone="onPrimary" size={13} />
+              <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                {t("settings.merchants.form.add")}
               </Text>
             </Button>
           </View>
-          <Text testID="merchant-total" class="text-[12px] text-muted-foreground">
-            {t("settings.merchants.total", { n: allFilteredRows().length })}
-          </Text>
         </View>
 
-        <View class="flex-1 min-h-[260px]">
-          <ScrollableDataTable
-            testID="merchant-data-table"
-            columns={columns}
-            data={tableRows()}
-            rowHeight={36}
-            headerHeight={32}
-            stripe
-            class="h-full w-full"
-            classes={{
-              header: "bg-muted/60 border-b border-border/80",
-              headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-              row: "border-b border-border/40",
-              rowOdd: "bg-muted/25",
-              rowHover: "bg-accent/50",
-              cell: "text-[12px] text-foreground px-2.5",
-            }}
-            empty={
-              <View class="py-12 items-center justify-center">
-                <Text class="text-[12px] text-muted-foreground">暂无商户</Text>
+        <If
+          when={isMobileTier()}
+          else={
+            <View class="flex-1 min-h-[260px]">
+              <ScrollableDataTable
+                testID="merchant-data-table"
+                columns={columns}
+                data={tableRows()}
+                rowHeight={36}
+                headerHeight={32}
+                stripe
+                class="h-full w-full"
+                classes={{
+                  header: "bg-muted/60 border-b border-border/80",
+                  headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                  row: "border-b border-border/40",
+                  rowOdd: "bg-muted/25",
+                  rowHover: "bg-accent/50",
+                  cell: "text-[12px] text-foreground px-2.5",
+                }}
+                empty={
+                  <View class="py-12 items-center justify-center">
+                    <Text class="text-[12px] text-muted-foreground">暂无商户</Text>
+                  </View>
+                }
+              />
+            </View>
+          }
+        >
+          <Scroll class="flex-1 min-h-0">
+            <If
+              when={pageRows().length > 0}
+              else={
+                <View class="py-12 items-center justify-center">
+                  <Text class="text-[12px] text-muted-foreground">暂无商户</Text>
+                </View>
+              }
+            >
+              <View testID="merchant-mobile-list" class="px-3">
+                <Each of={pageRows()} key={(m) => m.id}>
+                  {(m) => (
+                    <Button
+                      testID={`merchant-mobile-row-${m().id}`}
+                      class="w-full h-11 px-0.5 border-b border-border/50 flex-row items-center justify-between gap-2 active:bg-accent/50"
+                      onPress={() => {
+                        actionMerchant.set(m());
+                      }}
+                    >
+                      <Text
+                        class={`text-[13px] truncate flex-1 ${
+                          m().is_deleted ? "text-muted-foreground" : "text-foreground"
+                        }`}
+                      >
+                        {m().is_deleted
+                          ? `${m().name}（${t("settings.merchants.deletedTag")}）`
+                          : m().name}
+                      </Text>
+                      <Text
+                        class={`text-[12px] tabular-nums shrink-0 ${
+                          m().transactionCount === null ? "text-muted-foreground" : "text-primary"
+                        }`}
+                      >
+                        {m().transactionCount === null ? "—" : formatCount(m().transactionCount!)}
+                      </Text>
+                    </Button>
+                  )}
+                </Each>
               </View>
-            }
-          />
-        </View>
+            </If>
+          </Scroll>
+        </If>
 
         <View class="px-3.5 py-2 border-t border-border/70 flex-row items-center justify-between gap-2 bg-background/50">
           <View class="flex-row items-center gap-2">
@@ -481,11 +530,146 @@ export function MerchantManager() {
               <Text class="text-[11px] text-foreground">下一页</Text>
             </Button>
           </View>
-          <Text class="text-[11px] text-muted-foreground">
-            {t("settings.merchants.editModal.renameHint")}
-          </Text>
+          <If when={!isMobileTier()}>
+            <Text class="text-[11px] text-muted-foreground">
+              {t("settings.merchants.editModal.renameHint")}
+            </Text>
+          </If>
         </View>
       </View>
+
+      <AppDialog
+        name="merchant-add"
+        testID="merchant-add-dialog"
+        open={() => addDialogOpen()}
+        onOpenChange={(next) => {
+          if (!next && !adding()) addDialogOpen.set(false);
+        }}
+      >
+        <ModalCard testID="merchant-add-dialog-card" width={400} contentClass="p-5 gap-3">
+          <Text class="text-[15px] font-semibold text-card-foreground">
+            {t("settings.merchants.form.add")}
+          </Text>
+          <Field label={t("settings.merchants.form.name")} required>
+            <Input
+              testID="merchant-add-name"
+              value={newName()}
+              placeholder={t("settings.merchants.form.namePlaceholder")}
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              onChange={(e: { value?: string; text?: string }) => {
+                newName.set(String(e.value ?? e.text ?? ""));
+              }}
+              onSubmit={() => {
+                void addMerchant();
+              }}
+            />
+          </Field>
+          <View class="flex-row items-center justify-end gap-2 pt-1">
+            <Button
+              disabled={adding()}
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              onPress={() => {
+                addDialogOpen.set(false);
+              }}
+            >
+              <Text class="text-[12px] text-secondary-foreground">
+                {t("transactions.deleteDialog.cancel")}
+              </Text>
+            </Button>
+            <Button
+              testID="merchant-add-submit"
+              disabled={adding()}
+              class="h-8 px-3.5 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
+              onPress={() => {
+                void addMerchant();
+              }}
+            >
+              <ActionIcon name="plus" tone="onPrimary" size={13} />
+              <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                {t("settings.merchants.form.add")}
+              </Text>
+            </Button>
+          </View>
+        </ModalCard>
+      </AppDialog>
+
+      <AppDialog
+        name="merchant-row-actions"
+        testID="merchant-row-actions-dialog"
+        open={() => actionMerchant() !== null}
+        onOpenChange={(next) => {
+          if (!next) actionMerchant.set(null);
+        }}
+      >
+        <ModalCard testID="merchant-row-actions-card" width={360} contentClass="p-4 gap-3">
+          <If when={actionMerchant() !== null}>
+            <View class="gap-1">
+              <Text class="text-[15px] font-semibold text-card-foreground truncate">
+                {actionMerchant()!.name}
+              </Text>
+              <Text class="text-[12px] text-muted-foreground tabular-nums">
+                {`${t("settings.merchants.columns.transactionCount")}：${
+                  actionMerchant()!.transactionCount === null
+                    ? "—"
+                    : formatCount(actionMerchant()!.transactionCount!)
+                }`}
+              </Text>
+            </View>
+            <View class="gap-1.5 pt-1 border-t border-border/60">
+              <Button
+                testID={`merchant-count-link-${actionMerchant()!.id}`}
+                disabled={actionMerchant()!.transactionCount === null}
+                class="h-10 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent disabled:opacity-45 items-center justify-center"
+                onPress={() => {
+                  const row = actionMerchant()!;
+                  actionMerchant.set(null);
+                  drilldownMerchant(row);
+                }}
+              >
+                <Text class="text-[13px] font-medium text-primary">
+                  {t("settings.merchants.columns.transactionCount")}
+                </Text>
+              </Button>
+              <If when={!actionMerchant()!.is_deleted}>
+                <Button
+                  testID={`merchant-edit-btn-${actionMerchant()!.id}`}
+                  class="h-10 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                  onPress={() => {
+                    const row = actionMerchant()!;
+                    actionMerchant.set(null);
+                    editing.set(row);
+                  }}
+                >
+                  <Text class="text-[13px] text-foreground">
+                    {t("settings.merchants.rowActions.edit")}
+                  </Text>
+                </Button>
+                <Button
+                  testID={`merchant-delete-btn-${actionMerchant()!.id}`}
+                  class="h-10 w-full px-3 rounded-[8px] border border-destructive/30 bg-destructive/10 active:bg-destructive/15 items-center justify-center"
+                  onPress={() => {
+                    const row = actionMerchant()!;
+                    actionMerchant.set(null);
+                    deleting.set(row);
+                  }}
+                >
+                  <Text class="text-[13px] font-medium text-destructive">
+                    {t("settings.merchants.rowActions.delete")}
+                  </Text>
+                </Button>
+              </If>
+              <Button
+                class="h-10 w-full px-3 rounded-[8px] bg-secondary active:bg-accent items-center justify-center"
+                onPress={() => actionMerchant.set(null)}
+              >
+                <Text class="text-[13px] text-secondary-foreground">
+                  {t("transactions.deleteDialog.cancel")}
+                </Text>
+              </Button>
+            </View>
+          </If>
+        </ModalCard>
+      </AppDialog>
 
       <MerchantEditDialog
         open={() => editing() !== null}
