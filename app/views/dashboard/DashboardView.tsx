@@ -253,17 +253,7 @@ export function DashboardView() {
                     </View>
                   </If>
 
-                  <If when={controller.sheet.error() !== null}>
-                    <SlotAlert
-                      message={controller.sheet.error() ?? ""}
-                      onRetry={() => {
-                        void controller.sheet.refresh();
-                      }}
-                      retryTestID="net-worth-sheet-retry"
-                    />
-                  </If>
-
-                  <If when={controller.sheet.error() === null}>
+                  <If when={controller.overview.error() === null}>
                     <NetWorthMiniTrend
                       report={controller.trend.data}
                       loading={controller.trend.loading}

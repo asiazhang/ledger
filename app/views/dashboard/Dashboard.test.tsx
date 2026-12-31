@@ -76,63 +76,65 @@ function createDashboardModules(overrides?: Record<string, unknown>) {
         mutable: true,
         fallback_reason: null,
       }),
-      "LedgerDashboard.dashboardOverview": async () => ({
-        native_currency: "CNY",
-        net_worth_cents: 52000000,
-        accounts_balance_cents: 12000000,
-        holdings_market_value_cents: 30000000,
-        physical_assets_value_cents: 10000000,
-      }),
-      "LedgerReports.balanceSheet": async () => ({
-        native_currency: "CNY",
-        as_of_date: cur.to,
-        total_assets_cents: 56000000,
-        total_liabilities_cents: 4000000,
-        net_worth_cents: 52000000,
-        accounts_balance_cents: 12000000,
-        holdings_market_value_cents: 30000000,
-        physical_assets_value_cents: 10000000,
-        hidden_holdings_native_cents: 0,
-        unpriced_holding_count: 0,
-        buckets: [],
-      }),
-      "LedgerReports.netWorthTrend": async () => ({
-        native_currency: "CNY",
-        granularity: "month",
-        points: [
-          {
-            date: "2026-10-31",
-            accounts_balance_cents: 10000000,
-            holdings_market_value_cents: 26000000,
-            physical_assets_value_cents: 10000000,
-            net_worth_cents: 46000000,
-            missing_price_count: 0,
-            missing_fx_count: 0,
-            is_current_anchor: false,
-          },
-          {
-            date: "2026-11-30",
-            accounts_balance_cents: 11000000,
-            holdings_market_value_cents: 28000000,
-            physical_assets_value_cents: 10000000,
-            net_worth_cents: 49000000,
-            missing_price_count: 1,
-            missing_fx_count: 0,
-            is_current_anchor: false,
-          },
-          {
-            date: cur.to,
-            accounts_balance_cents: 12000000,
-            holdings_market_value_cents: 30000000,
-            physical_assets_value_cents: 10000000,
-            net_worth_cents: 52000000,
-            missing_price_count: 0,
-            missing_fx_count: 0,
-            is_current_anchor: true,
-          },
-        ],
-        missing_price_total: 1,
-        missing_fx_total: 0,
+      "LedgerReports.dashboardNetWorthSnapshot": async () => ({
+        overview: {
+          native_currency: "CNY",
+          net_worth_cents: 52000000,
+          accounts_balance_cents: 12000000,
+          holdings_market_value_cents: 30000000,
+          physical_assets_value_cents: 10000000,
+        },
+        balance_sheet: {
+          native_currency: "CNY",
+          as_of_date: cur.to,
+          total_assets_cents: 56000000,
+          total_liabilities_cents: 4000000,
+          net_worth_cents: 52000000,
+          accounts_balance_cents: 12000000,
+          holdings_market_value_cents: 30000000,
+          physical_assets_value_cents: 10000000,
+          hidden_holdings_native_cents: 0,
+          unpriced_holding_count: 0,
+          buckets: [],
+        },
+        net_worth_trend: {
+          native_currency: "CNY",
+          granularity: "month",
+          points: [
+            {
+              date: "2026-10-31",
+              accounts_balance_cents: 10000000,
+              holdings_market_value_cents: 26000000,
+              physical_assets_value_cents: 10000000,
+              net_worth_cents: 46000000,
+              missing_price_count: 0,
+              missing_fx_count: 0,
+              is_current_anchor: false,
+            },
+            {
+              date: "2026-11-30",
+              accounts_balance_cents: 11000000,
+              holdings_market_value_cents: 28000000,
+              physical_assets_value_cents: 10000000,
+              net_worth_cents: 49000000,
+              missing_price_count: 1,
+              missing_fx_count: 0,
+              is_current_anchor: false,
+            },
+            {
+              date: cur.to,
+              accounts_balance_cents: 12000000,
+              holdings_market_value_cents: 30000000,
+              physical_assets_value_cents: 10000000,
+              net_worth_cents: 52000000,
+              missing_price_count: 0,
+              missing_fx_count: 0,
+              is_current_anchor: true,
+            },
+          ],
+          missing_price_total: 1,
+          missing_fx_total: 0,
+        },
       }),
       "LedgerReports.monthlySummary": async (_year: number, from?: string | null) => {
         if (from === prev.from) {
@@ -403,6 +405,11 @@ test("dashboard helpers compute monthly, budget, freedom, savings, scheduled, an
 
 test("renders full dashboard, masks all sensitive data in privacy mode, and switches light/dark cleanly", async () => {
   resetAllState();
+  const baseModules = createDashboardModules()["ledger-native"];
+  let snapshotCalls = 0;
+  let legacyOverviewCalls = 0;
+  let legacySheetCalls = 0;
+  let legacyTrendCalls = 0;
   const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
@@ -410,7 +417,27 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
     width: 1280,
     height: 900,
     colorScheme: "dark",
-    modules: createDashboardModules(),
+    modules: {
+      "ledger-native": {
+        ...baseModules,
+        "LedgerReports.dashboardNetWorthSnapshot": async () => {
+          snapshotCalls += 1;
+          return baseModules["LedgerReports.dashboardNetWorthSnapshot"]();
+        },
+        "LedgerDashboard.dashboardOverview": async () => {
+          legacyOverviewCalls += 1;
+          throw new Error("dashboard must not call legacy dashboardOverview");
+        },
+        "LedgerReports.balanceSheet": async () => {
+          legacySheetCalls += 1;
+          throw new Error("dashboard must not call legacy balanceSheet");
+        },
+        "LedgerReports.netWorthTrend": async () => {
+          legacyTrendCalls += 1;
+          throw new Error("dashboard must not call legacy netWorthTrend");
+        },
+      },
+    },
   });
 
   await app.waitFor("id:dashboard-view");
@@ -422,6 +449,11 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
   await app.waitFor("id:financial-freedom-stage");
   await app.waitFor("id:dashboard-scheduled-failed-badge");
   await app.waitFor("id:dashboard-savings-percent");
+
+  expect(snapshotCalls).toBe(1);
+  expect(legacyOverviewCalls).toBe(0);
+  expect(legacySheetCalls).toBe(0);
+  expect(legacyTrendCalls).toBe(0);
 
   expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
   expect(app.texts("id:monthly-card-title")).toEqual([`本月收支 · ${new Date().getMonth() + 1}月`]);
@@ -491,8 +523,8 @@ test("empty ledger guide hides dashboard cards, and error retry recovers slots",
   expect(emptyApp.shows("id:dashboard-budget-card")).toBe(false);
 
   resetAllState();
-  let overviewAttempts = 0;
-  let trendAttempts = 0;
+  const cur = monthRangeOffset(0);
+  let snapshotAttempts = 0;
   const retryApp = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
@@ -501,26 +533,37 @@ test("empty ledger guide hides dashboard cards, and error retry recovers slots",
     height: 820,
     colorScheme: "light",
     modules: createDashboardModules({
-      "LedgerDashboard.dashboardOverview": async () => {
-        overviewAttempts += 1;
-        if (overviewAttempts === 1) throw new Error("汇率缺失");
+      "LedgerReports.dashboardNetWorthSnapshot": async () => {
+        snapshotAttempts += 1;
+        if (snapshotAttempts === 1) throw new Error("汇率缺失");
         return {
-          native_currency: "CNY",
-          net_worth_cents: 1000000,
-          accounts_balance_cents: 1000000,
-          holdings_market_value_cents: 0,
-          physical_assets_value_cents: 0,
-        };
-      },
-      "LedgerReports.netWorthTrend": async () => {
-        trendAttempts += 1;
-        if (trendAttempts === 1) throw new Error("走势查询失败");
-        return {
-          native_currency: "CNY",
-          granularity: "month",
-          points: [],
-          missing_price_total: 0,
-          missing_fx_total: 0,
+          overview: {
+            native_currency: "CNY",
+            net_worth_cents: 1000000,
+            accounts_balance_cents: 1000000,
+            holdings_market_value_cents: 0,
+            physical_assets_value_cents: 0,
+          },
+          balance_sheet: {
+            native_currency: "CNY",
+            as_of_date: cur.to,
+            total_assets_cents: 1200000,
+            total_liabilities_cents: 200000,
+            net_worth_cents: 1000000,
+            accounts_balance_cents: 1000000,
+            holdings_market_value_cents: 0,
+            physical_assets_value_cents: 0,
+            hidden_holdings_native_cents: 0,
+            unpriced_holding_count: 0,
+            buckets: [],
+          },
+          net_worth_trend: {
+            native_currency: "CNY",
+            granularity: "month",
+            points: [],
+            missing_price_total: 0,
+            missing_fx_total: 0,
+          },
         };
       },
       "LedgerBudget.budgetAnnualSummary": async () => ({
@@ -539,17 +582,21 @@ test("empty ledger guide hides dashboard cards, and error retry recovers slots",
   });
 
   await retryApp.waitFor("id:net-worth-overview-retry");
-  await retryApp.waitFor("id:net-worth-trend-retry");
+  expect(retryApp.shows("id:net-worth-sheet-retry")).toBe(false);
+  expect(retryApp.shows("id:net-worth-trend-retry")).toBe(false);
+  expect(retryApp.shows("id:net-worth-value")).toBe(false);
+  expect(retryApp.shows("id:net-worth-composition")).toBe(false);
   expect(retryApp.shows("id:dashboard-budget-empty-setup")).toBe(true);
   expect(retryApp.shows("id:financial-freedom-zero-hint")).toBe(true);
   expect(retryApp.shows("id:dashboard-savings-goals-card")).toBe(true);
 
   await retryApp.press("id:net-worth-overview-retry");
   await retryApp.waitFor("id:net-worth-value");
-  expect(retryApp.texts("id:net-worth-value")).toEqual(["¥1,0000"]);
-
-  await retryApp.press("id:net-worth-trend-retry");
   await retryApp.waitFor("id:net-worth-trend-empty");
+  expect(snapshotAttempts).toBe(2);
+  expect(retryApp.texts("id:net-worth-value")).toEqual(["¥1,0000"]);
+  expect(retryApp.texts("id:net-worth-total-assets")).toEqual(["¥1,2000"]);
+  expect(retryApp.texts("id:net-worth-total-liabilities")).toEqual(["¥2000"]);
 
   await retryApp.press("id:nav-item-settings");
   await retryApp.waitFor("id:settings-tab-features");
@@ -696,4 +743,84 @@ test("clicking dashboard scheduled upcoming item opens scheduled view without re
   await app.waitUntil(() => app.texts("id:scheduled-create-btn")[0] === "新建分期");
   await new Promise((r) => setTimeout(r, 80));
   expect(listCalls - listBeforeInstallment).toBe(1);
+});
+
+test("snapshot failure after initial load clears all three net-worth cards together", async () => {
+  resetAllState();
+  const cur = monthRangeOffset(0);
+  let snapshotAttempts = 0;
+  let emitEvents: ((batch: { seq: number; events: Array<{ event: string }> }) => void) | null =
+    null;
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 820,
+    colorScheme: "light",
+    modules: createDashboardModules({
+      "LedgerRuntime.waitEvents": () =>
+        new Promise((resolve) => {
+          emitEvents = resolve;
+        }),
+      "LedgerReports.dashboardNetWorthSnapshot": async () => {
+        snapshotAttempts += 1;
+        if (snapshotAttempts === 2) throw new Error("快照读取失败");
+        return {
+          overview: {
+            native_currency: "CNY",
+            net_worth_cents: snapshotAttempts === 1 ? 52000000 : 60000000,
+            accounts_balance_cents: snapshotAttempts === 1 ? 12000000 : 20000000,
+            holdings_market_value_cents: 30000000,
+            physical_assets_value_cents: 10000000,
+          },
+          balance_sheet: {
+            native_currency: "CNY",
+            as_of_date: cur.to,
+            total_assets_cents: snapshotAttempts === 1 ? 56000000 : 64000000,
+            total_liabilities_cents: 4000000,
+            net_worth_cents: snapshotAttempts === 1 ? 52000000 : 60000000,
+            accounts_balance_cents: snapshotAttempts === 1 ? 12000000 : 20000000,
+            holdings_market_value_cents: 30000000,
+            physical_assets_value_cents: 10000000,
+            hidden_holdings_native_cents: 0,
+            unpriced_holding_count: 0,
+            buckets: [],
+          },
+          net_worth_trend: {
+            native_currency: "CNY",
+            granularity: "month",
+            points: [],
+            missing_price_total: 0,
+            missing_fx_total: 0,
+          },
+        };
+      },
+    }),
+  });
+
+  await app.waitFor("id:net-worth-value");
+  await app.waitFor("id:net-worth-total-assets");
+  expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+  expect(app.texts("id:net-worth-total-assets")).toEqual(["¥56,0000"]);
+
+  await app.waitUntil(() => emitEvents !== null);
+  const resolveEvent = emitEvents! as (batch: {
+    seq: number;
+    events: Array<{ event: string }>;
+  }) => void;
+  emitEvents = null;
+  resolveEvent({ seq: 1, events: [{ event: "ledger:changed" }] });
+
+  await app.waitFor("id:net-worth-overview-retry");
+  expect(app.shows("id:net-worth-value")).toBe(false);
+  expect(app.shows("id:net-worth-composition")).toBe(false);
+  expect(app.shows("id:net-worth-trend-empty")).toBe(false);
+
+  await app.press("id:net-worth-overview-retry");
+  await app.waitFor("id:net-worth-value");
+  await app.waitFor("id:net-worth-total-assets");
+  expect(app.texts("id:net-worth-value")).toEqual(["¥60,0000"]);
+  expect(app.texts("id:net-worth-total-assets")).toEqual(["¥64,0000"]);
 });

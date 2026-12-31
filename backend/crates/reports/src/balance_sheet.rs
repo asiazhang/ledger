@@ -7,7 +7,7 @@ use crate::model::{
     BalanceSheetPhysicalAssetItem, BalanceSheetReport, BalanceSheetSide,
 };
 use ledger_accounts::balance::list_account_balances_with_visibility;
-use ledger_dashboard::read_dashboard_overview;
+use ledger_dashboard::{DashboardOverview, read_dashboard_overview};
 use ledger_infra::db::query::{FromRow, query_all};
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::{AppError, Result};
@@ -78,12 +78,16 @@ fn bucket_index(account_type: &str) -> usize {
 }
 
 pub fn balance_sheet_report(conn: &Connection) -> Result<BalanceSheetReport> {
-    ensure_transaction(conn, || balance_sheet_within_tx(conn))
+    ensure_transaction(conn, || {
+        let overview = read_dashboard_overview(conn)?;
+        balance_sheet_within_tx(conn, &overview)
+    })
 }
 
-fn balance_sheet_within_tx(conn: &Connection) -> Result<BalanceSheetReport> {
-    let overview = read_dashboard_overview(conn)?;
-
+pub(crate) fn balance_sheet_within_tx(
+    conn: &Connection,
+    overview: &DashboardOverview,
+) -> Result<BalanceSheetReport> {
     let mut buckets: Vec<BalanceSheetBucket> = BUCKET_ORDER
         .iter()
         .map(|&(key, side)| BalanceSheetBucket {
@@ -235,7 +239,7 @@ fn balance_sheet_within_tx(conn: &Connection) -> Result<BalanceSheetReport> {
     }
 
     Ok(BalanceSheetReport {
-        native_currency: overview.native_currency,
+        native_currency: overview.native_currency.clone(),
         as_of_date: beijing_today().format("%Y-%m-%d").to_string(),
         total_assets_cents,
         total_liabilities_cents,

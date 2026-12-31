@@ -16,6 +16,7 @@ mod tests;
 mod account_flow;
 mod balance_sheet;
 mod cash_flow_sankey;
+mod dashboard_snapshot;
 mod fixed_vs_variable;
 mod model;
 mod net_worth_trend;
@@ -24,14 +25,15 @@ mod spending_rhythm;
 pub use account_flow::account_flow_summary_report;
 pub use balance_sheet::balance_sheet_report;
 pub use cash_flow_sankey::cash_flow_sankey_report;
+pub use dashboard_snapshot::{dashboard_net_worth_snapshot, dashboard_net_worth_snapshot_on};
 pub use fixed_vs_variable::fixed_vs_variable_report;
 pub use model::{
     AccountFlowReport, AccountFlowRow, BalanceSheetAccountItem, BalanceSheetBucket,
     BalanceSheetBucketKey, BalanceSheetPhysicalAssetItem, BalanceSheetReport, BalanceSheetSide,
-    CashFlowSankeyReport, CategoryShare, DateRange, FixedExpenseSourceRow, FixedVsVariableMonth,
-    FixedVsVariableReport, MerchantShare, MerchantSharesReport, MonthlySummary,
-    NetWorthGranularity, NetWorthTrendPoint, NetWorthTrendReport, SankeyNode, SpendingRhythmReport,
-    TopExpenseRow, WeekdaySpend,
+    CashFlowSankeyReport, CategoryShare, DashboardNetWorthSnapshot, DateRange,
+    FixedExpenseSourceRow, FixedVsVariableMonth, FixedVsVariableReport, MerchantShare,
+    MerchantSharesReport, MonthlySummary, NetWorthGranularity, NetWorthTrendPoint,
+    NetWorthTrendReport, SankeyNode, SpendingRhythmReport, TopExpenseRow, WeekdaySpend,
 };
 pub use net_worth_trend::{net_worth_trend_report, net_worth_trend_report_on};
 pub use spending_rhythm::spending_rhythm_report;

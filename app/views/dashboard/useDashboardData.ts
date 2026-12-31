@@ -2,7 +2,6 @@ import { signal } from "nsh";
 import {
   LedgerAccounts,
   LedgerBudget,
-  LedgerDashboard,
   LedgerFinancialFreedom,
   LedgerInvestment,
   LedgerReports,
@@ -16,6 +15,7 @@ import type {
   BalanceSheetReport,
   BudgetAnnualSummary,
   CumulativePnlNativeTotal,
+  DashboardNetWorthSnapshot,
   DashboardOverview,
   FinancialFreedomOverview,
   Holding,
@@ -189,17 +189,59 @@ export function createDashboardController(): DashboardController {
   const currentMonthRange = () => monthRangeOffset(0);
   const prevMonthRange = () => monthRangeOffset(-1);
 
-  const overview = createSlot<DashboardOverview>(
-    () => LedgerDashboard.dashboardOverview() as Promise<DashboardOverview>,
-  );
-  const sheet = createSlot<BalanceSheetReport>(
-    () => LedgerReports.balanceSheet() as Promise<BalanceSheetReport>,
-    { preserveOnError: false },
-  );
-  const trend = createSlot<NetWorthTrendReport>(() => {
-    const range = recentTrendRange();
-    return LedgerReports.netWorthTrend(range.from, range.to) as Promise<NetWorthTrendReport>;
-  });
+  const overviewData = signal<DashboardOverview | null>(null);
+  const sheetData = signal<BalanceSheetReport | null>(null);
+  const trendData = signal<NetWorthTrendReport | null>(null);
+  const snapshotLoading = signal(false);
+  const snapshotError = signal<string | null>(null);
+  let snapshotVersion = 0;
+
+  async function refreshNetWorthSnapshot(): Promise<void> {
+    snapshotVersion += 1;
+    const ticket = snapshotVersion;
+    snapshotLoading.set(true);
+    snapshotError.set(null);
+    try {
+      const range = recentTrendRange();
+      const snapshot = (await LedgerReports.dashboardNetWorthSnapshot(
+        range.from,
+        range.to,
+      )) as DashboardNetWorthSnapshot;
+      if (ticket !== snapshotVersion) return;
+      overviewData.set(snapshot.overview);
+      sheetData.set(snapshot.balance_sheet);
+      trendData.set(snapshot.net_worth_trend);
+    } catch (err) {
+      if (ticket !== snapshotVersion) return;
+      snapshotError.set(normalizeNativeError(err).message);
+      overviewData.set(null);
+      sheetData.set(null);
+      trendData.set(null);
+    } finally {
+      if (ticket === snapshotVersion) {
+        snapshotLoading.set(false);
+      }
+    }
+  }
+
+  const overview: DashboardSlot<DashboardOverview> = {
+    data: overviewData,
+    loading: snapshotLoading,
+    error: snapshotError,
+    refresh: refreshNetWorthSnapshot,
+  };
+  const sheet: DashboardSlot<BalanceSheetReport> = {
+    data: sheetData,
+    loading: snapshotLoading,
+    error: snapshotError,
+    refresh: refreshNetWorthSnapshot,
+  };
+  const trend: DashboardSlot<NetWorthTrendReport> = {
+    data: trendData,
+    loading: snapshotLoading,
+    error: snapshotError,
+    refresh: refreshNetWorthSnapshot,
+  };
   const monthly = createSlot<{ month: MonthlySummary | null }>(async () => {
     const range = currentMonthRange();
     const rows = (await LedgerReports.monthlySummary(
@@ -264,11 +306,9 @@ export function createDashboardController(): DashboardController {
 
   async function refreshAll(): Promise<void> {
     await Promise.all([
-      overview.refresh(),
+      refreshNetWorthSnapshot(),
       monthly.refresh(),
       prevMonth.refresh(),
-      sheet.refresh(),
-      trend.refresh(),
       budget.refresh(),
       freedom.refresh(),
       portfolio.refresh(),
