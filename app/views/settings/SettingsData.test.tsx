@@ -518,16 +518,18 @@ test("encryption tab enforces validation, confirmation modals, and auto-unlock m
   expect(disableCalls).toBe(1);
 });
 
-test("sync tab wires space_id, encryption/failure alerts, checkpoint publish confirm, and bootstrap wizard", async () => {
+test("sync tab wires progressive disclosure, space_id, alerts, publish passphrase, and bootstrap wizard", async () => {
   resetAllState();
   let libraryEncrypted = false;
   let failureAlerting = true;
   let savedSpaceId: string | undefined;
   let checkpoint: { generation: number; size: number; created_at: string } | null = null;
   let publishCalls = 0;
+  let publishedPassphrase: string | null | undefined;
   let bootstrapCalls = 0;
   let restartCalls = 0;
   let bootPhase: "ready" | "locked" = "ready";
+  const syncNowArgs: Array<string | null> = [];
 
   const app = await open("../../App.tsx", {
     locale: "zh-Hans",
@@ -555,18 +557,41 @@ test("sync tab wires space_id, encryption/failure alerts, checkpoint publish con
           consecutive_failures: 4,
           failure_alerting: failureAlerting,
         }),
+        "LedgerSyncChannel.getSyncChannelConfig": async () => ({
+          space_id: savedSpaceId ?? "default",
+          endpoint: "https://s3.example.com",
+          region: "auto",
+          bucket: "ledger",
+          prefix: "",
+          access_key: "ak",
+          has_secret: true,
+          secret_warning: null,
+          path_style: false,
+          configured: true,
+        }),
         "LedgerSyncChannel.setSyncChannelConfig": async (payload: { space_id?: string }) => {
           savedSpaceId = payload.space_id;
         },
+        "LedgerSyncChannel.syncNow": async (pass: string | null) => {
+          syncNowArgs.push(pass);
+          return {
+            uploaded_segments: 0,
+            downloaded_segments: 0,
+            applied: 0,
+            deleted: 0,
+            skipped: 0,
+          };
+        },
         "LedgerSyncChannel.getSyncChannelCheckpoint": async () => checkpoint,
-        "LedgerSyncChannel.publishSyncCheckpoint": async () => {
+        "LedgerSyncChannel.publishSyncCheckpoint": async (pass: string | null) => {
           publishCalls += 1;
-          return { generation: 2, size: 2 * 1024 * 1024, plaintext_mode: true };
+          publishedPassphrase = pass;
+          return { generation: 2, size: 2 * 1024 * 1024, plaintext_mode: false };
         },
         "LedgerSyncChannel.bootstrapSyncFromChannel": async (pass: string | null) => {
           bootstrapCalls += 1;
           if (pass !== "sync-pass") {
-            throw { code: "sync-channel.passphrase-required", message: "需要主口令" };
+            throw { code: "sync-channel.passphrase-required", message: "需要同步口令" };
           }
           return { generation: 3, size: 2 * 1024 * 1024, reencrypted: true };
         },
@@ -579,12 +604,41 @@ test("sync tab wires space_id, encryption/failure alerts, checkpoint publish con
   await app.waitFor("id:settings-sync-failure-alert");
   expect(app.shows("id:settings-sync-encrypted-hint")).toBe(false);
   expect(app.shows("id:settings-sync-passphrase")).toBe(true);
+  expect(app.enabled("id:settings-sync-now-btn")).toBe(true);
   expect(app.texts("id:settings-sync-failure-alert")[0]).toContain("4");
+  expect(app.shows("id:settings-sync-channel-summary")).toBe(true);
+  expect(app.shows("id:settings-sync-endpoint")).toBe(false);
+  expect(app.shows("id:settings-sync-advanced-section")).toBe(false);
 
+  await app.press("id:settings-sync-now-btn");
+  await app.waitUntil(() => syncNowArgs.length === 1);
+  expect(syncNowArgs[0]).toBeNull();
+
+  await app.press("id:settings-sync-edit-channel-btn");
+  await app.waitFor("id:settings-sync-endpoint");
+  expect(app.shows("id:settings-sync-channel-advanced-section")).toBe(false);
+  await app.press("id:settings-sync-channel-advanced-toggle");
+  await app.waitFor("id:settings-sync-space");
+  await app.clear("id:settings-sync-space");
+  await app.type("id:settings-sync-space", "temp-book");
+  await app.press("id:settings-sync-cancel-edit-btn");
+  await app.waitFor("id:settings-sync-channel-summary");
+  expect(app.texts("id:settings-sync-channel-summary")[0]).toContain("default");
+
+  await app.press("id:settings-sync-edit-channel-btn");
+  await app.waitFor("id:settings-sync-channel-advanced-toggle");
+  await app.press("id:settings-sync-channel-advanced-toggle");
+  await app.waitFor("id:settings-sync-space");
   await app.clear("id:settings-sync-space");
   await app.type("id:settings-sync-space", "family-book");
   await app.press("id:settings-sync-save-btn");
   await app.waitUntil(() => savedSpaceId === "family-book");
+  await app.waitFor("id:settings-sync-channel-summary");
+  expect(app.texts("id:settings-sync-channel-summary")[0]).toContain("family-book");
+
+  await app.press("id:settings-sync-advanced-toggle");
+  await app.waitFor("id:settings-sync-advanced-section");
+  expect(app.texts("id:settings-sync-device-id")[0]).toBe("dev-sync-01");
 
   await app.press("id:settings-sync-bootstrap-btn");
   await app.waitFor("id:settings-sync-bootstrap-modal-not-found");
@@ -593,17 +647,22 @@ test("sync tab wires space_id, encryption/failure alerts, checkpoint publish con
   await app.press("id:settings-sync-bootstrap-modal-cancel");
   await app.waitUntil(() => !app.shows("id:settings-sync-bootstrap-modal"));
 
+  await app.type("id:settings-sync-passphrase", "my-sync-pass-123");
   checkpoint = { generation: 3, size: 2 * 1024 * 1024, created_at: "2026-12-27T07:00:00Z" };
   await app.press("id:settings-sync-publish-checkpoint");
   await app.waitFor("id:settings-sync-publish-confirm-modal");
+  expect(app.value("id:settings-sync-publish-passphrase")).toBe("my-sync-pass-123");
   await app.press("id:settings-sync-publish-confirm-modal-cancel");
   await app.waitUntil(() => !app.shows("id:settings-sync-publish-confirm-modal"));
   expect(publishCalls).toBe(0);
 
   await app.press("id:settings-sync-publish-checkpoint");
   await app.waitFor("id:settings-sync-publish-confirm-modal");
+  await app.clear("id:settings-sync-publish-passphrase");
+  await app.type("id:settings-sync-publish-passphrase", "override-pass-456");
   await app.press("id:settings-sync-publish-confirm-modal-confirm");
   await app.waitUntil(() => publishCalls === 1);
+  expect(publishedPassphrase).toBe("override-pass-456");
 
   await app.press("id:settings-sync-bootstrap-btn");
   await app.waitFor("id:settings-sync-bootstrap-modal-found");
@@ -627,8 +686,9 @@ test("sync tab wires space_id, encryption/failure alerts, checkpoint publish con
   expect(restartCalls).toBe(1);
 });
 
-test("sync tab shows encrypted hint when library is encrypted", async () => {
+test("sync tab hides passphrase inputs when library is encrypted", async () => {
   resetAllState();
+  const syncNowArgs: Array<string | null> = [];
   const app = await open("../../App.tsx", {
     locale: "zh-Hans",
     clock: {},
@@ -649,6 +709,16 @@ test("sync tab shows encrypted hint when library is encrypted", async () => {
           consecutive_failures: 0,
           failure_alerting: false,
         }),
+        "LedgerSyncChannel.syncNow": async (pass: string | null) => {
+          syncNowArgs.push(pass);
+          return {
+            uploaded_segments: 0,
+            downloaded_segments: 0,
+            applied: 0,
+            deleted: 0,
+            skipped: 0,
+          };
+        },
       },
     }),
   });
@@ -657,7 +727,65 @@ test("sync tab shows encrypted hint when library is encrypted", async () => {
   await app.waitFor("id:settings-sync-encrypted-hint");
   expect(app.shows("id:settings-sync-plaintext-warning")).toBe(false);
   expect(app.shows("id:settings-sync-failure-alert")).toBe(false);
-  expect(app.shows("id:settings-sync-passphrase")).toBe(true);
+  expect(app.shows("id:settings-sync-passphrase")).toBe(false);
+  expect(app.enabled("id:settings-sync-now-btn")).toBe(true);
+
+  await app.press("id:settings-sync-now-btn");
+  await app.waitUntil(() => syncNowArgs.length === 1);
+  expect(syncNowArgs[0]).toBeNull();
+
+  await app.press("id:settings-sync-advanced-toggle");
+  await app.waitFor("id:settings-sync-publish-checkpoint");
+  await app.press("id:settings-sync-publish-checkpoint");
+  await app.waitFor("id:settings-sync-publish-confirm-modal");
+  expect(app.shows("id:settings-sync-publish-passphrase")).toBe(false);
+});
+
+test("sync tab shows empty state and expanded form when channel is not configured", async () => {
+  resetAllState();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: createBaseMock({
+      native: {
+        "LedgerSyncChannel.getSyncStatus": async () => ({
+          device_id: "dev-new-01",
+          channel_configured: false,
+          last_sync_at: null,
+          parked_count: 0,
+          library_encrypted: false,
+          last_failure_at: null,
+          last_failure_code: null,
+          consecutive_failures: 0,
+          failure_alerting: false,
+        }),
+        "LedgerSyncChannel.getSyncChannelConfig": async () => ({
+          space_id: "",
+          endpoint: "",
+          region: "",
+          bucket: "",
+          prefix: "",
+          access_key: "",
+          has_secret: false,
+          secret_warning: null,
+          path_style: false,
+          configured: false,
+        }),
+      },
+    }),
+  });
+
+  await openSettingsSection(app, "sync");
+  await app.waitFor("id:settings-sync-unconfigured-hint");
+  expect(app.shows("id:settings-sync-now-btn")).toBe(false);
+  expect(app.shows("id:settings-sync-passphrase")).toBe(false);
+  expect(app.shows("id:settings-sync-endpoint")).toBe(true);
+  expect(app.shows("id:settings-sync-cancel-edit-btn")).toBe(false);
+  expect(app.shows("id:settings-sync-channel-advanced-section")).toBe(false);
 });
 
 test("backup restore surfaces restartBackendAndProbe failure outside the closed modal", async () => {

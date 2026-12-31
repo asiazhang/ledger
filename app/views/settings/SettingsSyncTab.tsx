@@ -1,20 +1,19 @@
-import { signal, Text, View } from "nsh";
+import { Clipboard, signal, Text, View } from "nsh";
 import { Button, Input, Progress } from "nsh/base";
+import { t, type TranslationKey } from "nsh/i18n";
 import { LedgerSyncChannel } from "../../api";
+import { AppDialog, Field, ModalCard } from "../../components";
 import { errorMessage } from "../../errors";
+import { reportAppError } from "../../state/desktop";
+import { restartBackendAndProbe } from "../../state/encryptionGate";
+import { toastError, toastSuccess } from "../../state/toast";
 import type {
-  ParkedOpInfo,
   SyncBootstrapOutcome,
   SyncChannelConfig,
   SyncCheckpointInfo,
   SyncCheckpointPublished,
   SyncStatus,
 } from "../../types";
-import { AppDialog, Field, ModalCard } from "../../components";
-import { reportAppError } from "../../state/desktop";
-import { restartBackendAndProbe } from "../../state/encryptionGate";
-import { toastSuccess, toastWarning } from "../../state/toast";
-import { t, type TranslationKey } from "nsh/i18n";
 import {
   assessPassphraseStrengthLocal,
   computeNextCheckpointGeneration,
@@ -24,9 +23,34 @@ import {
 } from "./settingsDataHelpers";
 import { SettingsSwitch } from "./SettingsSwitch";
 
+const STRENGTH_STYLE: Record<PassphraseStrengthTier, { bar: string; text: string; key: string }> = {
+  weak: {
+    bar: "bg-destructive",
+    text: "text-destructive",
+    key: "settings.data.encryption.passphraseStrength.weak",
+  },
+  medium: {
+    bar: "bg-warning",
+    text: "text-warning",
+    key: "settings.data.encryption.passphraseStrength.medium",
+  },
+  strong: {
+    bar: "bg-success",
+    text: "text-success",
+    key: "settings.data.encryption.passphraseStrength.strong",
+  },
+  "very-strong": {
+    bar: "bg-primary",
+    text: "text-primary",
+    key: "settings.data.encryption.passphraseStrength.veryStrong",
+  },
+};
+
 export function SettingsSyncTab() {
+  const loaded = signal(false);
   const syncStatus = signal<SyncStatus | null>(null);
-  const parkedOps = signal<ParkedOpInfo[]>([]);
+  const savedConfig = signal<SyncChannelConfig | null>(null);
+
   const syncSpaceId = signal("default");
   const syncEndpoint = signal("");
   const syncRegion = signal("");
@@ -42,9 +66,15 @@ export function SettingsSyncTab() {
   const syncSuccess = signal<string | null>(null);
   const syncBusy = signal(false);
 
+  const channelEditing = signal(false);
+  const channelAdvancedOpen = signal(false);
+  const advancedOpen = signal(false);
+
   const publishConfirmOpen = signal(false);
   const publishPrechecking = signal(false);
   const publishNextGen = signal<number | null>(null);
+  const publishPassphrase = signal("");
+  const publishError = signal<string | null>(null);
 
   const bootstrapOpen = signal(false);
   const bootstrapPrechecking = signal(false);
@@ -54,30 +84,42 @@ export function SettingsSyncTab() {
   const bootstrapError = signal<string | null>(null);
   const bootstrapping = signal(false);
 
+  const applyConfigToDraft = (cfg: SyncChannelConfig) => {
+    syncSpaceId.set(cfg.configured ? cfg.space_id : "default");
+    syncEndpoint.set(cfg.endpoint);
+    syncRegion.set(cfg.region);
+    syncBucket.set(cfg.bucket);
+    syncPrefix.set(cfg.prefix);
+    syncAccessKey.set(cfg.access_key);
+    syncPathStyle.set(cfg.path_style);
+    syncHasSecret.set(cfg.has_secret);
+    syncWarning.set(cfg.secret_warning);
+    syncSecretKey.set("");
+  };
+
   const loadSync = async () => {
     try {
-      const [status, cfg, parked] = await Promise.all([
+      const [status, cfg] = await Promise.all([
         LedgerSyncChannel.getSyncStatus() as Promise<SyncStatus>,
         LedgerSyncChannel.getSyncChannelConfig() as Promise<SyncChannelConfig>,
-        LedgerSyncChannel.getParkedOps() as Promise<ParkedOpInfo[]>,
       ]);
       syncStatus.set(status);
-      parkedOps.set(Array.isArray(parked) ? parked : []);
-      syncSpaceId.set(cfg.configured ? cfg.space_id : "default");
-      syncEndpoint.set(cfg.endpoint);
-      syncRegion.set(cfg.region);
-      syncBucket.set(cfg.bucket);
-      syncPrefix.set(cfg.prefix);
-      syncAccessKey.set(cfg.access_key);
-      syncPathStyle.set(cfg.path_style);
-      syncHasSecret.set(cfg.has_secret);
-      syncWarning.set(cfg.secret_warning);
+      savedConfig.set(cfg);
+      applyConfigToDraft(cfg);
     } catch (err) {
       syncError.set(reportAppError(err));
+    } finally {
+      loaded.set(true);
     }
   };
 
   void loadSync();
+
+  const isConfigured = () => Boolean(syncStatus()?.channel_configured || savedConfig()?.configured);
+
+  const isLibraryEncrypted = () => Boolean(syncStatus()?.library_encrypted);
+
+  const showChannelForm = () => loaded() && (!isConfigured() || channelEditing());
 
   const currentSyncPayload = () => ({
     space_id: syncSpaceId().trim() || undefined,
@@ -98,6 +140,8 @@ export function SettingsSyncTab() {
     try {
       await LedgerSyncChannel.setSyncChannelConfig(currentSyncPayload());
       syncSecretKey.set("");
+      channelEditing.set(false);
+      channelAdvancedOpen.set(false);
       syncSuccess.set(t("settings.sync.msg.saved"));
       toastSuccess(t("settings.sync.msg.saved"));
       await loadSync();
@@ -106,6 +150,14 @@ export function SettingsSyncTab() {
     } finally {
       syncBusy.set(false);
     }
+  };
+
+  const cancelChannelEdit = () => {
+    const cfg = savedConfig();
+    if (cfg) applyConfigToDraft(cfg);
+    syncError.set(null);
+    channelEditing.set(false);
+    channelAdvancedOpen.set(false);
   };
 
   const testSyncConnection = async () => {
@@ -130,7 +182,8 @@ export function SettingsSyncTab() {
     syncError.set(null);
     syncSuccess.set(null);
     try {
-      await LedgerSyncChannel.syncNow(syncPassphrase() || null);
+      const pass = isLibraryEncrypted() ? null : syncPassphrase() || null;
+      await LedgerSyncChannel.syncNow(pass);
       syncSuccess.set(t("settings.sync.msg.synced"));
       toastSuccess(t("settings.sync.msg.synced"));
       await loadSync();
@@ -141,10 +194,27 @@ export function SettingsSyncTab() {
     }
   };
 
+  const copyDeviceId = async () => {
+    const id = syncStatus()?.device_id;
+    if (!id) return;
+    try {
+      const result = await Clipboard.writeText(id);
+      if (result === "failed") {
+        toastError(t("settings.data.sync.deviceIdCopyFailed"));
+        return;
+      }
+      toastSuccess(t("settings.data.sync.deviceIdCopyOk"));
+    } catch {
+      toastError(t("settings.data.sync.deviceIdCopyFailed"));
+    }
+  };
+
   const requestPublishCheckpoint = async () => {
     publishConfirmOpen.set(true);
     publishPrechecking.set(true);
     publishNextGen.set(null);
+    publishPassphrase.set(isLibraryEncrypted() ? "" : syncPassphrase());
+    publishError.set(null);
     try {
       const info =
         (await LedgerSyncChannel.getSyncChannelCheckpoint()) as SyncCheckpointInfo | null;
@@ -159,11 +229,13 @@ export function SettingsSyncTab() {
   const confirmPublishCheckpoint = async () => {
     if (syncBusy()) return;
     syncBusy.set(true);
+    publishError.set(null);
     syncError.set(null);
     syncSuccess.set(null);
     try {
+      const pass = isLibraryEncrypted() ? null : publishPassphrase() || null;
       const result = (await LedgerSyncChannel.publishSyncCheckpoint(
-        syncPassphrase() || null,
+        pass,
       )) as SyncCheckpointPublished;
       publishConfirmOpen.set(false);
       const msg = t("settings.data.sync.publishOk", {
@@ -172,12 +244,8 @@ export function SettingsSyncTab() {
       });
       syncSuccess.set(msg);
       toastSuccess(msg);
-      if (result.plaintext_mode) {
-        toastWarning(t("settings.data.sync.publishPlaintextToast"));
-      }
     } catch (err) {
-      publishConfirmOpen.set(false);
-      syncError.set(reportAppError(err));
+      publishError.set(reportAppError(err));
     } finally {
       syncBusy.set(false);
     }
@@ -233,6 +301,39 @@ export function SettingsSyncTab() {
     }
   };
 
+  const statusBadge = () => {
+    if (!isConfigured()) {
+      return {
+        label: t("settings.data.sync.statusUnconfigured"),
+        wrap: "bg-muted",
+        text: "text-muted-foreground",
+      };
+    }
+    if (syncStatus()?.failure_alerting) {
+      return {
+        label: t("settings.data.sync.statusFailing"),
+        wrap: "bg-destructive/15",
+        text: "text-destructive",
+      };
+    }
+    return {
+      label: t("settings.data.sync.statusReady"),
+      wrap: "bg-success/15",
+      text: "text-success",
+    };
+  };
+
+  const lastSyncSummary = () => {
+    const status = syncStatus();
+    if (!status) return "";
+    if (status.last_sync_at) {
+      return `${t("settings.data.sync.lastSyncAt")}：${formatIsoMinute(status.last_sync_at)}`;
+    }
+    return (status.consecutive_failures ?? 0) > 0
+      ? t("settings.data.sync.neverSyncedFailing")
+      : t("settings.data.sync.neverSynced");
+  };
+
   const lastFailureReason = () => {
     const code = syncStatus()?.last_failure_code;
     return code ? errorMessage({ code, message: code }) : "";
@@ -243,330 +344,451 @@ export function SettingsSyncTab() {
     return at ? formatIsoMinute(at) : "";
   };
 
-  const syncPassphraseMissing = () => syncPassphrase() === "";
-
-  const syncPassphraseStrength = () => assessPassphraseStrengthLocal(syncPassphrase());
-  const syncStrengthColor: Record<
-    PassphraseStrengthTier,
-    { bar: string; text: string; key: string }
-  > = {
-    weak: {
-      bar: "bg-destructive",
-      text: "text-destructive",
-      key: "settings.data.encryption.passphraseStrength.weak",
-    },
-    medium: {
-      bar: "bg-warning",
-      text: "text-warning",
-      key: "settings.data.encryption.passphraseStrength.medium",
-    },
-    strong: {
-      bar: "bg-success",
-      text: "text-success",
-      key: "settings.data.encryption.passphraseStrength.strong",
-    },
-    "very-strong": {
-      bar: "bg-primary",
-      text: "text-primary",
-      key: "settings.data.encryption.passphraseStrength.veryStrong",
-    },
+  const channelSummaryText = () => {
+    const cfg = savedConfig();
+    const bucket = cfg?.bucket || syncBucket();
+    const space = cfg?.space_id || syncSpaceId() || "default";
+    return t("settings.data.sync.channelSummary", { bucket, space });
   };
 
+  const syncPassphraseStrength = () => assessPassphraseStrengthLocal(syncPassphrase());
+
   return (
-    <View testID="settings-sync-card" class="rounded-[12px] border border-border bg-card p-4 gap-3">
-      <View class="flex-row flex-wrap items-center justify-between gap-2">
-        <Text class="text-[14px] font-semibold text-foreground">
-          {t("settings.data.sync.cardTitle")}
-        </Text>
-        <Text testID="settings-sync-device-id" class="text-[11px] text-muted-foreground">
-          {syncStatus()
-            ? `${t("settings.data.sync.deviceIdLabel")}: ${syncStatus()!.device_id} · ${
-                syncStatus()!.last_sync_at
-                  ? formatIsoMinute(syncStatus()!.last_sync_at!)
-                  : (syncStatus()!.consecutive_failures ?? 0) > 0
-                    ? t("settings.data.sync.neverSyncedFailing")
-                    : t("settings.data.sync.neverSynced")
-              }`
-            : ""}
-        </Text>
-      </View>
-
-      <If when={syncStatus() !== null && !syncStatus()!.library_encrypted}>
-        <View
-          testID="settings-sync-plaintext-warning"
-          class="rounded-[8px] border border-warning/40 bg-warning/10 p-2.5"
-        >
-          <Text class="text-[12px] text-warning">{t("settings.data.sync.plaintextWarning")}</Text>
+    <View testID="settings-sync-card" class="gap-3">
+      <View
+        testID="settings-sync-status-card"
+        class="rounded-[12px] border border-border bg-card p-4 gap-3"
+      >
+        <View class="flex-row flex-wrap items-center justify-between gap-2">
+          <View class="flex-row items-center gap-2">
+            <Text class="text-[14px] font-semibold text-foreground">
+              {t("settings.data.sync.cardTitle")}
+            </Text>
+            <If when={loaded()}>
+              <View
+                testID="settings-sync-status-badge"
+                class={`rounded-[5px] px-2 py-0.5 ${statusBadge().wrap}`}
+              >
+                <Text class={`text-[11px] font-medium ${statusBadge().text}`}>
+                  {statusBadge().label}
+                </Text>
+              </View>
+            </If>
+          </View>
+          <If when={loaded() && isConfigured()}>
+            <Button
+              testID="settings-sync-now-btn"
+              class="h-8 px-3 rounded-[6px] bg-primary disabled:opacity-45 items-center justify-center"
+              disabled={syncBusy()}
+              onPress={() => {
+                void runSyncNow();
+              }}
+            >
+              <Text class="text-[12px] text-primary-foreground">
+                {t("settings.data.sync.syncNow")}
+              </Text>
+            </Button>
+          </If>
         </View>
-      </If>
-      <If when={syncStatus() !== null && syncStatus()!.library_encrypted}>
-        <View
-          testID="settings-sync-encrypted-hint"
-          class="rounded-[8px] border border-primary/40 bg-primary/10 p-2.5"
-        >
-          <Text class="text-[12px] text-foreground">{t("settings.data.sync.encryptedHint")}</Text>
-        </View>
-      </If>
 
-      <If when={Boolean(syncStatus()?.failure_alerting)}>
-        <View
-          testID="settings-sync-failure-alert"
-          class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-2.5"
-        >
-          <Text class="text-[12px] text-destructive">
-            {t("settings.data.sync.failureAlert", {
-              count: syncStatus()?.consecutive_failures ?? 0,
-              time: lastFailureTime(),
-              reason: lastFailureReason(),
-            })}
+        <If when={loaded() && !isConfigured()}>
+          <Text testID="settings-sync-unconfigured-hint" class="text-[12px] text-muted-foreground">
+            {t("settings.data.sync.unconfiguredHint")}
           </Text>
-        </View>
-      </If>
+        </If>
 
-      <If when={syncWarning() !== null}>
-        <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-2.5">
-          <Text class="text-[12px] text-warning">{syncWarning()}</Text>
-        </View>
-      </If>
-      <If when={syncError() !== null}>
-        <View
-          testID="settings-sync-error"
-          class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-2.5"
-        >
-          <Text class="text-[12px] text-destructive">{syncError()}</Text>
-        </View>
-      </If>
-      <If when={syncSuccess() !== null}>
-        <View class="rounded-[8px] border border-success/40 bg-success/10 p-2.5">
-          <Text class="text-[12px] text-success">{syncSuccess()}</Text>
-        </View>
-      </If>
+        <If when={loaded() && isConfigured()}>
+          <View class="gap-2.5">
+            <Text testID="settings-sync-last-sync" class="text-[12px] text-muted-foreground">
+              {lastSyncSummary()}
+            </Text>
 
-      <View class="flex-row flex-wrap gap-3">
-        <View class="flex-1 min-w-[240px]">
-          <Field label={t("settings.data.sync.endpointLabel")}>
-            <Input
-              testID="settings-sync-endpoint"
-              value={syncEndpoint()}
-              placeholder="https://s3.example.com"
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
-              onChange={(e: { value?: string; text?: string }) => {
-                syncEndpoint.set(String(e.value ?? e.text ?? ""));
-              }}
-            />
-          </Field>
-        </View>
-        <View class="w-[140px]">
-          <Field label={t("settings.data.sync.regionLabel")}>
-            <Input
-              value={syncRegion()}
-              placeholder="auto"
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
-              onChange={(e: { value?: string; text?: string }) => {
-                syncRegion.set(String(e.value ?? e.text ?? ""));
-              }}
-            />
-          </Field>
-        </View>
-        <View class="w-[160px]">
-          <Field label={t("settings.data.sync.bucketLabel")}>
-            <Input
-              testID="settings-sync-bucket"
-              value={syncBucket()}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
-              onChange={(e: { value?: string; text?: string }) => {
-                syncBucket.set(String(e.value ?? e.text ?? ""));
-              }}
-            />
-          </Field>
-        </View>
-        <View class="w-[140px]">
-          <Field label={t("settings.data.sync.prefixLabel")}>
-            <Input
-              value={syncPrefix()}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
-              onChange={(e: { value?: string; text?: string }) => {
-                syncPrefix.set(String(e.value ?? e.text ?? ""));
-              }}
-            />
-          </Field>
-        </View>
+            <If when={isLibraryEncrypted()}>
+              <Text testID="settings-sync-encrypted-hint" class="text-[12px] text-muted-foreground">
+                {t("settings.data.sync.encryptedHint")}
+              </Text>
+            </If>
+
+            <If when={!isLibraryEncrypted()}>
+              <View testID="settings-sync-plaintext-warning" class="gap-2">
+                <Text class="text-[12px] text-muted-foreground">
+                  {t("settings.data.sync.plaintextWarning")}
+                </Text>
+                <View class="max-w-[360px] gap-1.5">
+                  <Field
+                    label={t("settings.data.sync.passphraseLabel")}
+                    helper={() => t("settings.data.sync.passphraseSessionHint")}
+                  >
+                    <Input
+                      testID="settings-sync-passphrase"
+                      value={syncPassphrase()}
+                      masked
+                      placeholder={t("settings.data.sync.passphrasePlaceholder")}
+                      class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+                      onChange={(e: { value?: string; text?: string }) => {
+                        syncPassphrase.set(String(e.value ?? e.text ?? ""));
+                      }}
+                    />
+                  </Field>
+                  <If when={syncPassphraseStrength() !== null}>
+                    <View
+                      testID="settings-sync-passphrase-strength"
+                      class="flex-row items-center gap-2"
+                    >
+                      <Progress
+                        value={syncPassphraseStrength()!.percent}
+                        accessibilityLabel={t(
+                          STRENGTH_STYLE[syncPassphraseStrength()!.tier].key as TranslationKey,
+                        )}
+                        class="flex-1"
+                        trackClass="h-1.5 rounded-full bg-muted overflow-hidden"
+                        indicatorClass={`h-1.5 rounded-full ${STRENGTH_STYLE[syncPassphraseStrength()!.tier].bar}`}
+                      />
+                      <Text
+                        class={`text-[11px] font-medium ${STRENGTH_STYLE[syncPassphraseStrength()!.tier].text}`}
+                      >
+                        {t(STRENGTH_STYLE[syncPassphraseStrength()!.tier].key as TranslationKey)}
+                      </Text>
+                    </View>
+                  </If>
+                </View>
+              </View>
+            </If>
+          </View>
+        </If>
+
+        <If when={Boolean(syncStatus()?.failure_alerting)}>
+          <View
+            testID="settings-sync-failure-alert"
+            class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-2.5"
+          >
+            <Text class="text-[12px] text-destructive">
+              {t("settings.data.sync.failureAlert", {
+                count: syncStatus()?.consecutive_failures ?? 0,
+                time: lastFailureTime(),
+                reason: lastFailureReason(),
+              })}
+            </Text>
+          </View>
+        </If>
+
+        <If when={syncWarning() !== null}>
+          <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-2.5">
+            <Text class="text-[12px] text-warning">{syncWarning()}</Text>
+          </View>
+        </If>
+        <If when={syncError() !== null}>
+          <View
+            testID="settings-sync-error"
+            class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-2.5"
+          >
+            <Text class="text-[12px] text-destructive">{syncError()}</Text>
+          </View>
+        </If>
+        <If when={syncSuccess() !== null}>
+          <View class="rounded-[8px] border border-success/40 bg-success/10 p-2.5">
+            <Text class="text-[12px] text-success">{syncSuccess()}</Text>
+          </View>
+        </If>
       </View>
 
-      <View class="flex-row flex-wrap gap-3">
-        <View class="flex-1 min-w-[200px]">
-          <Field label={t("settings.data.sync.accessKeyLabel")}>
-            <Input
-              value={syncAccessKey()}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
-              onChange={(e: { value?: string; text?: string }) => {
-                syncAccessKey.set(String(e.value ?? e.text ?? ""));
-              }}
-            />
-          </Field>
-        </View>
-        <View class="flex-1 min-w-[200px]">
-          <Field
-            label={t("settings.data.sync.secretKeyLabel")}
-            helper={() =>
-              syncHasSecret() ? t("settings.data.sync.secretKeySavedPlaceholder") : null
+      <If when={loaded()}>
+        <View
+          testID="settings-sync-channel-card"
+          class="rounded-[12px] border border-border bg-card p-4 gap-3"
+        >
+          <If
+            when={showChannelForm()}
+            else={
+              <View class="flex-row flex-wrap items-center justify-between gap-2">
+                <View class="gap-0.5 flex-1 min-w-0">
+                  <Text class="text-[13px] font-semibold text-foreground">
+                    {t("settings.data.sync.channelTitle")}
+                  </Text>
+                  <Text
+                    testID="settings-sync-channel-summary"
+                    class="text-[12px] text-muted-foreground truncate"
+                  >
+                    {channelSummaryText()}
+                  </Text>
+                </View>
+                <Button
+                  testID="settings-sync-edit-channel-btn"
+                  class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+                  onPress={() => {
+                    syncError.set(null);
+                    syncSuccess.set(null);
+                    channelEditing.set(true);
+                  }}
+                >
+                  <Text class="text-[12px] text-foreground">
+                    {t("settings.data.sync.channelEdit")}
+                  </Text>
+                </Button>
+              </View>
             }
           >
-            <Input
-              value={syncSecretKey()}
-              masked
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
-              onChange={(e: { value?: string; text?: string }) => {
-                syncSecretKey.set(String(e.value ?? e.text ?? ""));
-              }}
-            />
-          </Field>
-        </View>
-        <View class="w-[180px]">
-          <Field label={t("settings.data.sync.spaceLabel")}>
-            <Input
-              testID="settings-sync-space"
-              value={syncSpaceId()}
-              placeholder={t("settings.data.sync.spacePlaceholder")}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
-              onChange={(e: { value?: string; text?: string }) => {
-                syncSpaceId.set(String(e.value ?? e.text ?? ""));
-              }}
-            />
-          </Field>
-        </View>
-      </View>
+            <Text class="text-[13px] font-semibold text-foreground">
+              {t("settings.data.sync.channelTitle")}
+            </Text>
 
-      <Text class="text-[11px] text-muted-foreground">{t("settings.data.sync.spaceHint")}</Text>
+            <View class="flex-row flex-wrap gap-3">
+              <View class="flex-1 min-w-[240px]">
+                <Field label={t("settings.data.sync.endpointLabel")}>
+                  <Input
+                    testID="settings-sync-endpoint"
+                    value={syncEndpoint()}
+                    placeholder={t("settings.data.sync.endpointPlaceholder")}
+                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+                    onChange={(e: { value?: string; text?: string }) => {
+                      syncEndpoint.set(String(e.value ?? e.text ?? ""));
+                    }}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[180px]">
+                <Field label={t("settings.data.sync.bucketLabel")}>
+                  <Input
+                    testID="settings-sync-bucket"
+                    value={syncBucket()}
+                    placeholder={t("settings.data.sync.bucketPlaceholder")}
+                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+                    onChange={(e: { value?: string; text?: string }) => {
+                      syncBucket.set(String(e.value ?? e.text ?? ""));
+                    }}
+                  />
+                </Field>
+              </View>
+            </View>
 
-      <View class="flex-row flex-wrap items-center justify-between gap-2">
-        <View class="flex-row items-center gap-2">
-          <Text class="text-[12px] text-foreground">{t("settings.data.sync.pathStyleLabel")}</Text>
-          <SettingsSwitch
-            checked={syncPathStyle}
-            accessibilityLabel={t("settings.data.sync.pathStyleLabel")}
-            onChange={(next) => syncPathStyle.set(next)}
-          />
-        </View>
-        <View class="w-[240px] gap-1">
-          <Input
-            testID="settings-sync-passphrase"
-            value={syncPassphrase()}
-            masked
-            placeholder={t("settings.data.sync.passphrasePlaceholder")}
-            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
-            onChange={(e: { value?: string; text?: string }) => {
-              syncPassphrase.set(String(e.value ?? e.text ?? ""));
-            }}
-          />
-          <If when={!syncStatus()?.library_encrypted && syncPassphraseStrength() !== null}>
-            <View testID="settings-sync-passphrase-strength" class="flex-row items-center gap-2">
-              <Progress
-                value={syncPassphraseStrength()!.percent}
-                accessibilityLabel={t(
-                  syncStrengthColor[syncPassphraseStrength()!.tier].key as TranslationKey,
-                )}
-                class="flex-1"
-                trackClass="h-1.5 rounded-full bg-muted overflow-hidden"
-                indicatorClass={`h-1.5 rounded-full ${syncStrengthColor[syncPassphraseStrength()!.tier].bar}`}
-              />
-              <Text
-                class={`text-[11px] font-medium ${syncStrengthColor[syncPassphraseStrength()!.tier].text}`}
+            <View class="flex-row flex-wrap gap-3">
+              <View class="flex-1 min-w-[200px]">
+                <Field label={t("settings.data.sync.accessKeyLabel")}>
+                  <Input
+                    testID="settings-sync-access-key"
+                    value={syncAccessKey()}
+                    placeholder={t("settings.data.sync.accessKeyPlaceholder")}
+                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+                    onChange={(e: { value?: string; text?: string }) => {
+                      syncAccessKey.set(String(e.value ?? e.text ?? ""));
+                    }}
+                  />
+                </Field>
+              </View>
+              <View class="flex-1 min-w-[200px]">
+                <Field
+                  label={t("settings.data.sync.secretKeyLabel")}
+                  helper={() =>
+                    syncHasSecret() ? t("settings.data.sync.secretKeySavedPlaceholder") : null
+                  }
+                >
+                  <Input
+                    testID="settings-sync-secret-key"
+                    value={syncSecretKey()}
+                    masked
+                    placeholder={t("settings.data.sync.secretKeyPlaceholder")}
+                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+                    onChange={(e: { value?: string; text?: string }) => {
+                      syncSecretKey.set(String(e.value ?? e.text ?? ""));
+                    }}
+                  />
+                </Field>
+              </View>
+            </View>
+
+            <View class="gap-2.5 pt-1 border-t border-border/60">
+              <Button
+                testID="settings-sync-channel-advanced-toggle"
+                class="flex-row items-center gap-1.5 self-start py-1"
+                onPress={() => channelAdvancedOpen.set(!channelAdvancedOpen())}
               >
-                {t(syncStrengthColor[syncPassphraseStrength()!.tier].key as TranslationKey)}
-              </Text>
+                <Text class="text-[12px] font-medium text-muted-foreground">
+                  {`${channelAdvancedOpen() ? "▾" : "▸"} ${t("settings.data.sync.channelAdvanced")}`}
+                </Text>
+              </Button>
+
+              <If when={channelAdvancedOpen()}>
+                <View testID="settings-sync-channel-advanced-section" class="gap-3">
+                  <View class="flex-row flex-wrap gap-3">
+                    <View class="flex-1 min-w-[140px]">
+                      <Field label={t("settings.data.sync.regionLabel")}>
+                        <Input
+                          testID="settings-sync-region"
+                          value={syncRegion()}
+                          placeholder={t("settings.data.sync.regionPlaceholder")}
+                          class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+                          onChange={(e: { value?: string; text?: string }) => {
+                            syncRegion.set(String(e.value ?? e.text ?? ""));
+                          }}
+                        />
+                      </Field>
+                    </View>
+                    <View class="flex-1 min-w-[160px]">
+                      <Field label={t("settings.data.sync.prefixLabel")}>
+                        <Input
+                          testID="settings-sync-prefix"
+                          value={syncPrefix()}
+                          placeholder={t("settings.data.sync.prefixPlaceholder")}
+                          class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+                          onChange={(e: { value?: string; text?: string }) => {
+                            syncPrefix.set(String(e.value ?? e.text ?? ""));
+                          }}
+                        />
+                      </Field>
+                    </View>
+                    <View class="flex-1 min-w-[160px]">
+                      <Field label={t("settings.data.sync.spaceLabel")}>
+                        <Input
+                          testID="settings-sync-space"
+                          value={syncSpaceId()}
+                          placeholder={t("settings.data.sync.spacePlaceholder")}
+                          class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+                          onChange={(e: { value?: string; text?: string }) => {
+                            syncSpaceId.set(String(e.value ?? e.text ?? ""));
+                          }}
+                        />
+                      </Field>
+                    </View>
+                  </View>
+                  <Text class="text-[11px] text-muted-foreground">
+                    {t("settings.data.sync.spaceHint")}
+                  </Text>
+                  <View class="flex-row items-center gap-2">
+                    <SettingsSwitch
+                      checked={syncPathStyle}
+                      accessibilityLabel={t("settings.data.sync.pathStyleLabel")}
+                      onChange={(next) => syncPathStyle.set(next)}
+                    />
+                    <Text class="text-[12px] text-foreground">
+                      {t("settings.data.sync.pathStyleLabel")}
+                    </Text>
+                  </View>
+                </View>
+              </If>
+            </View>
+
+            <View class="flex-row flex-wrap gap-2 pt-1">
+              <Button
+                testID="settings-sync-save-btn"
+                class="h-8 px-3 rounded-[6px] bg-primary disabled:opacity-45 items-center justify-center"
+                disabled={syncBusy()}
+                onPress={() => {
+                  void saveSyncConfig();
+                }}
+              >
+                <Text class="text-[12px] text-primary-foreground">
+                  {t("settings.data.sync.saveChannel")}
+                </Text>
+              </Button>
+              <Button
+                testID="settings-sync-test-btn"
+                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-45 items-center justify-center"
+                disabled={syncBusy()}
+                onPress={() => {
+                  void testSyncConnection();
+                }}
+              >
+                <Text class="text-[12px] text-foreground">{t("settings.sync.test")}</Text>
+              </Button>
+              <If when={isConfigured()}>
+                <Button
+                  testID="settings-sync-cancel-edit-btn"
+                  class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent disabled:opacity-45 items-center justify-center"
+                  disabled={syncBusy()}
+                  onPress={cancelChannelEdit}
+                >
+                  <Text class="text-[12px] text-secondary-foreground">{t("common.cancel")}</Text>
+                </Button>
+              </If>
             </View>
           </If>
         </View>
-      </View>
+      </If>
 
-      <View class="flex-row flex-wrap gap-2">
-        <Button
-          testID="settings-sync-save-btn"
-          class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
-          disabled={syncBusy()}
-          onPress={() => {
-            void saveSyncConfig();
-          }}
+      <If when={loaded()}>
+        <View
+          testID="settings-sync-advanced-card"
+          class="rounded-[12px] border border-border bg-card p-4 gap-3"
         >
-          <Text class="text-[12px] text-primary-foreground">{t("common.save")}</Text>
-        </Button>
-        <Button
-          testID="settings-sync-test-btn"
-          class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
-          disabled={syncBusy()}
-          onPress={() => {
-            void testSyncConnection();
-          }}
-        >
-          <Text class="text-[12px] text-foreground">{t("settings.sync.test")}</Text>
-        </Button>
-        <Button
-          testID="settings-sync-now-btn"
-          class="h-8 px-3 rounded-[6px] border border-border bg-card disabled:opacity-45 items-center justify-center"
-          disabled={syncBusy() || syncPassphraseMissing()}
-          onPress={() => {
-            void runSyncNow();
-          }}
-        >
-          <Text class="text-[12px] text-foreground">{t("settings.data.sync.syncNow")}</Text>
-        </Button>
-      </View>
-
-      <View class="gap-2 pt-2 border-t border-border">
-        <Text class="text-[13px] font-semibold text-foreground">
-          {t("settings.data.sync.checkpointTitle")}
-        </Text>
-        <Text class="text-[11px] text-muted-foreground">
-          {t("settings.data.sync.checkpointHint")}
-        </Text>
-        <View class="flex-row flex-wrap gap-2">
           <Button
-            testID="settings-sync-publish-checkpoint"
-            class="h-8 px-3 rounded-[6px] border border-border bg-card disabled:opacity-45 items-center justify-center"
-            disabled={syncBusy() || !syncStatus()?.channel_configured}
-            onPress={() => {
-              void requestPublishCheckpoint();
-            }}
+            testID="settings-sync-advanced-toggle"
+            class="flex-row items-center justify-between"
+            onPress={() => advancedOpen.set(!advancedOpen())}
           >
-            <Text class="text-[12px] text-foreground">
-              {t("settings.data.sync.publishCheckpoint")}
+            <Text class="text-[13px] font-semibold text-foreground">
+              {`${advancedOpen() ? "▾" : "▸"} ${t("settings.data.sync.advancedTitle")}`}
             </Text>
           </Button>
-          <Button
-            testID="settings-sync-bootstrap-btn"
-            class="h-8 px-3 rounded-[6px] border border-border bg-card disabled:opacity-45 items-center justify-center"
-            disabled={syncBusy() || !syncStatus()?.channel_configured}
-            onPress={() => {
-              void openBootstrap();
-            }}
-          >
-            <Text class="text-[12px] text-foreground">
-              {t("settings.data.sync.bootstrapTitle")}
-            </Text>
-          </Button>
-        </View>
-      </View>
 
-      <If when={parkedOps().length > 0}>
-        <View testID="settings-sync-parked" class="gap-1.5 pt-2 border-t border-border">
-          <Text class="text-[12px] font-semibold text-warning">
-            {t("settings.sync.parkedTitle", { count: parkedOps().length })}
-          </Text>
-          <Each of={parkedOps()} key={(op) => op.op_id}>
-            {(op) => (
-              <View class="rounded-[6px] bg-warning/10 px-2.5 py-1.5">
-                <Text class="text-[11px] text-foreground">
-                  {t("settings.data.sync.parkedItem", {
-                    reason: errorMessage(op()),
-                    entity: op().entity,
-                    entityId: op().entity_id,
-                    parkedAt: formatIsoMinute(op().parked_at),
-                  })}
-                </Text>
+          <If when={advancedOpen()}>
+            <View
+              testID="settings-sync-advanced-section"
+              class="gap-3 pt-2 border-t border-border/60"
+            >
+              <View class="flex-row flex-wrap items-center justify-between gap-2">
+                <View class="gap-0.5 flex-1 min-w-0">
+                  <Text class="text-[12px] font-medium text-foreground">
+                    {t("settings.data.sync.deviceIdLabel")}
+                  </Text>
+                  <Text testID="settings-sync-device-id" class="text-[12px] text-muted-foreground">
+                    {syncStatus()?.device_id ?? ""}
+                  </Text>
+                </View>
+                <Button
+                  testID="settings-sync-copy-device-id"
+                  class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-45 items-center justify-center"
+                  disabled={!syncStatus()?.device_id}
+                  onPress={() => {
+                    void copyDeviceId();
+                  }}
+                >
+                  <Text class="text-[12px] text-foreground">
+                    {t("settings.data.sync.deviceIdCopy")}
+                  </Text>
+                </Button>
               </View>
-            )}
-          </Each>
+
+              <View class="gap-2 pt-3 border-t border-border/60">
+                <Text class="text-[12px] font-medium text-foreground">
+                  {t("settings.data.sync.checkpointTitle")}
+                </Text>
+                <Text class="text-[11px] leading-[1.5] text-muted-foreground">
+                  {t("settings.data.sync.checkpointHint")}
+                </Text>
+                <View class="flex-row flex-wrap items-center gap-2">
+                  <Button
+                    testID="settings-sync-publish-checkpoint"
+                    class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-45 items-center justify-center"
+                    disabled={syncBusy() || !isConfigured()}
+                    onPress={() => {
+                      void requestPublishCheckpoint();
+                    }}
+                  >
+                    <Text class="text-[12px] text-foreground">
+                      {t("settings.data.sync.publishCheckpoint")}
+                    </Text>
+                  </Button>
+                  <View class="flex-row items-center gap-2">
+                    <Button
+                      testID="settings-sync-bootstrap-btn"
+                      class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-45 items-center justify-center"
+                      disabled={syncBusy() || !isConfigured()}
+                      onPress={() => {
+                        void openBootstrap();
+                      }}
+                    >
+                      <Text class="text-[12px] text-foreground">
+                        {t("settings.data.sync.bootstrapTitle")}
+                      </Text>
+                    </Button>
+                    <Text class="text-[11px] text-muted-foreground">
+                      {t("settings.data.sync.bootstrapEmptyOnlyHint")}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+          </If>
         </View>
       </If>
 
@@ -599,6 +821,29 @@ export function SettingsSyncTab() {
           <Text class="text-[12px] leading-[1.5] text-muted-foreground">
             {t("settings.data.sync.publishConfirmDetail")}
           </Text>
+          <If when={!isLibraryEncrypted()}>
+            <Field label={t("settings.data.sync.publishPassphraseLabel")}>
+              <Input
+                testID="settings-sync-publish-passphrase"
+                value={publishPassphrase()}
+                masked
+                disabled={syncBusy()}
+                placeholder={t("settings.data.sync.passphrasePlaceholder")}
+                class="h-8 rounded-[6px] border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+                onChange={(e: { value?: string; text?: string }) => {
+                  publishPassphrase.set(String(e.value ?? e.text ?? ""));
+                }}
+              />
+            </Field>
+          </If>
+          <If when={publishError() !== null}>
+            <View
+              testID="settings-sync-publish-error"
+              class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-2.5"
+            >
+              <Text class="text-[12px] text-destructive">{publishError()}</Text>
+            </View>
+          </If>
           <View class="flex-row justify-end gap-2">
             <Button
               testID="settings-sync-publish-confirm-modal-cancel"
