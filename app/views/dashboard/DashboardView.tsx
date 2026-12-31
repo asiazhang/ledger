@@ -478,15 +478,6 @@ export function DashboardView() {
                     />
                   </If>
 
-                  <If when={controller.portfolio.truncated()}>
-                    <Text
-                      testID="dashboard-investment-mapping-truncated"
-                      class="text-[12px] text-muted-foreground"
-                    >
-                      {t("dashboard.investment.mappingTruncated")}
-                    </Text>
-                  </If>
-
                   <If
                     when={controller.portfolio.rows().length > 0}
                     else={

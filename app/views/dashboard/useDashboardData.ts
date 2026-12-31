@@ -19,7 +19,6 @@ import type {
   DashboardOverview,
   FinancialFreedomOverview,
   Holding,
-  InstrumentListResult,
   MonthlySummary,
   NetWorthTrendReport,
   ReportDateRange,
@@ -47,8 +46,6 @@ export interface DashboardSlot<T> {
   error: () => string | null;
   refresh: () => Promise<void>;
 }
-
-const INVESTED_INSTRUMENT_FETCH_LIMIT = 500;
 
 function createSlot<T>(
   task: () => Promise<T>,
@@ -84,7 +81,6 @@ export interface PortfolioState {
   rows: () => PortfolioRow[];
   loading: () => boolean;
   error: () => string | null;
-  truncated: () => boolean;
   marketValue: () => StatCardValue;
   unrealizedPnl: () => StatCardValue;
   cumulativePnl: () => StatCardValue;
@@ -96,7 +92,6 @@ function createPortfolioState(): PortfolioState {
   const rows = signal<PortfolioRow[]>([]);
   const loading = signal(false);
   const error = signal<string | null>(null);
-  const truncated = signal(false);
   const cumulativeData = signal<{ cents: number; currencyCode: string } | null>(null);
   const cumulativeError = signal<string | null>(null);
   const rowsLatest = createLatestWins();
@@ -107,21 +102,11 @@ function createPortfolioState(): PortfolioState {
     error.set(null);
     try {
       const outcome = await rowsLatest.run(async () => {
-        const [holdings, invested] = await Promise.all([
-          LedgerInvestment.listHoldings() as Promise<Holding[]>,
-          LedgerInvestment.listInstruments({
-            only_invested: true,
-            page_size: INVESTED_INSTRUMENT_FETCH_LIMIT,
-          }) as Promise<InstrumentListResult>,
-        ]);
-        return {
-          rows: toPortfolioRows(holdings),
-          truncated: invested.total > invested.items.length,
-        };
+        const holdings = (await LedgerInvestment.listHoldings()) as Holding[];
+        return toPortfolioRows(holdings);
       });
       if (outcome.stale) return;
-      rows.set(outcome.value.rows);
-      truncated.set(outcome.value.truncated);
+      rows.set(outcome.value);
     } catch (err) {
       error.set(normalizeNativeError(err).message);
     } finally {
@@ -153,7 +138,6 @@ function createPortfolioState(): PortfolioState {
     rows,
     loading,
     error,
-    truncated,
     marketValue: () => rowStatCardValues(rows()).marketValue,
     unrealizedPnl: () => rowStatCardValues(rows()).unrealizedPnl,
     cumulativePnl: () => ({

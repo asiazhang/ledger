@@ -484,11 +484,6 @@ export const CONVERT_CURRENT_CALLERS: readonly SymbolCallerEntry[] = [
       "读路径：持仓行逐行当期折算的软形态（try_convert_to_native_current，issue #1797）——持仓页签合计卡与首页投资概览卡的逐行本位币列；单行缺汇率降为行级 null，命令不失败",
   },
   {
-    file: "crates/investment/src/reports.rs",
-    reason:
-      "读路径：累计收益折本位币单值（query_cumulative_pnl_native_total，issue #1797）——三腿逐行当期折算后求和，缺汇率码化上抛不给半截数字",
-  },
-  {
     file: "crates/investment/src/financial_freedom.rs",
     reason: "读路径：财务自由度可投资资产与现金合计的当期折算",
   },

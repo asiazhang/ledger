@@ -199,3 +199,126 @@ fn cumulative_pnl_native_total_skips_unpriced_holding() {
     let total = query_cumulative_pnl_native_total(&conn).unwrap();
     assert_eq!(total.total_cents, 2_500);
 }
+
+#[test]
+fn cumulative_pnl_native_total_aggregates_per_currency_before_converting() {
+    let conn = super::common::open();
+    seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 0);
+    seed_account(&conn, "acc-hkd", "港股账户", "investment", "HKD", 0);
+    seed_account(&conn, "acc-cny", "A股账户", "investment", "CNY", 0);
+    seed_fx_history_weeks(&conn, "USD", "CNY", 7.3, &["2026-02-10"]);
+    seed_fx_history_weeks(&conn, "HKD", "CNY", 0.92, &["2026-02-10"]);
+    seed_exchange_rate(&conn, "USD", "CNY", 7.3);
+    seed_exchange_rate(&conn, "HKD", "CNY", 0.92);
+    seed_instrument(&conn, "inst-usd", "AAPL", "Apple", "USD", "unknown");
+    seed_instrument(&conn, "inst-hkd", "00700", "Tencent", "HKD", "hk");
+    seed_instrument(&conn, "inst-cny", "510300", "沪深300ETF", "CNY", "sh");
+
+    for _ in 0..3 {
+        create_transaction_internal(&conn, make_dividend_input("acc-usd", "inst-usd", 1, "USD"))
+            .unwrap();
+    }
+    create_transaction_internal(
+        &conn,
+        make_dividend_input("acc-hkd", "inst-hkd", 100, "HKD"),
+    )
+    .unwrap();
+    create_transaction_internal(
+        &conn,
+        make_dividend_input("acc-cny", "inst-cny", 500, "CNY"),
+    )
+    .unwrap();
+
+    let total = query_cumulative_pnl_native_total(&conn).unwrap();
+    assert_eq!(total.native_currency, "CNY");
+    assert_eq!(total.total_cents, 22 + 92 + 500);
+}
+
+#[test]
+fn cumulative_pnl_native_total_missing_rate_errors_even_when_currency_nets_to_zero() {
+    let conn = super::common::open();
+    seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 0);
+    seed_fx_history_weeks(&conn, "USD", "CNY", 7.0, &["2026-01-10", "2026-02-10"]);
+    seed_instrument(&conn, "inst-usd", "AAPL", "Apple", "USD", "unknown");
+    create_transaction_internal(
+        &conn,
+        make_buy_input("acc-usd", "inst-usd", 10.0, 1_000_000, 0),
+    )
+    .unwrap();
+    seed_market_price(&conn, "inst-usd", 999_000, "USD");
+    create_transaction_internal(
+        &conn,
+        make_dividend_input("acc-usd", "inst-usd", 1_000, "USD"),
+    )
+    .unwrap();
+
+    let err = query_cumulative_pnl_native_total(&conn).unwrap_err();
+    assert!(
+        err.is_code("fx.rate-missing"),
+        "外币净额为 0 但缺汇率仍应报 fx.rate-missing，实际 {err:?}"
+    );
+}
+
+#[test]
+fn cumulative_pnl_native_total_reads_base_currency_and_fx_rate_once_per_currency() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut conn = super::common::open();
+    seed_account(&conn, "acc-usd", "美股账户", "investment", "USD", 0);
+    seed_account(&conn, "acc-cny", "A股账户", "investment", "CNY", 0);
+    seed_fx_history_weeks(&conn, "USD", "CNY", 7.0, &["2026-02-10"]);
+    seed_exchange_rate(&conn, "USD", "CNY", 7.0);
+    seed_instrument(&conn, "inst-usd", "AAPL", "Apple", "USD", "unknown");
+    seed_instrument(&conn, "inst-cny", "510300", "沪深300ETF", "CNY", "sh");
+
+    for _ in 0..5 {
+        create_transaction_internal(
+            &conn,
+            make_dividend_input("acc-usd", "inst-usd", 100, "USD"),
+        )
+        .unwrap();
+        create_transaction_internal(
+            &conn,
+            make_dividend_input("acc-cny", "inst-cny", 100, "CNY"),
+        )
+        .unwrap();
+    }
+
+    let base_currency_reads = Arc::new(AtomicUsize::new(0));
+    let fx_rate_reads = Arc::new(AtomicUsize::new(0));
+    let base_clone = Arc::clone(&base_currency_reads);
+    let fx_clone = Arc::clone(&fx_rate_reads);
+    conn.trace_v2(
+        rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
+        Some(move |ev: rusqlite::trace::TraceEvent<'_>| {
+            if let rusqlite::trace::TraceEvent::Stmt(_, sql) = ev {
+                if sql.contains("app_settings") {
+                    base_clone.fetch_add(1, Ordering::Relaxed);
+                }
+                if sql.contains("FROM exchange_rates") {
+                    fx_clone.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }),
+    )
+    .unwrap();
+
+    let total = query_cumulative_pnl_native_total(&conn).unwrap();
+    conn.trace_v2(
+        rusqlite::trace::TraceEventCodes::empty(),
+        None::<fn(rusqlite::trace::TraceEvent<'_>)>,
+    )
+    .unwrap();
+    assert_eq!(total.total_cents, 500 * 7 + 500);
+    assert_eq!(
+        base_currency_reads.load(Ordering::Relaxed),
+        1,
+        "base_currency 应只查 1 次"
+    );
+    assert_eq!(
+        fx_rate_reads.load(Ordering::Relaxed),
+        1,
+        "USD 汇率应只查 1 次"
+    );
+}
