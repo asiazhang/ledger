@@ -1,4 +1,4 @@
-import { cleanup, signal, Text, View } from "nsh";
+import { cleanup, computed, signal, Text, View } from "nsh";
 import { Button, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment } from "../../api";
 import { t } from "nsh/i18n";
@@ -156,27 +156,28 @@ export function RealizedPnlPanel() {
       title: instrumentDisplayLabel(i.symbol, i.name),
     }));
 
-  const yearRows = () =>
-    [...(summary()?.by_year ?? [])].sort((a, b) => Number(b.year) - Number(a.year));
-  const accountRows = () => summary()?.by_account ?? [];
+  const yearRows = computed(() =>
+    [...(summary()?.by_year ?? [])].sort((a, b) => Number(b.year) - Number(a.year)),
+  );
+  const accountRows = computed(() => summary()?.by_account ?? []);
 
-  const pagedYearRows = () => {
+  const pagedYearRows = computed(() => {
     const all = yearRows();
     const pages = Math.max(1, Math.ceil(all.length / PNL_PAGE_SIZE));
     const p = Math.min(pnlYearPage(), pages);
     const start = (p - 1) * PNL_PAGE_SIZE;
     return all.slice(start, start + PNL_PAGE_SIZE);
-  };
+  });
 
-  const pagedAccountRows = () => {
+  const pagedAccountRows = computed(() => {
     const all = accountRows();
     const pages = Math.max(1, Math.ceil(all.length / PNL_PAGE_SIZE));
     const p = Math.min(pnlAccountPage(), pages);
     const start = (p - 1) * PNL_PAGE_SIZE;
     return all.slice(start, start + PNL_PAGE_SIZE);
-  };
+  });
 
-  const mwrRows = (): MwrRow[] => {
+  const mwrRows = computed<MwrRow[]>(() => {
     const data = mwr();
     if (!data) return [];
     const filterAcct = selectedAccountId();
@@ -197,7 +198,7 @@ export function RealizedPnlPanel() {
       testid: `mwr-total-${g.currency_code}`,
     }));
     return [...byAcct, ...totals];
-  };
+  });
 
   const renderPnlValueCell = (row: YearPnl | AccountPnl) => {
     if (

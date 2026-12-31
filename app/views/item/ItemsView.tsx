@@ -1,4 +1,4 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerItem } from "../../api";
 import {
@@ -153,7 +153,7 @@ export function ItemsView() {
     });
   });
 
-  const filteredItems = () => {
+  const filteredItems = computed(() => {
     const term = searchTerm().trim();
     const filter = statusFilter();
     return items().filter((it) => {
@@ -161,7 +161,7 @@ export function ItemsView() {
       if (filter === "disposed" && it.status !== "disposed") return false;
       return !term || matchLabel(term, it.name);
     });
-  };
+  });
 
   const rows = (): ItemRow[] =>
     filteredItems().map((it) => {

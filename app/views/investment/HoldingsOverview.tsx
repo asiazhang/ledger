@@ -1,4 +1,4 @@
-import { cleanup, signal, Text, View } from "nsh";
+import { cleanup, computed, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerSync } from "../../api";
 import { t } from "nsh/i18n";
@@ -166,23 +166,36 @@ export function HoldingsOverview() {
     }
   };
 
-  const filteredRows = () =>
+  const filteredRows = computed(() =>
     sortHoldings(
       filterHoldings(rows(), {
         search: holdingsSearch(),
         accountId: holdingsAccountId(),
       }),
       holdingsSorter(),
-    );
+    ),
+  );
 
-  const pageCount = () => Math.max(1, Math.ceil(filteredRows().length / holdingsPageSize()));
-  const currentPage = () => Math.min(holdingsPage(), pageCount());
-  const pagedRows = () => {
+  const pageCount = computed(() =>
+    Math.max(1, Math.ceil(filteredRows().length / holdingsPageSize())),
+  );
+  const currentPage = computed(() => Math.min(holdingsPage(), pageCount()));
+  const pagedRows = computed(() => {
     const start = (currentPage() - 1) * holdingsPageSize();
     return filteredRows().slice(start, start + holdingsPageSize());
-  };
+  });
 
-  const statCards = () => rowStatCardValues(filteredRows());
+  const statCards = computed(() => rowStatCardValues(filteredRows()));
+  const mwrMap = computed(() => {
+    const map = new Map<
+      string,
+      { basis: MoneyWeightedReturnSummary["by_instrument"][number]["basis"]; rate: number | null }
+    >();
+    for (const r of mwr()?.by_instrument ?? []) {
+      map.set(`${r.account_id}|${r.instrument_id}`, { basis: r.basis, rate: r.rate });
+    }
+    return map;
+  });
   const cumulativeStat = () => ({
     cents: cumulative()?.cents ?? null,
     missingPriceCount: 0,
@@ -215,12 +228,8 @@ export function HoldingsOverview() {
     return cur.order === "descend" ? " ↓" : " ↑";
   };
 
-  const instrumentMwr = (accountId: string, instrumentId: string) => {
-    const found = mwr()?.by_instrument.find(
-      (r) => r.account_id === accountId && r.instrument_id === instrumentId,
-    );
-    return found ? { basis: found.basis, rate: found.rate } : undefined;
-  };
+  const instrumentMwr = (accountId: string, instrumentId: string) =>
+    mwrMap().get(`${accountId}|${instrumentId}`);
 
   const columns = (): DataTableColumn[] => [
     {
@@ -952,7 +961,7 @@ export function HoldingsOverview() {
                   rowHeight={36}
                   headerHeight={32}
                   stripe
-                  loading={loading()}
+                  loading={loading() && rows().length === 0}
                   class="flex-1 min-h-0 h-full w-full"
                   classes={{
                     header: "bg-muted/60 border-b border-border/80",

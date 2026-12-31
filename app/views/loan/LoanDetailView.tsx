@@ -1,4 +1,4 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, signal, Text, View } from "nsh";
 import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerLoan } from "../../api";
 import {
@@ -135,27 +135,32 @@ export function LoanDetailView() {
     );
   };
 
-  const pendingOccurrences = () =>
-    (detail()?.occurrences ?? []).filter((o) => o.status === "pending");
-  const paidOccurrences = () => (detail()?.occurrences ?? []).filter((o) => o.status === "paid");
-  const earliestPendingId = () => pendingOccurrences()[0]?.id ?? null;
-  const latestPaidId = () => {
+  const pendingOccurrences = computed(() =>
+    (detail()?.occurrences ?? []).filter((o) => o.status === "pending"),
+  );
+  const paidOccurrences = computed(() =>
+    (detail()?.occurrences ?? []).filter((o) => o.status === "paid"),
+  );
+  const earliestPendingId = computed(() => pendingOccurrences()[0]?.id ?? null);
+  const latestPaidId = computed(() => {
     const list = paidOccurrences();
     return list.length > 0 ? list[list.length - 1].id : null;
-  };
+  });
 
-  const filteredOccurrences = () => {
+  const filteredOccurrences = computed(() => {
     const list = detail()?.occurrences ?? [];
     const f = occFilter();
     return f === "all" ? list : list.filter((o) => o.status === f);
-  };
+  });
 
-  const totalPages = () => Math.max(1, Math.ceil(filteredOccurrences().length / PAGE_SIZE));
+  const totalPages = computed(() =>
+    Math.max(1, Math.ceil(filteredOccurrences().length / PAGE_SIZE)),
+  );
 
-  const pageOccurrences = () => {
+  const pageOccurrences = computed(() => {
     const start = (occPage() - 1) * PAGE_SIZE;
     return filteredOccurrences().slice(start, start + PAGE_SIZE);
-  };
+  });
 
   const pageRows = (): OccRow[] =>
     pageOccurrences().map((o) => ({
