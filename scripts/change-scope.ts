@@ -25,7 +25,9 @@ const DOC_ROOT_PATHS: readonly string[] = [
   "AGENTS.md",
   "CONTEXT-MAP.md",
   "CHANGELOG.md",
+  "CONTRIBUTING.md",
   "README.md",
+  "SECURITY.md",
   ".gitignore",
   ".gitattributes",
   "LICENSE",
@@ -56,6 +58,7 @@ export function bucketsForPath(path: string): GateBucket[] | null {
   }
   if (
     normalized === ".run-release.json" ||
+    normalized === "deny.toml" ||
     normalized.startsWith(".github/") ||
     normalized.startsWith(".cargo/")
   ) {

@@ -4,6 +4,8 @@ version = "0.12.0"
 description = "Ledger 性能基准生成与压测 CLI（零壳依赖）"
 edition = "2024"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "ledger-perf"

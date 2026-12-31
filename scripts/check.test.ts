@@ -125,10 +125,10 @@ describe("并行编排器接线（删除即变红，issue #2441）", () => {
 
   it("partitionLanes：cargo 车道只含登记 lane=cargo 的门且保持登记序", () => {
     const picked = GATE_MOUNTS.filter((entry) =>
-      ["vue-tsc-scripts", "clippy", "oxlint", "cargo-fmt", "rustdoc-infra"].includes(entry.id),
+      ["tsc-scripts", "clippy", "oxlint", "cargo-fmt", "rustdoc-infra"].includes(entry.id),
     );
     const { parallel, cargo } = partitionLanes(picked);
-    expect(parallel.map((entry) => entry.id)).toEqual(["vue-tsc-scripts", "oxlint"]);
+    expect(parallel.map((entry) => entry.id)).toEqual(["tsc-scripts", "oxlint"]);
     expect(cargo.map((entry) => entry.id)).toEqual(["clippy", "cargo-fmt", "rustdoc-infra"]);
   });
 });

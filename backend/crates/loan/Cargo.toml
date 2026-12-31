@@ -4,6 +4,8 @@ version = "0.12.0"
 description = "Ledger 贷款域 crate：银行口径还款的纯计息与还款计划引擎"
 edition = "2024"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [features]
 openapi = ["dep:utoipa"]

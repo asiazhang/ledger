@@ -4,6 +4,8 @@ version = "0.21.1"
 description = "Ledger 预算域 crate：预算 CRUD、周期口径与当前周期进度（Budget）"
 edition = "2024"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [features]
 openapi = ["dep:utoipa"]

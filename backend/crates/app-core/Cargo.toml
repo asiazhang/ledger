@@ -4,6 +4,8 @@ version = "0.21.1"
 description = "Ledger 壳无关应用核心编排 crate（nshm 专用，零壳依赖）"
 edition = "2024"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [features]
 default = []

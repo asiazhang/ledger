@@ -99,7 +99,7 @@
 ## 从源码构建
 
 ```bash
-git clone git@github.com:asiazhang/ledger.git
+git clone https://github.com/asiazhang/ledger.git
 cd ledger
 pnpm install
 nsh build --release
@@ -107,12 +107,14 @@ nsh build --release
 
 构建产物输出到 `.nsh/out/`（也可直接运行 `./scripts/build.sh`）；本地开发与验证可在仓根执行 `nsh run`、`nsh check`、`nsh test`。
 
-> 需要本机安装 Rust 工具链、Node.js、pnpm（版本由 `package.json` 的 `packageManager` 字段锁定）与 `nsh` CLI（版本范围由 `nsh.json` 声明，当前 `>=0.12.0, <0.13`，CI 固定 `v0.12.0`）。Linux 构建另需 GTK4 等系统依赖（见 `.github/docker/backend-ci.Dockerfile`）。开发命令与架构约定见 [AGENTS.md](AGENTS.md) 与 [docs/](docs/)。
+> 需要本机安装 Rust 工具链、Node.js、pnpm（版本由 `package.json` 的 `packageManager` 字段锁定）与 `nsh` CLI（版本范围由 `nsh.json` 声明，当前 `>=0.12.0, <0.13`，CI 固定 `v0.12.0`）。运行仓库守门与测试编排脚本（`./scripts/check.sh`、`./scripts/test.sh`）另需安装 Bun（CI 固定 `1.5.0`）。Linux 构建另需 GTK4 等系统依赖（见 `.github/docker/backend-ci.Dockerfile`）。开发命令与架构约定见 [CONTRIBUTING.md](CONTRIBUTING.md)、[AGENTS.md](AGENTS.md) 与 [docs/](docs/)。
 
 ## 文档与导航
 
 - **[官方网站](https://asiazhang.github.io/ledger/)** — 交互式界面预览与逐功能演示
 - **[CHANGELOG.md](CHANGELOG.md)** — 各版本用户可见变更
+- **[CONTRIBUTING.md](CONTRIBUTING.md)** — 贡献指南：环境准备、本地校验与 PR 规范
+- **[SECURITY.md](SECURITY.md)** — 安全政策与漏洞私密报告通道
 - **[AGENTS.md](AGENTS.md)** — 开发者文档：架构原则、工作流与测试规范
 - **[CONTEXT-MAP.md](CONTEXT-MAP.md)** — 领域词汇表地图（分域文档位于 `docs/contexts/`）
 - **[docs/](docs/)** — 数据模型、API 契约与架构决策记录（ADR）

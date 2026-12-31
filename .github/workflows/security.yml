@@ -1,0 +1,53 @@
+name: Security
+
+on:
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/Cargo.toml'
+      - 'backend/Cargo.lock'
+      - 'backend/crates/*/Cargo.toml'
+      - 'ext/ledger-native/Cargo.toml'
+      - 'ext/ledger-native/Cargo.lock'
+      - 'deny.toml'
+      - '.github/workflows/security.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/Cargo.toml'
+      - 'backend/Cargo.lock'
+      - 'backend/crates/*/Cargo.toml'
+      - 'ext/ledger-native/Cargo.toml'
+      - 'ext/ledger-native/Cargo.lock'
+      - 'deny.toml'
+      - '.github/workflows/security.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cargo-deny:
+    name: 依赖安全与许可证检查（${{ matrix.label }}）
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: backend
+            manifest-path: backend/Cargo.toml
+          - label: ext/ledger-native
+            manifest-path: ext/ledger-native/Cargo.toml
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: ${{ matrix.manifest-path }}
+          command: check advisories licenses bans sources

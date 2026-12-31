@@ -4,6 +4,8 @@ version = "0.12.0"
 description = "Ledger 集成测试夹具 crate：全接线建库、S3 stub、通道线格式夹具与余额缓存断言（零壳依赖，仅供测试编译）"
 edition = "2024"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 axum = "0.8"

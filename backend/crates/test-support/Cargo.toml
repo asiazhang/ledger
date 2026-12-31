@@ -4,6 +4,8 @@ version = "0.12.0"
 description = "Ledger 共享测试夹具 crate：无接线建库、种子与探针（仅供测试编译）"
 edition = "2024"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 ledger-infra = { path = "../infra", features = ["test-utils"] }

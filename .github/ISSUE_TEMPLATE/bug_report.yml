@@ -1,0 +1,52 @@
+name: Bug 反馈
+description: 报告功能异常、数据错误、崩溃或界面问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！如涉及安全漏洞，请勿在此提交，改用 [GitHub Security Advisories](https://github.com/asiazhang/ledger/security/advisories/new)。
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+      description: 可在「设置 → 关于与诊断」查看
+      placeholder: 例如 v0.21.1
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 运行平台
+      options:
+        - macOS (Apple Silicon)
+        - Windows (x64)
+        - Linux (x64 AppImage)
+        - Linux (x64 deb)
+        - Android (arm64-v8a)
+        - 从源码构建
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 清晰说明发生了什么，以及你预期的行为是什么
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开...
+        2. 点击...
+        3. 看到...
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 日志 / 截图 / 补充信息
+      description: 请勿附带真实银行账号、S3 密钥、同步口令或敏感财务数据

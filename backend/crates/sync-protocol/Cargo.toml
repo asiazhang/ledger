@@ -4,6 +4,8 @@ version = "0.21.1"
 description = "Ledger 同步协议 crate：设备标识、领域命令契约、op 本地记录与读取、位点"
 edition = "2024"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 ledger-infra = { path = "../infra" }

@@ -4,6 +4,8 @@ version = "0.21.1"
 description = "Ledger 备份域 crate：备份/恢复引擎与自动备份调度（Backup / Restore / AutoBackup）"
 edition = "2024"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 ledger-infra = { path = "../infra" }

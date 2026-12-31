@@ -4,6 +4,8 @@ version = "0.21.1"
 description = "Ledger 养老规划域 crate：城镇职工基本养老金推演与养老档案单例存储"
 edition = "2024"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [features]
 openapi = ["dep:utoipa"]

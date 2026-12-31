@@ -9,7 +9,7 @@ import { GATE_MOUNTS } from "./gate-mounts.ts";
 const repoRoot = process.cwd();
 
 const FRONTEND_GATES = [
-  "vue-tsc-scripts",
+  "tsc-scripts",
   "oxlint",
   "oxfmt",
   "check-versions",
@@ -62,13 +62,13 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(selection.gates).not.toContain("bun-test-scripts");
   });
 
-  it("场景2：纯后端路径只选后端门，含后端扫描门、不含 vue-tsc-scripts", () => {
+  it("场景2：纯后端路径只选后端门，含后端扫描门、不含 tsc-scripts", () => {
     const selection = selectForPaths(["backend/crates/accounts/src/lib.rs"]);
     expect(selection.full).toBe(false);
     expect(selection.buckets).toEqual(["backend"]);
     expect(selection.gates).toEqual(BACKEND_GATES);
     expect(selection.gates).toContain("check-structure");
-    expect(selection.gates).not.toContain("vue-tsc-scripts");
+    expect(selection.gates).not.toContain("tsc-scripts");
     expect(selection.gates).not.toContain("check-frontend-structure");
   });
 
@@ -96,7 +96,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       const selection = selectForPaths([path]);
       expect(selection.full, `不应全量回退: ${path}`).toBe(false);
       expect(selection.buckets, `共享根文件应双桶: ${path}`).toEqual(["frontend", "scripts"]);
-      expect(selection.gates).toContain("vue-tsc-scripts");
+      expect(selection.gates).toContain("tsc-scripts");
       expect(selection.gates).not.toContain("clippy");
     }
     for (const path of ["scripts/gate-mounts.ts", "scripts/change-scope.ts"]) {
@@ -206,9 +206,9 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     }
   });
 
-  it("场景10：仅改脚本文件入选 vue-tsc-scripts 门", () => {
+  it("场景10：仅改脚本文件入选 tsc-scripts 门", () => {
     const scriptsSelection = selectForPaths(["scripts/check-structure.ts"]);
-    expect(scriptsSelection.gates).toContain("vue-tsc-scripts");
+    expect(scriptsSelection.gates).toContain("tsc-scripts");
     expect(scriptsSelection.gates).not.toContain("clippy");
   });
 
@@ -239,7 +239,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
       expect(selection.gates, `应包含 check-comment-gate: ${path}`).toContain("check-comment-gate");
       expect(selection.gates, `应包含 oxlint: ${path}`).toContain("oxlint");
       expect(selection.gates, `应包含 oxfmt: ${path}`).toContain("oxfmt");
-      expect(selection.gates, `不应含 vue-tsc-scripts: ${path}`).not.toContain("vue-tsc-scripts");
+      expect(selection.gates, `不应含 tsc-scripts: ${path}`).not.toContain("tsc-scripts");
       expect(selection.gates, `不应含旧前端结构门: ${path}`).not.toContain(
         "check-frontend-structure",
       );

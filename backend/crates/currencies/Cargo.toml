@@ -4,6 +4,8 @@ version = "0.21.1"
 description = "Ledger 币种域 crate：币种字典、汇率与本位币基准（Currency / DefaultCurrency）"
 edition = "2024"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [features]
 openapi = ["dep:utoipa"]

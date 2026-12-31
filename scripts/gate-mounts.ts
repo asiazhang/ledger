@@ -38,7 +38,7 @@ export const CI_NON_GATE_RUNS: readonly string[] = [
 
 export const GATE_MOUNTS: readonly GateMount[] = [
   {
-    id: "vue-tsc-scripts",
+    id: "tsc-scripts",
     triggers: ["frontend", "scripts"],
     name: "守门脚本类型检查（tsc -p tsconfig.scripts.json）",
     refs: "issue #734 / #740 / ADR-0083 / #2525",

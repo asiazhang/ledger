@@ -4,6 +4,8 @@ version = "0.21.1"
 description = "Ledger 仪表盘域 crate：首页净资产跨币种折算合计与读探针缓存（Dashboard）"
 edition = "2024"
 publish = false
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 ledger-infra = { path = "../infra" }
