@@ -55,16 +55,20 @@ pub fn query_cumulative_pnl_summary(conn: &Connection) -> Result<Vec<CurrencyCum
 
 pub fn query_cumulative_pnl_native_total(conn: &Connection) -> Result<CumulativePnlNativeTotal> {
     ensure_transaction(conn, || {
-        let sql = format!("SELECT amount_cents, currency_code FROM ({CUMULATIVE_PNL_LEGS})");
-        let entries: Vec<LegEntry> = query_all(conn, &sql, [])?;
+        let native_currency = amount::default_currency_code(conn)?;
+        let summaries = query_cumulative_pnl_summary(conn)?;
         let mut total = 0i64;
-        for entry in entries {
-            total +=
-                amount::convert_to_native_current(conn, entry.amount_cents, &entry.currency_code)?;
+        for summary in summaries {
+            total += amount::convert_to_currency_current(
+                conn,
+                summary.cumulative_pnl_cents,
+                &summary.currency_code,
+                &native_currency,
+            )?;
         }
         Ok(CumulativePnlNativeTotal {
             total_cents: total,
-            native_currency: amount::default_currency_code(conn)?,
+            native_currency,
         })
     })
 }

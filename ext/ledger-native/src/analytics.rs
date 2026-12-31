@@ -147,6 +147,17 @@ impl LedgerReports {
         })
         .await
     }
+
+    #[doc = "查询仪表盘概览聚合只读快照（总览、资产负债表与净资产趋势）。"]
+    pub async fn dashboard_net_worth_snapshot(
+        from: String,
+        to: String,
+    ) -> Result<JsonValue, JsError> {
+        gated_read("dashboard_net_worth_snapshot", move |conn| {
+            reports_domain::dashboard_net_worth_snapshot(conn, &from, &to)
+        })
+        .await
+    }
 }
 
 #[module]

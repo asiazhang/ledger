@@ -245,7 +245,8 @@ pub fn list_instruments(
         params.push(Box::new(kind.to_string()));
         conditions.push(format!("i.instrument_type=?{}", params.len()));
     }
-    if filter.only_invested == Some(true) {
+    let only_invested = filter.only_invested == Some(true);
+    if only_invested {
         conditions.push(INVESTED_EXISTS.to_string());
     }
     let where_clause = if conditions.is_empty() {
@@ -261,7 +262,7 @@ pub fn list_instruments(
              FROM instruments i \
              LEFT JOIN market_prices p ON p.instrument_id = i.id \
              {where_clause} ORDER BY i.symbol{limit_clause}",
-            instrument_row_projection()
+            instrument_row_projection(only_invested)
         )
     };
 
@@ -335,10 +336,15 @@ pub fn list_instruments(
     })
 }
 
-fn instrument_row_projection() -> String {
+fn instrument_row_projection(known_invested: bool) -> String {
+    let invested_expr = if known_invested {
+        "1 AS invested".to_string()
+    } else {
+        format!("CASE WHEN {INVESTED_EXISTS} THEN 1 ELSE 0 END AS invested")
+    };
     format!(
         "i.id,i.symbol,i.instrument_type,i.name,i.currency_code,i.market,i.created_at,i.updated_at,i.version,i.device_id,i.source,p.price_cents, \
-         CASE WHEN {INVESTED_EXISTS} THEN 1 ELSE 0 END AS invested, i.constant_unit_price"
+         {invested_expr}, i.constant_unit_price"
     )
 }
 
@@ -350,7 +356,7 @@ pub fn get_instrument(conn: &Connection, id: &str) -> Result<Instrument> {
              FROM instruments i \
              LEFT JOIN market_prices p ON p.instrument_id = i.id \
              WHERE i.id=?1",
-            instrument_row_projection()
+            instrument_row_projection(false)
         ),
         rusqlite::params![id],
     )?

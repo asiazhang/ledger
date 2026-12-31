@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, HashMap};
 
-use chrono::{Datelike, NaiveDate};
-use rusqlite::{Connection, params};
+use chrono::{Datelike, Duration, NaiveDate};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::model::{NetWorthGranularity, NetWorthTrendPoint, NetWorthTrendReport};
-use ledger_dashboard::read_dashboard_overview;
+use ledger_accounts::balance::list_account_balances_with_visibility;
+use ledger_dashboard::{DashboardOverview, read_dashboard_overview};
 use ledger_infra::db::query::{FromRow, query_all};
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::{AppError, Result};
@@ -20,22 +21,6 @@ use ledger_transaction::amount::{
     TransferSide, account_flow_expr, default_currency_code, funding_item_flow_expr,
 };
 
-struct VisibleAccount {
-    id: String,
-    currency_code: String,
-    initial_balance_cents: i64,
-}
-
-impl FromRow for VisibleAccount {
-    fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
-        Ok(VisibleAccount {
-            id: row.get(0)?,
-            currency_code: row.get(1)?,
-            initial_balance_cents: row.get(2)?,
-        })
-    }
-}
-
 struct AccountFlowDelta {
     account_id: String,
     date: String,
@@ -48,24 +33,6 @@ impl FromRow for AccountFlowDelta {
             account_id: row.get(0)?,
             date: row.get(1)?,
             delta_cents: row.get(2)?,
-        })
-    }
-}
-
-struct PriceHistoryRow {
-    instrument_id: String,
-    trade_date: String,
-    price_cents: i64,
-    currency_code: String,
-}
-
-impl FromRow for PriceHistoryRow {
-    fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
-        Ok(PriceHistoryRow {
-            instrument_id: row.get(0)?,
-            trade_date: row.get(1)?,
-            price_cents: row.get(2)?,
-            currency_code: row.get(3)?,
         })
     }
 }
@@ -211,60 +178,159 @@ fn lookup_historical_fx(
     nearest_week_fx_rate(fx, currency, native, sample_date)
 }
 
-fn lookup_historical_price<'a>(
-    rows: &'a [PriceHistoryRow],
-    sample_date: NaiveDate,
-    sample_str: &str,
-) -> Option<&'a PriceHistoryRow> {
-    if rows.is_empty() {
-        return None;
+struct PriceQuote {
+    price_cents: i64,
+    currency_code: String,
+}
+
+fn map_price_quote(row: &rusqlite::Row) -> rusqlite::Result<PriceQuote> {
+    Ok(PriceQuote {
+        price_cents: row.get(0)?,
+        currency_code: row.get(1)?,
+    })
+}
+
+#[derive(Clone, Copy, Default)]
+struct AccountsPointTotal {
+    balance_cents: i64,
+    missing_fx_count: i64,
+}
+
+struct PriceHistoryLookup<'c> {
+    latest_le: rusqlite::Statement<'c>,
+    earliest_after: rusqlite::Statement<'c>,
+}
+
+impl<'c> PriceHistoryLookup<'c> {
+    fn prepare(conn: &'c Connection) -> Result<Self> {
+        let latest_le = conn.prepare(
+            "SELECT price_cents, currency_code FROM price_history \
+             WHERE instrument_id = ?1 AND trade_date <= ?2 \
+             ORDER BY trade_date DESC LIMIT 1",
+        )?;
+        let earliest_after = conn.prepare(
+            "SELECT price_cents, currency_code FROM price_history \
+             WHERE instrument_id = ?1 AND trade_date > ?2 AND trade_date <= ?3 \
+             ORDER BY trade_date ASC LIMIT 1",
+        )?;
+        Ok(Self {
+            latest_le,
+            earliest_after,
+        })
     }
-    let idx = rows.partition_point(|r| r.trade_date.as_str() <= sample_str);
-    if idx > 0 {
-        return Some(&rows[idx - 1]);
-    }
-    let next = &rows[0];
-    let next_date = NaiveDate::parse_from_str(&next.trade_date, "%Y-%m-%d").ok()?;
-    if (next_date - sample_date).num_days() <= FX_NEAREST_WINDOW_WEEKS * 7 {
-        Some(next)
-    } else {
-        None
+
+    fn lookup(
+        &mut self,
+        instrument_id: &str,
+        sample_date: NaiveDate,
+        sample_str: &str,
+    ) -> Result<Option<PriceQuote>> {
+        if let Some(quote) = self
+            .latest_le
+            .query_row(params![instrument_id, sample_str], map_price_quote)
+            .optional()?
+        {
+            return Ok(Some(quote));
+        }
+        let fallback_upper = (sample_date + Duration::days(FX_NEAREST_WINDOW_WEEKS * 7))
+            .format("%Y-%m-%d")
+            .to_string();
+        self.earliest_after
+            .query_row(
+                params![instrument_id, sample_str, fallback_upper],
+                map_price_quote,
+            )
+            .optional()
+            .map_err(Into::into)
     }
 }
 
-fn load_account_flows(
+fn reconstruct_accounts_totals(
     conn: &Connection,
-    up_to: &str,
-) -> Result<HashMap<String, Vec<(String, i64)>>> {
+    dates: &[NaiveDate],
+    date_strs: &[String],
+    has_trailing_anchor: bool,
+    fx: &FxWeekHistory,
+    fx_sorted: &HashMap<(String, String), Vec<(String, f64)>>,
+    native: &str,
+) -> Result<Vec<AccountsPointTotal>> {
+    let date_count = dates.len();
+    let mut totals = vec![AccountsPointTotal::default(); date_count];
+    let accounts = list_account_balances_with_visibility(conn, false)?;
+    if accounts.is_empty() {
+        return Ok(totals);
+    }
+
+    let account_index: HashMap<&str, usize> = accounts
+        .iter()
+        .enumerate()
+        .map(|(i, ab)| (ab.account.id.as_str(), i))
+        .collect();
+    let mut deltas_after = vec![0i64; accounts.len() * date_count];
+    for row in load_account_flows_after(conn, &date_strs[0])? {
+        if let Some(&a_idx) = account_index.get(row.account_id.as_str()) {
+            let insert_idx = date_strs.partition_point(|d| d.as_str() < row.date.as_str());
+            if insert_idx > 0 {
+                deltas_after[a_idx * date_count + (insert_idx - 1)] += row.delta_cents;
+            }
+        }
+    }
+
+    let mut running_balances: Vec<i64> = accounts.iter().map(|ab| ab.balance_cents).collect();
+    for idx in (0..date_count).rev() {
+        for (a_idx, bal) in running_balances.iter_mut().enumerate() {
+            *bal -= deltas_after[a_idx * date_count + idx];
+        }
+        if has_trailing_anchor && idx + 1 == date_count {
+            continue;
+        }
+        let date = dates[idx];
+        let mut balance_cents = 0i64;
+        let mut missing_fx_count = 0i64;
+        for (a_idx, ab) in accounts.iter().enumerate() {
+            let raw = running_balances[a_idx];
+            if raw == 0 {
+                continue;
+            }
+            match lookup_historical_fx(fx, fx_sorted, &ab.account.currency_code, native, date) {
+                Some(rate) => {
+                    balance_cents += (raw as f64 * rate).round() as i64;
+                }
+                None => {
+                    missing_fx_count += 1;
+                }
+            }
+        }
+        totals[idx] = AccountsPointTotal {
+            balance_cents,
+            missing_fx_count,
+        };
+    }
+    Ok(totals)
+}
+
+fn load_account_flows_after(conn: &Connection, after_date: &str) -> Result<Vec<AccountFlowDelta>> {
     let sql = format!(
         "SELECT account_id, date, delta FROM ( \
             SELECT t.account_id AS account_id, t.date AS date, ({out}) AS delta \
-            FROM transactions t WHERE t.is_deleted = 0 AND t.account_id IS NOT NULL AND t.date <= ?1 \
+            FROM transactions t WHERE t.is_deleted = 0 AND t.account_id IS NOT NULL AND t.date > ?1 \
             UNION ALL \
             SELECT t.to_account_id AS account_id, t.date AS date, ({tin}) AS delta \
-            FROM transactions t WHERE t.is_deleted = 0 AND t.to_account_id IS NOT NULL AND t.date <= ?1 \
+            FROM transactions t WHERE t.is_deleted = 0 AND t.to_account_id IS NOT NULL AND t.date > ?1 \
             UNION ALL \
             SELECT t.funding_account_id AS account_id, t.date AS date, ({funding}) AS delta \
-            FROM transactions t WHERE t.is_deleted = 0 AND t.funding_account_id IS NOT NULL AND t.date <= ?1 \
+            FROM transactions t WHERE t.is_deleted = 0 AND t.funding_account_id IS NOT NULL AND t.date > ?1 \
             UNION ALL \
             SELECT f.account_id AS account_id, t.date AS date, ({funding_item}) AS delta \
             FROM transaction_fundings f JOIN transactions t ON t.id = f.transaction_id \
-            WHERE t.is_deleted = 0 AND t.date <= ?1 \
-         ) WHERE delta != 0 ORDER BY account_id, date",
+            WHERE t.is_deleted = 0 AND t.date > ?1 \
+         ) WHERE delta != 0",
         out = account_flow_expr("t", TransferSide::Out),
         tin = account_flow_expr("t", TransferSide::In),
         funding = account_flow_expr("t", TransferSide::Funding),
         funding_item = funding_item_flow_expr("f", "t"),
     );
-    let rows: Vec<AccountFlowDelta> = query_all(conn, &sql, params![up_to])?;
-    let mut by_account: HashMap<String, Vec<(String, i64)>> = HashMap::new();
-    for row in rows {
-        by_account
-            .entry(row.account_id)
-            .or_default()
-            .push((row.date, row.delta_cents));
-    }
-    Ok(by_account)
+    query_all(conn, &sql, params![after_date])
 }
 
 pub fn net_worth_trend_report(
@@ -281,14 +347,17 @@ pub fn net_worth_trend_report_on(
     to: &str,
     today: NaiveDate,
 ) -> Result<NetWorthTrendReport> {
-    ensure_transaction(conn, || net_worth_trend_within_tx(conn, from, to, today))
+    ensure_transaction(conn, || {
+        net_worth_trend_within_tx(conn, from, to, today, None)
+    })
 }
 
-fn net_worth_trend_within_tx(
+pub(crate) fn net_worth_trend_within_tx(
     conn: &Connection,
     from: &str,
     to: &str,
     today: NaiveDate,
+    preloaded_overview: Option<&DashboardOverview>,
 ) -> Result<NetWorthTrendReport> {
     let from_date = parse_date(from)?;
     let to_date = parse_date(to)?;
@@ -300,10 +369,13 @@ fn net_worth_trend_within_tx(
         ));
     }
 
-    let native = default_currency_code(conn)?;
+    let native = match preloaded_overview {
+        Some(ov) => ov.native_currency.clone(),
+        None => default_currency_code(conn)?,
+    };
     let anchor_to_today = to_date >= today;
     let (granularity, dates) = build_sample_dates(from_date, to_date, today);
-    let Some(last_date) = dates.last().copied() else {
+    if dates.is_empty() {
         return Ok(NetWorthTrendReport {
             native_currency: native,
             granularity,
@@ -311,39 +383,37 @@ fn net_worth_trend_within_tx(
             missing_price_total: 0,
             missing_fx_total: 0,
         });
-    };
-    let last_date_str = last_date.format("%Y-%m-%d").to_string();
+    }
+    let date_strs: Vec<String> = dates
+        .iter()
+        .map(|d| d.format("%Y-%m-%d").to_string())
+        .collect();
+    let has_trailing_anchor = anchor_to_today && dates.last().copied() == Some(today);
+    let has_non_anchor = !has_trailing_anchor || dates.len() > 1;
 
     let fx = load_fx_week_history(conn)?;
     let fx_sorted = build_fx_sorted(&fx);
 
-    let accounts: Vec<VisibleAccount> = query_all(
-        conn,
-        "SELECT id, currency_code, initial_balance_cents FROM accounts \
-         WHERE is_deleted = 0 AND is_hidden = 0 ORDER BY created_at, id",
-        [],
-    )?;
-    let account_flows = load_account_flows(conn, &last_date_str)?;
-    let mut account_cursors: Vec<usize> = vec![0; accounts.len()];
-    let mut account_balances: Vec<i64> = accounts.iter().map(|a| a.initial_balance_cents).collect();
+    let accounts_totals = if has_non_anchor {
+        reconstruct_accounts_totals(
+            conn,
+            &dates,
+            &date_strs,
+            has_trailing_anchor,
+            &fx,
+            &fx_sorted,
+            &native,
+        )?
+    } else {
+        vec![AccountsPointTotal::default(); dates.len()]
+    };
 
     let legs_by_instrument = holdings_legs_by_instrument(conn)?;
-    let price_rows: Vec<PriceHistoryRow> = query_all(
-        conn,
-        "SELECT instrument_id, trade_date, price_cents, currency_code \
-         FROM price_history \
-         WHERE instrument_id NOT IN \
-               (SELECT id FROM instruments WHERE constant_unit_price IS NOT NULL) \
-         ORDER BY instrument_id, trade_date",
-        [],
-    )?;
-    let mut prices_by_instrument: HashMap<String, Vec<PriceHistoryRow>> = HashMap::new();
-    for row in price_rows {
-        prices_by_instrument
-            .entry(row.instrument_id.clone())
-            .or_default()
-            .push(row);
-    }
+    let mut price_lookup = if has_non_anchor {
+        Some(PriceHistoryLookup::prepare(conn)?)
+    } else {
+        None
+    };
     let constant_prices: HashMap<String, _> = load_constant_prices(conn)?
         .into_iter()
         .map(|c| (c.instrument_id.clone(), c))
@@ -379,18 +449,9 @@ fn net_worth_trend_within_tx(
     let mut missing_fx_total = 0i64;
 
     for (idx, &date) in dates.iter().enumerate() {
-        let date_str = date.format("%Y-%m-%d").to_string();
-        let is_anchor = anchor_to_today && idx + 1 == dates.len() && date == today;
+        let date_str = &date_strs[idx];
+        let is_anchor = has_trailing_anchor && idx + 1 == dates.len();
 
-        for (a_idx, acc) in accounts.iter().enumerate() {
-            if let Some(deltas) = account_flows.get(&acc.id) {
-                let cursor = &mut account_cursors[a_idx];
-                while *cursor < deltas.len() && deltas[*cursor].0.as_str() <= date_str.as_str() {
-                    account_balances[a_idx] += deltas[*cursor].1;
-                    *cursor += 1;
-                }
-            }
-        }
         for (i_idx, inst_id) in instrument_ids.iter().enumerate() {
             if let Some(legs) = legs_by_instrument.get(inst_id) {
                 let cursor = &mut instrument_cursors[i_idx];
@@ -402,9 +463,12 @@ fn net_worth_trend_within_tx(
         }
 
         if is_anchor {
-            let overview = read_dashboard_overview(conn)?;
+            let overview = match preloaded_overview {
+                Some(ov) => ov.clone(),
+                None => read_dashboard_overview(conn)?,
+            };
             points.push(NetWorthTrendPoint {
-                date: date_str,
+                date: date_str.clone(),
                 accounts_balance_cents: overview.accounts_balance_cents,
                 holdings_market_value_cents: overview.holdings_market_value_cents,
                 physical_assets_value_cents: overview.physical_assets_value_cents,
@@ -417,23 +481,10 @@ fn net_worth_trend_within_tx(
         }
 
         let mut missing_price_count = 0i64;
-        let mut missing_fx_count = 0i64;
-
-        let mut accounts_balance_cents = 0i64;
-        for (a_idx, acc) in accounts.iter().enumerate() {
-            let raw = account_balances[a_idx];
-            if raw == 0 {
-                continue;
-            }
-            match lookup_historical_fx(&fx, &fx_sorted, &acc.currency_code, &native, date) {
-                Some(rate) => {
-                    accounts_balance_cents += (raw as f64 * rate).round() as i64;
-                }
-                None => {
-                    missing_fx_count += 1;
-                }
-            }
-        }
+        let AccountsPointTotal {
+            balance_cents: accounts_balance_cents,
+            mut missing_fx_count,
+        } = accounts_totals[idx];
 
         let mut holdings_market_value_cents = 0i64;
         for (i_idx, inst_id) in instrument_ids.iter().enumerate() {
@@ -446,19 +497,19 @@ fn net_worth_trend_within_tx(
                 if date < constant.anchor_date {
                     continue;
                 }
-                (constant.price_cents, constant.currency_code.as_str())
+                (constant.price_cents, constant.currency_code.clone())
             } else {
-                let Some(rows) = prices_by_instrument.get(inst_id) else {
+                let Some(lookup) = price_lookup.as_mut() else {
                     missing_price_count += 1;
                     continue;
                 };
-                let Some(price_row) = lookup_historical_price(rows, date, &date_str) else {
+                let Some(quote) = lookup.lookup(inst_id, date, date_str)? else {
                     missing_price_count += 1;
                     continue;
                 };
-                (price_row.price_cents, price_row.currency_code.as_str())
+                (quote.price_cents, quote.currency_code)
             };
-            match lookup_historical_fx(&fx, &fx_sorted, currency_code, &native, date) {
+            match lookup_historical_fx(&fx, &fx_sorted, &currency_code, &native, date) {
                 Some(rate) => {
                     let value = (qty * price_cents as f64 / PRICE_UNITS_PER_FEN).round() as i64;
                     holdings_market_value_cents += (value as f64 * rate).round() as i64;
@@ -500,7 +551,7 @@ fn net_worth_trend_within_tx(
         missing_price_total += missing_price_count;
         missing_fx_total += missing_fx_count;
         points.push(NetWorthTrendPoint {
-            date: date_str,
+            date: date_str.clone(),
             accounts_balance_cents,
             holdings_market_value_cents,
             physical_assets_value_cents,

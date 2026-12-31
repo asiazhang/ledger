@@ -17,6 +17,29 @@ export const booksLoadFailed = signal(false);
 export const booksError = signal<string | null>(null);
 export const demoBusy = signal(false);
 
+function createListenerSet() {
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (listener: () => void): (() => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    notify: (): void => {
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+const bookReset = createListenerSet();
+const bookSwitched = createListenerSet();
+
+export const onBookReset = bookReset.subscribe;
+export const onBookSwitched = bookSwitched.subscribe;
+const notifyBookReset = bookReset.notify;
+const notifyBookSwitched = bookSwitched.notify;
+
 export function activeBook(): Book | null {
   const id = activeBookId();
   if (!id) return null;
@@ -33,10 +56,19 @@ export async function refreshBooks(): Promise<void> {
   booksError.set(null);
   try {
     const info = (await LedgerBook.listBooks()) as BookListInfo;
+    const prevBookId = activeBookId();
+    const nextBookId = info.active_id ?? null;
+    const bookChanged = prevBookId !== null && nextBookId !== null && prevBookId !== nextBookId;
+    if (bookChanged) {
+      notifyBookReset();
+    }
     books.set(info.books ?? []);
-    activeBookId.set(info.active_id ?? null);
+    activeBookId.set(nextBookId);
     booksMutable.set(info.mutable ?? true);
     booksFallbackReason.set(info.fallback_reason ?? null);
+    if (bookChanged && gatePhase() === "ready") {
+      notifyBookSwitched();
+    }
   } catch (err) {
     booksLoadFailed.set(true);
     booksError.set(errorMessage(err));
@@ -139,10 +171,15 @@ export async function switchBook(
   try {
     await LedgerBook.switchBook(book.id);
     toastSuccess(t("books.toasts.switching", { name: book.name }));
+    const previousBookId = activeBookId();
+    notifyBookReset();
     await restartBackendAndProbe();
     if (gatePhase() === "ready") {
       await refreshBooks();
       await refreshReferenceData();
+      if (activeBookId() === previousBookId || previousBookId === null) {
+        notifyBookSwitched();
+      }
     }
     return true;
   } catch (err) {
@@ -152,6 +189,7 @@ export async function switchBook(
 }
 
 export function resetBookStore(): void {
+  notifyBookReset();
   demoBusy.set(false);
   books.set([]);
   activeBookId.set(null);

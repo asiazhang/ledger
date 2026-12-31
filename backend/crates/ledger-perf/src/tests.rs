@@ -85,6 +85,7 @@ fn bench_smoke_runs_all_benchmarks() {
             "备注搜索拼音过滤",
             "商品名搜索",
             "净资产总览",
+            "净值趋势",
             "持仓列表",
             "时点持仓",
             "投资组合趋势",
@@ -563,7 +564,7 @@ USAGE:
 SUBCOMMANDS:
     generate      生成性能基准数据集（默认 50 万笔 Transaction 的多域画像 SQLite
                   库 + 2 本附属账本小库，issue #1630）
-    bench         查询基准——16 项查询 × min/avg/p95 报告（issue #461）
+    bench         查询基准——17 项查询 × min/avg/p95 报告（issue #461）
     bench-import  批量导入写基准——固定行数 × 两种分布 × 总耗时/单行均摊 p95
                   （issue #532，纯观测无门禁）
     bench-sync    同步重放写基准——op 流重放（ingest_ops/apply_ops 权威入口）×

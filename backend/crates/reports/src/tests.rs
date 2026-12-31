@@ -2020,3 +2020,321 @@ fn net_worth_trend_tolerates_missing_historical_price_and_fx_without_failing() {
     assert!(trend.missing_fx_total > 0);
     assert!(trend.missing_price_total > 0);
 }
+
+#[test]
+fn net_worth_trend_fails_closed_when_account_balance_cache_row_missing() {
+    let conn = setup();
+    ledger_test_support::seed_account(&conn, "nw-miss", "缺缓存账户", "cash", "CNY", 10_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    conn.execute(
+        "DELETE FROM account_balance_cache WHERE account_id = 'nw-miss'",
+        [],
+    )
+    .unwrap();
+
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+    let err =
+        crate::net_worth_trend_report_on(&conn, "2026-08-01", "2026-10-31", today).unwrap_err();
+    assert!(
+        err.is_code("balance.cache-row-missing"),
+        "期望 balance.cache-row-missing，实际 {err:?}"
+    );
+}
+
+#[test]
+fn dashboard_net_worth_snapshot_runs_fingerprint_once_and_matches_standalone_reports() {
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static FINGERPRINT_HITS: AtomicUsize = AtomicUsize::new(0);
+    fn count_fingerprint(event: TraceEvent<'_>) {
+        if let TraceEvent::Stmt(_, sql) = event
+            && sql.contains("FROM account_balance_cache")
+            && sql.contains("FROM physical_asset_valuations")
+        {
+            FINGERPRINT_HITS.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    let mut conn = setup();
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+
+    ledger_test_support::seed_account(&conn, "sn-cash", "现金", "cash", "CNY", 10_000);
+    ledger_test_support::seed_account(&conn, "sn-usd", "美元卡", "bank", "USD", 5_000);
+    ledger_test_support::seed_exchange_rate(&conn, "USD", "CNY", 7.0);
+    conn.execute(
+        "INSERT INTO physical_assets \
+         (id,name,status,disposal_date,is_deleted,version,device_id,created_at,updated_at) \
+         VALUES ('pa-sn','金条','holding',NULL,0,1,?2,?1,?1)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO physical_asset_valuations \
+         (id,asset_id,valuation_date,amount_cents,currency_code,device_id,created_at) \
+         VALUES ('pv-sn','pa-sn','2026-06-01',25000,'CNY',?2,?1)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+    FINGERPRINT_HITS.store(0, Ordering::SeqCst);
+    conn.trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(count_fingerprint))
+        .unwrap();
+    conn.execute_batch("PRAGMA query_only = ON;").unwrap();
+
+    let snapshot =
+        crate::dashboard_net_worth_snapshot_on(&conn, "2026-08-01", "2026-12-31", today).unwrap();
+    assert_eq!(
+        FINGERPRINT_HITS.load(Ordering::SeqCst),
+        1,
+        "概览聚合快照应只执行一次 current_fingerprint 全表扫描"
+    );
+
+    let overview = ledger_dashboard::read_dashboard_overview(&conn).unwrap();
+    let sheet = crate::balance_sheet_report(&conn).unwrap();
+    let trend = crate::net_worth_trend_report_on(&conn, "2026-08-01", "2026-12-31", today).unwrap();
+
+    assert_eq!(snapshot.balance_sheet.as_of_date, "2026-12-20");
+    assert_eq!(snapshot.overview.native_currency, overview.native_currency);
+    assert_eq!(snapshot.overview.net_worth_cents, overview.net_worth_cents);
+    assert_eq!(
+        snapshot.overview.accounts_balance_cents,
+        overview.accounts_balance_cents
+    );
+    assert_eq!(
+        snapshot.overview.holdings_market_value_cents,
+        overview.holdings_market_value_cents
+    );
+    assert_eq!(
+        snapshot.overview.physical_assets_value_cents,
+        overview.physical_assets_value_cents
+    );
+    assert_eq!(snapshot.balance_sheet.buckets, sheet.buckets);
+    assert_eq!(
+        snapshot.balance_sheet.total_assets_cents,
+        sheet.total_assets_cents
+    );
+    assert_eq!(
+        snapshot.balance_sheet.total_liabilities_cents,
+        sheet.total_liabilities_cents
+    );
+    assert_eq!(
+        snapshot.balance_sheet.net_worth_cents,
+        sheet.net_worth_cents
+    );
+    assert_eq!(snapshot.net_worth_trend, trend);
+    assert!(
+        snapshot
+            .net_worth_trend
+            .points
+            .last()
+            .unwrap()
+            .is_current_anchor
+    );
+}
+
+#[test]
+fn net_worth_trend_rolls_back_accurately_with_future_dated_transactions() {
+    let conn = setup();
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+
+    ledger_test_support::seed_account(&conn, "nw-cash", "现金", "cash", "CNY", 100_000);
+    ledger_test_support::seed_account(&conn, "nw-bank", "银行卡", "bank", "CNY", 50_000);
+    ledger_test_support::seed_account(&conn, "nw-inv", "券商", "investment", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "nw-hid", "隐藏账户", "cash", "CNY", 999_999);
+    conn.execute("UPDATE accounts SET is_hidden = 1 WHERE id = 'nw-hid'", [])
+        .unwrap();
+
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          funding_account_id,category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES \
+         ('tx-aug','income',10000,'CNY',10000,'nw-cash',NULL,NULL,NULL,NULL,NULL,'2026-08-10',?1,?1,1,?2,0),\
+         ('tx-sep-xfer','transfer',20000,'CNY',20000,'nw-cash','nw-bank',NULL,NULL,NULL,NULL,'2026-09-10',?1,?1,1,?2,0),\
+         ('tx-sep-fund','buy',5000,'CNY',5000,'nw-inv',NULL,'nw-bank',NULL,NULL,NULL,'2026-09-15',?1,?1,1,?2,0),\
+         ('tx-sep-multi','expense',8000,'CNY',8000,NULL,NULL,NULL,NULL,NULL,NULL,'2026-09-20',?1,?1,1,?2,0),\
+         ('tx-oct-del','expense',12000,'CNY',12000,'nw-cash',NULL,NULL,NULL,NULL,NULL,'2026-10-05',?1,?1,1,?2,1),\
+         ('tx-nov','expense',15000,'CNY',15000,'nw-cash',NULL,NULL,NULL,NULL,NULL,'2026-11-10',?1,?1,1,?2,0),\
+         ('tx-future','income',40000,'CNY',40000,'nw-cash',NULL,NULL,NULL,NULL,NULL,'2027-01-15',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transaction_fundings (transaction_id, sort, account_id, amount_cents, label) \
+         VALUES ('tx-sep-multi', 0, 'nw-cash', 3000, NULL), ('tx-sep-multi', 1, 'nw-bank', 5000, NULL)",
+        [],
+    )
+    .unwrap();
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+    let bal_on = |report: &crate::NetWorthTrendReport, d: &str| {
+        report
+            .points
+            .iter()
+            .find(|p| p.date == d)
+            .unwrap()
+            .accounts_balance_cents
+    };
+    let trend = crate::net_worth_trend_report_on(&conn, "2026-08-01", "2026-12-31", today).unwrap();
+    assert_eq!(bal_on(&trend, "2026-08-31"), 160_000);
+    assert_eq!(bal_on(&trend, "2026-09-30"), 147_000);
+    assert_eq!(bal_on(&trend, "2026-10-31"), 147_000);
+    assert_eq!(bal_on(&trend, "2026-11-30"), 132_000);
+    assert!(trend.points.last().unwrap().is_current_anchor);
+
+    let past = crate::net_worth_trend_report_on(&conn, "2026-08-01", "2026-10-31", today).unwrap();
+    assert_eq!(bal_on(&past, "2026-08-31"), 160_000);
+    assert_eq!(bal_on(&past, "2026-09-30"), 147_000);
+    assert_eq!(bal_on(&past, "2026-10-31"), 147_000);
+}
+
+#[test]
+fn net_worth_trend_price_history_lookup_semantics() {
+    let conn = setup();
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+
+    ledger_test_support::seed_account(&conn, "nw-inv", "券商", "investment", "CNY", 0);
+    ledger_test_support::seed_instrument(&conn, "i-stale", "000001", "陈旧价", "CNY", "sh");
+    ledger_test_support::seed_instrument(&conn, "i-fwd-hit", "000002", "8周内命中", "CNY", "sh");
+    ledger_test_support::seed_instrument(&conn, "i-fwd-miss", "000003", "超8周缺失", "CNY", "sh");
+    ledger_test_support::seed_instrument(&conn, "i-sold", "000004", "已清仓", "CNY", "sh");
+
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+          category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES \
+         ('tx-stale','buy',1000,'CNY',1000,'nw-inv',NULL,NULL,NULL,NULL,'2025-01-10',?1,?1,1,?2,0),\
+         ('tx-hit','buy',1000,'CNY',1000,'nw-inv',NULL,NULL,NULL,NULL,'2026-06-15',?1,?1,1,?2,0),\
+         ('tx-miss','buy',1000,'CNY',1000,'nw-inv',NULL,NULL,NULL,NULL,'2026-06-15',?1,?1,1,?2,0),\
+         ('tx-sold-b','buy',1000,'CNY',1000,'nw-inv',NULL,NULL,NULL,NULL,'2026-01-10',?1,?1,1,?2,0),\
+         ('tx-sold-s','sell',1000,'CNY',1000,'nw-inv',NULL,NULL,NULL,NULL,'2026-05-10',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO security_transactions \
+         (transaction_id,instrument_id,action,quantity,price_cents,fee_cents) \
+         VALUES \
+         ('tx-stale','i-stale','buy',100,1000,0),\
+         ('tx-hit','i-fwd-hit','buy',100,1000,0),\
+         ('tx-miss','i-fwd-miss','buy',100,1000,0),\
+         ('tx-sold-b','i-sold','buy',100,1000,0),\
+         ('tx-sold-s','i-sold','sell',100,1000,0)",
+        [],
+    )
+    .unwrap();
+    ledger_test_support::seed_price_history(
+        &conn,
+        "p-stale",
+        "i-stale",
+        "2025-01-10",
+        12_300,
+        "CNY",
+    );
+    ledger_test_support::seed_price_history(
+        &conn,
+        "p-hit",
+        "i-fwd-hit",
+        "2026-08-25",
+        25_000,
+        "CNY",
+    );
+    ledger_test_support::seed_price_history(
+        &conn,
+        "p-miss",
+        "i-fwd-miss",
+        "2026-08-26",
+        99_900,
+        "CNY",
+    );
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+    let trend = crate::net_worth_trend_report_on(&conn, "2026-06-01", "2026-06-30", today).unwrap();
+    assert_eq!(trend.points.len(), 1);
+    let jun = &trend.points[0];
+    assert_eq!(jun.date, "2026-06-30");
+    assert_eq!(jun.holdings_market_value_cents, 37_300);
+    assert_eq!(jun.missing_price_count, 1);
+    assert_eq!(trend.missing_price_total, 1);
+}
+
+#[test]
+fn dashboard_net_worth_snapshot_shares_one_read_snapshot() {
+    use ledger_test_support::ScratchDir;
+    use ledger_test_support::snapshot_probe::{self, InjectionOutcome};
+
+    ledger_currencies::install_base_currency_hook();
+    let dir = ScratchDir::new("dashboard-snapshot-read-probe");
+    let mut conn = ledger_test_support::open_file_bare(dir.path());
+    ledger_test_support::seed_account(&conn, "sp-cash", "现金", "cash", "CNY", 100_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let _ = ledger_dashboard::query_dashboard_overview(&conn).unwrap();
+
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+    snapshot_probe::arm(
+        &mut conn,
+        dir.path(),
+        "a.is_hidden",
+        &[
+            "UPDATE account_balance_cache SET balance_cents = balance_cents + 50000 \
+             WHERE account_id = 'sp-cash'",
+            "UPDATE accounts SET updated_at = '2099-01-01T00:00:00Z', version = version + 1 \
+             WHERE id = 'sp-cash'",
+        ],
+    );
+
+    let snapshot =
+        crate::dashboard_net_worth_snapshot_on(&conn, "2026-08-01", "2026-12-31", today).unwrap();
+    let outcome = snapshot_probe::outcome();
+    assert!(
+        outcome != InjectionOutcome::NotFired,
+        "探针未命中 balance_sheet 读取（marker 漂移或未臂装），断言失去意义：{outcome:?}"
+    );
+    assert_eq!(snapshot.overview.net_worth_cents, 100_000);
+    assert_eq!(snapshot.balance_sheet.net_worth_cents, 100_000);
+    assert_eq!(
+        snapshot
+            .net_worth_trend
+            .points
+            .last()
+            .unwrap()
+            .net_worth_cents,
+        100_000
+    );
+}
+
+#[test]
+fn dashboard_net_worth_snapshot_fails_closed_on_missing_fx_and_cache_divergence() {
+    let conn = setup();
+    ledger_test_support::seed_account(&conn, "sn-usd", "美元卡", "bank", "USD", 5_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn).unwrap();
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+
+    let err = crate::dashboard_net_worth_snapshot_on(&conn, "2026-08-01", "2026-12-31", today)
+        .unwrap_err();
+    assert!(err.is_code("fx.rate-missing"));
+
+    let conn2 = setup();
+    ledger_test_support::seed_account(&conn2, "sn-cash", "现金", "cash", "CNY", 10_000);
+    ledger_accounts::balance::refresh_all_account_balances(&conn2).unwrap();
+    let _ = ledger_dashboard::query_dashboard_overview(&conn2).unwrap();
+    conn2
+        .execute(
+            "UPDATE net_worth_cache SET net_worth_cents = 999999, accounts_balance_cents = 999999 WHERE id = 1",
+            [],
+        )
+        .unwrap();
+
+    let err = crate::dashboard_net_worth_snapshot_on(&conn2, "2026-08-01", "2026-12-31", today)
+        .unwrap_err();
+    assert!(err.is_code("reports.balance-sheet-mismatch"));
+}
