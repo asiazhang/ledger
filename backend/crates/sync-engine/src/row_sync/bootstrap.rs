@@ -58,6 +58,17 @@ pub fn bootstrap_row_sync_from_channel<S: BootstrapConnSegments>(
     })
 }
 
+struct OwnSyncIdentity {
+    device_id: String,
+    next_seq: i64,
+    lww_clock: i64,
+}
+
+struct PreparedBootstrap {
+    reencrypted: bool,
+    identity: OwnSyncIdentity,
+}
+
 fn bootstrap_apply_row_snapshot(
     conn: &mut Connection,
     db_path: &Path,
@@ -68,7 +79,7 @@ fn bootstrap_apply_row_snapshot(
     row_sync_bootstrap_preflight(conn)?;
     let snapshot_path = temp_snapshot_path("row-restore");
     std::fs::write(&snapshot_path, raw_sqlite)?;
-    let result = (|| -> Result<(bool, String, i64, i64)> {
+    let result = (|| -> Result<PreparedBootstrap> {
         let local_encrypted =
             db::encryption::probe_file_kind(db_path)? == db::encryption::DbFileKind::Encrypted;
         let snapshot_encrypted = db::encryption::probe_file_kind(&snapshot_path)?
@@ -88,7 +99,7 @@ fn bootstrap_apply_row_snapshot(
         }
         let reencrypted = snapshot_encrypted && !local_encrypted;
         attach_snapshot(conn, SNAP_ALIAS, &snapshot_path, Some(passphrase))?;
-        let rebuild = (|| -> Result<(String, i64, i64)> {
+        let rebuild = (|| -> Result<OwnSyncIdentity> {
             let snapshot_version = read_snapshot_version(conn)?;
             let local_version = db::schema_version(conn)?;
             if snapshot_version > local_version {
@@ -103,44 +114,51 @@ fn bootstrap_apply_row_snapshot(
                     ],
                 ));
             }
-            let own_device = device::device_id(conn)?;
-            let own_lww_clock = device::current_lww_clock(conn)?;
-            let own_next_seq: i64 =
-                conn.query_row("SELECT next_seq FROM sync_state WHERE id = 1", [], |r| {
-                    r.get(0)
-                })?;
+            let identity = OwnSyncIdentity {
+                device_id: device::device_id(conn)?,
+                next_seq: device::current_next_seq(conn)?,
+                lww_clock: device::current_lww_clock(conn)?,
+            };
             rebuild_main_from_snapshot(conn, snapshot_version)?;
-            Ok((own_device, own_next_seq, own_lww_clock))
+            Ok(identity)
         })();
         let detach = conn.execute(&format!("DETACH DATABASE {SNAP_ALIAS}"), []);
-        let (own_device, own_next_seq, own_lww_clock) = rebuild?;
+        let identity = rebuild?;
         detach?;
-        Ok((reencrypted, own_device, own_next_seq, own_lww_clock))
+        Ok(PreparedBootstrap {
+            reencrypted,
+            identity,
+        })
     })();
     fs_util::cleanup(&snapshot_path);
-    let (reencrypted, own_device, own_next_seq, own_lww_clock) = result?;
+    let prepared = result?;
 
     db::init_db(&mut *conn)?;
     db::check_integrity(conn)?;
     ensure_transaction(conn, || {
-        device::reseed_after_bootstrap(conn, &own_device, own_next_seq, own_lww_clock)?;
+        device::reseed_after_bootstrap(
+            conn,
+            &prepared.identity.device_id,
+            prepared.identity.next_seq,
+            prepared.identity.lww_clock,
+        )?;
         dirty::clear_all(conn)?;
         settings::clear(conn, SettingKey::SyncLastSyncAt)?;
         Ok(())
     })?;
-    if reencrypted {
+    if prepared.reencrypted {
         db::encryption::enable_encryption_for_file(db_path, passphrase)?;
     }
     tracing::info!(
-        device = %own_device,
+        device = %prepared.identity.device_id,
         generation = shard.generation,
         size = shard.size,
-        reencrypted,
+        reencrypted = prepared.reencrypted,
         "已从 row_sync v3 检查点完成新端引导"
     );
     Ok(BootstrapOutcome {
         generation: shard.generation,
         size: shard.size,
-        reencrypted,
+        reencrypted: prepared.reencrypted,
     })
 }

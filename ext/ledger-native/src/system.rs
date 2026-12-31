@@ -819,32 +819,6 @@ impl BootstrapConnSegments for MainConnSegments {
     }
 }
 
-fn query_sync_channel_checkpoint(
-    channel: &ledger_app_core::ledger_sync_engine::SyncChannel,
-) -> AppResult<Option<SyncCheckpointInfoState>> {
-    Ok(channel
-        .peek_latest_row_checkpoint()?
-        .map(|p| SyncCheckpointInfoState {
-            generation: p.generation,
-            size: p.size,
-            created_at: p.created_at,
-        }))
-}
-
-fn execute_sync_channel_bootstrap(
-    segments: &MainConnSegments,
-    db_path: &Path,
-    channel: &ledger_app_core::ledger_sync_engine::SyncChannel,
-    passphrase: Option<&str>,
-) -> AppResult<SyncBootstrapOutcome> {
-    let outcome = channel.bootstrap_row_sync_from_channel(segments, db_path, passphrase)?;
-    Ok(SyncBootstrapOutcome {
-        generation: outcome.generation,
-        size: outcome.size,
-        reencrypted: outcome.reencrypted,
-    })
-}
-
 fn normalize_channel_config(input: SyncChannelConfigInput) -> SyncChannelConfig {
     SyncChannelConfig {
         space_id: input
@@ -1116,7 +1090,13 @@ impl LedgerSyncChannel {
         finish_json(
             run_db("get_sync_channel_checkpoint", move || {
                 let channel = build_channel(&config)?;
-                query_sync_channel_checkpoint(&channel)
+                Ok(channel
+                    .peek_latest_row_checkpoint()?
+                    .map(|p| SyncCheckpointInfoState {
+                        generation: p.generation,
+                        size: p.size,
+                        created_at: p.created_at,
+                    }))
             })
             .await,
         )
@@ -1182,7 +1162,16 @@ impl LedgerSyncChannel {
             run_db("bootstrap_sync_from_channel", move || {
                 let channel = build_channel(&config)?;
                 let segments = MainConnSegments { conn };
-                execute_sync_channel_bootstrap(&segments, &db_path, &channel, passphrase.as_deref())
+                let outcome = channel.bootstrap_row_sync_from_channel(
+                    &segments,
+                    &db_path,
+                    passphrase.as_deref(),
+                )?;
+                Ok(SyncBootstrapOutcome {
+                    generation: outcome.generation,
+                    size: outcome.size,
+                    reencrypted: outcome.reencrypted,
+                })
             })
             .await,
         )
@@ -1442,15 +1431,12 @@ mod tests {
 
     #[test]
     fn sync_channel_checkpoint_query_and_bootstrap_use_row_sync_v3() {
-        use super::{
-            DB_FILE_NAME, MainConnSegments, SyncChannelConfig, build_channel,
-            execute_sync_channel_bootstrap, query_sync_channel_checkpoint,
-        };
+        use super::{LedgerSyncChannel, SettingKey, SyncChannelConfig, build_channel, settings};
+        use crate::support::set_runtime;
         use ledger_app_core::ledger_infra::db::{new_uuid, open_connection_in};
         use ledger_app_core::ledger_sync_engine::envelope::EnvelopeParams;
         use ledger_app_core::ledger_sync_engine::row_sync::prepare_row_checkpoint_snapshot;
         use ledger_app_core::ledger_sync_protocol::device;
-        use std::sync::Mutex;
 
         let rt = tokio::runtime::Runtime::new().unwrap();
         let endpoint = rt.block_on(spawn_local_s3());
@@ -1496,29 +1482,46 @@ mod tests {
             .unwrap();
         assert_eq!(published.generation, 1);
 
-        let peeked = query_sync_channel_checkpoint(&channel)
-            .expect("v3 检查点查询必须成功")
-            .expect("应返回刚发布的 v3 检查点");
-        assert_eq!(peeked.generation, published.generation);
-        assert_eq!(peeked.size, published.size);
-        assert_eq!(peeked.created_at, published.created_at);
+        let bus = Arc::new(NativeEventBus::new());
+        let app_rt = Arc::new(AppRuntime::new(
+            AppPaths {
+                default_data_dir: dir_b.clone(),
+                log_dir: dir_b.join("logs"),
+            },
+            "0.1.0",
+            bus.clone(),
+            bus.clone(),
+            bus,
+        ));
+        assert_eq!(app_rt.initialize().unwrap(), BootPhase::Ready);
+        {
+            let db_state = app_rt.db_state().unwrap();
+            let guard = db_state.conn.lock().unwrap();
+            settings::set(&guard, SettingKey::SyncChannelConfig, &config).unwrap();
+        }
+        set_runtime(Arc::clone(&app_rt)).unwrap();
 
-        let conn_b = open_connection_in(&dir_b).unwrap();
-        let segments = MainConnSegments {
-            conn: Arc::new(Mutex::new(conn_b)),
-        };
-        let outcome = execute_sync_channel_bootstrap(
-            &segments,
-            &dir_b.join(DB_FILE_NAME),
-            &channel,
-            Some(pass),
-        )
-        .expect("v3 检查点引导必须成功");
-        assert_eq!(outcome.generation, 1);
-        assert_eq!(outcome.size, published.size);
-        assert!(!outcome.reencrypted);
+        rt.block_on(async {
+            let peeked = LedgerSyncChannel::get_sync_channel_checkpoint()
+                .await
+                .expect("v3 检查点查询必须成功");
+            assert_eq!(peeked["generation"].as_i64(), Some(published.generation));
+            assert_eq!(peeked["size"].as_u64(), Some(published.size));
+            assert_eq!(
+                peeked["created_at"].as_str(),
+                Some(published.created_at.as_str())
+            );
 
-        let guard = segments.conn.lock().unwrap();
+            let outcome = LedgerSyncChannel::bootstrap_sync_from_channel(Some(pass.to_string()))
+                .await
+                .expect("v3 检查点引导必须成功");
+            assert_eq!(outcome["generation"].as_i64(), Some(1));
+            assert_eq!(outcome["size"].as_u64(), Some(published.size));
+            assert_eq!(outcome["reencrypted"].as_bool(), Some(false));
+        });
+
+        let db_state = app_rt.db_state().unwrap();
+        let guard = db_state.conn.lock().unwrap();
         let acc_count: i64 = guard
             .query_row(
                 "SELECT COUNT(*) FROM accounts WHERE id = 'acc-n1'",
@@ -1530,7 +1533,7 @@ mod tests {
         let dev_b = device::device_id(&guard).unwrap();
         assert_ne!(dev_b, "dev-native-a");
         drop(guard);
-        drop(segments);
+        drop(app_rt);
         drop(conn_a);
         let _ = fs::remove_dir_all(&root);
     }

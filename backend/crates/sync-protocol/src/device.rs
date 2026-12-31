@@ -60,6 +60,15 @@ pub fn current_lww_clock(conn: &Connection) -> Result<i64> {
     )
 }
 
+pub fn current_next_seq(conn: &Connection) -> Result<i64> {
+    ensure_state_row(conn)?;
+    Ok(
+        conn.query_row("SELECT next_seq FROM sync_state WHERE id = 1", [], |r| {
+            r.get(0)
+        })?,
+    )
+}
+
 pub fn next_lww_clock(conn: &Connection) -> Result<i64> {
     ensure_state_row(conn)?;
     Ok(conn.query_row(

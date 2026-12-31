@@ -408,6 +408,17 @@ fn peek_latest_row_checkpoint_selects_newest_and_validates_manifest() {
         peek_latest_row_checkpoint(&transport, &layout)
             .unwrap_err()
             .code(),
+        Some("sync-channel.manifest-version-legacy")
+    );
+
+    let transport_corrupt = MemTransport::new();
+    transport_corrupt
+        .write_file(&layout.checkpoint_manifest_path("dev-c"), b"{not-json")
+        .unwrap();
+    assert_eq!(
+        peek_latest_row_checkpoint(&transport_corrupt, &layout)
+            .unwrap_err()
+            .code(),
         Some("sync-channel.manifest-corrupt")
     );
 
