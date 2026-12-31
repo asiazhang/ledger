@@ -31,10 +31,36 @@ export function isScheduledTab(v: unknown): v is ScheduledTab {
 }
 
 export function statusBadgeClass(status: ScheduledStatus): string {
-  if (status === "active") return "bg-success/15 text-success";
-  if (status === "paused") return "bg-warning/15 text-warning";
-  if (status === "completed") return "bg-info/15 text-info";
-  return "bg-muted text-muted-foreground";
+  if (status === "active") return "bg-success/15";
+  if (status === "paused") return "bg-chart-3/15";
+  if (status === "completed") return "bg-info/15";
+  return "bg-muted";
+}
+
+export function statusBadgeTextClass(status: ScheduledStatus): string {
+  if (status === "active") return "text-success font-medium";
+  if (status === "paused") return "text-chart-3 font-medium";
+  if (status === "completed") return "text-info font-medium";
+  return "text-muted-foreground font-medium";
+}
+
+export function planNameTextClass(status: ScheduledStatus): string {
+  if (status === "paused") return "text-chart-3";
+  if (status === "completed") return "text-info";
+  if (status === "cancelled") return "text-muted-foreground";
+  return "text-foreground";
+}
+
+export function cycleBadgeClass(type: RecurrenceType, interval: number): string {
+  if (type === "yearly" && interval === 1) return "bg-warning/15 border border-warning/30";
+  if (type === "monthly" && interval === 1) return "bg-info/12 border border-info/25";
+  return "bg-secondary border border-border/60";
+}
+
+export function cycleBadgeTextClass(type: RecurrenceType, interval: number): string {
+  if (type === "yearly" && interval === 1) return "text-warning";
+  if (type === "monthly" && interval === 1) return "text-info";
+  return "text-muted-foreground";
 }
 
 export function statusLabel(status: ScheduledStatus): string {
@@ -231,4 +257,19 @@ export function composeStartDate(yearMonth: string, day: number): string | null 
   const maxDay = new Date(year, month, 0).getDate();
   const clampedDay = Math.min(Math.max(1, Math.round(day)), maxDay);
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
+}
+
+export function resolveEarliestSubscriptionYear(
+  dates: readonly (string | null | undefined)[],
+  currentYear: number,
+): number {
+  let minYear = currentYear;
+  for (const d of dates) {
+    if (!d || !/^\d{4}/.test(d)) continue;
+    const parsed = Number(d.slice(0, 4));
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed < minYear) {
+      minYear = parsed;
+    }
+  }
+  return minYear;
 }

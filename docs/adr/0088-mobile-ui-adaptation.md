@@ -6,6 +6,7 @@
 ## 决策
 
 1. **两轴正交模型**：将自适应拆为 **宽度轴**（窗口分级 `app/state/responsive.ts` 定布局与密度；原注记 `apps/nsh-ui/src/state/responsive.ts` 已随仓根布局迁移）与 **输入轴**（触控/桌面平台判定定交互）。Android 平板横屏属于「宽屏桌面布局 + 触控输入替换」，不做双栏 master-detail。
+   - 修订注记（2026-12-31）：Android 端在 `LedgerLifecycleProvider` 中按 `smallestScreenWidthDp < 600` 将手机锁定为竖屏（避免手机横屏跨越 `840dp` 断点后在 `~412px` 高度下进入桌面布局），`smallestScreenWidthDp >= 600` 的平板与折叠屏展开态保留自由旋转；不采用 `nsh.json` 全局静态 `screenOrientation: "portrait"` 以免误伤平板。
 2. **单一断点 `840dp` 与 `minWidth 360`**：≥840 为桌面档，<840 为移动档；唯一常量同时服务布局与交互判定。桌面端维持既有布局不变（仅交易行新增常显「⋯」列、`minWidth` 放宽至 360 便于桌面缩窗验证）。
    - 修订注记（#2390）：导航壳的 `840` 单断点不变；另设 `600–839` 平板竖屏内容信号（`TABLET_PORTRAIT_MIN_WIDTH_PX` / `isTabletPortraitTier`），仅供内容栅格多列与弹窗形态消费，不构成第三导航档位，`<600` 仍为手机档内容形态。
 3. **移动导航与 FAB**：<840 切为顶栏 + 导航抽屉，完全复用 `ViewState` 分组与收纳语义；交易页右下提供记一笔悬浮按钮（主列表按 `ADR-0135` 收窄为支出/收入/转账三项）。

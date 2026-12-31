@@ -230,7 +230,7 @@ export function createDashboardController(): DashboardController {
   const scheduled = createSlot<ScheduledSummary>(async () => {
     const [plans, spent] = await Promise.all([
       LedgerScheduled.listScheduledTransactions() as Promise<ScheduledTransactionWithExt[]>,
-      LedgerScheduled.subscriptionSpendOverview() as Promise<SubscriptionSpendOverview>,
+      LedgerScheduled.subscriptionSpendOverview(null) as Promise<SubscriptionSpendOverview>,
     ]);
     return summarizeScheduled(plans, spent);
   });

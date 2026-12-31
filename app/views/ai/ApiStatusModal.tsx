@@ -52,10 +52,18 @@ export function ApiStatusModal(props: {
 
   const statusBadgeClass = () => {
     const k = statusKind();
-    if (k === "failed") return "bg-destructive/15 text-destructive";
-    if (k === "locked") return "bg-warning/15 text-warning";
-    if (k === "running") return "bg-success/15 text-success";
-    return "bg-info/15 text-info";
+    if (k === "failed") return "bg-destructive/15";
+    if (k === "locked") return "bg-warning/15";
+    if (k === "running") return "bg-success/15";
+    return "bg-info/15";
+  };
+
+  const statusBadgeTextClass = () => {
+    const k = statusKind();
+    if (k === "failed") return "text-destructive font-medium";
+    if (k === "locked") return "text-warning font-medium";
+    if (k === "running") return "text-success font-medium";
+    return "text-info font-medium";
   };
 
   const displayAddress = () => apiStatus()?.address ?? "—";
@@ -117,7 +125,9 @@ export function ApiStatusModal(props: {
                 testID="api-server-status-badge"
                 class={`rounded-[5px] px-2 py-0.5 ${statusBadgeClass()}`}
               >
-                <Text class="text-[11px]">{t(`ai.apiStatus.${statusKind()}`)}</Text>
+                <Text class={`text-[11px] ${statusBadgeTextClass()}`}>
+                  {t(`ai.apiStatus.${statusKind()}`)}
+                </Text>
               </View>
             </View>
           </View>

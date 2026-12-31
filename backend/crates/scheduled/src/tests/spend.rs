@@ -216,6 +216,35 @@ fn subscription_spend_aggregates_expense_net_from_matrix() {
     );
 }
 
+#[test]
+fn subscription_spend_for_past_year_returns_full_calendar_year_and_isolates_years() {
+    let conn = crate::tests::common::open();
+    test_support::seed_account(&conn, "acc", "acc", "cash", "CNY", 0);
+    let plan_id = create_subscription(&conn, "acc", "CNY", 2500, Some("音乐会员"));
+    insert_occurrence_txn(&conn, &plan_id, "2025-03-05", "expense", 2500, None);
+    insert_occurrence_txn(&conn, &plan_id, "2025-12-05", "expense", 2500, None);
+    insert_occurrence_txn(&conn, &plan_id, "2026-01-05", "expense", 2500, None);
+
+    let past = query_subscription_spend_for_year(&conn, date("2026-06-20"), Some(2025)).unwrap();
+    assert_eq!(past.months.len(), 12);
+    assert_eq!(past.months[0].month, "2025-01");
+    assert_eq!(past.months[11].month, "2025-12");
+    assert_eq!(month_cents(&past, "2025-03"), 2500);
+    assert_eq!(month_cents(&past, "2025-12"), 2500);
+    assert_eq!(past.this_month_native_cents, 0);
+    assert_eq!(past.this_year_native_cents, 5000);
+    assert_eq!(past.rows[0].this_month_native_cents, 0);
+    assert_eq!(past.rows[0].this_year_native_cents, 5000);
+
+    let err_future =
+        query_subscription_spend_for_year(&conn, date("2026-06-20"), Some(2027)).unwrap_err();
+    assert_eq!(err_future.code(), Some("scheduled.year-in-future"));
+
+    let err_invalid =
+        query_subscription_spend_for_year(&conn, date("2026-06-20"), Some(0)).unwrap_err();
+    assert_eq!(err_invalid.code(), Some("scheduled.year-invalid"));
+}
+
 fn insert_occurrence_txn(
     conn: &Connection,
     plan_id: &str,

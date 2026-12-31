@@ -358,6 +358,10 @@
       "already-archived": "savings goal is already archived: %{0}",
       "already-active": "savings goal is already active: %{0}"
     },
+    "scheduled": {
+      "year-invalid": "invalid year: %{0}",
+      "year-in-future": "cannot review subscriptions for a future year: %{0}"
+    },
     "scheduled-plan": {
       "amount-positive": "amount must be greater than 0",
       "kind-unknown": "unknown scheduled plan kind: %{0}",

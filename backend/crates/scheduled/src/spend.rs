@@ -7,7 +7,7 @@ use serde::Serialize;
 use super::models::RecurrenceType;
 use ledger_infra::db::query::{FromRow, query_all};
 use ledger_infra::db::tx_scope::ensure_transaction;
-use ledger_infra::error::Result;
+use ledger_infra::error::{AppError, Result};
 use ledger_transaction::amount;
 
 #[derive(Debug, Clone, Serialize)]
@@ -124,16 +124,51 @@ fn query_projected_cost(conn: &Connection) -> Result<(i64, i64)> {
     Ok((projected_month, projected_month * 12))
 }
 
+fn resolve_review_year(today: NaiveDate, year: Option<i32>) -> Result<i32> {
+    let Some(y) = year else {
+        return Ok(today.year());
+    };
+    if !(1..=9999).contains(&y) {
+        let raw = y.to_string();
+        return Err(AppError::codedp(
+            "scheduled.year-invalid",
+            format!("年份无效: {raw}"),
+            &[&raw],
+        ));
+    }
+    if y > today.year() {
+        let raw = y.to_string();
+        return Err(AppError::codedp(
+            "scheduled.year-in-future",
+            format!("不支持查看未来年份的订阅回顾: {raw}"),
+            &[&raw],
+        ));
+    }
+    Ok(y)
+}
+
 pub fn query_subscription_spend(
     conn: &Connection,
     today: NaiveDate,
 ) -> Result<SubscriptionSpendOverview> {
-    ensure_transaction(conn, || query_subscription_spend_within_tx(conn, today))
+    query_subscription_spend_for_year(conn, today, None)
+}
+
+pub fn query_subscription_spend_for_year(
+    conn: &Connection,
+    today: NaiveDate,
+    year: Option<i32>,
+) -> Result<SubscriptionSpendOverview> {
+    let review_year = resolve_review_year(today, year)?;
+    ensure_transaction(conn, || {
+        query_subscription_spend_within_tx(conn, today, review_year)
+    })
 }
 
 fn query_subscription_spend_within_tx(
     conn: &Connection,
     today: NaiveDate,
+    review_year: i32,
 ) -> Result<SubscriptionSpendOverview> {
     let spends: Vec<PlanMonthSpend> = query_all(
         conn,
@@ -158,19 +193,33 @@ fn query_subscription_spend_within_tx(
             .insert(s.month, s.native_cents);
     }
 
-    let first = today - Months::new(11);
+    let is_past_year = review_year < today.year();
     let mut months = Vec::with_capacity(12);
-    let mut cursor = first;
-    for _ in 0..12 {
-        months.push(SubscriptionMonthSpend {
-            month: format!("{:04}-{:02}", cursor.year(), cursor.month()),
-            native_cents: 0,
-        });
-        cursor = cursor + Months::new(1);
+    if is_past_year {
+        for m in 1..=12 {
+            months.push(SubscriptionMonthSpend {
+                month: format!("{:04}-{:02}", review_year, m),
+                native_cents: 0,
+            });
+        }
+    } else {
+        let first = today - Months::new(11);
+        let mut cursor = first;
+        for _ in 0..12 {
+            months.push(SubscriptionMonthSpend {
+                month: format!("{:04}-{:02}", cursor.year(), cursor.month()),
+                native_cents: 0,
+            });
+            cursor = cursor + Months::new(1);
+        }
     }
 
-    let this_month_key = format!("{:04}-{:02}", today.year(), today.month());
-    let this_year_prefix = format!("{:04}", today.year());
+    let this_month_key = if is_past_year {
+        None
+    } else {
+        Some(format!("{:04}-{:02}", today.year(), today.month()))
+    };
+    let year_prefix = format!("{:04}", review_year);
 
     let mut this_month_native_cents = 0i64;
     let mut this_year_native_cents = 0i64;
@@ -180,10 +229,10 @@ fn query_subscription_spend_within_tx(
                 m.native_cents += cents;
             }
         }
-        if m.month == this_month_key {
+        if this_month_key.as_deref() == Some(m.month.as_str()) {
             this_month_native_cents = m.native_cents;
         }
-        if m.month.starts_with(&this_year_prefix) {
+        if m.month.starts_with(&year_prefix) {
             this_year_native_cents += m.native_cents;
         }
     }
@@ -219,8 +268,11 @@ fn query_subscription_spend_within_tx(
                 status: b.status,
                 amount_cents: b.amount_cents,
                 currency_code: b.currency_code,
-                this_month_native_cents: window_sum(&|m| m.month == this_month_key),
-                this_year_native_cents: window_sum(&|m| m.month.starts_with(&this_year_prefix)),
+                this_month_native_cents: match &this_month_key {
+                    Some(key) => window_sum(&|m| &m.month == key),
+                    None => 0,
+                },
+                this_year_native_cents: window_sum(&|m| m.month.starts_with(&year_prefix)),
             }
         })
         .collect();

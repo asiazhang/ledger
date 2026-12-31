@@ -13,6 +13,7 @@ import {
   canTogglePauseResume,
   splitInstallmentSchedule,
   statusBadgeClass,
+  statusBadgeTextClass,
   statusLabel,
 } from "./scheduledHelpers";
 
@@ -112,7 +113,9 @@ export function PlanDetailModal(props: {
     acting.set(true);
     try {
       await LedgerScheduled.updateScheduledTransactionStatus({ id, new_status: newStatus });
-      toastSuccess(t("scheduled.msg.statusUpdated"));
+      if (newStatus === "cancelled") {
+        toastSuccess(t("scheduled.msg.statusUpdated"));
+      }
       await load(id);
       props.onChanged();
     } catch (err) {
@@ -257,7 +260,9 @@ export function PlanDetailModal(props: {
                 <View
                   class={`rounded-[5px] px-2 py-0.5 ${statusBadgeClass(detail()!.core.status)}`}
                 >
-                  <Text class="text-[12px]">{statusLabel(detail()!.core.status)}</Text>
+                  <Text class={`text-[12px] ${statusBadgeTextClass(detail()!.core.status)}`}>
+                    {statusLabel(detail()!.core.status)}
+                  </Text>
                 </View>
                 <Text class="text-[12px] text-muted-foreground">
                   {t("scheduled.detail.completedSummary", {

@@ -18,10 +18,10 @@ export function AutoExecStatusIcon(props: { showLabel?: boolean } = {}) {
         <Button
           testID="auto-exec-status-icon"
           accessibilityLabel={label()}
-          class={`h-8 w-8 rounded-[8px] border items-center justify-center ${
+          class={`h-8 rounded-[8px] border flex-row items-center justify-center gap-1.5 ${
             enabled()
-              ? "border-border bg-card hover:bg-accent"
-              : "border-warning/50 bg-warning/10 hover:bg-warning/20"
+              ? "w-8 border-border bg-card hover:bg-accent"
+              : "px-2.5 border-warning/50 bg-warning/10 hover:bg-warning/20"
           }`}
           tooltip={
             <Tooltip
@@ -38,6 +38,11 @@ export function AutoExecStatusIcon(props: { showLabel?: boolean } = {}) {
           }}
         >
           <ActionIcon name="clock" tone={() => (enabled() ? "success" : "warning")} size={14} />
+          <If when={!enabled() && !isMobileTier()}>
+            <Text class="text-[11px] font-medium text-warning whitespace-nowrap">
+              {t("scheduled.autoExec.disabledShort")}
+            </Text>
+          </If>
         </Button>
       }
     >

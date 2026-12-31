@@ -26,9 +26,15 @@ function statusDotClass(status: ProviderStatus["availability"]): string {
 }
 
 function statusBadgeClass(status: ProviderStatus["availability"]): string {
-  if (status === "available") return "bg-success/15 text-success";
-  if (status === "not_logged_in") return "bg-warning/15 text-warning";
-  return "bg-destructive/15 text-destructive";
+  if (status === "available") return "bg-success/15";
+  if (status === "not_logged_in") return "bg-warning/15";
+  return "bg-destructive/15";
+}
+
+function statusBadgeTextClass(status: ProviderStatus["availability"]): string {
+  if (status === "available") return "text-success font-medium";
+  if (status === "not_logged_in") return "text-warning font-medium";
+  return "text-destructive font-medium";
 }
 
 function ToolDetailPanel(props: { provider: () => AgentProvider }) {
@@ -184,7 +190,7 @@ function ToolDetailPanel(props: { provider: () => AgentProvider }) {
               testID={`ai-provider-status-${props.provider()}`}
               class={`rounded-[5px] px-2 py-0.5 ${statusBadgeClass(status().availability)}`}
             >
-              <Text class="text-[11px]">
+              <Text class={`text-[11px] ${statusBadgeTextClass(status().availability)}`}>
                 {t(`ai.workbench.providerStatus.${status().availability}`)}
               </Text>
             </View>

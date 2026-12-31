@@ -1,7 +1,7 @@
-import { cleanup, signal, Text, View } from "nsh";
+import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerTransactions } from "../../api";
-import { ScrollableDataTable, UnifiedPeriodPicker } from "../../components";
+import { ActionIcon, ScrollableDataTable, UnifiedPeriodPicker } from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount, formatCount, parseYuanToCents } from "../../money";
 import type { Transaction, TransactionSearchResult, TransactionSearchSummary } from "../../types";
@@ -25,10 +25,11 @@ import {
   merchantById,
   referenceVersion,
 } from "../../state/referenceStore";
-import { showShortcutHints } from "../../state/responsive";
+import { isMobileTier, showShortcutHints } from "../../state/responsive";
 import { currentRoute, navigate } from "../../state/router";
-import { onPaginationShortcut } from "../../state/shortcuts";
+import { onEscapeShortcut, onPaginationShortcut } from "../../state/shortcuts";
 import { TransactionDetailModal } from "../transaction/TransactionDetailModal";
+import { SearchGuideModal } from "./SearchGuideModal";
 
 const SEARCH_DEBOUNCE_MS = 200;
 
@@ -60,6 +61,7 @@ export function SearchView(props: { debounceMs?: number }) {
   const errorText = signal<string | null>(null);
   const composing = signal(false);
   const detailTarget = signal<Transaction | null>(null);
+  const guideOpen = signal(false);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let loadSeq = 0;
@@ -157,6 +159,20 @@ export function SearchView(props: { debounceMs?: number }) {
     }, delay);
   };
 
+  const clearAll = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    resetSearchSession();
+    results.set([]);
+    total.set(0);
+    summary.set(EMPTY_SUMMARY);
+    searched.set(false);
+    lastQuerySignature = "";
+    lastCommittedKeyword = "";
+  };
+
   const offPage = onPaginationShortcut((dir) => {
     if (currentRoute().name !== "search") return;
     const next = dir === "next" ? searchPage() + 1 : searchPage() - 1;
@@ -165,9 +181,17 @@ export function SearchView(props: { debounceMs?: number }) {
     void executeSearch(true);
   });
 
+  const offEscape = onEscapeShortcut(() => {
+    if (currentRoute().name !== "search") return;
+    if (composing()) return;
+    if (!hasAnyQuery() && !searched()) return;
+    clearAll();
+  });
+
   cleanup(() => {
     if (timer !== undefined) clearTimeout(timer);
     offPage();
+    offEscape();
   });
 
   if (hasAnyQuery() && !composing()) {
@@ -268,7 +292,11 @@ export function SearchView(props: { debounceMs?: number }) {
             <Input
               testID="search-keyword-input"
               value={searchKeyword()}
-              placeholder="搜索备注、商户、分类（支持拼音与中文 IME）"
+              placeholder={
+                isMobileTier()
+                  ? "搜索备注、商户、分类…"
+                  : "搜索备注、商户、分类（支持拼音与中文 IME）"
+              }
               class="flex-1 h-7 text-[13px] text-foreground bg-transparent"
               onCompositionChange={(e: { composing: boolean; text: string }) => {
                 composing.set(Boolean(e.composing));
@@ -297,7 +325,11 @@ export function SearchView(props: { debounceMs?: number }) {
             <If when={searchKeyword().length > 0}>
               <Button
                 testID="search-keyword-clear"
-                class="w-5 h-5 rounded items-center justify-center hover:bg-accent"
+                class={
+                  isMobileTier()
+                    ? "w-7 h-7 rounded items-center justify-center active:bg-accent"
+                    : "w-5 h-5 rounded items-center justify-center hover:bg-accent"
+                }
                 onPress={() => {
                   searchKeyword.set("");
                   searchPage.set(1);
@@ -327,87 +359,175 @@ export function SearchView(props: { debounceMs?: number }) {
           <Button
             testID="search-reset-btn"
             class="h-9 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
-            onPress={() => {
-              resetSearchSession();
-              results.set([]);
-              total.set(0);
-              summary.set(EMPTY_SUMMARY);
-              searched.set(false);
-              lastQuerySignature = "";
-              lastCommittedKeyword = "";
-            }}
+            onPress={clearAll}
           >
             <Text class="text-[12px] text-secondary-foreground whitespace-nowrap">清空</Text>
           </Button>
+
+          <Button
+            testID="search-guide-btn"
+            accessibilityLabel={t("search.guide.button")}
+            class={
+              isMobileTier()
+                ? "h-9 w-9 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center shrink-0"
+                : "h-9 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5 shrink-0"
+            }
+            onPress={() => guideOpen.set(true)}
+          >
+            <ActionIcon name="help" tone="muted" size={13} />
+            <If when={!isMobileTier()}>
+              <Text class="text-[12px] text-foreground whitespace-nowrap">
+                {t("search.guide.button")}
+              </Text>
+            </If>
+          </Button>
         </View>
 
-        <View class="flex-row flex-wrap items-center gap-2">
-          <View class="flex-row items-center gap-1.5">
-            <Text class="text-[12px] text-muted-foreground whitespace-nowrap">金额</Text>
-            <Input
-              testID="search-amount-min"
-              value={searchAmountMinYuan()}
-              placeholder="最低元"
-              class={`h-8 w-[96px] rounded-[6px] border px-2 text-[12px] tabular-nums bg-background text-foreground ${
-                !minParsed().ok ? "border-destructive/80" : "border-border/80"
-              }`}
-              onChange={(e: { value?: string; text?: string }) => {
-                searchAmountMinYuan.set(String(e.value ?? e.text ?? ""));
-                searchPage.set(1);
-                scheduleSearch(false);
-              }}
-            />
-            <Text class="text-[12px] text-muted-foreground">–</Text>
-            <Input
-              testID="search-amount-max"
-              value={searchAmountMaxYuan()}
-              placeholder="最高元"
-              class={`h-8 w-[96px] rounded-[6px] border px-2 text-[12px] tabular-nums bg-background text-foreground ${
-                !maxParsed().ok || rangeInverted() ? "border-destructive/80" : "border-border/80"
-              }`}
-              onChange={(e: { value?: string; text?: string }) => {
-                searchAmountMaxYuan.set(String(e.value ?? e.text ?? ""));
-                searchPage.set(1);
-                scheduleSearch(false);
-              }}
-            />
-          </View>
+        <If
+          when={isMobileTier()}
+          else={
+            <View class="flex-row flex-wrap items-center gap-2">
+              <View class="flex-row items-center gap-1.5">
+                <Text class="text-[12px] text-muted-foreground whitespace-nowrap">金额</Text>
+                <Input
+                  testID="search-amount-min"
+                  value={searchAmountMinYuan()}
+                  placeholder="最低元"
+                  class={`h-8 w-[96px] rounded-[6px] border px-2 text-[12px] tabular-nums bg-background text-foreground ${
+                    !minParsed().ok ? "border-destructive/80" : "border-border/80"
+                  }`}
+                  onChange={(e: { value?: string; text?: string }) => {
+                    searchAmountMinYuan.set(String(e.value ?? e.text ?? ""));
+                    searchPage.set(1);
+                    scheduleSearch(false);
+                  }}
+                />
+                <Text class="text-[12px] text-muted-foreground">–</Text>
+                <Input
+                  testID="search-amount-max"
+                  value={searchAmountMaxYuan()}
+                  placeholder="最高元"
+                  class={`h-8 w-[96px] rounded-[6px] border px-2 text-[12px] tabular-nums bg-background text-foreground ${
+                    !maxParsed().ok || rangeInverted()
+                      ? "border-destructive/80"
+                      : "border-border/80"
+                  }`}
+                  onChange={(e: { value?: string; text?: string }) => {
+                    searchAmountMaxYuan.set(String(e.value ?? e.text ?? ""));
+                    searchPage.set(1);
+                    scheduleSearch(false);
+                  }}
+                />
+              </View>
 
-          <View class="w-[152px]">
-            <UnifiedPeriodPicker
-              mode="date"
-              name="search-date-from"
-              inputTestID="search-date-from"
-              value={searchDateFrom}
-              placeholder="开始日期"
-              onChange={(v) => {
-                searchDateFrom.set(v);
-                searchPage.set(1);
-                scheduleSearch(true);
-              }}
-            />
-          </View>
-          <View class="w-[152px]">
-            <UnifiedPeriodPicker
-              mode="date"
-              name="search-date-to"
-              inputTestID="search-date-to"
-              value={searchDateTo}
-              placeholder="结束日期"
-              onChange={(v) => {
-                searchDateTo.set(v);
-                searchPage.set(1);
-                scheduleSearch(true);
-              }}
-            />
-          </View>
+              <View class="w-[152px]">
+                <UnifiedPeriodPicker
+                  mode="date"
+                  name="search-date-from"
+                  inputTestID="search-date-from"
+                  value={searchDateFrom}
+                  placeholder="开始日期"
+                  onChange={(v) => {
+                    searchDateFrom.set(v);
+                    searchPage.set(1);
+                    scheduleSearch(true);
+                  }}
+                />
+              </View>
+              <View class="w-[152px]">
+                <UnifiedPeriodPicker
+                  mode="date"
+                  name="search-date-to"
+                  inputTestID="search-date-to"
+                  value={searchDateTo}
+                  placeholder="结束日期"
+                  onChange={(v) => {
+                    searchDateTo.set(v);
+                    searchPage.set(1);
+                    scheduleSearch(true);
+                  }}
+                />
+              </View>
 
-          <If when={composing()}>
-            <Text testID="search-ime-badge" class="text-[11px] text-muted-foreground">
-              IME 组词中
-            </Text>
-          </If>
-        </View>
+              <If when={composing()}>
+                <Text testID="search-ime-badge" class="text-[11px] text-muted-foreground">
+                  IME 组词中
+                </Text>
+              </If>
+            </View>
+          }
+        >
+          <View class="gap-2">
+            <View class="w-full flex-row items-center gap-2">
+              <Text class="text-[12px] text-muted-foreground whitespace-nowrap shrink-0">金额</Text>
+              <Input
+                testID="search-amount-min"
+                value={searchAmountMinYuan()}
+                placeholder="最低元"
+                class={`flex-1 min-w-0 h-8 rounded-[6px] border px-2.5 text-[12px] tabular-nums bg-background text-foreground ${
+                  !minParsed().ok ? "border-destructive/80" : "border-border/80"
+                }`}
+                onChange={(e: { value?: string; text?: string }) => {
+                  searchAmountMinYuan.set(String(e.value ?? e.text ?? ""));
+                  searchPage.set(1);
+                  scheduleSearch(false);
+                }}
+              />
+              <Text class="text-[12px] text-muted-foreground shrink-0">–</Text>
+              <Input
+                testID="search-amount-max"
+                value={searchAmountMaxYuan()}
+                placeholder="最高元"
+                class={`flex-1 min-w-0 h-8 rounded-[6px] border px-2.5 text-[12px] tabular-nums bg-background text-foreground ${
+                  !maxParsed().ok || rangeInverted() ? "border-destructive/80" : "border-border/80"
+                }`}
+                onChange={(e: { value?: string; text?: string }) => {
+                  searchAmountMaxYuan.set(String(e.value ?? e.text ?? ""));
+                  searchPage.set(1);
+                  scheduleSearch(false);
+                }}
+              />
+            </View>
+
+            <View class="w-full flex-row items-center gap-2">
+              <View class="flex-1 min-w-0">
+                <UnifiedPeriodPicker
+                  mode="date"
+                  name="search-date-from"
+                  inputTestID="search-date-from"
+                  value={searchDateFrom}
+                  placeholder="开始日期"
+                  onChange={(v) => {
+                    searchDateFrom.set(v);
+                    searchPage.set(1);
+                    scheduleSearch(true);
+                  }}
+                />
+              </View>
+              <Text class="text-[12px] text-muted-foreground shrink-0">–</Text>
+              <View class="flex-1 min-w-0">
+                <UnifiedPeriodPicker
+                  mode="date"
+                  name="search-date-to"
+                  inputTestID="search-date-to"
+                  value={searchDateTo}
+                  placeholder="结束日期"
+                  onChange={(v) => {
+                    searchDateTo.set(v);
+                    searchPage.set(1);
+                    scheduleSearch(true);
+                  }}
+                />
+              </View>
+            </View>
+
+            <If when={composing()}>
+              <Text testID="search-ime-badge" class="text-[11px] text-muted-foreground">
+                IME 组词中
+              </Text>
+            </If>
+          </View>
+        </If>
 
         <If when={hasFilterError()}>
           <Text testID="search-filter-error" class="text-[12px] text-destructive">
@@ -447,41 +567,118 @@ export function SearchView(props: { debounceMs?: number }) {
         </View>
       </If>
 
-      <View class="flex-1 min-h-[260px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <ScrollableDataTable
-          testID="search-data-table"
-          columns={columns}
-          data={tableRows()}
-          rowHeight={34}
-          headerHeight={32}
-          stripe
-          loading={loading()}
-          class="flex-1 min-h-0 h-full w-full"
-          classes={{
-            header: "bg-muted/60 border-b border-border/80",
-            headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-            row: "border-b border-border/40",
-            rowOdd: "bg-muted/25",
-            rowHover: "bg-accent/50",
-            cell: "text-[12px] text-foreground px-2.5",
-          }}
-          onRowActivate={(e) => {
-            const tx = results()[e.row];
-            if (tx) detailTarget.set(tx);
-          }}
-          onDoublePress={(e) => {
-            if (e.target.row === null || e.target.row === undefined) return;
-            const tx = results()[e.target.row];
-            if (tx) detailTarget.set(tx);
-          }}
-          empty={
-            <View class="py-14 items-center justify-center gap-1">
-              <Text class="text-[13px] text-muted-foreground">
-                {searched() ? "未找到匹配的交易" : "输入关键词或筛选条件开始搜索"}
-              </Text>
-            </View>
+      <View class="flex-1 min-h-[220px] rounded-[12px] border border-border bg-card overflow-hidden">
+        <If
+          when={isMobileTier()}
+          else={
+            <ScrollableDataTable
+              testID="search-data-table"
+              columns={columns}
+              data={tableRows()}
+              rowHeight={34}
+              headerHeight={32}
+              stripe
+              loading={loading()}
+              class="flex-1 min-h-0 h-full w-full"
+              classes={{
+                header: "bg-muted/60 border-b border-border/80",
+                headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                row: "border-b border-border/40",
+                rowOdd: "bg-muted/25",
+                rowHover: "bg-accent/50",
+                cell: "text-[12px] text-foreground px-2.5",
+              }}
+              onRowActivate={(e) => {
+                const tx = results()[e.row];
+                if (tx) detailTarget.set(tx);
+              }}
+              onDoublePress={(e) => {
+                if (e.target.row === null || e.target.row === undefined) return;
+                const tx = results()[e.target.row];
+                if (tx) detailTarget.set(tx);
+              }}
+              empty={
+                <View class="py-14 items-center justify-center gap-1">
+                  <Text class="text-[13px] text-muted-foreground">
+                    {searched() ? "未找到匹配的交易" : "输入关键词或筛选条件开始搜索"}
+                  </Text>
+                </View>
+              }
+            />
           }
-        />
+        >
+          <If
+            when={results().length > 0}
+            else={
+              <View
+                testID="search-mobile-empty"
+                class="flex-1 min-h-[180px] px-6 py-12 items-center justify-center gap-1.5"
+              >
+                <Text class="text-[13px] text-muted-foreground text-center">
+                  {loading()
+                    ? t("common.loading")
+                    : searched()
+                      ? "未找到匹配的交易"
+                      : "输入关键词或筛选条件开始搜索"}
+                </Text>
+              </View>
+            }
+          >
+            <Scroll testID="search-mobile-list" class="flex-1 min-h-0 px-3.5 py-1">
+              <Each of={results()} key={(tx) => tx.id}>
+                {(tx) => {
+                  const row = tx();
+                  const meta = KIND_META[row.kind];
+                  const cur = currencyByCode(row.currency_code);
+                  const fromName = row.account_id
+                    ? (accountById(row.account_id)?.name ?? row.account_id)
+                    : "多账户拆账";
+                  const accountText =
+                    row.kind === "transfer" && row.to_account_id
+                      ? `${fromName} → ${accountById(row.to_account_id)?.name ?? row.to_account_id}`
+                      : fromName;
+                  const catText = row.category_id ? categoryPath(row.category_id) : "";
+                  const merchantText = row.merchant_id
+                    ? (merchantById(row.merchant_id)?.name ?? "")
+                    : "";
+                  const kindLabel = t(
+                    (meta?.labelKey ?? "transactions.kind.expense") as TranslationKey,
+                  );
+                  const titleText = row.note || catText || merchantText || kindLabel;
+                  const subParts = [row.date, accountText];
+                  if (row.note && catText) subParts.push(catText);
+                  if (merchantText && merchantText !== titleText) subParts.push(merchantText);
+                  return (
+                    <Button
+                      testID={`search-mobile-row-${row.id}`}
+                      class="w-full min-h-[56px] py-2.5 border-b border-border/50 flex-row items-center gap-3 active:bg-accent/50"
+                      onPress={() => detailTarget.set(row)}
+                    >
+                      <View class="flex-1 min-w-0 gap-0.5">
+                        <Text class="text-[13px] font-medium text-foreground text-left truncate">
+                          {titleText}
+                        </Text>
+                        <Text class="text-[11px] text-muted-foreground text-left truncate tabular-nums">
+                          {subParts.join(" · ")}
+                        </Text>
+                      </View>
+                      <View class="shrink-0 items-end gap-0.5">
+                        <Text
+                          class={`text-[14px] font-semibold tabular-nums ${
+                            meta?.textClass ?? "text-foreground"
+                          }`}
+                        >
+                          {`${meta?.sign ?? ""}${formatAmount(row.amount_cents, cur)}`}
+                        </Text>
+                        <Text class="text-[10px] text-muted-foreground">{kindLabel}</Text>
+                      </View>
+                    </Button>
+                  );
+                }}
+              </Each>
+            </Scroll>
+          </If>
+        </If>
 
         <View class="px-3.5 py-2 border-t border-border/70 bg-background/50 flex-row flex-wrap items-center justify-between gap-2">
           <View class="flex-row flex-wrap items-center gap-2">
@@ -532,6 +729,7 @@ export function SearchView(props: { debounceMs?: number }) {
         }}
         onLocate={(tx) => locateInTransactions(tx)}
       />
+      <SearchGuideModal open={guideOpen} onClose={() => guideOpen.set(false)} />
     </View>
   );
 }
