@@ -111,7 +111,7 @@ function MerchantEditDialog(props: {
             testID="merchant-edit-name"
             value={nameDraft()}
             placeholder={t("settings.merchants.form.namePlaceholder")}
-            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
             onChange={(e: { value?: string; text?: string }) => {
               nameDraft.set(String(e.value ?? e.text ?? ""));
             }}
@@ -364,7 +364,7 @@ export function MerchantManager() {
               placeholder={t("settings.merchants.searchPlaceholder")}
               class={`h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground ${
                 isMobileTier() ? "w-full min-w-0" : "w-[220px]"
-              }`}
+              } placeholder:text-muted-foreground`}
               onChange={(e: { value?: string; text?: string }) => {
                 searchTerm.set(String(e.value ?? e.text ?? ""));
                 page.set(1);
@@ -555,7 +555,7 @@ export function MerchantManager() {
               testID="merchant-add-name"
               value={newName()}
               placeholder={t("settings.merchants.form.namePlaceholder")}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 newName.set(String(e.value ?? e.text ?? ""));
               }}

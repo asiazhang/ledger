@@ -130,7 +130,7 @@ function CategoryEditDialog(props: {
             testID="category-edit-name"
             value={nameDraft()}
             placeholder={t("settings.categories.form.namePlaceholder")}
-            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+            class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
             onChange={(e: { value?: string; text?: string }) => {
               nameDraft.set(String(e.value ?? e.text ?? ""));
             }}
@@ -426,7 +426,7 @@ export function CategoryManagerPanel() {
               testID="category-add-name"
               value={newName()}
               placeholder={t("settings.categories.form.namePlaceholder")}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 newName.set(String(e.value ?? e.text ?? ""));
               }}
@@ -469,7 +469,7 @@ export function CategoryManagerPanel() {
           testID="category-search-input"
           value={searchTerm()}
           placeholder={t("settings.categories.tree.searchPlaceholder")}
-          class="h-8 flex-1 min-w-[160px] max-w-[240px] rounded-[6px] border border-border/80 bg-card px-2.5 text-[13px] text-foreground"
+          class="h-8 flex-1 min-w-[160px] max-w-[240px] rounded-[6px] border border-border/80 bg-card px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
           onChange={(e: { value?: string; text?: string }) => {
             searchTerm.set(String(e.value ?? e.text ?? ""));
           }}

@@ -354,7 +354,7 @@ export function SettingsBackupTab() {
               <Input
                 testID="settings-backup-dir-input"
                 value={backupDirDraft()}
-                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   backupDirDraft.set(String(e.value ?? e.text ?? ""));
                 }}
@@ -365,7 +365,7 @@ export function SettingsBackupTab() {
             <Field label={t("settings.data.backup.keepLimitLabel")}>
               <Input
                 value={backupKeepDraft()}
-                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   backupKeepDraft.set(String(e.value ?? e.text ?? ""));
                 }}
@@ -375,7 +375,7 @@ export function SettingsBackupTab() {
           <If when={isDesktopAvailable}>
             <Button
               testID="settings-backup-browse"
-              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
               onPress={() => {
                 if (!isDesktopAvailable) return;
                 void (async () => {
@@ -389,7 +389,7 @@ export function SettingsBackupTab() {
           </If>
           <Button
             testID="settings-backup-save-dir"
-            class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+            class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
             onPress={() => {
               void saveAutoBackupConfig();
             }}
@@ -402,7 +402,7 @@ export function SettingsBackupTab() {
           <If when={isDesktopAvailable}>
             <Button
               testID="settings-backup-create"
-              class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+              class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
               disabled={backupBusy()}
               onPress={() => {
                 void createManualBackup();
@@ -414,7 +414,7 @@ export function SettingsBackupTab() {
             </Button>
             <Button
               testID="settings-backup-restore"
-              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
               disabled={backupBusy() || restoring()}
               onPress={() => {
                 void openRestoreConfirm();
@@ -426,7 +426,7 @@ export function SettingsBackupTab() {
             </Button>
           </If>
           <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={() => {
               void pruneBackups();
             }}
@@ -435,7 +435,7 @@ export function SettingsBackupTab() {
           </Button>
           <Button
             testID="settings-pre-update-backup"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
             onPress={() => {
               void handlePreUpdateBackup();
             }}

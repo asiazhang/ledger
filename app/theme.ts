@@ -153,7 +153,7 @@ const AMBER_LIGHT_TOKENS: ThemePaletteTokens = {
   secondary: "#f3f3f5",
   "secondary-foreground": "#333639",
   muted: "#f3f3f5",
-  "muted-foreground": "#767c82",
+  "muted-foreground": "#656b72",
   accent: "#efefee",
   "accent-foreground": "#1f2225",
   destructive: "#d03050",
@@ -162,7 +162,7 @@ const AMBER_LIGHT_TOKENS: ThemePaletteTokens = {
   input: "#d4d4d8",
   ring: "#b45309",
   success: "#18a058",
-  warning: "#d48806",
+  warning: "#b86f00",
   info: "#2080f0",
   "chart-2": "#2080f0",
   "chart-3": "#722ed1",
@@ -205,6 +205,7 @@ interface PaseoThemeSeed {
   accent: string;
   accentForeground: string;
   destructive: string;
+  destructiveForeground?: string;
 }
 
 function buildPaseoLightTokens(seed: PaseoThemeSeed): ThemePaletteTokens {
@@ -229,7 +230,7 @@ function buildPaseoLightTokens(seed: PaseoThemeSeed): ThemePaletteTokens {
     input: stepContrastHex(seed.surface1, seed.foreground, 1.5),
     ring: seed.accent,
     success: "#18a058",
-    warning: "#d48806",
+    warning: "#b86f00",
     info: "#2080f0",
     "chart-2": "#2080f0",
     "chart-3": "#722ed1",
@@ -253,7 +254,7 @@ function buildPaseoDarkTokens(seed: PaseoThemeSeed): ThemePaletteTokens {
     accent: seed.surface3,
     "accent-foreground": seed.foreground,
     destructive: seed.destructive,
-    "destructive-foreground": "#ffffff",
+    "destructive-foreground": seed.destructiveForeground ?? "#ffffff",
     border: stepContrastHex(seed.surface1, seed.foreground, 1.3),
     input: stepContrastHex(seed.surface1, seed.foreground, 1.6),
     ring: seed.accent,
@@ -271,7 +272,7 @@ const PASEO_LIGHT_TOKENS = buildPaseoLightTokens({
   surface2: "#f4f4f5",
   surface3: "#e4e4e7",
   foreground: "#1a1a1e",
-  foregroundMuted: "#71717a",
+  foregroundMuted: "#63636c",
   accent: "#20744A",
   accentForeground: "#ffffff",
   destructive: "#b04138",
@@ -284,8 +285,8 @@ const PASEO_DARK_TOKENS = buildPaseoDarkTokens({
   surface3: "#434645",
   foreground: "#fafafa",
   foregroundMuted: "#A1A5A4",
-  accent: "#20744A",
-  accentForeground: "#ffffff",
+  accent: "#2d9a64",
+  accentForeground: "#0a1a12",
   destructive: "#c64f43",
 });
 
@@ -321,7 +322,7 @@ const CLAUDE_DARK_TOKENS = buildPaseoDarkTokens({
   foreground: "#fafafa",
   foregroundMuted: "#ada9a5",
   accent: "#d97757",
-  accentForeground: "#ffffff",
+  accentForeground: "#1f1714",
   destructive: "#cf513e",
 });
 
@@ -332,9 +333,10 @@ const GHOSTTY_DARK_TOKENS = buildPaseoDarkTokens({
   surface3: "#4a4f5e",
   foreground: "#fafafa",
   foregroundMuted: "#c8ccd8",
-  accent: "#3570e0",
-  accentForeground: "#ffffff",
-  destructive: "#c44a55",
+  accent: "#5388ec",
+  accentForeground: "#0f172a",
+  destructive: "#e06c75",
+  destructiveForeground: "#1e1214",
 });
 
 const NIKUS_DARK_TOKENS = buildPaseoDarkTokens({

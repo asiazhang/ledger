@@ -81,7 +81,7 @@ export function LoansView() {
         class="rounded-[12px] border border-border bg-card p-4 gap-3"
       >
         <View class="flex-row flex-wrap items-center justify-between gap-2 min-w-0">
-          <View class="flex-row flex-wrap items-center gap-2 flex-1 min-w-0">
+          <View class="flex-row flex-wrap items-center content-center gap-2 flex-1 min-w-0">
             <Text class="text-[15px] font-semibold text-foreground min-w-0 truncate">
               {row.loan.name}
             </Text>
@@ -177,14 +177,14 @@ export function LoansView() {
   };
 
   return (
-    <View testID="loans-view" class="flex-1 min-h-0 gap-3">
+    <View testID="loans-view" class="flex-1 min-h-0 gap-3 pb-4">
       <View class="flex-row flex-wrap items-center justify-between gap-2">
         <Text class="text-[16px] font-semibold text-foreground">{t("loans.listTitle")}</Text>
         <View class="flex-row flex-wrap items-center gap-2">
           <AutoExecStatusIcon />
           <Button
             testID="loan-methodology-btn"
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
             onPress={() => showMethodology.set(true)}
           >
             <ActionIcon name="help" tone="muted" size={13} />
@@ -192,7 +192,7 @@ export function LoansView() {
           </Button>
           <Button
             testID="loan-create-open"
-            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
+            class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
             onPress={() => showCreate.set(true)}
           >
             <ActionIcon name="plus" tone="onPrimary" size={13} />
@@ -256,13 +256,13 @@ export function LoansView() {
 
       <If when={activeLoans().length > 0}>
         <View testID="loan-summary-bar" class="flex-row flex-wrap gap-3">
-          <View class="flex-1 min-w-[160px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+          <View class="flex-1 min-w-[160px] rounded-[12px] border border-border bg-card p-4 gap-1">
             <Text class="text-[12px] text-muted-foreground">{t("loans.summary.activeCount")}</Text>
             <Text class="text-[20px] font-semibold text-foreground tabular-nums">
               {activeLoans().length}
             </Text>
           </View>
-          <View class="flex-1 min-w-[180px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+          <View class="flex-1 min-w-[180px] rounded-[12px] border border-border bg-card p-4 gap-1">
             <Text class="text-[12px] text-muted-foreground">
               {t("loans.summary.totalRemaining")}
             </Text>
@@ -272,7 +272,7 @@ export function LoansView() {
                 : t("loans.summary.multiCurrencyHint")}
             </Text>
           </View>
-          <View class="flex-1 min-w-[180px] rounded-[12px] border border-border bg-card p-3.5 gap-1">
+          <View class="flex-1 min-w-[180px] rounded-[12px] border border-border bg-card p-4 gap-1">
             <Text class="text-[12px] text-muted-foreground">
               {t("loans.summary.nextPaymentTotal")}
             </Text>

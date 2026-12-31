@@ -19,7 +19,7 @@
       "secondary": "#f3f3f5",
       "secondary-foreground": "#333639",
       "muted": "#f3f3f5",
-      "muted-foreground": "#767c82",
+      "muted-foreground": "#656b72",
       "accent": "#efefee",
       "accent-foreground": "#1f2225",
       "destructive": "#d03050",
@@ -28,7 +28,7 @@
       "input": "#d4d4d8",
       "ring": "#b45309",
       "success": "#18a058",
-      "warning": "#d48806",
+      "warning": "#b86f00",
       "info": "#2080f0",
       "chart-2": "#2080f0",
       "chart-3": "#722ed1"

@@ -300,8 +300,8 @@ export function PlanDetailModal(props: {
                 <ScrollableDataTable
                   columns={columns()}
                   data={rows()}
-                  rowHeight={34}
-                  headerHeight={30}
+                  rowHeight={36}
+                  headerHeight={32}
                   stripe
                   class="flex-1 min-h-0 h-full w-full"
                   classes={{
@@ -322,7 +322,7 @@ export function PlanDetailModal(props: {
           <View class="flex-row flex-wrap items-center gap-2">
             <If when={detail() !== null && canTogglePauseResume(detail()!.core.status)}>
               <Button
-                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
                 disabled={acting()}
                 onPress={() => {
                   const next = detail()!.core.status === "active" ? "paused" : "active";
@@ -338,7 +338,7 @@ export function PlanDetailModal(props: {
             </If>
             <If when={detail()?.core.status === "active"}>
               <Button
-                class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
                 disabled={acting()}
                 onPress={() => {
                   void expandOccurrences();
@@ -349,7 +349,7 @@ export function PlanDetailModal(props: {
             </If>
           </View>
           <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={props.onClose}
           >
             <Text class="text-[12px] text-foreground">{t("common.close")}</Text>

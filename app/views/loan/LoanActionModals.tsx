@@ -13,7 +13,7 @@ import type { Currency, LoanOccurrence, PrepaymentPreview, PrepaymentStrategy } 
 import { percentTextToBps } from "./loanHelpers";
 
 const inputCls =
-  "h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground";
+  "h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground";
 
 export function LoanMethodologyModal(props: { open: () => boolean; onClose: () => void }) {
   const unsupportedKeys: TranslationKey[] = [
@@ -377,14 +377,14 @@ export function LoanPayModal(props: {
         </Field>
         <View class="flex-row justify-end gap-2 pt-1">
           <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={props.onClose}
           >
             <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
           </Button>
           <Button
             testID="loan-pay-submit-btn"
-            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+            class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
             disabled={saving()}
             onPress={() => {
               void submit();
@@ -485,14 +485,14 @@ export function LoanRateModal(props: {
         </Field>
         <View class="flex-row justify-end gap-2 pt-1">
           <Button
-            class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
             onPress={props.onClose}
           >
             <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
           </Button>
           <Button
             testID="loan-rate-submit-btn"
-            class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+            class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
             disabled={saving()}
             onPress={() => {
               void submit();
@@ -715,7 +715,7 @@ export function LoanPrepayModal(props: {
         <View class="flex-row items-center justify-between gap-2 pt-1">
           <If when={!props.settleMode()}>
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
               onPress={() => {
                 void runPreview();
               }}
@@ -725,14 +725,14 @@ export function LoanPrepayModal(props: {
           </If>
           <View class="flex-row items-center gap-2">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
               onPress={props.onClose}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="loan-prepay-submit-btn"
-              class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+              class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void submit();

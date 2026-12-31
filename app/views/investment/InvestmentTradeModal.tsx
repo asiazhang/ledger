@@ -381,7 +381,7 @@ export function InvestmentTradeModal(props: {
                   ? t("investments.form.sharesPlaceholder")
                   : t("investments.form.quantityPlaceholder")
               }
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] tabular-nums text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] tabular-nums text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 quantityText.set(String(e.value ?? e.text ?? ""));
               }}
@@ -398,7 +398,7 @@ export function InvestmentTradeModal(props: {
                       testID="trade-price"
                       value={priceText()}
                       placeholder={t("investments.form.unitPricePlaceholder")}
-                      class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] tabular-nums text-foreground"
+                      class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] tabular-nums text-foreground placeholder:text-muted-foreground"
                       onChange={(e: { value?: string; text?: string }) => {
                         priceText.set(String(e.value ?? e.text ?? ""));
                       }}
@@ -478,7 +478,7 @@ export function InvestmentTradeModal(props: {
               testID="trade-note"
               value={note()}
               placeholder={t("investments.form.notePlaceholder")}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 note.set(String(e.value ?? e.text ?? ""));
               }}

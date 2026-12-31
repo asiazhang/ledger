@@ -635,7 +635,7 @@ export function HoldingsOverview() {
                     testID="holdings-search"
                     value={holdingsSearch()}
                     placeholder={t("investments.holdings.searchPlaceholder")}
-                    class="h-8 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground"
+                    class="h-8 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
                     onChange={(e: { value?: string; text?: string }) => {
                       holdingsSearch.set(String(e.value ?? e.text ?? ""));
                       holdingsPage.set(1);
@@ -676,7 +676,7 @@ export function HoldingsOverview() {
                 testID="holdings-search"
                 value={holdingsSearch()}
                 placeholder={t("investments.holdings.searchPlaceholder")}
-                class="h-9 w-full rounded-[8px] border border-border/80 bg-background px-3 text-[13px] text-foreground"
+                class="h-9 w-full rounded-[8px] border border-border/80 bg-background px-3 text-[13px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   holdingsSearch.set(String(e.value ?? e.text ?? ""));
                   holdingsPage.set(1);
@@ -743,7 +743,7 @@ export function HoldingsOverview() {
                       testID="holdings-data-table"
                       columns={columns()}
                       data={tableData()}
-                      rowHeight={38}
+                      rowHeight={36}
                       headerHeight={32}
                       stripe
                       class="w-full"

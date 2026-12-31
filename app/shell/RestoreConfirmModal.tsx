@@ -185,7 +185,7 @@ export function RestoreConfirmModal(props: RestoreConfirmModalProps) {
                   ? t("settings.data.msg.restorePassphraseHint")
                   : t("unlock.placeholder")
               }
-              class="h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
             />
           </View>
         </If>

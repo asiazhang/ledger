@@ -434,7 +434,7 @@ export function InstrumentBrowser() {
                 testID="instruments-search"
                 value={search()}
                 placeholder={t("investments.browser.searchPlaceholder")}
-                class="h-8 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground"
+                class="h-8 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   search.set(String(e.value ?? e.text ?? ""));
                   page.set(1);
@@ -511,7 +511,7 @@ export function InstrumentBrowser() {
             testID="instruments-search"
             value={search()}
             placeholder={t("investments.browser.searchPlaceholder")}
-            class="h-9 w-full rounded-[8px] border border-border/80 bg-background px-3 text-[13px] text-foreground"
+            class="h-9 w-full rounded-[8px] border border-border/80 bg-background px-3 text-[13px] text-foreground placeholder:text-muted-foreground"
             onChange={(e: { value?: string; text?: string }) => {
               search.set(String(e.value ?? e.text ?? ""));
               page.set(1);

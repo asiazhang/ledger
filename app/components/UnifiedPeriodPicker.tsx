@@ -450,7 +450,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
         value={draft()}
         focusable={props.focusable}
         placeholder={props.placeholder ?? periodPlaceholder(props.mode)}
-        class="flex-1 min-w-0 h-6 text-[13px] text-foreground bg-transparent"
+        class="flex-1 min-w-0 h-6 text-[13px] text-foreground placeholder:text-muted-foreground bg-transparent"
         onFocus={() => {
           focused.set(true);
           editing.set(true);

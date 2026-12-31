@@ -815,7 +815,7 @@ export function TransactionsView() {
   };
 
   return (
-    <View testID="view-transactions" class="flex-1 min-h-0 gap-2.5 pb-3">
+    <View testID="view-transactions" class="flex-1 min-h-0 gap-3 pb-4">
       <View class="rounded-[12px] border border-border bg-card p-3 gap-2.5">
         <View class="flex-row flex-wrap items-center justify-between gap-2 min-w-0">
           <View
@@ -1314,7 +1314,7 @@ export function TransactionsView() {
                   testID="tx-data-table"
                   columns={columns()}
                   data={tableRows()}
-                  rowHeight={34}
+                  rowHeight={36}
                   headerHeight={32}
                   stripe
                   loading={loading()}

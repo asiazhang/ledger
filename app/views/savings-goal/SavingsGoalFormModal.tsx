@@ -188,7 +188,7 @@ export function SavingsGoalFormModal(props: {
                 testID="savings-goal-name"
                 value={name()}
                 placeholder={t("savingsGoals.form.placeholder.name")}
-                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   name.set(String(e.value ?? e.text ?? ""));
                 }}

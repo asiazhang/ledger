@@ -27,7 +27,7 @@ import { dayDiffIso } from "../policy/policyHelpers";
 const STALE_VALUATION_DAYS = 90;
 
 const inputCls =
-  "h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground";
+  "h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground";
 
 interface AssetRow {
   id: string;
@@ -342,7 +342,7 @@ export function PhysicalAssetsView() {
   ];
 
   return (
-    <View testID="physical-assets-view" class="flex-1 min-h-0 gap-3">
+    <View testID="physical-assets-view" class="flex-1 min-h-0 gap-3 pb-4">
       <View class="rounded-[12px] border border-border bg-card p-3 flex-row flex-wrap items-center justify-between gap-2">
         <View class="flex-row items-center gap-2">
           <Text class="text-[13px] text-muted-foreground">{t("physicalAssets.holdingTotal")}:</Text>
@@ -360,7 +360,7 @@ export function PhysicalAssetsView() {
         </View>
         <Button
           testID="physical-asset-new"
-          class="h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 items-center justify-center"
+          class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
           onPress={() => {
             editing.set(null);
             formOpen.set(true);
@@ -518,14 +518,14 @@ export function PhysicalAssetsView() {
           </If>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
               onPress={() => formOpen.set(false)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="physical-asset-save-btn"
-              class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+              class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void saveForm();
@@ -574,13 +574,13 @@ export function PhysicalAssetsView() {
           </Field>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
               onPress={() => valTarget.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+              class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void saveValuation();
@@ -625,13 +625,13 @@ export function PhysicalAssetsView() {
           </Field>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
               onPress={() => disposeTarget.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+              class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void saveDispose();
@@ -655,13 +655,13 @@ export function PhysicalAssetsView() {
           <Text class="text-[13px] text-foreground">{t("physicalAssets.deleteConfirm")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center"
+              class="h-8 px-3 rounded-[6px] bg-destructive items-center justify-center"
               disabled={saving()}
               onPress={() => {
                 void confirmDelete();

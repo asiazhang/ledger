@@ -169,7 +169,7 @@ export function PensionView() {
                 class={
                   isPhoneTier()
                     ? "flex-1 h-9 px-3 rounded-[8px] border border-border bg-card active:bg-accent flex-row items-center justify-center gap-1.5"
-                    : "h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+                    : "h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
                 }
                 onPress={() => methodologyOpen.set(true)}
               >
@@ -183,7 +183,7 @@ export function PensionView() {
                 class={
                   isPhoneTier()
                     ? "flex-1 h-9 px-3.5 rounded-[8px] bg-primary active:bg-primary/90 flex-row items-center justify-center gap-1.5"
-                    : "h-8 px-3.5 rounded-[8px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
+                    : "h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1.5"
                 }
                 onPress={() => goToSetup()}
               >

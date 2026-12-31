@@ -270,4 +270,62 @@ describe("check-nsh-ui-guards", () => {
       "bare-boolean-shortcut-hints",
     ]);
   });
+
+  it("flags Input and inputClass missing placeholder:text-* or placeholderColor", () => {
+    const src = [
+      'import { Input } from "nsh";',
+      'const okCls = "h-8 text-foreground placeholder:text-muted-foreground";',
+      'const badCls = "h-8 text-foreground";',
+      "export function Demo() {",
+      "  return (",
+      "    <>",
+      '      <Input class="h-8 text-foreground placeholder:text-muted-foreground" />',
+      '      <Input class="h-8 text-foreground" style={{ placeholderColor: "#888888" }} />',
+      "      <Input class={okCls} />",
+      '      <Input class="h-8 text-foreground" />',
+      "      <Input class={badCls} />",
+      '      <Combobox inputClass="flex-1 text-foreground" />',
+      '      <Combobox inputClass="flex-1 text-foreground placeholder:text-muted-foreground" />',
+      "    </>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/Demo.tsx", src);
+    expect(violations.map((v) => [v.rule, v.line])).toEqual([
+      ["input-placeholder-color", 10],
+      ["input-placeholder-color", 11],
+      ["input-placeholder-color", 12],
+    ]);
+  });
+
+  it("flags h-8 rounded-[8px] controls in app/views, flex-wrap missing content-center, and non-standard DataTable heights", () => {
+    const src = [
+      'import { Input, View } from "nsh";',
+      'import { Button, DataTable } from "nsh/base";',
+      'import { ScrollableDataTable } from "../components";',
+      "export function Demo() {",
+      "  return (",
+      "    <>",
+      '      <Button class="h-8 px-3 rounded-[6px] items-center justify-center" />',
+      '      <Button class="h-8 px-3 rounded-[8px] items-center justify-center" />',
+      '      <Input class="h-8 rounded-[8px] placeholder:text-muted-foreground" />',
+      '      <View class="flex-1 flex-row flex-wrap items-center gap-1" />',
+      '      <View class="flex-1 flex-row flex-wrap items-center content-center gap-1" />',
+      "      <DataTable headerHeight={32} rowHeight={36} columns={[]} data={[]} />",
+      "      <ScrollableDataTable headerHeight={30} rowHeight={34} columns={[]} data={[]} />",
+      "      <ScrollableDataTable headerHeight={32} rowHeight={38} columns={[]} data={[]} />",
+      "    </>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/Demo.tsx", src);
+    expect(violations.map((v) => [v.rule, v.line])).toEqual([
+      ["h8-control-radius", 8],
+      ["h8-control-radius", 9],
+      ["flex-wrap-content-center", 10],
+      ["datatable-height-scale", 13],
+      ["datatable-height-scale", 13],
+      ["datatable-height-scale", 14],
+    ]);
+  });
 });

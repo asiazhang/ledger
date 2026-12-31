@@ -36,7 +36,7 @@ export function ReportSlotFrame(props: {
           <Text class="text-[13px] text-destructive flex-1">{props.error() ?? ""}</Text>
           <Button
             testID={`report-slot-retry-${props.testID}`}
-            class="h-8 px-3 rounded-[8px] border border-border bg-card items-center justify-center hover:bg-accent"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent"
             onPress={() => {
               props.onRetry();
             }}

@@ -179,7 +179,7 @@ function EncryptionConfirmDialog(props: {
           <Button
             testID={`${props.testID}-cancel`}
             disabled={props.submitting()}
-            class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
             onPress={props.onCancel}
           >
             <Text class="text-[13px] text-secondary-foreground">{props.cancelLabel}</Text>
@@ -187,7 +187,7 @@ function EncryptionConfirmDialog(props: {
           <Button
             testID={`${props.testID}-confirm`}
             disabled={props.submitting()}
-            class={`h-8 px-3 rounded-[8px] items-center justify-center disabled:opacity-45 ${
+            class={`h-8 px-3 rounded-[6px] items-center justify-center disabled:opacity-45 ${
               props.dangerLevel === "error" ? "bg-destructive" : "bg-warning"
             }`}
             onPress={props.onConfirm}
@@ -483,7 +483,7 @@ export function SettingsEncryptionTab() {
                   masked
                   disabled={encBusy()}
                   placeholder={t("settings.data.encryption.passphrasePlaceholder")}
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                   onChange={(e: { value?: string; text?: string }) => {
                     encPassphrase.set(String(e.value ?? e.text ?? ""));
                   }}
@@ -508,7 +508,7 @@ export function SettingsEncryptionTab() {
                   masked
                   disabled={encBusy()}
                   placeholder={t("settings.data.encryption.confirmPlaceholder")}
-                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                  class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                   onChange={(e: { value?: string; text?: string }) => {
                     encConfirmPassphrase.set(String(e.value ?? e.text ?? ""));
                   }}
@@ -537,7 +537,7 @@ export function SettingsEncryptionTab() {
             <View class="flex-row flex-wrap gap-2">
               <Button
                 testID="settings-encryption-enable-btn"
-                class="h-8 px-3 rounded-[8px] bg-primary disabled:opacity-45 items-center justify-center"
+                class="h-8 px-3 rounded-[6px] bg-primary disabled:opacity-45 items-center justify-center"
                 disabled={!enableReady()}
                 onPress={requestEnable}
               >
@@ -716,7 +716,7 @@ export function SettingsEncryptionTab() {
               masked
               disabled={encBusy()}
               placeholder={t("settings.data.encryption.oldPassphrasePlaceholder")}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 encPassphrase.set(String(e.value ?? e.text ?? ""));
               }}
@@ -731,7 +731,7 @@ export function SettingsEncryptionTab() {
                 masked
                 disabled={encBusy()}
                 placeholder={t("settings.data.encryption.newPassphrasePlaceholder")}
-                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   encNewPassphrase.set(String(e.value ?? e.text ?? ""));
                 }}
@@ -756,7 +756,7 @@ export function SettingsEncryptionTab() {
                 masked
                 disabled={encBusy()}
                 placeholder={t("settings.data.encryption.confirmNewPlaceholder")}
-                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   encChangeConfirm.set(String(e.value ?? e.text ?? ""));
                 }}
@@ -797,7 +797,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-change-cancel"
               disabled={encBusy()}
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={closeChangeModal}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -807,7 +807,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-change-btn"
               disabled={!changeReady()}
-              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center disabled:opacity-45"
+              class="h-8 px-3 rounded-[6px] bg-destructive items-center justify-center disabled:opacity-45"
               onPress={() => {
                 void confirmChange();
               }}
@@ -859,7 +859,7 @@ export function SettingsEncryptionTab() {
               masked
               disabled={encBusy()}
               placeholder={t("settings.data.encryption.disablePassphrasePlaceholder")}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 encDisablePassphrase.set(String(e.value ?? e.text ?? ""));
               }}
@@ -879,7 +879,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-disable-cancel"
               disabled={encBusy()}
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={closeDisableModal}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -889,7 +889,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-disable-btn"
               disabled={!disableReady()}
-              class="h-8 px-3 rounded-[8px] bg-warning items-center justify-center disabled:opacity-45"
+              class="h-8 px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45"
               onPress={() => {
                 void confirmDisable();
               }}
@@ -928,7 +928,7 @@ export function SettingsEncryptionTab() {
             masked
             disabled={autoUnlockBusy()}
             placeholder={t("settings.data.encryption.rememberEnableModalPlaceholder")}
-            class="h-8 rounded-[8px] border border-input bg-background px-2.5 text-[13px] text-foreground"
+            class="h-8 rounded-[6px] border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
             onChange={(e: { value?: string; text?: string }) => {
               autoUnlockPass.set(String(e.value ?? e.text ?? ""));
             }}
@@ -948,7 +948,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-auto-unlock-cancel"
               disabled={autoUnlockBusy()}
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
               onPress={() => autoUnlockModalOpen.set(false)}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -958,7 +958,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-auto-unlock-confirm"
               disabled={autoUnlockBusy() || !autoUnlockPass()}
-              class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center disabled:opacity-45"
+              class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center disabled:opacity-45"
               onPress={() => {
                 void confirmAutoUnlock();
               }}

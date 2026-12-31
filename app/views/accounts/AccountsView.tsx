@@ -510,7 +510,7 @@ export function AccountsView() {
     }));
 
   return (
-    <View testID="view-accounts" class="flex-1 min-h-0 gap-3 pb-3">
+    <View testID="view-accounts" class="flex-1 min-h-0 gap-3 pb-4">
       <View class="flex-1 min-h-[220px] rounded-[12px] border border-border bg-card overflow-hidden">
         <View class="px-3.5 py-2.5 border-b border-border/70 flex-row flex-wrap items-center justify-between gap-2 min-w-0">
           <View
@@ -526,7 +526,7 @@ export function AccountsView() {
               placeholder={t("accounts.list.searchPlaceholder")}
               class={`h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground ${
                 isMobileTier() ? "w-full min-w-0" : "w-[180px]"
-              }`}
+              } placeholder:text-muted-foreground`}
               onChange={(e: { value?: string; text?: string }) => {
                 searchQuery.set(String(e.value ?? e.text ?? ""));
               }}
@@ -653,8 +653,8 @@ export function AccountsView() {
                 testID="accounts-archived-table"
                 columns={buildColumns(archivedRows, true)}
                 data={toTableData(archivedRows())}
-                rowHeight={34}
-                headerHeight={30}
+                rowHeight={36}
+                headerHeight={32}
                 class="h-full w-full"
                 classes={{
                   header: "bg-muted/60 border-b border-border/80",
@@ -685,7 +685,7 @@ export function AccountsView() {
               testID="account-create-name"
               value={newName()}
               placeholder={t("accounts.create.namePlaceholder")}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) => {
                 newName.set(String(e.value ?? e.text ?? ""));
               }}
@@ -741,7 +741,7 @@ export function AccountsView() {
                     testID="account-create-statement-day"
                     value={newStatementDay()}
                     placeholder="1-31"
-                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                     onChange={(e: { value?: string; text?: string }) =>
                       newStatementDay.set(String(e.value ?? e.text ?? ""))
                     }
@@ -754,7 +754,7 @@ export function AccountsView() {
                     testID="account-create-due-day"
                     value={newDueDay()}
                     placeholder="1-31"
-                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                     onChange={(e: { value?: string; text?: string }) =>
                       newDueDay.set(String(e.value ?? e.text ?? ""))
                     }
@@ -804,7 +804,7 @@ export function AccountsView() {
             <Input
               testID="account-edit-name"
               value={editName()}
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) =>
                 editName.set(String(e.value ?? e.text ?? ""))
               }
@@ -835,7 +835,7 @@ export function AccountsView() {
                   <Input
                     value={editStatementDay()}
                     placeholder="1-31"
-                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                     onChange={(e: { value?: string; text?: string }) =>
                       editStatementDay.set(String(e.value ?? e.text ?? ""))
                     }
@@ -847,7 +847,7 @@ export function AccountsView() {
                   <Input
                     value={editDueDay()}
                     placeholder="1-31"
-                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+                    class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                     onChange={(e: { value?: string; text?: string }) =>
                       editDueDay.set(String(e.value ?? e.text ?? ""))
                     }
@@ -938,7 +938,7 @@ export function AccountsView() {
               testID="account-adjust-note"
               value={adjustNote()}
               placeholder="余额核对说明（可选）"
-              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground"
+              class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) =>
                 adjustNote.set(String(e.value ?? e.text ?? ""))
               }
