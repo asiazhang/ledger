@@ -1,4 +1,5 @@
 import { signal } from "nsh";
+import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { pad2, type PeriodMode } from "../dateUtils";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../money";
@@ -16,7 +17,12 @@ import {
 import { loadLocal, saveLocal } from "./storage";
 
 export const DEFAULT_TX_PAGE_SIZE = 100;
+export const DEFAULT_MOBILE_TX_PAGE_SIZE = 20;
 export const TX_PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
+
+export function defaultTxPageSize(): number {
+  return isDesktopAvailable ? DEFAULT_TX_PAGE_SIZE : DEFAULT_MOBILE_TX_PAGE_SIZE;
+}
 export const UNCATEGORIZED_ONLY = "none";
 export const MAIN_LIST_KINDS: readonly TransactionKind[] = [
   "income",
@@ -208,11 +214,22 @@ export const txHideInvestmentRelated = signal(false);
 export const txPageSize = signal(DEFAULT_TX_PAGE_SIZE);
 
 export function hydrateTransactionPrefs(): void {
+  const fallbackSize = defaultTxPageSize();
   const saved = loadLocal<Partial<TransactionViewPreferences> | null>(TX_PREFS_KEY, null);
-  if (!saved || typeof saved !== "object") return;
+  if (!saved || typeof saved !== "object") {
+    txPageSize.set(fallbackSize);
+    return;
+  }
   txHideInvestmentRelated.set(Boolean(saved.hideInvestmentRelated));
-  if (typeof saved.pageSize === "number" && saved.pageSize > 0 && saved.pageSize <= 100) {
+  if (
+    isDesktopAvailable &&
+    typeof saved.pageSize === "number" &&
+    saved.pageSize > 0 &&
+    saved.pageSize <= 100
+  ) {
     txPageSize.set(saved.pageSize);
+  } else {
+    txPageSize.set(fallbackSize);
   }
 }
 
@@ -279,7 +296,7 @@ export const categoryManagerOpen = signal(false);
 
 export function resetCoreDomainState(): void {
   txHideInvestmentRelated.set(DEFAULT_TX_PREFS.hideInvestmentRelated);
-  txPageSize.set(DEFAULT_TX_PAGE_SIZE);
+  txPageSize.set(defaultTxPageSize());
   txFilterUnit.set("month");
   txFilterPeriod.set(currentPeriodValue("month"));
   txFilterAccountId.set(null);

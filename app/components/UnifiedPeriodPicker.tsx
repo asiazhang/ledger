@@ -440,7 +440,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
   ) : (
     <View
       focusable={props.focusable}
-      class={`flex-row items-center rounded-[6px] border h-8 px-2.5 gap-1.5 ${shellClass()}`}
+      class={`min-w-0 flex-row items-center rounded-[6px] border h-8 px-2.5 gap-1.5 ${shellClass()}`}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
       onPress={() => openPicker()}
@@ -450,7 +450,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
         value={draft()}
         focusable={props.focusable}
         placeholder={props.placeholder ?? periodPlaceholder(props.mode)}
-        class="flex-1 h-6 text-[13px] text-foreground bg-transparent"
+        class="flex-1 min-w-0 h-6 text-[13px] text-foreground bg-transparent"
         onFocus={() => {
           focused.set(true);
           editing.set(true);
@@ -874,15 +874,14 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
   if (props.showStepper) {
     const prevHint = props.stepShortcutHints?.[0];
     const nextHint = props.stepShortcutHints?.[1];
+    const stepWidthClass = (hint?: string) => (hint ? "px-2" : "w-8");
     return (
-      <View class="gap-1">
-        <View class="flex-row items-center gap-1">
+      <View class="gap-1 min-w-0">
+        <View class="flex-row items-center gap-1 min-w-0">
           <View
             role="button"
             accessibilityLabel="上一个"
-            class={`${
-              prevHint ? "px-2" : "w-8"
-            } h-8 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
+            class={`${stepWidthClass(prevHint)} h-8 shrink-0 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
               canStep(-1) ? "hover:bg-accent" : "opacity-35"
             }`}
             onPress={() => handleStep(-1)}
@@ -892,13 +891,11 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
               prevHint ? <Text class="text-[11px] text-muted-foreground">{prevHint}</Text> : null
             }
           </View>
-          <View class={props.compact ? "" : "flex-1"}>{pickerWithPopover}</View>
+          <View class={props.compact ? "shrink-0" : "flex-1 min-w-0"}>{pickerWithPopover}</View>
           <View
             role="button"
             accessibilityLabel="下一个"
-            class={`${
-              nextHint ? "px-2" : "w-8"
-            } h-8 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
+            class={`${stepWidthClass(nextHint)} h-8 shrink-0 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
               canStep(1) ? "hover:bg-accent" : "opacity-35"
             }`}
             onPress={() => handleStep(1)}
@@ -915,7 +912,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
   }
 
   return (
-    <View class="gap-1">
+    <View class="gap-1 min-w-0">
       {pickerWithPopover}
       {() => (error() ? <Text class="text-[11px] text-destructive">{error()}</Text> : null)}
     </View>

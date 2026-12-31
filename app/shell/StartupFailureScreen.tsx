@@ -1,5 +1,6 @@
 import { openUrl, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
+import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { AppDialog } from "../components/AppDialog";
 import { RestoreConfirmModal } from "./RestoreConfirmModal";
 import { errorMessage } from "../errors";
@@ -27,8 +28,14 @@ export function StartupFailureScreen() {
   const isSchemaDrift = () => bootErrorCode() === "boot.schema-drift";
   const isSchemaAhead = () => bootErrorCode() === "boot.schema-ahead";
 
-  const channels = (): readonly ("upgrade" | "restore" | "reset")[] =>
-    isSchemaAhead() ? ["upgrade"] : isSchemaDrift() ? ["restore", "reset"] : ["reset", "restore"];
+  const channels = (): readonly ("upgrade" | "restore" | "reset")[] => {
+    const base: readonly ("upgrade" | "restore" | "reset")[] = isSchemaAhead()
+      ? ["upgrade"]
+      : isSchemaDrift()
+        ? ["restore", "reset"]
+        : ["reset", "restore"];
+    return isDesktopAvailable ? base : base.filter((ch) => ch !== "restore");
+  };
 
   const confirmReset = async () => {
     if (submitting()) return;
@@ -50,6 +57,7 @@ export function StartupFailureScreen() {
   };
 
   const pickRestore = async () => {
+    if (!isDesktopAvailable) return;
     errorText.set("");
     try {
       const selected = await pickBackupFile(t("startupFailure.restorePickTitle"));

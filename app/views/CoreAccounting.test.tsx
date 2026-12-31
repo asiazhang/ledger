@@ -725,10 +725,13 @@ test("accounts and merchants views support create, adjust, archive, credit profi
   await app.waitFor("id:view-accounts");
   await app.waitUntil(() => app.shows("id:accounts-main-summary"));
 
+  await app.press("id:account-create-open");
+  await app.waitFor("id:account-create-dialog");
   await app.type("id:account-create-name", "零钱包");
   await app.clear("id:account-create-initial");
   await app.type("id:account-create-initial", "250.00");
   await app.press("id:account-create-submit");
+  await app.waitUntil(() => !app.shows("id:account-create-dialog"));
   await app.waitUntil(() => mock.accounts.some((r) => r.account.name === "零钱包"));
 
   await app.press("id:account-profile-a3");
@@ -752,8 +755,11 @@ test("accounts and merchants views support create, adjust, archive, credit profi
   await app.waitFor("id:group-more-view-bookkeeping");
   await app.press("id:more-tab-merchants");
   await app.waitFor("id:view-merchants");
+  await app.press("id:merchant-add-open");
+  await app.waitFor("id:merchant-add-dialog");
   await app.type("id:merchant-add-name", "肯德基");
   await app.press("id:merchant-add-submit");
+  await app.waitUntil(() => !app.shows("id:merchant-add-dialog"));
   await app.waitUntil(() => mock.merchants.some((m) => m.name === "肯德基"));
 
   await app.press("id:merchant-show-deleted");
