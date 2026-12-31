@@ -31,7 +31,7 @@
       "back": "返回设置"
     },
     "descriptions": {
-      "appearance": "界面主题、语言与金额隐私模式。",
+      "appearance": "界面主题、文字大小、语言与金额隐私模式。",
       "currency": "区分账本级本位币基准与本机展示币种偏好，并手动同步当期汇率。",
       "features": "管理可选功能模块入口与定时计划自动执行开关。",
       "categories": "维护支出与收入二级分类及排序。",
@@ -498,6 +498,17 @@
     "appearance": {
       "card": "界面主题",
       "darkMode": "深色模式",
+      "textScale": {
+        "label": "文字大小",
+        "system": "跟随系统",
+        "100": "标准（100%）",
+        "115": "较大（115%）",
+        "130": "大（130%）",
+        "150": "特大（150%）",
+        "previewBody": "正文示例",
+        "previewAmount": "¥1,234.56",
+        "previewMuted": "次要说明文字"
+      },
       "themes": {
         "system": "默认",
         "light": "浅色",

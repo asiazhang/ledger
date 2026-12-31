@@ -31,7 +31,7 @@
       "back": "Back to Settings"
     },
     "descriptions": {
-      "appearance": "Theme preset, language, and amount privacy mode.",
+      "appearance": "Theme preset, text size, language, and amount privacy mode.",
       "currency": "Separate the synced book base currency from this device's display currency and refresh rates.",
       "features": "Control optional module entries and scheduled auto-execution.",
       "categories": "Manage expense and income categories and ordering.",
@@ -498,6 +498,17 @@
     "appearance": {
       "card": "Theme",
       "darkMode": "Dark mode",
+      "textScale": {
+        "label": "Text Size",
+        "system": "Follow System",
+        "100": "Standard (100%)",
+        "115": "Medium (115%)",
+        "130": "Large (130%)",
+        "150": "Extra Large (150%)",
+        "previewBody": "Sample text",
+        "previewAmount": "¥1,234.56",
+        "previewMuted": "Secondary description"
+      },
       "themes": {
         "system": "Default",
         "light": "Light",

@@ -1038,7 +1038,7 @@ export function TransactionsView() {
 
               <Button
                 testID="tx-categories-open-btn"
-                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1.5"
+                class="min-h-8 py-1 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1.5"
                 onPress={() => {
                   categoryManagerOpen.set(true);
                 }}
@@ -1049,7 +1049,7 @@ export function TransactionsView() {
 
               <Button
                 testID="tx-search-btn"
-                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1.5"
+                class="min-h-8 py-1 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1.5"
                 onPress={() => {
                   navigate("search");
                 }}
@@ -1065,7 +1065,7 @@ export function TransactionsView() {
 
               <Button
                 testID="tx-create-btn"
-                class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5"
+                class="min-h-8 py-1 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5"
                 onPress={() => {
                   openCreate("expense");
                 }}
@@ -1130,7 +1130,7 @@ export function TransactionsView() {
               <View class="flex-row flex-wrap items-center gap-1.5 w-full">
                 <Button
                   testID="tx-hide-investment-toggle"
-                  class={`h-7 px-3 rounded-[6px] border items-center justify-center ${
+                  class={`min-h-7 py-0.5 px-3 rounded-[6px] border items-center justify-center ${
                     txHideInvestmentRelated()
                       ? "border-primary/50 bg-primary/12"
                       : "border-border bg-background active:bg-accent"
@@ -1158,7 +1158,7 @@ export function TransactionsView() {
                 return (
                   <Button
                     testID={`tx-kind-chip-${k}`}
-                    class={`px-2.5 h-7 rounded-[5px] border flex-row items-center justify-center gap-1 ${
+                    class={`px-2.5 min-h-7 py-0.5 rounded-[5px] border flex-row items-center justify-center gap-1 ${
                       selected()
                         ? "border-primary/50 bg-primary/15"
                         : "border-border bg-background hover:bg-accent"

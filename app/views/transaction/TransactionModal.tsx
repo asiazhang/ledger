@@ -521,7 +521,7 @@ export function TransactionModal(props: TransactionModalProps) {
                     <Button
                       testID={`tx-form-kind-${k}`}
                       focusable={false}
-                      class={`flex-1 h-8 rounded-[5px] flex-row items-center justify-center gap-1.5 ${
+                      class={`flex-1 min-h-8 py-1 rounded-[5px] flex-row items-center justify-center gap-1.5 ${
                         kind() === k ? "bg-primary" : "hover:bg-accent"
                       }`}
                       onPress={() => {
@@ -570,7 +570,7 @@ export function TransactionModal(props: TransactionModalProps) {
                         }}
                       />
                     </View>
-                    <View class="h-8 px-2 rounded-[6px] border border-border/70 bg-muted/40 items-center justify-center shrink-0">
+                    <View class="min-h-8 py-1 px-2 rounded-[6px] border border-border/70 bg-muted/40 items-center justify-center shrink-0">
                       <Text class="text-[11px] font-medium text-muted-foreground">
                         {currencyCode()}
                       </Text>
@@ -809,7 +809,7 @@ export function TransactionModal(props: TransactionModalProps) {
                 testID="tx-form-note"
                 value={note()}
                 placeholder={t("transactions.form.notePlaceholder")}
-                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70 placeholder:text-muted-foreground"
+                class="min-h-8 py-1 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70 placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   note.set(String(e.value ?? e.text ?? ""));
                   dirty.set(true);
@@ -832,7 +832,7 @@ export function TransactionModal(props: TransactionModalProps) {
           <Button
             testID="tx-form-cancel"
             focusable={false}
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+            class="min-h-8 py-1 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
             onPress={() => {
               props.onClose();
             }}
@@ -845,7 +845,7 @@ export function TransactionModal(props: TransactionModalProps) {
             testID="tx-form-submit"
             focusable={false}
             disabled={submitting()}
-            class="h-8 px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
+            class="min-h-8 py-1 px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
             onPress={() => {
               void handleSubmit();
             }}
