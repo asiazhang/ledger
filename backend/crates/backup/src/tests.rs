@@ -1483,8 +1483,9 @@ fn list_and_prune_scan_flat_and_device_subdirs() {
 
 #[test]
 fn command_target_retargets_only_inside_backup_dir() {
-    static PREFS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = PREFS_LOCK.lock().unwrap();
+    let _guard = super::auto::TEST_GLOBAL_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let prefs = super::auto::shared_prefs();
     let dir = ScratchDir::new("backup-test-retarget");
     let conn = ledger_test_support::open_bare();

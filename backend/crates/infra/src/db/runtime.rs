@@ -100,6 +100,21 @@ pub(crate) fn with_caller_context<R>(
     })
 }
 
+static DB_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+pub fn db_epoch() -> u64 {
+    DB_EPOCH.load(Ordering::SeqCst)
+}
+
+fn bump_db_epoch() {
+    DB_EPOCH.fetch_add(1, Ordering::SeqCst);
+}
+
+#[cfg(any(test, feature = "test-utils"))]
+pub fn bump_db_epoch_for_test() {
+    bump_db_epoch();
+}
+
 static SLOT_SWAP_EPOCHS: OnceLock<Mutex<HashMap<usize, Weak<AtomicU64>>>> = OnceLock::new();
 
 fn slot_swap_epoch_handle(slot: &Arc<Mutex<Connection>>) -> Arc<AtomicU64> {
@@ -259,6 +274,7 @@ fn replace_locked_slots(
     let write_guard = write.map(|(slot, mut guard, new_conn)| {
         old_conns.push(std::mem::replace(&mut *guard, new_conn));
         bump_slot_swap_epoch(slot);
+        bump_db_epoch();
         guard
     });
     let read_guards: Vec<_> = locked_reads
@@ -296,5 +312,7 @@ pub fn replace_read_conn_slots(
 
 pub fn placeholderize_read_conn_slots(slots: &[Arc<Mutex<Connection>>]) -> Result<()> {
     let placeholders = open_placeholder_read_pool(slots.len())?;
-    replace_read_conn_slots(slots, placeholders)
+    replace_read_conn_slots(slots, placeholders)?;
+    bump_db_epoch();
+    Ok(())
 }

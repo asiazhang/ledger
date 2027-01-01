@@ -27,9 +27,9 @@ pub use auto::{
     AUTO_BACKUP_PREFIX, AttemptOutcome, AutoBackupState, BackupDecision, BackupRuntimeContext,
     FAILURE_ALERT_THRESHOLD, LOCK_TIMEOUT, PrefsState, SkipReason, after_commit_hook,
     auto_backup_file_name, due_decision, exit_fallback_with, failure_alerting, get_state,
-    install_after_commit_hook, lock_conn_with_timeout, lock_conn_within, occurrence_dirty_hook,
-    register_catch_up_hook, reset, run_due_backup, run_exit_backup, run_first_backup, set_state,
-    shared_prefs, start_scheduler_with,
+    install_after_commit_hook, lock_conn_with_timeout, lock_conn_within, notify_due_backup,
+    occurrence_dirty_hook, register_catch_up_hook, reset, run_due_backup, run_exit_backup,
+    run_first_backup, set_state, shared_prefs, start_scheduler_with,
 };
 pub use engine::{
     BackupFileInfo, BackupKind, BackupMetaSummary, BackupResult, BackupScope,
