@@ -940,3 +940,219 @@ test("pension setup, cross-book summary, and category manager fit within 360x780
   await settingsApp.waitUntil(() => (settingsApp.layout("id:category-manager")?.width ?? 0) >= 500);
   assertFits(settingsApp, "category-search-input", 600);
 });
+
+test("ADR-0088 touch targets meet 48px on touch UI, preserve compact desktop and toolbars, and keep mod+enter on narrowed desktop", async () => {
+  const assertMinHeight = (app: Awaited<ReturnType<typeof open>>, id: string, minHeight = 48) => {
+    const rect = app.layout(`id:${id}`);
+    expect(rect).not.toBeNull();
+    expect(rect!.height).toBeGreaterThanOrEqual(minHeight - 0.5);
+  };
+  const assertCompactHeight = (
+    app: Awaited<ReturnType<typeof open>>,
+    id: string,
+    maxHeight = 36,
+  ) => {
+    const rect = app.layout(`id:${id}`);
+    expect(rect).not.toBeNull();
+    expect(rect!.height).toBeLessThanOrEqual(maxHeight + 0.5);
+  };
+
+  resetAllState();
+  const mobileMock = createMobileMockModules();
+  const native = mobileMock.modules["ledger-native"] as Record<string, unknown>;
+  native["LedgerMerchants.listMerchantTransactionCounts"] = async () => [
+    { merchant_id: "m1", transaction_count: 3 },
+  ];
+  native["LedgerBudget.budgetProgress"] = async () => [
+    {
+      budget: {
+        id: "bg1",
+        category_id: "c1",
+        period: "monthly",
+        amount_cents: 100_000,
+        start_date: "2026-01-01",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+        version: 1,
+        device_id: "dev1",
+        is_deleted: false,
+      },
+      target_cents: 100_000,
+      spent_cents: 38_000,
+      over_budget: false,
+    },
+  ];
+  native["LedgerScheduled.listScheduledTransactions"] = async () => [
+    {
+      core: {
+        id: "sp1",
+        kind: "subscription",
+        status: "active",
+        account_id: "a1",
+        category_id: "c1",
+        amount_cents: 9900,
+        currency_code: "CNY",
+        recurrence_type: "monthly",
+        recurrence_interval: 1,
+        recurrence_day: 15,
+        start_date: "2026-01-15",
+        note: "Cloud Pro",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+        version: 1,
+        device_id: "dev1",
+        is_deleted: false,
+      },
+      merchant_id: null,
+      policy_id: null,
+      total_amount_cents: null,
+      total_interest_cents: null,
+      total_occurrences: null,
+      to_account_id: null,
+      failed_occurrences: 0,
+      next_pending_occurrence: { scheduled_date: "2027-01-15", amount_cents: 9900 },
+      completed_occurrences: 2,
+      completed_amount_cents: 19800,
+    },
+  ];
+
+  const mobileApp = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("settings"),
+      locale_setting: JSON.stringify("zh-Hans"),
+    },
+    modules: mobileMock.modules,
+  });
+
+  await mobileApp.waitFor("id:settings-mobile-list");
+  assertMinHeight(mobileApp, "settings-tab-appearance");
+  await mobileApp.press("id:settings-tab-appearance");
+  await mobileApp.waitFor("id:settings-mobile-back");
+  assertMinHeight(mobileApp, "settings-mobile-back");
+
+  await mobileApp.press("id:mobile-menu-btn");
+  await mobileApp.waitFor("id:mobile-nav-item-merchants");
+  await mobileApp.press("id:mobile-nav-item-merchants");
+  await mobileApp.waitFor("id:merchant-mobile-row-m1");
+  assertMinHeight(mobileApp, "merchant-mobile-row-m1");
+  await mobileApp.press("id:merchant-mobile-row-m1");
+  await mobileApp.waitFor("id:merchant-row-actions-dialog");
+  assertMinHeight(mobileApp, "merchant-count-link-m1");
+  assertMinHeight(mobileApp, "merchant-edit-btn-m1");
+  assertMinHeight(mobileApp, "merchant-delete-btn-m1");
+  await mobileApp.back();
+  await mobileApp.waitUntil(() => !mobileApp.shows("id:merchant-row-actions-dialog"));
+
+  await mobileApp.press("id:mobile-menu-btn");
+  await mobileApp.waitFor("id:mobile-nav-item-budget");
+  await mobileApp.press("id:mobile-nav-item-budget");
+  await mobileApp.waitFor("id:budget-mobile-card-bg1");
+  assertMinHeight(mobileApp, "budget-mobile-card-bg1");
+  await mobileApp.press("id:budget-mobile-card-bg1");
+  await mobileApp.waitFor("id:budget-row-actions-dialog");
+  assertMinHeight(mobileApp, "budget-spent-bg1");
+  assertMinHeight(mobileApp, "budget-edit-bg1");
+  assertMinHeight(mobileApp, "budget-delete-bg1");
+  await mobileApp.back();
+  await mobileApp.waitUntil(() => !mobileApp.shows("id:budget-row-actions-dialog"));
+
+  await mobileApp.press("id:mobile-menu-btn");
+  await mobileApp.waitFor("id:mobile-nav-item-subscriptions");
+  await mobileApp.press("id:mobile-nav-item-subscriptions");
+  await mobileApp.waitFor("id:scheduled-mobile-row-sp1");
+  assertMinHeight(mobileApp, "scheduled-mobile-row-sp1");
+  await mobileApp.press("id:scheduled-mobile-row-sp1");
+  await mobileApp.waitFor("id:scheduled-detail-btn-sp1");
+  assertMinHeight(mobileApp, "scheduled-detail-btn-sp1");
+  await mobileApp.back();
+  await mobileApp.waitUntil(() => !mobileApp.shows("id:scheduled-detail-btn-sp1"));
+
+  await mobileApp.press("id:mobile-menu-btn");
+  await mobileApp.waitFor("id:mobile-nav-item-transactions");
+  await mobileApp.press("id:mobile-nav-item-transactions");
+  await mobileApp.waitFor("id:tx-mobile-list");
+  assertCompactHeight(mobileApp, "tx-mobile-filter-toggle");
+  assertCompactHeight(mobileApp, "tx-search-btn");
+  assertCompactHeight(mobileApp, "tx-prev-page");
+  await mobileApp.press("id:tx-mobile-fab");
+  await mobileApp.waitFor("id:tx-fab-create-expense");
+  await mobileApp.press("id:tx-fab-create-expense");
+  await mobileApp.waitFor("id:tx-form-submit");
+  assertMinHeight(mobileApp, "tx-form-cancel");
+  assertMinHeight(mobileApp, "tx-form-submit");
+
+  resetAllState();
+  const largeTextMock = createMobileMockModules();
+  const largeTextApp = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    fontScale: 1.5,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("settings"),
+      locale_setting: JSON.stringify("zh-Hans"),
+    },
+    modules: largeTextMock.modules,
+  });
+  await largeTextApp.waitFor("id:settings-mobile-list");
+  assertMinHeight(largeTextApp, "settings-tab-appearance");
+  await largeTextApp.press("id:settings-tab-appearance");
+  await largeTextApp.waitFor("id:settings-mobile-back");
+  assertMinHeight(largeTextApp, "settings-mobile-back");
+  await largeTextApp.press("id:mobile-menu-btn");
+  await largeTextApp.waitFor("id:mobile-nav-item-transactions");
+  await largeTextApp.press("id:mobile-nav-item-transactions");
+  await largeTextApp.waitFor("id:tx-mobile-fab");
+  await largeTextApp.press("id:tx-mobile-fab");
+  await largeTextApp.waitFor("id:tx-fab-create-expense");
+  await largeTextApp.press("id:tx-fab-create-expense");
+  await largeTextApp.waitFor("id:tx-form-submit");
+  assertMinHeight(largeTextApp, "tx-form-cancel");
+  assertMinHeight(largeTextApp, "tx-form-submit");
+
+  resetAllState();
+  const desktopMock = createMobileMockModules();
+  const initialCount = desktopMock.txs.length;
+  const desktopApp = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 760,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("transactions"),
+      locale_setting: JSON.stringify("zh-Hans"),
+    },
+    modules: desktopMock.modules,
+  });
+  await desktopApp.waitFor("id:tx-create-btn");
+  await desktopApp.press("id:tx-create-btn");
+  await desktopApp.waitFor("id:tx-form-submit");
+  assertCompactHeight(desktopApp, "tx-form-cancel");
+  assertCompactHeight(desktopApp, "tx-form-submit");
+  await desktopApp.press("id:tx-form-cancel");
+  await desktopApp.waitUntil(() => !desktopApp.shows("id:tx-form-submit"));
+
+  await desktopApp.setViewport(360, 780);
+  await desktopApp.waitFor("id:tx-mobile-fab");
+  await desktopApp.press("id:tx-mobile-fab");
+  await desktopApp.waitFor("id:tx-fab-create-expense");
+  await desktopApp.press("id:tx-fab-create-expense");
+  await desktopApp.waitFor("id:tx-form-submit");
+  assertMinHeight(desktopApp, "tx-form-cancel");
+  assertMinHeight(desktopApp, "tx-form-submit");
+
+  await desktopApp.type("id:tx-form-amount", "42");
+  await desktopApp.keyboard.press("ctrl+enter");
+  await desktopApp.waitUntil(() => desktopMock.txs.length === initialCount + 1);
+});

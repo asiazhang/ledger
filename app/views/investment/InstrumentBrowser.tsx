@@ -16,7 +16,7 @@ import { AppDialog, ModalCard, ScrollableDataTable, SingleSelect } from "../../c
 import { SlotAlert } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
-import { isPhoneTier } from "../../state/responsive";
+import { isPhoneTier, touchControlHeight } from "../../state/responsive";
 import { toastError, toastSuccess } from "../../state/toast";
 import { AddInstrumentModal } from "./AddInstrumentModal";
 import { EditInstrumentModal } from "./EditInstrumentModal";
@@ -290,7 +290,7 @@ export function InstrumentBrowser() {
                 <View class="border-b border-border/50">
                   <Button
                     testID={`instrument-row-${row.symbol}`}
-                    class="w-full py-3 px-0.5 flex-row items-center justify-between gap-3 active:bg-accent/40"
+                    class="w-full min-h-12 py-3 px-0.5 flex-row items-center justify-between gap-3 active:bg-accent/40"
                     onPress={() => {
                       expandedId.set(expanded() ? null : row.id);
                     }}
@@ -374,7 +374,7 @@ export function InstrumentBrowser() {
                           <If when={row.price_channel === "manual"}>
                             <Button
                               testID={`quote-${row.symbol}`}
-                              class="h-8 px-3 rounded-[6px] border border-primary/40 bg-primary/10 active:bg-primary/20 items-center justify-center"
+                              class="min-h-12 py-1 px-3 rounded-[6px] border border-primary/40 bg-primary/10 active:bg-primary/20 items-center justify-center"
                               onPress={() =>
                                 quoteTarget.set({
                                   id: row.id,
@@ -391,7 +391,7 @@ export function InstrumentBrowser() {
                           <If when={row.source === "manual"}>
                             <Button
                               testID={`edit-instrument-${row.symbol}`}
-                              class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+                              class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
                               onPress={() => editTarget.set(row)}
                             >
                               <Text class="text-[12px] font-medium text-foreground">
@@ -400,7 +400,7 @@ export function InstrumentBrowser() {
                             </Button>
                             <Button
                               testID={`delete-instrument-${row.symbol}`}
-                              class="h-8 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 items-center justify-center"
+                              class="min-h-12 py-1 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 items-center justify-center"
                               onPress={() => deleteTarget.set(row)}
                             >
                               <Text class="text-[12px] font-medium text-destructive">
@@ -745,7 +745,7 @@ export function InstrumentBrowser() {
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
               disabled={deleting()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -755,7 +755,7 @@ export function InstrumentBrowser() {
             <Button
               testID="confirm-delete-instrument"
               disabled={deleting()}
-              class="h-8 px-4 rounded-[6px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-destructive items-center justify-center`}
               onPress={() => {
                 void confirmDelete();
               }}

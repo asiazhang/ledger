@@ -1024,7 +1024,7 @@ export function SettingsView() {
                           {(tab) => (
                             <Button
                               testID={`settings-tab-${tab()}`}
-                              class="h-11 w-full px-3 rounded-[10px] border border-border bg-card hover:bg-accent flex-row items-center justify-between gap-2"
+                              class="min-h-12 py-1 w-full px-3 rounded-[10px] border border-border bg-card hover:bg-accent flex-row items-center justify-between gap-2"
                               onPress={() => setTab(tab())}
                             >
                               <Text class="text-[13px] font-medium text-foreground truncate">
@@ -1045,7 +1045,7 @@ export function SettingsView() {
           <View class="flex-1 min-h-0 gap-2">
             <Button
               testID="settings-mobile-back"
-              class="min-h-8 py-1 px-2 rounded-[7px] self-start flex-row items-center justify-center gap-1 hover:bg-accent"
+              class="min-h-12 py-1 px-2 rounded-[7px] self-start flex-row items-center justify-center gap-1 hover:bg-accent"
               onPress={() => mobileDetailOpen.set(false)}
             >
               <Text class="text-[13px] text-primary">‹ {t("settings.mobile.back")}</Text>

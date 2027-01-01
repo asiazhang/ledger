@@ -6,7 +6,12 @@ import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type { Transaction, TransactionOrderSummary } from "../../types";
 import { KIND_META, supportsRowEdit } from "../../state/coreDomain";
-import { isPhoneTier, modalCardClass, modalCardStyle } from "../../state/responsive";
+import {
+  isPhoneTier,
+  modalCardClass,
+  modalCardStyle,
+  touchControlHeight,
+} from "../../state/responsive";
 import {
   accountById,
   categoryPath,
@@ -252,7 +257,7 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
             <If when={props.onLocate !== undefined && props.transaction() !== null}>
               <Button
                 testID="tx-detail-locate"
-                class="h-8 px-3 rounded-[6px] border border-primary/50 bg-primary/10 items-center justify-center hover:bg-primary/20"
+                class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-primary/50 bg-primary/10 items-center justify-center hover:bg-primary/20`}
                 onPress={() => {
                   const tx = props.transaction();
                   if (tx && props.onLocate) props.onLocate(tx);
@@ -270,7 +275,7 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
             >
               <Button
                 testID="tx-detail-edit"
-                class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
                 onPress={() => {
                   const tx = props.transaction();
                   if (tx && props.onEdit) props.onEdit(tx);
@@ -288,7 +293,7 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
             >
               <Button
                 testID="tx-detail-refund"
-                class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
                 onPress={() => {
                   const tx = props.transaction();
                   if (tx && props.onRefund) props.onRefund(tx);
@@ -302,7 +307,7 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
             <If when={props.onDelete !== undefined && props.transaction() !== null}>
               <Button
                 testID="tx-detail-delete"
-                class="h-8 px-3 rounded-[6px] border border-destructive/40 bg-destructive/10 items-center justify-center hover:bg-destructive/20"
+                class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-destructive/40 bg-destructive/10 items-center justify-center hover:bg-destructive/20`}
                 onPress={() => {
                   const tx = props.transaction();
                   if (tx && props.onDelete) props.onDelete(tx);
@@ -312,7 +317,7 @@ export function TransactionDetailModal(props: TransactionDetailModalProps) {
               </Button>
             </If>
             <Button
-              class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-primary items-center justify-center`}
               onPress={() => {
                 props.onClose();
               }}

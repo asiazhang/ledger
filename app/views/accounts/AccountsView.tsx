@@ -32,7 +32,7 @@ import {
   txPage,
 } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
-import { isMobileTier } from "../../state/responsive";
+import { isMobileTier, touchControlHeight } from "../../state/responsive";
 import {
   baseCurrency,
   currencies,
@@ -767,7 +767,7 @@ export function AccountsView() {
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
               disabled={creating()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => createDialogOpen.set(false)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -777,7 +777,7 @@ export function AccountsView() {
             <Button
               testID="account-create-submit"
               disabled={creating()}
-              class="h-8 px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
+              class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50`}
               onPress={() => {
                 void createAccount();
               }}
@@ -859,7 +859,7 @@ export function AccountsView() {
           </If>
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center`}
               onPress={() => editingRow.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -869,7 +869,7 @@ export function AccountsView() {
             <Button
               testID="account-edit-save"
               disabled={editSaving()}
-              class="h-8 px-4 rounded-[6px] bg-primary disabled:opacity-50 items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-primary disabled:opacity-50 items-center justify-center`}
               onPress={() => {
                 void saveEdit();
               }}
@@ -947,7 +947,7 @@ export function AccountsView() {
           </Field>
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center`}
               onPress={() => adjustRow.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -957,7 +957,7 @@ export function AccountsView() {
             <Button
               testID="account-adjust-submit"
               disabled={adjusting() || adjustDeltaCents() === null || adjustDeltaCents() === 0}
-              class="h-8 px-4 rounded-[6px] bg-primary disabled:opacity-40 items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-primary disabled:opacity-40 items-center justify-center`}
               onPress={() => {
                 void submitAdjust();
               }}
@@ -1015,7 +1015,7 @@ export function AccountsView() {
           </If>
           <View class="flex-row justify-end pt-1">
             <Button
-              class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary items-center justify-center`}
               onPress={() => profileRow.set(null)}
             >
               <Text class="text-[12px] font-medium text-primary-foreground">关闭</Text>
@@ -1041,7 +1041,7 @@ export function AccountsView() {
           </Text>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => archiveTarget.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -1051,7 +1051,7 @@ export function AccountsView() {
             <Button
               testID="account-archive-confirm-btn"
               disabled={actionBusy()}
-              class="h-8 px-3.5 rounded-[6px] bg-warning items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-warning items-center justify-center`}
               onPress={() => {
                 void confirmArchive();
               }}
@@ -1096,7 +1096,7 @@ export function AccountsView() {
           </If>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -1106,7 +1106,7 @@ export function AccountsView() {
             <Button
               testID="account-delete-confirm-btn"
               disabled={actionBusy()}
-              class="h-8 px-3.5 rounded-[6px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-destructive items-center justify-center`}
               onPress={() => {
                 void confirmDelete();
               }}

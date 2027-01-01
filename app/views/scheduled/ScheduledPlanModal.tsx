@@ -16,6 +16,7 @@ import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
+import { touchControlHeight } from "../../state/responsive";
 import {
   accountById,
   baseCurrency,
@@ -961,14 +962,14 @@ export function ScheduledPlanModal(props: {
 
         <View class="flex-row items-center justify-end gap-2 pt-1">
           <Button
-            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center`}
             onPress={props.onClose}
           >
             <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
           </Button>
           <Button
             testID="scheduled-plan-save-btn"
-            class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 disabled:opacity-50 items-center justify-center"
+            class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 disabled:opacity-50 items-center justify-center`}
             disabled={saving()}
             onPress={() => {
               void save();

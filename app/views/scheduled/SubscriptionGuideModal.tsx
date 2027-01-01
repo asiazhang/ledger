@@ -2,7 +2,7 @@ import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { AppDialog, ModalCard } from "../../components";
 import { t } from "nsh/i18n";
-import { isPhoneTier } from "../../state/responsive";
+import { isPhoneTier, touchControlHeight } from "../../state/responsive";
 import type { ScheduledKind } from "../../types";
 
 export function SubscriptionGuideModal(props: {
@@ -574,8 +574,8 @@ export function SubscriptionGuideModal(props: {
           <Button
             class={
               isPhoneTier()
-                ? "w-full h-10 rounded-[8px] bg-primary items-center justify-center"
-                : "h-8 px-5 rounded-[6px] bg-primary items-center justify-center"
+                ? "w-full min-h-12 py-1 rounded-[8px] bg-primary items-center justify-center"
+                : `${touchControlHeight("h-8")} px-5 rounded-[6px] bg-primary items-center justify-center`
             }
             onPress={props.onClose}
           >

@@ -28,6 +28,7 @@ import {
 } from "../../components";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
+import { touchControlHeight } from "../../state/responsive";
 import {
   accounts,
   baseCurrency,
@@ -496,7 +497,7 @@ export function InvestmentTradeModal(props: {
           <Button
             testID="trade-cancel-btn"
             disabled={submitting()}
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
             onPress={() => props.onOpenChange(false)}
           >
             <Text class="text-[12px] text-secondary-foreground">
@@ -507,7 +508,7 @@ export function InvestmentTradeModal(props: {
             <Button
               testID="trade-save-another-btn"
               disabled={submitting()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent disabled:opacity-50"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent disabled:opacity-50`}
               onPress={() => {
                 void submit(true);
               }}
@@ -520,7 +521,7 @@ export function InvestmentTradeModal(props: {
           <Button
             testID="trade-submit-btn"
             disabled={submitting()}
-            class="h-8 px-4 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+            class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50`}
             onPress={() => {
               void submit(false);
             }}

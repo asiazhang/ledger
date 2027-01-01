@@ -2,7 +2,7 @@ import { Canvas, Scroll, Text, View, type CanvasRenderingContext2D } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { AppDialog, ModalCard, withAlpha } from "../../components";
-import { isPhoneTier } from "../../state/responsive";
+import { isPhoneTier, touchControlHeight } from "../../state/responsive";
 import { themeToken } from "../../theme";
 
 function drawFlowCurve(cx: CanvasRenderingContext2D, w: number, h: number): void {
@@ -295,7 +295,7 @@ export function SavingsGoalGuideModal(props: {
           else={
             <View class="shrink-0 px-5 py-3 border-t border-border flex-row flex-wrap items-center justify-end gap-2">
               <Button
-                class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+                class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
                 onPress={() => {
                   props.onOpenChange(false);
                   props.onGoTransactions();
@@ -307,7 +307,7 @@ export function SavingsGoalGuideModal(props: {
               </Button>
               <If when={props.showScheduledShortcut()}>
                 <Button
-                  class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+                  class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
                   onPress={() => {
                     props.onOpenChange(false);
                     props.onGoScheduled();
@@ -319,7 +319,7 @@ export function SavingsGoalGuideModal(props: {
                 </Button>
               </If>
               <Button
-                class="h-8 px-5 rounded-[6px] bg-primary items-center justify-center"
+                class={`${touchControlHeight("h-8")} px-5 rounded-[6px] bg-primary items-center justify-center`}
                 onPress={() => props.onOpenChange(false)}
               >
                 <Text class="text-[12px] font-medium text-primary-foreground">
@@ -332,7 +332,7 @@ export function SavingsGoalGuideModal(props: {
           <View class="shrink-0 px-4 py-3 border-t border-border gap-2">
             <View class="flex-row gap-2">
               <Button
-                class="flex-1 h-9 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+                class="flex-1 min-h-12 py-1 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
                 onPress={() => {
                   props.onOpenChange(false);
                   props.onGoTransactions();
@@ -344,7 +344,7 @@ export function SavingsGoalGuideModal(props: {
               </Button>
               <If when={props.showScheduledShortcut()}>
                 <Button
-                  class="flex-1 h-9 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+                  class="flex-1 min-h-12 py-1 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
                   onPress={() => {
                     props.onOpenChange(false);
                     props.onGoScheduled();
@@ -357,7 +357,7 @@ export function SavingsGoalGuideModal(props: {
               </If>
             </View>
             <Button
-              class="w-full h-10 rounded-[8px] bg-primary items-center justify-center"
+              class="w-full min-h-12 py-1 rounded-[8px] bg-primary items-center justify-center"
               onPress={() => props.onOpenChange(false)}
             >
               <Text class="text-[13px] font-medium text-primary-foreground">

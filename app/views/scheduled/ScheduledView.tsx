@@ -1,4 +1,4 @@
-import { cleanup, computed, platform, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, Scroll, signal, Text, View } from "nsh";
 import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerReports, LedgerScheduled } from "../../api";
 import {
@@ -23,7 +23,7 @@ import {
   merchantById,
   onLedgerEvent,
 } from "../../state/referenceStore";
-import { isMobileTier, showShortcutHints } from "../../state/responsive";
+import { isMobileTier, isTouchUi, showShortcutHints } from "../../state/responsive";
 import { currentRoute } from "../../state/router";
 import {
   onEscapeShortcut,
@@ -378,11 +378,11 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     );
   };
 
-  const isTouchPlatform = !platform.desktop;
-  const rowHeight = isTouchPlatform ? 46 : 40;
-  const rowActionBtnClass = isTouchPlatform
-    ? "h-8 px-2 rounded-[6px] active:bg-accent items-center justify-center"
-    : "h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center";
+  const rowHeight = () => (isTouchUi() ? 46 : 40);
+  const rowActionBtnClass = () =>
+    isTouchUi()
+      ? "h-8 px-2 rounded-[6px] active:bg-accent items-center justify-center"
+      : "h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center";
 
   const columns = (): DataTableColumn[] => {
     const tab = activeTab();
@@ -442,7 +442,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     const actionsCol: DataTableColumn = {
       key: "actions",
       title: t("scheduled.column.actions"),
-      width: isTouchPlatform ? 156 : 138,
+      width: isTouchUi() ? 156 : 138,
       renderCell: (cell) => {
         const raw = filteredPlans()[cell.row];
         if (!raw) return <View />;
@@ -450,7 +450,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           <View class="flex-1 flex-row items-center gap-0.5">
             <Button
               testID={`scheduled-detail-btn-${raw.core.id}`}
-              class={rowActionBtnClass}
+              class={rowActionBtnClass()}
               onPress={() => detailPlanId.set(raw.core.id)}
             >
               <Text class="text-[12px] font-medium text-primary">
@@ -458,7 +458,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               </Text>
             </Button>
             <Button
-              class={rowActionBtnClass}
+              class={rowActionBtnClass()}
               onPress={() => {
                 editingPlan.set(raw);
                 modalOpen.set(true);
@@ -468,7 +468,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             </Button>
             <If when={canTogglePauseResume(raw.core.status)}>
               <Button
-                class={rowActionBtnClass}
+                class={rowActionBtnClass()}
                 onPress={() => {
                   void toggleStatus(raw);
                 }}
@@ -752,7 +752,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               return (
                 <Button
                   testID={`scheduled-mobile-row-${p().core.id}`}
-                  class="w-full py-2.5 px-0.5 border-b border-border/50 flex-col items-stretch justify-center gap-1 active:bg-accent/50"
+                  class="w-full min-h-12 py-2.5 px-0.5 border-b border-border/50 flex-col items-stretch justify-center gap-1 active:bg-accent/50"
                   onPress={() => actionPlan.set(p())}
                 >
                   <View class="flex-row items-center justify-between gap-2 min-w-0">
@@ -1012,7 +1012,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             <View class="gap-1.5 pt-1 border-t border-border/60">
               <Button
                 testID={`scheduled-detail-btn-${actionPlan()!.core.id}`}
-                class="h-10 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                class="min-h-12 py-1 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
                 onPress={() => {
                   const raw = actionPlan()!;
                   actionPlan.set(null);
@@ -1024,7 +1024,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                 </Text>
               </Button>
               <Button
-                class="h-10 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                class="min-h-12 py-1 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
                 onPress={() => {
                   const raw = actionPlan()!;
                   actionPlan.set(null);
@@ -1036,7 +1036,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               </Button>
               <If when={canTogglePauseResume(actionPlan()!.core.status)}>
                 <Button
-                  class="h-10 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                  class="min-h-12 py-1 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
                   onPress={() => {
                     const raw = actionPlan()!;
                     actionPlan.set(null);
@@ -1051,7 +1051,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                 </Button>
               </If>
               <Button
-                class="h-10 w-full px-3 rounded-[8px] bg-secondary active:bg-accent items-center justify-center"
+                class="min-h-12 py-1 w-full px-3 rounded-[8px] bg-secondary active:bg-accent items-center justify-center"
                 onPress={() => actionPlan.set(null)}
               >
                 <Text class="text-[13px] text-secondary-foreground">
@@ -1163,7 +1163,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             <ScrollableDataTable
               columns={columns()}
               data={tableRows()}
-              rowHeight={rowHeight}
+              rowHeight={rowHeight()}
               headerHeight={32}
               stripe
               loading={loading()}
@@ -1172,7 +1172,10 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                 activeTab() === "subscriptions"
                   ? undefined
                   : {
-                      height: Math.max(120, Math.min(560, filteredPlans().length * rowHeight + 38)),
+                      height: Math.max(
+                        120,
+                        Math.min(560, filteredPlans().length * rowHeight() + 38),
+                      ),
                     }
               }
               classes={{

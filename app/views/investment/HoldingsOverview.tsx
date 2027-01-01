@@ -494,7 +494,7 @@ export function HoldingsOverview() {
             <View class="border-b border-border/50">
               <Button
                 testID={`holding-row-${row.holdingId}`}
-                class="w-full py-3 px-1 flex-row items-center justify-between gap-3 active:bg-accent/40"
+                class="w-full min-h-12 py-3 px-1 flex-row items-center justify-between gap-3 active:bg-accent/40"
                 onPress={() => {
                   expandedHoldingId.set(expanded() ? null : row.holdingId);
                 }}
@@ -610,7 +610,7 @@ export function HoldingsOverview() {
                   <View class="flex-row justify-end">
                     <Button
                       testID={`holding-detail-ledger-${row.holdingId}`}
-                      class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+                      class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
                       onPress={() =>
                         drillToInstrumentLedger(
                           row.instrumentId,

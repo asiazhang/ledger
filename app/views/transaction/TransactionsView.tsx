@@ -58,6 +58,7 @@ import {
   modalCardClass,
   modalCardStyle,
   showShortcutHints,
+  touchControlHeight,
 } from "../../state/responsive";
 import {
   accountById,
@@ -1898,7 +1899,7 @@ export function TransactionsView() {
           </Text>
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center`}
               onPress={() => {
                 deleteTarget.set(null);
               }}
@@ -1910,7 +1911,7 @@ export function TransactionsView() {
             <Button
               testID="tx-delete-confirm-btn"
               disabled={deleting()}
-              class="h-8 px-3.5 rounded-[6px] bg-destructive disabled:opacity-50 items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-destructive disabled:opacity-50 items-center justify-center`}
               onPress={() => {
                 void confirmDeleteSingle();
               }}
@@ -1943,7 +1944,7 @@ export function TransactionsView() {
           </Text>
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center`}
               onPress={() => {
                 batchConfirmOpen.set(false);
               }}
@@ -1955,7 +1956,7 @@ export function TransactionsView() {
             <Button
               testID="tx-batch-delete-confirm-btn"
               disabled={batchDeleting()}
-              class="h-8 px-3.5 rounded-[6px] bg-destructive disabled:opacity-50 items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-destructive disabled:opacity-50 items-center justify-center`}
               onPress={() => {
                 void confirmBatchDelete();
               }}
