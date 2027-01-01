@@ -23,6 +23,9 @@
     "restoreChannelHint": "选择一份备份文件，把账本数据恢复为备份时的状态；恢复成功后应用将自动重启。",
     "restoreButton": "从备份文件恢复…",
     "restorePickTitle": "选择备份文件",
-    "resetOkWithPath": "已重置为全新空账本，原数据副本：%{path}"
+    "resetOkWithPath": "已重置为全新空账本，原数据副本：%{path}",
+    "detailLabel": "诊断信息",
+    "switchChannelTitle": "切换到其他账本",
+    "switchChannelHint": "当前账本暂时无法打开，可先切回其他正常账本继续使用，不会删除当前文件。"
   }
 }

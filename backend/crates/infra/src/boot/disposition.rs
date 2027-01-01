@@ -22,6 +22,7 @@ pub fn gate_rejection_error() -> crate::error::AppError {
 pub struct BootFailureGate {
     failed: Arc<AtomicBool>,
     code: Arc<RwLock<Option<String>>>,
+    detail: Arc<RwLock<Option<String>>>,
 }
 
 impl BootFailureGate {
@@ -29,6 +30,7 @@ impl BootFailureGate {
         Self {
             failed: Arc::new(AtomicBool::new(false)),
             code: Arc::new(RwLock::new(None)),
+            detail: Arc::new(RwLock::new(None)),
         }
     }
 
@@ -37,8 +39,13 @@ impl BootFailureGate {
     }
 
     pub fn set_failed(&self, code: Option<&str>) {
+        self.set_failed_with_detail(code, None);
+    }
+
+    pub fn set_failed_with_detail(&self, code: Option<&str>, detail: Option<&str>) {
         self.failed.store(true, Ordering::SeqCst);
         *self.code.write().unwrap_or_else(|e| e.into_inner()) = code.map(str::to_string);
+        *self.detail.write().unwrap_or_else(|e| e.into_inner()) = detail.map(str::to_string);
     }
 
     pub fn failure_code(&self) -> String {
@@ -49,9 +56,17 @@ impl BootFailureGate {
             .unwrap_or_else(|| BOOT_DB_UNREADABLE.to_string())
     }
 
+    pub fn failure_detail(&self) -> Option<String> {
+        self.detail
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
     pub fn clear(&self) {
         self.failed.store(false, Ordering::SeqCst);
         *self.code.write().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.detail.write().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
 

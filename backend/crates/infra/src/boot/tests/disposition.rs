@@ -117,13 +117,22 @@ fn clone_shares_the_same_flag() {
 #[test]
 fn gate_records_failure_code_and_falls_back_when_uncoded() {
     let gate = BootFailureGate::new();
-    gate.set_failed(Some(crate::db::schema_guard::BOOT_SCHEMA_DRIFT));
+    gate.set_failed_with_detail(
+        Some(crate::db::schema_guard::BOOT_SCHEMA_DRIFT),
+        Some("missing table foo"),
+    );
     assert!(gate.is_failed());
     assert_eq!(gate.failure_code(), "boot.schema-drift");
+    assert_eq!(gate.failure_detail().as_deref(), Some("missing table foo"));
     gate.clear();
     assert!(!gate.is_failed());
-    gate.set_failed(None);
+    assert_eq!(gate.failure_detail(), None);
+    gate.set_failed_with_detail(None, Some("database disk image is malformed"));
     assert_eq!(gate.failure_code(), BOOT_DB_UNREADABLE);
+    assert_eq!(
+        gate.failure_detail().as_deref(),
+        Some("database disk image is malformed")
+    );
 }
 
 #[test]

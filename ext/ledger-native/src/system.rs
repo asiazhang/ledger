@@ -384,20 +384,12 @@ impl LedgerBook {
     #[doc = "将演示账本恢复为内置快照数据。"]
     pub async fn reset_demo_book() -> Result<JsonValue, JsError> {
         let rt = check_gate("reset_demo_book").map_err(to_js_error)?;
+        let default_dir = rt.default_data_dir().to_path_buf();
         let boot = rt.current_boot();
         finish_json(
             run_db("reset_demo_book", move || {
-                let registry = data_location::mutable_registry(boot.as_ref())?;
-                let active_id = registry.active_id.clone();
-                let book = registry.demo_book().cloned().ok_or_else(|| {
-                    AppError::coded("book.demo-not-found", "演示账本不存在，请先创建演示账本")
-                })?;
-                if book.id == active_id {
-                    return Err(AppError::coded(
-                        "book.demo-active",
-                        "请先切换到其他账本，再重置演示账本",
-                    ));
-                }
+                data_location::mutable_registry(boot.as_ref())?;
+                let book = book_registry::resettable_demo_book(&default_dir)?;
                 crate::demo::install_demo_snapshot(&book.dir)?;
                 Ok(book)
             })

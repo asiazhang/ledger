@@ -517,6 +517,68 @@ test("mobile startup failure hides desktop file-dialog restore channel", async (
   expect(app.shows("id:failure-reset-open")).toBe(true);
 });
 
+test("mobile startup failure screen shows diagnostic detail and switches back to another book", async () => {
+  resetAllState();
+  const base = createMobileMockModules();
+  const bookList = [
+    { id: "b-default", name: "默认账本", dir: "/tmp/default" },
+    { id: "b-demo", name: "演示账本", dir: "/tmp/demo", kind: "demo" },
+  ];
+  let activeId = "b-demo";
+  let phase = "failed";
+  const switchedTo: string[] = [];
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 390,
+    height: 844,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    modules: {
+      "ledger-native": {
+        ...base.modules["ledger-native"],
+        "LedgerRuntime.bootstrap": async () => ({
+          phase,
+          error_code: phase === "failed" ? "boot.db-unreadable" : null,
+          error_detail: phase === "failed" ? "数据库错误: database disk image is malformed" : null,
+        }),
+        "LedgerRuntime.getBootStatus": () => ({
+          phase,
+          error_code: phase === "failed" ? "boot.db-unreadable" : null,
+          error_detail: phase === "failed" ? "数据库错误: database disk image is malformed" : null,
+        }),
+        "LedgerRuntime.restartApp": async () => {
+          phase = activeId === "b-default" ? "ready" : "failed";
+          return { phase };
+        },
+        "LedgerBook.listBooks": async () => ({
+          books: bookList,
+          active_id: activeId,
+          mutable: true,
+          fallback_reason: null,
+        }),
+        "LedgerBook.switchBook": async (id: string) => {
+          switchedTo.push(id);
+          activeId = id;
+          return bookList.find((b) => b.id === id);
+        },
+      },
+    },
+  });
+
+  await app.waitFor("id:startup-failure-screen");
+  await app.waitFor("id:failure-diagnostic-text");
+  expect(app.texts("id:failure-diagnostic-text")).toEqual([
+    "boot.db-unreadable: 数据库错误: database disk image is malformed",
+  ]);
+  await app.waitFor("id:failure-switch-book-b-default");
+  expect(app.shows("id:failure-switch-book-b-demo")).toBe(false);
+  await app.press("id:failure-switch-book-b-default");
+  await app.waitFor("id:mobile-shell");
+  expect(switchedTo).toEqual(["b-default"]);
+});
+
 test("mobile transactions default to 20 per page even when stored desktop pref is 100", async () => {
   resetAllState();
   const base = createMobileMockModules();

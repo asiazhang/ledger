@@ -6,7 +6,9 @@ use ledger_app_core::ledger_infra::db::data_location::DB_FILE_NAME;
 use ledger_app_core::ledger_infra::db::migrate::MIGRATION_COUNT;
 use ledger_app_core::ledger_infra::db::schema_version;
 use ledger_app_core::ledger_infra::error::{AppError, Result};
-use ledger_app_core::ledger_infra::fs_util::{cleanup, replace_file, temp_sibling};
+use ledger_app_core::ledger_infra::fs_util::{
+    cleanup, remove_sqlite_sidecars, replace_file, temp_sibling,
+};
 use ledger_app_core::rusqlite::{Connection, OpenFlags};
 
 pub const DEMO_BOOK_NAME: &str = "演示账本";
@@ -52,6 +54,7 @@ pub fn install_demo_snapshot(dir: &Path) -> Result<()> {
         cleanup(&tmp);
         return Err(err);
     }
+    remove_sqlite_sidecars(&db_path);
     replace_file(&tmp, &db_path)
 }
 
@@ -110,6 +113,53 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.code(), Some("book.demo-already-exists"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reinstalling_snapshot_clears_stale_wal_sidecars() {
+        let dir = std::env::temp_dir().join(format!(
+            "ledger-demo-wal-{}",
+            ledger_app_core::ledger_infra::db::new_uuid()
+        ));
+        install_demo_snapshot(&dir).unwrap();
+        let db_path = dir.join(DB_FILE_NAME);
+        let wal_path = dir.join(format!("{DB_FILE_NAME}-wal"));
+        let shm_path = dir.join(format!("{DB_FILE_NAME}-shm"));
+        let (wal_bytes, shm_bytes) = {
+            let conn = ledger_app_core::ledger_infra::db::open_connection_in(&dir).unwrap();
+            conn.execute_batch(
+                "PRAGMA wal_autocheckpoint = 0; \
+                 INSERT INTO app_settings (key, value) VALUES ('test.stale_wal', '1');",
+            )
+            .unwrap();
+            (
+                std::fs::read(&wal_path).unwrap(),
+                std::fs::read(&shm_path).unwrap(),
+            )
+        };
+        std::fs::write(&wal_path, wal_bytes).unwrap();
+        std::fs::write(&shm_path, shm_bytes).unwrap();
+        assert!(wal_path.exists());
+        assert!(shm_path.exists());
+
+        install_demo_snapshot(&dir).unwrap();
+        assert!(!wal_path.exists());
+        assert!(!shm_path.exists());
+
+        let db = ledger_app_core::ledger_infra::db::open_db_in(&dir).unwrap();
+        let conn = db.conn.lock().unwrap();
+        let stale: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM app_settings WHERE key = 'test.stale_wal'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(stale, 0);
+        assert!(db_path.exists());
+        drop(conn);
+        drop(db);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

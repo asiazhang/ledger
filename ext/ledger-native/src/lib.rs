@@ -114,7 +114,7 @@ mod tests {
     #[test]
     fn gate_allowlists_enforced_identically_to_backend() {
         assert_eq!(LOCKED_ALLOWED_COMMANDS.len(), 11);
-        assert_eq!(BOOT_FAILURE_ALLOWED_COMMANDS.len(), 7);
+        assert_eq!(BOOT_FAILURE_ALLOWED_COMMANDS.len(), 9);
         let locked = EncryptionGate::new(true);
         let boot = BootFailureGate::new();
         assert_eq!(
@@ -129,6 +129,8 @@ mod tests {
         boot.set_failed(Some("boot.db-unreadable"));
         assert!(check_command_gate("list_accounts", &unlocked, &boot).is_err());
         assert!(check_command_gate("reset_after_startup_failure", &unlocked, &boot).is_ok());
+        assert!(check_command_gate("list_books", &unlocked, &boot).is_ok());
+        assert!(check_command_gate("switch_book", &unlocked, &boot).is_ok());
     }
 
     #[test]
