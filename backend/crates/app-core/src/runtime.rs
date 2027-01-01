@@ -230,6 +230,7 @@ impl AppRuntime {
                 ledger_sync_engine::load_sync_secret(&poisoned.into_inner(), book.as_deref())
             }
         }
+        let _ = ledger_sync_engine::load_sync_passphrase(book.as_deref());
     }
 
     pub fn boot_sequence(&self) -> Result<BootPhase> {
@@ -446,6 +447,7 @@ impl AppRuntime {
         let reset_book = self.active_book_id();
         let _ = run_db("clear_sync_secret_after_startup_reset", move || {
             ledger_sync_engine::clear_sync_secret(reset_book.as_deref());
+            ledger_sync_engine::clear_sync_passphrase(reset_book.as_deref());
             Ok(())
         })
         .await;

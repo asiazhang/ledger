@@ -482,6 +482,7 @@
       "book-id-invalid": "Invalid sync space (only lowercase letters, digits and hyphens); cannot build the sync directory.",
       "book-unavailable": "Book registry is unavailable; cannot determine the sync scope.",
       "checkpoint-corrupt": "Checkpoint snapshot failed verification (possibly incomplete upload or corrupt); publish a new checkpoint: %{0}",
+      "checkpoint-double-encrypted": "This checkpoint uses a legacy double-encrypted format; upgrade the source device and publish a new checkpoint before bootstrapping.",
       "checkpoint-missing": "Checkpoint file is missing on the sync channel; publish a new checkpoint: %{0}",
       "checkpoint-none": "No checkpoint snapshot exists on the sync channel yet.",
       "checkpoint-stale": "Refused to overwrite a newer checkpoint with a stale snapshot: %{0}",
@@ -604,6 +605,12 @@
       "data-dir-unavailable": "Persistent app data directory is unavailable",
       "log-dir-unavailable": "Log directory is unavailable",
       "not-initialized": "Native backend is not initialized; call bootstrap first"
+    },
+    "sync-pairing": {
+      "config-incomplete": "Sync channel settings are incomplete; fill in and save endpoint, bucket, and access credentials first.",
+      "endpoint-insecure": "The sync channel endpoint must use https.",
+      "invalid": "Invalid pairing text or corrupted payload.",
+      "version-unsupported": "Unsupported pairing format version; upgrade the app and try again."
     }
   }
 }

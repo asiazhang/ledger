@@ -1,4 +1,4 @@
-import { Clipboard, signal, Text, View } from "nsh";
+import { Canvas, Clipboard, signal, Text, View, type CanvasRenderingContext2D } from "nsh";
 import { Button, Input, Progress } from "nsh/base";
 import { t, type TranslationKey } from "nsh/i18n";
 import { LedgerSyncChannel } from "../../api";
@@ -22,6 +22,36 @@ import {
   type PassphraseStrengthTier,
 } from "./settingsDataHelpers";
 import { SettingsSwitch } from "./SettingsSwitch";
+import { encodeQrMatrix, type QrMatrix } from "./qrMatrix";
+import { decodeSyncPairingUri, type SyncPairingPayload } from "./syncPairing";
+
+function drawQrCode(
+  cx: CanvasRenderingContext2D,
+  matrix: QrMatrix,
+  width: number,
+  height: number,
+): void {
+  const quiet = 4;
+  const total = matrix.size + quiet * 2;
+  const side = Math.min(width, height);
+  const cell = side / total;
+  const offsetX = (width - side) / 2;
+  const offsetY = (height - side) / 2;
+  cx.fillStyle = "#ffffff";
+  cx.fillRect(0, 0, width, height);
+  cx.fillStyle = "#000000";
+  for (let r = 0; r < matrix.size; r += 1) {
+    const row = matrix.modules[r]!;
+    for (let c = 0; c < matrix.size; c += 1) {
+      if (!row[c]) continue;
+      const x = Math.floor(offsetX + (c + quiet) * cell);
+      const y = Math.floor(offsetY + (r + quiet) * cell);
+      const x2 = Math.ceil(offsetX + (c + quiet + 1) * cell);
+      const y2 = Math.ceil(offsetY + (r + quiet + 1) * cell);
+      cx.fillRect(x, y, Math.max(1, x2 - x), Math.max(1, y2 - y));
+    }
+  }
+}
 
 const STRENGTH_STYLE: Record<PassphraseStrengthTier, { bar: string; text: string; key: string }> = {
   weak: {
@@ -83,6 +113,28 @@ export function SettingsSyncTab() {
   const bootstrapPassphrase = signal("");
   const bootstrapError = signal<string | null>(null);
   const bootstrapping = signal(false);
+
+  const exportOpen = signal(false);
+  const exportLoading = signal(false);
+  const exportError = signal<string | null>(null);
+  const exportUri = signal<string | null>(null);
+  const exportQr = signal<QrMatrix | null>(null);
+
+  const importOpen = signal(false);
+  const importText = signal("");
+  const importError = signal<string | null>(null);
+  const importSaving = signal(false);
+  const postImportCheckpoint = signal<SyncCheckpointInfo | null>(null);
+
+  const parsedImport = (): { payload: SyncPairingPayload | null; error: string | null } => {
+    const raw = importText().trim();
+    if (!raw) return { payload: null, error: null };
+    try {
+      return { payload: decodeSyncPairingUri(raw), error: null };
+    } catch (err) {
+      return { payload: null, error: errorMessage(err) };
+    }
+  };
 
   const applyConfigToDraft = (cfg: SyncChannelConfig) => {
     syncSpaceId.set(cfg.configured ? cfg.space_id : "default");
@@ -182,8 +234,8 @@ export function SettingsSyncTab() {
     syncError.set(null);
     syncSuccess.set(null);
     try {
-      const pass = isLibraryEncrypted() ? null : syncPassphrase() || null;
-      await LedgerSyncChannel.syncNow(pass);
+      await LedgerSyncChannel.syncNow(syncPassphrase() || null);
+      syncPassphrase.set("");
       syncSuccess.set(t("settings.sync.msg.synced"));
       toastSuccess(t("settings.sync.msg.synced"));
       await loadSync();
@@ -191,6 +243,107 @@ export function SettingsSyncTab() {
       syncError.set(reportAppError(err));
     } finally {
       syncBusy.set(false);
+    }
+  };
+
+  const clearSavedPassphrase = async () => {
+    if (syncBusy()) return;
+    syncBusy.set(true);
+    syncError.set(null);
+    syncSuccess.set(null);
+    try {
+      await LedgerSyncChannel.clearSyncPassphrase();
+      syncPassphrase.set("");
+      syncSuccess.set(t("settings.data.sync.passphraseCleared"));
+      toastSuccess(t("settings.data.sync.passphraseCleared"));
+      await loadSync();
+    } catch (err) {
+      syncError.set(reportAppError(err));
+    } finally {
+      syncBusy.set(false);
+    }
+  };
+
+  const openExportPairing = async () => {
+    exportOpen.set(true);
+    exportLoading.set(true);
+    exportError.set(null);
+    exportUri.set(null);
+    exportQr.set(null);
+    try {
+      const uri = (await LedgerSyncChannel.exportSyncPairingUri()) as string;
+      exportUri.set(uri);
+      exportQr.set(encodeQrMatrix(uri));
+    } catch (err) {
+      exportError.set(errorMessage(err));
+    } finally {
+      exportLoading.set(false);
+    }
+  };
+
+  const copyExportUri = async () => {
+    const uri = exportUri();
+    if (!uri) return;
+    try {
+      const result = await Clipboard.writeText(uri);
+      if (result === "failed") {
+        exportError.set(t("settings.data.sync.pairingExportCopyFailed"));
+        return;
+      }
+      toastSuccess(t("settings.data.sync.pairingExportCopied"));
+    } catch {
+      exportError.set(t("settings.data.sync.pairingExportCopyFailed"));
+    }
+  };
+
+  const openImportPairing = () => {
+    importOpen.set(true);
+    importText.set("");
+    importError.set(null);
+  };
+
+  const pasteImportFromClipboard = async () => {
+    importError.set(null);
+    try {
+      const text = await Clipboard.readText();
+      if (!text || !text.trim()) {
+        importError.set(t("settings.data.sync.pairingImportClipboardEmpty"));
+        return;
+      }
+      importText.set(text.trim());
+    } catch (err) {
+      importError.set(errorMessage(err));
+    }
+  };
+
+  const confirmImportPairing = async () => {
+    const parsed = parsedImport();
+    if (!parsed.payload || importSaving()) return;
+    importSaving.set(true);
+    importError.set(null);
+    syncError.set(null);
+    syncSuccess.set(null);
+    postImportCheckpoint.set(null);
+    try {
+      await LedgerSyncChannel.setSyncChannelConfig(parsed.payload);
+      importOpen.set(false);
+      importText.set("");
+      channelEditing.set(false);
+      channelAdvancedOpen.set(false);
+      syncSuccess.set(t("settings.data.sync.pairingImportSaved"));
+      toastSuccess(t("settings.data.sync.pairingImportSaved"));
+      await loadSync();
+      try {
+        const info =
+          (await LedgerSyncChannel.getSyncChannelCheckpoint()) as SyncCheckpointInfo | null;
+        if (info) postImportCheckpoint.set(info);
+      } catch {
+        postImportCheckpoint.set(null);
+      }
+    } catch (err) {
+      importError.set(errorMessage(err));
+    } finally {
+      importSaving.set(false);
     }
   };
 
@@ -213,7 +366,7 @@ export function SettingsSyncTab() {
     publishConfirmOpen.set(true);
     publishPrechecking.set(true);
     publishNextGen.set(null);
-    publishPassphrase.set(isLibraryEncrypted() ? "" : syncPassphrase());
+    publishPassphrase.set(syncPassphrase());
     publishError.set(null);
     try {
       const info =
@@ -233,9 +386,8 @@ export function SettingsSyncTab() {
     syncError.set(null);
     syncSuccess.set(null);
     try {
-      const pass = isLibraryEncrypted() ? null : publishPassphrase() || null;
       const result = (await LedgerSyncChannel.publishSyncCheckpoint(
-        pass,
+        publishPassphrase() || null,
       )) as SyncCheckpointPublished;
       publishConfirmOpen.set(false);
       const msg = t("settings.data.sync.publishOk", {
@@ -410,50 +562,81 @@ export function SettingsSyncTab() {
             </If>
 
             <If when={!isLibraryEncrypted()}>
-              <View testID="settings-sync-plaintext-warning" class="gap-2">
-                <Text class="text-[12px] text-muted-foreground">
-                  {t("settings.data.sync.plaintextWarning")}
-                </Text>
-                <View class="max-w-[360px] gap-1.5">
-                  <Field
-                    label={t("settings.data.sync.passphraseLabel")}
-                    helper={() => t("settings.data.sync.passphraseSessionHint")}
-                  >
-                    <Input
-                      testID="settings-sync-passphrase"
-                      value={syncPassphrase()}
-                      masked
-                      placeholder={t("settings.data.sync.passphrasePlaceholder")}
-                      class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
-                      onChange={(e: { value?: string; text?: string }) => {
-                        syncPassphrase.set(String(e.value ?? e.text ?? ""));
-                      }}
-                    />
-                  </Field>
-                  <If when={syncPassphraseStrength() !== null}>
-                    <View
-                      testID="settings-sync-passphrase-strength"
-                      class="flex-row items-center gap-2"
-                    >
-                      <Progress
-                        value={syncPassphraseStrength()!.percent}
-                        accessibilityLabel={t(
-                          STRENGTH_STYLE[syncPassphraseStrength()!.tier].key as TranslationKey,
-                        )}
-                        class="flex-1"
-                        trackClass="h-1.5 rounded-full bg-muted overflow-hidden"
-                        indicatorClass={`h-1.5 rounded-full ${STRENGTH_STYLE[syncPassphraseStrength()!.tier].bar}`}
-                      />
-                      <Text
-                        class={`text-[11px] font-medium ${STRENGTH_STYLE[syncPassphraseStrength()!.tier].text}`}
-                      >
-                        {t(STRENGTH_STYLE[syncPassphraseStrength()!.tier].key as TranslationKey)}
-                      </Text>
-                    </View>
-                  </If>
-                </View>
-              </View>
+              <Text
+                testID="settings-sync-plaintext-warning"
+                class="text-[12px] text-muted-foreground"
+              >
+                {t("settings.data.sync.plaintextWarning")}
+              </Text>
             </If>
+
+            <View class="max-w-[360px] gap-1.5">
+              <View class="flex-row items-center justify-between gap-2">
+                <Text class="text-[12px] font-medium text-foreground">
+                  {t("settings.data.sync.passphraseLabel")}
+                </Text>
+                <If when={Boolean(syncStatus()?.has_sync_passphrase)}>
+                  <View class="flex-row items-center gap-2">
+                    <Text
+                      testID="settings-sync-passphrase-saved"
+                      class="text-[11px] font-medium text-success"
+                    >
+                      {t("settings.data.sync.passphraseSavedStatus")}
+                    </Text>
+                    <Button
+                      testID="settings-sync-passphrase-clear"
+                      disabled={syncBusy()}
+                      class="h-5 px-1.5 rounded-[4px] border border-border bg-card hover:bg-accent items-center justify-center"
+                      onPress={() => {
+                        void clearSavedPassphrase();
+                      }}
+                    >
+                      <Text class="text-[10px] text-muted-foreground">
+                        {t("settings.data.sync.passphraseClear")}
+                      </Text>
+                    </Button>
+                  </View>
+                </If>
+              </View>
+              <Input
+                testID="settings-sync-passphrase"
+                value={syncPassphrase()}
+                masked
+                placeholder={
+                  syncStatus()?.has_sync_passphrase
+                    ? t("settings.data.sync.passphraseSavedPlaceholder")
+                    : t("settings.data.sync.passphrasePlaceholder")
+                }
+                class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+                onChange={(e: { value?: string; text?: string }) => {
+                  syncPassphrase.set(String(e.value ?? e.text ?? ""));
+                }}
+              />
+              <Text class="text-[11px] text-muted-foreground">
+                {t("settings.data.sync.passphraseIndependentHint")}
+              </Text>
+              <If when={syncPassphraseStrength() !== null}>
+                <View
+                  testID="settings-sync-passphrase-strength"
+                  class="flex-row items-center gap-2"
+                >
+                  <Progress
+                    value={syncPassphraseStrength()!.percent}
+                    accessibilityLabel={t(
+                      STRENGTH_STYLE[syncPassphraseStrength()!.tier].key as TranslationKey,
+                    )}
+                    class="flex-1"
+                    trackClass="h-1.5 rounded-full bg-muted overflow-hidden"
+                    indicatorClass={`h-1.5 rounded-full ${STRENGTH_STYLE[syncPassphraseStrength()!.tier].bar}`}
+                  />
+                  <Text
+                    class={`text-[11px] font-medium ${STRENGTH_STYLE[syncPassphraseStrength()!.tier].text}`}
+                  >
+                    {t(STRENGTH_STYLE[syncPassphraseStrength()!.tier].key as TranslationKey)}
+                  </Text>
+                </View>
+              </If>
+            </View>
           </View>
         </If>
 
@@ -512,25 +695,75 @@ export function SettingsSyncTab() {
                     {channelSummaryText()}
                   </Text>
                 </View>
-                <Button
-                  testID="settings-sync-edit-channel-btn"
-                  class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
-                  onPress={() => {
-                    syncError.set(null);
-                    syncSuccess.set(null);
-                    channelEditing.set(true);
-                  }}
-                >
-                  <Text class="text-[12px] text-foreground">
-                    {t("settings.data.sync.channelEdit")}
-                  </Text>
-                </Button>
+                <View class="flex-row flex-wrap items-center gap-2">
+                  <Button
+                    testID="settings-sync-export-pairing-btn"
+                    disabled={syncBusy()}
+                    class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-45 items-center justify-center"
+                    onPress={() => {
+                      void openExportPairing();
+                    }}
+                  >
+                    <Text class="text-[12px] text-foreground">
+                      {t("settings.data.sync.pairingExportBtn")}
+                    </Text>
+                  </Button>
+                  <Button
+                    testID="settings-sync-import-pairing-btn"
+                    disabled={syncBusy()}
+                    class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-45 items-center justify-center"
+                    onPress={openImportPairing}
+                  >
+                    <Text class="text-[12px] text-foreground">
+                      {t("settings.data.sync.pairingImportBtn")}
+                    </Text>
+                  </Button>
+                  <Button
+                    testID="settings-sync-edit-channel-btn"
+                    class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+                    onPress={() => {
+                      syncError.set(null);
+                      syncSuccess.set(null);
+                      channelEditing.set(true);
+                    }}
+                  >
+                    <Text class="text-[12px] text-foreground">
+                      {t("settings.data.sync.channelEdit")}
+                    </Text>
+                  </Button>
+                </View>
               </View>
             }
           >
-            <Text class="text-[13px] font-semibold text-foreground">
-              {t("settings.data.sync.channelTitle")}
-            </Text>
+            <View class="flex-row flex-wrap items-center justify-between gap-2">
+              <Text class="text-[13px] font-semibold text-foreground">
+                {t("settings.data.sync.channelTitle")}
+              </Text>
+              <View class="flex-row flex-wrap items-center gap-2">
+                <Button
+                  testID="settings-sync-export-pairing-btn"
+                  disabled={syncBusy() || !isConfigured()}
+                  class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-45 items-center justify-center"
+                  onPress={() => {
+                    void openExportPairing();
+                  }}
+                >
+                  <Text class="text-[12px] text-foreground">
+                    {t("settings.data.sync.pairingExportBtn")}
+                  </Text>
+                </Button>
+                <Button
+                  testID="settings-sync-import-pairing-btn"
+                  disabled={syncBusy()}
+                  class="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-45 items-center justify-center"
+                  onPress={openImportPairing}
+                >
+                  <Text class="text-[12px] text-foreground">
+                    {t("settings.data.sync.pairingImportBtn")}
+                  </Text>
+                </Button>
+              </View>
+            </View>
 
             <View class="flex-row flex-wrap gap-3">
               <View class="flex-1 min-w-[240px]">
@@ -702,6 +935,31 @@ export function SettingsSyncTab() {
               </If>
             </View>
           </If>
+          <If when={postImportCheckpoint() !== null}>
+            <View
+              testID="settings-sync-import-bootstrap-prompt"
+              class="flex-row flex-wrap items-center justify-between gap-2 rounded-[8px] border border-primary/40 bg-primary/10 p-2.5"
+            >
+              <Text class="text-[12px] text-foreground flex-1 min-w-[200px]">
+                {t("settings.data.sync.pairingImportBootstrapPrompt", {
+                  generation: postImportCheckpoint()!.generation,
+                  size: formatSizeMb(postImportCheckpoint()!.size),
+                })}
+              </Text>
+              <Button
+                testID="settings-sync-import-bootstrap-now"
+                class="h-7 px-2.5 rounded-[6px] bg-primary items-center justify-center"
+                onPress={() => {
+                  postImportCheckpoint.set(null);
+                  void openBootstrap();
+                }}
+              >
+                <Text class="text-[12px] text-primary-foreground">
+                  {t("settings.data.sync.pairingImportBootstrapNow")}
+                </Text>
+              </Button>
+            </View>
+          </If>
         </View>
       </If>
 
@@ -793,6 +1051,234 @@ export function SettingsSyncTab() {
       </If>
 
       <AppDialog
+        name="settings-sync-export-pairing"
+        testID="settings-sync-export-pairing-modal"
+        open={() => exportOpen()}
+        onOpenChange={(next) => {
+          if (!next) {
+            exportOpen.set(false);
+            exportUri.set(null);
+            exportQr.set(null);
+          }
+        }}
+        closeOnEscape
+      >
+        <ModalCard
+          testID="settings-sync-export-pairing-modal-card"
+          width={420}
+          contentClass="p-5 gap-3.5"
+        >
+          <Text class="text-[16px] font-semibold text-card-foreground">
+            {t("settings.data.sync.pairingExportModalTitle")}
+          </Text>
+          <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3">
+            <Text class="text-[12px] leading-[1.5] text-warning">
+              {t("settings.data.sync.pairingExportWarning")}
+            </Text>
+          </View>
+          <If
+            when={exportLoading()}
+            else={
+              <If
+                when={exportError() !== null}
+                else={
+                  <If when={exportQr() !== null}>
+                    <View class="items-center justify-center py-2">
+                      <View
+                        testID="settings-sync-export-qr-canvas"
+                        class="rounded-[10px] border border-border bg-white p-2"
+                        style={{ width: 256, height: 256 }}
+                      >
+                        <Canvas
+                          class="w-full h-full"
+                          draw={(cx, size) => {
+                            const qr = exportQr();
+                            if (qr) drawQrCode(cx, qr, size.width, size.height);
+                          }}
+                        />
+                      </View>
+                    </View>
+                  </If>
+                }
+              >
+                <View
+                  testID="settings-sync-export-error"
+                  class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-2.5"
+                >
+                  <Text class="text-[12px] text-destructive">{exportError()}</Text>
+                </View>
+              </If>
+            }
+          >
+            <Text class="text-[12px] text-muted-foreground">
+              {t("settings.data.sync.pairingExportLoading")}
+            </Text>
+          </If>
+          <View class="flex-row justify-end gap-2">
+            <Button
+              testID="settings-sync-export-copy-btn"
+              disabled={!exportUri()}
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary disabled:opacity-45 items-center justify-center"
+              onPress={() => {
+                void copyExportUri();
+              }}
+            >
+              <Text class="text-[13px] text-secondary-foreground">
+                {t("settings.data.sync.pairingExportCopy")}
+              </Text>
+            </Button>
+            <Button
+              testID="settings-sync-export-close-btn"
+              class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
+              onPress={() => {
+                exportOpen.set(false);
+                exportUri.set(null);
+                exportQr.set(null);
+              }}
+            >
+              <Text class="text-[13px] text-primary-foreground">
+                {t("settings.data.sync.pairingClose")}
+              </Text>
+            </Button>
+          </View>
+        </ModalCard>
+      </AppDialog>
+
+      <AppDialog
+        name="settings-sync-import-pairing"
+        testID="settings-sync-import-pairing-modal"
+        open={() => importOpen()}
+        onOpenChange={(next) => {
+          if (!next && !importSaving()) importOpen.set(false);
+        }}
+        closeOnEscape={!importSaving()}
+      >
+        <ModalCard
+          testID="settings-sync-import-pairing-modal-card"
+          width={480}
+          contentClass="p-5 gap-3.5"
+        >
+          <Text class="text-[16px] font-semibold text-card-foreground">
+            {t("settings.data.sync.pairingImportModalTitle")}
+          </Text>
+          <Text class="text-[12px] leading-[1.5] text-muted-foreground">
+            {t("settings.data.sync.pairingImportHint")}
+          </Text>
+          <View class="flex-row gap-2">
+            <Input
+              testID="settings-sync-import-input"
+              value={importText()}
+              disabled={importSaving()}
+              placeholder={t("settings.data.sync.pairingImportPlaceholder")}
+              class="flex-1 h-8 rounded-[6px] border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+              onChange={(e: { value?: string; text?: string }) => {
+                importText.set(String(e.value ?? e.text ?? ""));
+                importError.set(null);
+              }}
+            />
+            <Button
+              testID="settings-sync-import-clipboard-btn"
+              disabled={importSaving()}
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center shrink-0"
+              onPress={() => {
+                void pasteImportFromClipboard();
+              }}
+            >
+              <Text class="text-[12px] text-secondary-foreground">
+                {t("settings.data.sync.pairingImportFromClipboard")}
+              </Text>
+            </Button>
+          </View>
+
+          <If when={parsedImport().error !== null}>
+            <View
+              testID="settings-sync-import-parse-error"
+              class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-2.5"
+            >
+              <Text class="text-[12px] text-destructive">{parsedImport().error}</Text>
+            </View>
+          </If>
+
+          <If when={parsedImport().payload !== null}>
+            <View
+              testID="settings-sync-import-preview"
+              class="rounded-[8px] border border-border bg-background/60 p-3 gap-1.5"
+            >
+              <Text class="text-[12px] font-semibold text-foreground">
+                {t("settings.data.sync.pairingImportPreviewTitle")}
+              </Text>
+              <Text class="text-[11px] text-foreground">
+                {`${t("settings.data.sync.endpointLabel")}: ${parsedImport().payload!.endpoint}`}
+              </Text>
+              <Text class="text-[11px] text-foreground">
+                {`${t("settings.data.sync.bucketLabel")}: ${parsedImport().payload!.bucket} · ${t("settings.data.sync.spaceLabel")}: ${parsedImport().payload!.space_id}`}
+              </Text>
+              <If
+                when={
+                  parsedImport().payload!.region !== "" || parsedImport().payload!.prefix !== ""
+                }
+              >
+                <Text class="text-[11px] text-muted-foreground">
+                  {`${t("settings.data.sync.regionLabel")}: ${parsedImport().payload!.region || "-"} · ${t("settings.data.sync.prefixLabel")}: ${parsedImport().payload!.prefix || "/"}`}
+                </Text>
+              </If>
+              <Text class="text-[11px] text-muted-foreground">
+                {`${t("settings.data.sync.secretKeyLabel")}: ${t("settings.data.sync.pairingImportSecretPresent")}`}
+              </Text>
+              <Text class="text-[11px] text-muted-foreground">
+                {t("settings.data.sync.pairingImportNoPassphraseNote")}
+              </Text>
+            </View>
+          </If>
+
+          <If when={parsedImport().payload !== null && Boolean(syncStatus()?.channel_configured)}>
+            <View
+              testID="settings-sync-import-overwrite-warn"
+              class="rounded-[8px] border border-warning/40 bg-warning/10 p-2.5"
+            >
+              <Text class="text-[12px] text-warning">
+                {t("settings.data.sync.pairingImportOverwriteWarn")}
+              </Text>
+            </View>
+          </If>
+
+          <If when={importError() !== null}>
+            <View
+              testID="settings-sync-import-error"
+              class="rounded-[8px] border border-destructive/40 bg-destructive/10 p-2.5"
+            >
+              <Text class="text-[12px] text-destructive">{importError()}</Text>
+            </View>
+          </If>
+
+          <View class="flex-row justify-end gap-2">
+            <Button
+              testID="settings-sync-import-cancel"
+              disabled={importSaving()}
+              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              onPress={() => importOpen.set(false)}
+            >
+              <Text class="text-[13px] text-secondary-foreground">
+                {t("settings.data.sync.pairingImportCancel")}
+              </Text>
+            </Button>
+            <Button
+              testID="settings-sync-import-confirm"
+              disabled={!parsedImport().payload || importSaving()}
+              class="h-8 px-3 rounded-[6px] bg-primary disabled:opacity-45 items-center justify-center"
+              onPress={() => {
+                void confirmImportPairing();
+              }}
+            >
+              <Text class="text-[13px] font-medium text-primary-foreground">
+                {t("settings.data.sync.pairingImportConfirm")}
+              </Text>
+            </Button>
+          </View>
+        </ModalCard>
+      </AppDialog>
+
+      <AppDialog
         name="settings-sync-publish-confirm"
         testID="settings-sync-publish-confirm-modal"
         open={() => publishConfirmOpen()}
@@ -821,21 +1307,23 @@ export function SettingsSyncTab() {
           <Text class="text-[12px] leading-[1.5] text-muted-foreground">
             {t("settings.data.sync.publishConfirmDetail")}
           </Text>
-          <If when={!isLibraryEncrypted()}>
-            <Field label={t("settings.data.sync.publishPassphraseLabel")}>
-              <Input
-                testID="settings-sync-publish-passphrase"
-                value={publishPassphrase()}
-                masked
-                disabled={syncBusy()}
-                placeholder={t("settings.data.sync.passphrasePlaceholder")}
-                class="h-8 rounded-[6px] border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
-                onChange={(e: { value?: string; text?: string }) => {
-                  publishPassphrase.set(String(e.value ?? e.text ?? ""));
-                }}
-              />
-            </Field>
-          </If>
+          <Field label={t("settings.data.sync.publishPassphraseLabel")}>
+            <Input
+              testID="settings-sync-publish-passphrase"
+              value={publishPassphrase()}
+              masked
+              disabled={syncBusy()}
+              placeholder={
+                syncStatus()?.has_sync_passphrase
+                  ? t("settings.data.sync.passphraseSavedPlaceholder")
+                  : t("settings.data.sync.passphrasePlaceholder")
+              }
+              class="h-8 rounded-[6px] border border-input bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
+              onChange={(e: { value?: string; text?: string }) => {
+                publishPassphrase.set(String(e.value ?? e.text ?? ""));
+              }}
+            />
+          </Field>
           <If when={publishError() !== null}>
             <View
               testID="settings-sync-publish-error"

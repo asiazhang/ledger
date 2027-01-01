@@ -19,7 +19,7 @@ Ledger 的领域词汇表按自然域拆分。**动手前按改动主题选读�
 | 4 | AI 导入 | [`docs/contexts/CONTEXT-ai-import.md`](docs/contexts/CONTEXT-ai-import.md) | AI API、AI 工具、模型白名单、思考等级、会话临时令牌、终止会话运行态、写入门控、AI 记账、AIReadbackVerification、AICleanupDeletion、AICleanupModify、ImportDedup、IdempotencyKey、BlackHoleAccount |
 | 5 | 参考数据与设置 | [`docs/contexts/CONTEXT-reference-settings.md`](docs/contexts/CONTEXT-reference-settings.md) | Reference Data、ExchangeRate、信用卡档案、账户归档、BalanceAdjustment、AppSettings、轻量设置项、界面主题、文字大小、LedgerLevelSetting、功能开关、账本（Book）、演示账本、账本指纹、DataLocation |
 | 6 | 备份与数据文件 | [`docs/contexts/CONTEXT-backup-datafiles.md`](docs/contexts/CONTEXT-backup-datafiles.md) | Backup、Restore、RestoreSafetyBackup、PreUpdateBackup、ManagedBackup、BackupRetentionLimit、AutoBackup、加密模式、主口令、解锁、自动解锁 |
-| 7 | 多端同步 | [`docs/contexts/CONTEXT-sync.md`](docs/contexts/CONTEXT-sync.md) | Sync、Transport、ChannelSecret、DeviceId、TotalOrder、OccurrenceKey、Checkpoint、SyncEnvelope、SyncBoundary |
+| 7 | 多端同步 | [`docs/contexts/CONTEXT-sync.md`](docs/contexts/CONTEXT-sync.md) | Sync、Transport、ChannelSecret、SyncPassphrase、DeviceId、TotalOrder、OccurrenceKey、Checkpoint、SyncEnvelope、SyncBoundary |
 | 8 | 物品 | [`docs/contexts/CONTEXT-item.md`](docs/contexts/CONTEXT-item.md) | Item、DailyUsageCost |
 | 9 | 预算 | [`docs/contexts/CONTEXT-budget.md`](docs/contexts/CONTEXT-budget.md) | Budget、BudgetProgress、AnnualBudgetTotal、BudgetAnnualSummary |
 | 10 | 保险 | [`docs/contexts/CONTEXT-insurance.md`](docs/contexts/CONTEXT-insurance.md) | Policy、Insurer、Premium、PolicyInflow、PolicyReference |

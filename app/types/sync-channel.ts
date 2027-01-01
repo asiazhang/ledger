@@ -1,6 +1,7 @@
 export interface SyncStatus {
   device_id: string;
   channel_configured: boolean;
+  has_sync_passphrase?: boolean;
   last_sync_at: string | null;
   parked_count: number;
   library_encrypted: boolean;

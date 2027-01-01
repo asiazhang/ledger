@@ -266,17 +266,56 @@ pub fn run_row_sync_round_segmented<S: crate::channel::RoundConn>(
     Ok(report)
 }
 
+fn is_main_encrypted(conn: &Connection) -> Result<bool> {
+    let mut stmt = conn.prepare("PRAGMA database_list")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == "main" {
+            let file: String = row.get(2)?;
+            if file.is_empty() {
+                return Ok(false);
+            }
+            return Ok(
+                ledger_infra::db::encryption::probe_file_kind(std::path::Path::new(&file))?
+                    == ledger_infra::db::encryption::DbFileKind::Encrypted,
+            );
+        }
+    }
+    Ok(false)
+}
+
 pub fn prepare_row_checkpoint_snapshot(conn: &Connection) -> Result<(String, Vec<u8>)> {
     let dev_id = device::device_id(conn)?;
     let tmp_path =
         std::env::temp_dir().join(format!("ledger-row-cp-{}.db", ledger_infra::db::new_uuid()));
-    conn.execute(
-        "VACUUM INTO ?1",
-        rusqlite::params![tmp_path.to_string_lossy()],
-    )?;
-    let raw = std::fs::read(&tmp_path);
-    let _ = std::fs::remove_file(&tmp_path);
-    Ok((dev_id, raw?))
+    let export_result = (|| -> Result<Vec<u8>> {
+        if is_main_encrypted(conn)? {
+            let user_version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            let escaped = tmp_path.to_string_lossy().replace('\'', "''");
+            conn.execute_batch(&format!(
+                "ATTACH DATABASE '{escaped}' AS export_plain KEY ''"
+            ))?;
+            let inner = (|| -> Result<()> {
+                conn.execute_batch("SELECT sqlcipher_export('export_plain')")?;
+                conn.execute_batch(&format!(
+                    "PRAGMA export_plain.user_version = {user_version}"
+                ))?;
+                Ok(())
+            })();
+            let detach = conn.execute_batch("DETACH DATABASE export_plain");
+            inner?;
+            detach?;
+        } else {
+            conn.execute(
+                "VACUUM INTO ?1",
+                rusqlite::params![tmp_path.to_string_lossy()],
+            )?;
+        }
+        Ok(std::fs::read(&tmp_path)?)
+    })();
+    ledger_infra::fs_util::cleanup(&tmp_path);
+    Ok((dev_id, export_result?))
 }
 
 pub fn upload_prepared_row_checkpoint(
@@ -424,42 +463,8 @@ pub fn upload_row_checkpoint(
             "请设置或输入同步口令后再发布快照",
         ));
     }
-    let dev_id = device::device_id(conn)?;
-    let shard_path = layout.checkpoint_manifest_path(&dev_id);
-    let next_gen = transport
-        .read_file(&shard_path)?
-        .and_then(|bytes| serde_json::from_slice::<RowCheckpointShard>(&bytes).ok())
-        .map(|old| old.generation + 1)
-        .unwrap_or(1);
-
-    let tmp_path =
-        std::env::temp_dir().join(format!("ledger-row-cp-{}.db", ledger_infra::db::new_uuid()));
-    conn.execute(
-        "VACUUM INTO ?1",
-        rusqlite::params![tmp_path.to_string_lossy()],
-    )?;
-    let raw = std::fs::read(&tmp_path);
-    let _ = std::fs::remove_file(&tmp_path);
-    let raw = raw?;
-
-    let sealed = encode_snapshot(&raw, passphrase, params)?;
-    let file_name = format!("cp-{next_gen:06}.enc");
-    let obj_path = layout.checkpoint_path_for(&dev_id, next_gen);
-    transport.write_file(&obj_path, &sealed)?;
-
-    let shard = RowCheckpointShard {
-        version: ROW_SYNC_MANIFEST_VERSION,
-        publisher_device_id: dev_id,
-        generation: next_gen,
-        file: file_name,
-        size: sealed.len() as u64,
-        sha256: sha256_hex(&sealed),
-        created_at: now_iso(),
-    };
-    let shard_bytes = serde_json::to_vec_pretty(&shard)
-        .map_err(|e| AppError::Invalid(format!("检查点清单序列化失败: {e}")))?;
-    transport.write_file(&shard_path, &shard_bytes)?;
-    Ok(shard)
+    let (dev_id, raw) = prepare_row_checkpoint_snapshot(conn)?;
+    upload_prepared_row_checkpoint(&dev_id, &raw, transport, layout, passphrase, params)
 }
 
 fn check_row_checkpoint_version(bytes: &[u8]) -> Result<()> {

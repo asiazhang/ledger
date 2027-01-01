@@ -10,9 +10,12 @@
     )
 )]
 
+use std::sync::Arc;
+
 use crate::boot::passphrase_cache::account_for as passphrase_account_for;
 use crate::boot::sync_secret_store::{
-    MemoryBackend, SyncSecretBackend, account_for_sync, load, scope_test_backend, store,
+    MemoryBackend, SyncSecretBackend, account_for_passphrase, account_for_sync, delete_passphrase,
+    load, load_passphrase, scope_test_backend, store, store_passphrase,
 };
 
 #[test]
@@ -22,12 +25,49 @@ fn sync_secret_account_is_distinct_from_passphrase_account() {
         account_for_sync(Some("3f2a9c4e-8b1d-4c2a-9f3e-5a7b8c9d0e1f")),
         "s3-sync-secret-3f2a9c4e-8b1d-4c2a-9f3e-5a7b8c9d0e1f"
     );
+    assert_eq!(account_for_passphrase(None), "sync-passphrase");
+    assert_eq!(
+        account_for_passphrase(Some("book-1")),
+        "sync-passphrase-book-1"
+    );
     assert_ne!(
         account_for_sync(Some("book-1")),
         passphrase_account_for(Some("book-1")),
         "同步密钥条目须与主口令条目分户可辨"
     );
+    assert_ne!(
+        account_for_passphrase(Some("book-1")),
+        passphrase_account_for(Some("book-1")),
+        "同步口令条目须与主口令条目分户可辨"
+    );
+    assert_ne!(
+        account_for_passphrase(Some("book-1")),
+        account_for_sync(Some("book-1")),
+        "同步口令条目须与 S3 密钥条目分户可辨"
+    );
     assert_ne!(account_for_sync(None), passphrase_account_for(None));
+}
+
+#[test]
+fn sync_passphrase_roundtrips_separately_from_sync_secret() {
+    let backend = Arc::new(MemoryBackend::new());
+    let _scope = scope_test_backend(Arc::clone(&backend) as Arc<dyn SyncSecretBackend>);
+    store("s3-key", Some("book-a")).unwrap();
+    store_passphrase("sync-pass-a", Some("book-a")).unwrap();
+    store_passphrase("sync-pass-b", Some("book-b")).unwrap();
+
+    assert_eq!(load(Some("book-a")).unwrap(), Some("s3-key".to_string()));
+    assert_eq!(
+        load_passphrase(Some("book-a")).unwrap(),
+        Some("sync-pass-a".to_string())
+    );
+    assert_eq!(
+        load_passphrase(Some("book-b")).unwrap(),
+        Some("sync-pass-b".to_string())
+    );
+    delete_passphrase(Some("book-a")).unwrap();
+    assert_eq!(load_passphrase(Some("book-a")).unwrap(), None);
+    assert_eq!(load(Some("book-a")).unwrap(), Some("s3-key".to_string()));
 }
 
 #[test]

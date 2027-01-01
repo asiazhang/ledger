@@ -10,6 +10,8 @@ import { resetFeatureToggles } from "../../state/featureToggles";
 import { resetReferenceStore } from "../../state/referenceStore";
 import { resetRouter } from "../../state/router";
 import { normalizeSettingsTab, resolveFxSyncStatus } from "./SettingsView";
+import { encodeQrMatrix } from "./qrMatrix";
+import { decodeSyncPairingUri, encodeSyncPairingUri } from "./syncPairing";
 import { resetShortcutState } from "../../state/shortcuts";
 import { resetSidebarOrder } from "../../state/sidebarOrder";
 import { resetStorageCache } from "../../state/storage";
@@ -686,7 +688,7 @@ test("sync tab wires progressive disclosure, space_id, alerts, publish passphras
   expect(restartCalls).toBe(1);
 });
 
-test("sync tab hides passphrase inputs when library is encrypted", async () => {
+test("sync tab keeps independent passphrase inputs when library is encrypted", async () => {
   resetAllState();
   const syncNowArgs: Array<string | null> = [];
   const app = await open("../../App.tsx", {
@@ -725,9 +727,10 @@ test("sync tab hides passphrase inputs when library is encrypted", async () => {
 
   await openSettingsSection(app, "sync");
   await app.waitFor("id:settings-sync-encrypted-hint");
+  expect(app.texts("id:settings-sync-encrypted-hint")[0]).toContain("同步口令");
   expect(app.shows("id:settings-sync-plaintext-warning")).toBe(false);
   expect(app.shows("id:settings-sync-failure-alert")).toBe(false);
-  expect(app.shows("id:settings-sync-passphrase")).toBe(false);
+  expect(app.shows("id:settings-sync-passphrase")).toBe(true);
   expect(app.enabled("id:settings-sync-now-btn")).toBe(true);
 
   await app.press("id:settings-sync-now-btn");
@@ -738,7 +741,168 @@ test("sync tab hides passphrase inputs when library is encrypted", async () => {
   await app.waitFor("id:settings-sync-publish-checkpoint");
   await app.press("id:settings-sync-publish-checkpoint");
   await app.waitFor("id:settings-sync-publish-confirm-modal");
-  expect(app.shows("id:settings-sync-publish-passphrase")).toBe(false);
+  expect(app.shows("id:settings-sync-publish-passphrase")).toBe(true);
+});
+
+test("sync pairing codec enforces https, strips passphrase, and ignores unknown fields", () => {
+  const uri = encodeSyncPairingUri({
+    space_id: "family",
+    endpoint: "https://s3.example.com",
+    region: "cn-hangzhou",
+    bucket: "ledger-sync",
+    prefix: "v3",
+    access_key: "AKIA123",
+    secret_key: "SECRET456",
+    path_style: true,
+    sync_passphrase: "should-never-be-exported",
+    passphrase: "should-never-be-exported-either",
+  } as Parameters<typeof encodeSyncPairingUri>[0]);
+
+  expect(uri.startsWith("ledger-sync://pair/v1?payload=")).toBe(true);
+  const decoded = decodeSyncPairingUri(uri);
+  expect(decoded).toEqual({
+    space_id: "family",
+    endpoint: "https://s3.example.com",
+    region: "cn-hangzhou",
+    bucket: "ledger-sync",
+    prefix: "v3",
+    access_key: "AKIA123",
+    secret_key: "SECRET456",
+    path_style: true,
+  });
+  expect("sync_passphrase" in decoded).toBe(false);
+  expect("passphrase" in decoded).toBe(false);
+
+  expect(() =>
+    encodeSyncPairingUri({
+      space_id: "default",
+      endpoint: "http://s3.example.com",
+      region: "auto",
+      bucket: "b",
+      prefix: "",
+      access_key: "ak",
+      secret_key: "sk",
+      path_style: false,
+    }),
+  ).toThrow();
+
+  expect(() => decodeSyncPairingUri("ledger-sync://pair/v2?payload=e30")).toThrow();
+  expect(() => decodeSyncPairingUri("not-a-pairing-uri")).toThrow();
+
+  const b64 = uri.slice("ledger-sync://pair/v1?payload=".length);
+  const qr = encodeQrMatrix(uri);
+  expect(qr.size).toBeGreaterThanOrEqual(21);
+  expect((qr.size - 17) % 4).toBe(0);
+  expect(qr.modules.length).toBe(qr.size);
+  expect(qr.modules[0]![0]).toBe(true);
+  expect(qr.modules[0]![6]).toBe(true);
+  expect(qr.modules[6]![0]).toBe(true);
+  expect(qr.modules[qr.size - 1]![0]).toBe(true);
+  expect(qr.modules[0]![qr.size - 1]).toBe(true);
+  expect(b64.includes("=")).toBe(false);
+});
+
+test("sync tab manages saved sync passphrase and pairing export/import modals", async () => {
+  resetAllState();
+  let hasSavedPassphrase = true;
+  let clearedPassphrase = false;
+  let savedConfig: Record<string, unknown> | null = null;
+  const sampleUri = encodeSyncPairingUri({
+    space_id: "mobile-space",
+    endpoint: "https://oss.example.com",
+    region: "ap-east-1",
+    bucket: "my-ledger",
+    prefix: "sync",
+    access_key: "AK_IMPORT",
+    secret_key: "SK_IMPORT",
+    path_style: true,
+  });
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    clipboard: sampleUri,
+    modules: createBaseMock({
+      native: {
+        "LedgerSyncChannel.getSyncStatus": async () => ({
+          device_id: "dev-pair-01",
+          channel_configured: true,
+          has_sync_passphrase: hasSavedPassphrase,
+          last_sync_at: "2026-12-27T07:00:00Z",
+          parked_count: 0,
+          library_encrypted: false,
+          last_failure_at: null,
+          last_failure_code: null,
+          consecutive_failures: 0,
+          failure_alerting: false,
+        }),
+        "LedgerSyncChannel.getSyncChannelConfig": async () => ({
+          space_id: "default",
+          endpoint: "https://s3.example.com",
+          region: "auto",
+          bucket: "ledger",
+          prefix: "",
+          access_key: "ak",
+          has_secret: true,
+          secret_warning: null,
+          path_style: false,
+          configured: true,
+        }),
+        "LedgerSyncChannel.clearSyncPassphrase": async () => {
+          clearedPassphrase = true;
+          hasSavedPassphrase = false;
+        },
+        "LedgerSyncChannel.exportSyncPairingUri": async () => sampleUri,
+        "LedgerSyncChannel.setSyncChannelConfig": async (payload: Record<string, unknown>) => {
+          savedConfig = payload;
+        },
+        "LedgerSyncChannel.getSyncChannelCheckpoint": async () => ({
+          generation: 5,
+          size: 3 * 1024 * 1024,
+          created_at: "2026-12-27T08:00:00Z",
+        }),
+      },
+    }),
+  });
+
+  await openSettingsSection(app, "sync");
+  await app.waitFor("id:settings-sync-passphrase-saved");
+  await app.waitFor("id:settings-sync-channel-summary");
+
+  await app.press("id:settings-sync-export-pairing-btn");
+  await app.waitFor("id:settings-sync-export-pairing-modal");
+  await app.waitFor("id:settings-sync-export-qr-canvas");
+  await app.press("id:settings-sync-export-copy-btn");
+  await app.waitUntil(() => app.clipboard() === sampleUri);
+  await app.press("id:settings-sync-export-close-btn");
+  await app.waitUntil(() => !app.shows("id:settings-sync-export-pairing-modal"));
+
+  await app.press("id:settings-sync-import-pairing-btn");
+  await app.waitFor("id:settings-sync-import-pairing-modal");
+  await app.press("id:settings-sync-import-clipboard-btn");
+  await app.waitFor("id:settings-sync-import-preview");
+  await app.waitFor("id:settings-sync-import-overwrite-warn");
+  await app.press("id:settings-sync-import-confirm");
+  await app.waitUntil(() => savedConfig !== null);
+  expect(savedConfig).toEqual({
+    space_id: "mobile-space",
+    endpoint: "https://oss.example.com",
+    region: "ap-east-1",
+    bucket: "my-ledger",
+    prefix: "sync",
+    access_key: "AK_IMPORT",
+    secret_key: "SK_IMPORT",
+    path_style: true,
+  });
+  await app.waitFor("id:settings-sync-import-bootstrap-prompt");
+
+  await app.press("id:settings-sync-passphrase-clear");
+  await app.waitUntil(() => clearedPassphrase);
+  await app.waitUntil(() => !app.shows("id:settings-sync-passphrase-saved"));
 });
 
 test("sync tab shows empty state and expanded form when channel is not configured", async () => {
@@ -784,6 +948,10 @@ test("sync tab shows empty state and expanded form when channel is not configure
   expect(app.shows("id:settings-sync-now-btn")).toBe(false);
   expect(app.shows("id:settings-sync-passphrase")).toBe(false);
   expect(app.shows("id:settings-sync-endpoint")).toBe(true);
+  expect(app.shows("id:settings-sync-export-pairing-btn")).toBe(true);
+  expect(app.enabled("id:settings-sync-export-pairing-btn")).toBe(false);
+  expect(app.shows("id:settings-sync-import-pairing-btn")).toBe(true);
+  expect(app.enabled("id:settings-sync-import-pairing-btn")).toBe(true);
   expect(app.shows("id:settings-sync-cancel-edit-btn")).toBe(false);
   expect(app.shows("id:settings-sync-channel-advanced-section")).toBe(false);
 });

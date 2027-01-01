@@ -482,6 +482,7 @@
       "book-id-invalid": "同步空间非法（仅限小写字母、数字与短横线），无法构造同步目录",
       "book-unavailable": "账本注册表不可用，无法确定同步范围",
       "checkpoint-corrupt": "检查点快照校验失败（可能未完整上传或已损坏），请重新发布检查点: %{0}",
+      "checkpoint-double-encrypted": "检查点快照为旧版双层加密格式，请在来源设备升级并重新发布检查点后再引导",
       "checkpoint-missing": "同步通道上的检查点文件缺失，请重新发布检查点: %{0}",
       "checkpoint-none": "同步通道上还没有检查点快照",
       "checkpoint-stale": "拒绝用滞后的检查点快照覆盖本机已发布的高水位检查点: %{0}",
@@ -604,6 +605,12 @@
       "data-dir-unavailable": "无法获取系统持久化数据目录",
       "log-dir-unavailable": "无法获取日志目录",
       "not-initialized": "原生后端尚未初始化，请先调用 bootstrap"
+    },
+    "sync-pairing": {
+      "config-incomplete": "同步通道配置不完整，请先补齐并保存端点、桶名与访问密钥",
+      "endpoint-insecure": "同步通道端点必须使用 https 地址",
+      "invalid": "配对码格式无效或载荷损坏",
+      "version-unsupported": "不支持该版本的配对码，请升级应用后再试"
     }
   }
 }

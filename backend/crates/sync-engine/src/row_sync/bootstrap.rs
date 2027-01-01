@@ -53,9 +53,7 @@ pub fn bootstrap_row_sync_from_channel<S: BootstrapConnSegments>(
         .filter(|p| !p.is_empty())
         .ok_or_else(|| AppError::coded("sync-channel.passphrase-required", "请输入同步口令"))?;
     let (shard, raw_sqlite) = download_latest_row_checkpoint(transport, layout, passphrase)?;
-    segments.with_conn(|conn| {
-        bootstrap_apply_row_snapshot(conn, db_path, &shard, &raw_sqlite, passphrase)
-    })
+    segments.with_conn(|conn| bootstrap_apply_row_snapshot(conn, db_path, &shard, &raw_sqlite))
 }
 
 struct OwnSyncIdentity {
@@ -74,31 +72,21 @@ fn bootstrap_apply_row_snapshot(
     db_path: &Path,
     shard: &RowCheckpointShard,
     raw_sqlite: &[u8],
-    passphrase: &str,
 ) -> Result<BootstrapOutcome> {
     row_sync_bootstrap_preflight(conn)?;
     let snapshot_path = temp_snapshot_path("row-restore");
     std::fs::write(&snapshot_path, raw_sqlite)?;
     let result = (|| -> Result<PreparedBootstrap> {
-        let local_encrypted =
-            db::encryption::probe_file_kind(db_path)? == db::encryption::DbFileKind::Encrypted;
         let snapshot_encrypted = db::encryption::probe_file_kind(&snapshot_path)?
             == db::encryption::DbFileKind::Encrypted;
-        if snapshot_encrypted && local_encrypted {
-            if db::encryption::verify_source_passphrase(db_path, passphrase).is_err() {
-                return Err(AppError::coded(
-                    "sync-channel.bootstrap-passphrase-mismatch",
-                    "输入的主口令与本机主口令不一致：密文库引导须以本机主口令进行（通道上的快照以同一主口令封包）",
-                ));
-            }
-        } else if !snapshot_encrypted && local_encrypted {
+        if snapshot_encrypted {
             return Err(AppError::coded(
-                "sync-channel.bootstrap-form-mismatch",
-                "通道上的检查点为明文，本机为密文库：请先在设置中关闭加密，或让来源端开启加密后重新发布检查点",
+                "sync-channel.checkpoint-double-encrypted",
+                "检查点快照为旧版双层加密格式，请在来源设备升级并重新发布检查点后再引导",
             ));
         }
-        let reencrypted = snapshot_encrypted && !local_encrypted;
-        attach_snapshot(conn, SNAP_ALIAS, &snapshot_path, Some(passphrase))?;
+        let _ = db_path;
+        attach_snapshot(conn, SNAP_ALIAS, &snapshot_path, None)?;
         let rebuild = (|| -> Result<OwnSyncIdentity> {
             let snapshot_version = read_snapshot_version(conn)?;
             let local_version = db::schema_version(conn)?;
@@ -126,7 +114,7 @@ fn bootstrap_apply_row_snapshot(
         let identity = rebuild?;
         detach?;
         Ok(PreparedBootstrap {
-            reencrypted,
+            reencrypted: false,
             identity,
         })
     })();
@@ -146,9 +134,6 @@ fn bootstrap_apply_row_snapshot(
         settings::clear(conn, SettingKey::SyncLastSyncAt)?;
         Ok(())
     })?;
-    if prepared.reencrypted {
-        db::encryption::enable_encryption_for_file(db_path, passphrase)?;
-    }
     tracing::info!(
         device = %prepared.identity.device_id,
         generation = shard.generation,

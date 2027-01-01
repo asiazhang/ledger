@@ -276,21 +276,28 @@ pub fn record_sync_success(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+fn current_background_session() -> SessionEnvelope {
+    match super::passphrase::current_sync_passphrase() {
+        Some(passphrase) => SessionEnvelope::Encrypted(passphrase),
+        None => SessionEnvelope::Plaintext,
+    }
+}
+
 fn run_round_and_bookkeep<S: RoundConn>(
     locks: &S,
     channel: &SyncChannel,
     mode: &EnvelopeMode<'_>,
 ) -> Result<SyncRoundReport> {
+    let enabled = locks.with_connection(ledger_sync_protocol::device::is_enabled)?;
+    if !enabled {
+        return Ok(SyncRoundReport::default());
+    }
     let EnvelopeMode::Encrypted { passphrase } = mode else {
         return Err(AppError::coded(
             "sync-channel.passphrase-required",
             "请设置或输入同步口令后再同步",
         ));
     };
-    let enabled = locks.with_connection(ledger_sync_protocol::device::is_enabled)?;
-    if !enabled {
-        return Ok(SyncRoundReport::default());
-    }
     let row_report = match channel.run_row_round_segmented(
         locks,
         passphrase,
@@ -389,7 +396,11 @@ pub struct SyncTriggerContext {
 
 pub fn sync_on_start_with(ctx: SyncTriggerContext) {
     std::thread::spawn(move || {
-        run_auto_round_with_emit(&ctx, &ctx.conn, &SessionEnvelope::current());
+        let session = current_background_session();
+        if matches!(session, SessionEnvelope::Plaintext) {
+            return;
+        }
+        run_auto_round_with_emit(&ctx, &ctx.conn, &session);
     });
 }
 
@@ -462,11 +473,15 @@ pub fn flush_pending_write_round_with_ctx(ctx: SyncTriggerContext) {
     if !WRITE_PENDING.has_pending() {
         return;
     }
+    let session = current_background_session();
+    if matches!(session, SessionEnvelope::Plaintext) {
+        return;
+    }
     let conn = Arc::clone(&ctx.conn);
     let emitter = ctx.emitter;
     let _ = flush_pending_write_round_with(
         AutoRoundConn::new(&conn),
-        SessionEnvelope::current(),
+        session,
         &WRITE_PENDING,
         EXIT_FLUSH_TIMEOUT,
         move |report| {
@@ -603,7 +618,11 @@ pub fn start_sync_scheduler_with(ctx: SyncTriggerContext, timings: TriggerTiming
             if ctx.encryption_gate.is_locked() || ctx.boot_failure_gate.is_failed() {
                 continue;
             }
-            run_auto_round_with_emit(&ctx, &conn, &SessionEnvelope::current());
+            let session = current_background_session();
+            if matches!(session, SessionEnvelope::Plaintext) {
+                continue;
+            }
+            run_auto_round_with_emit(&ctx, &conn, &session);
         }
     });
 }
