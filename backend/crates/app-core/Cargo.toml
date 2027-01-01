@@ -1,6 +1,6 @@
 [package]
 name = "ledger-app-core"
-version = "0.21.1"
+version = "0.22.0"
 description = "Ledger 壳无关应用核心编排 crate（nshm 专用，零壳依赖）"
 edition = "2024"
 publish = false
