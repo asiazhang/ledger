@@ -179,6 +179,49 @@
     "editTitle": "编辑保单",
     "validation": {
       "required": "请填写保司、险种名称、保单号与保障起日"
+    },
+    "guide": {
+      "button": "使用说明",
+      "title": "保单使用说明",
+      "overviewTitle": "保额、保费与流入怎么区分",
+      "sourceLive": "你的当前保单",
+      "sourceSample": "示例口径",
+      "cardCoverage": "保额",
+      "cardCoverageSub": "赔付上限",
+      "cardPaid": "累计已缴",
+      "cardPaidSub": "保费支出",
+      "cardInflow": "累计流入",
+      "cardInflowSub": "收入流水",
+      "liveResultLabel": "当前示例：%{name}",
+      "sampleResultLabel": "示例：保额 500,000、累计已缴 12,000、累计流入 2,000",
+      "statsMeta": "统计按本位币 %{currency} 折算 · 保额币种 %{coverageCurrency}",
+      "statsMetaNoCoverage": "统计按本位币 %{currency} 折算 · 未设置保额",
+      "overviewNote": "保额是保单约定的赔付上限，不等于累计已缴或现金价值；理赔、退保与满期返还按收入（income）统计，不会冲减保费支出。",
+      "lifecycleTitle": "保障期间与状态推导",
+      "nodeStart": "保障起日",
+      "nodeExpiring": "临期（30 天内）",
+      "nodeEnd": "保障止日 / 长期",
+      "phaseActive": "保障中 · 临期提醒",
+      "phaseActiveDesc": "止日留空视为长期/终身；距止日 30 天内（含今天到期）自动标为临期并计入顶部汇总。",
+      "phaseExpired": "已到期 · 实时推导",
+      "phaseExpiredDesc": "止日早于今天时自动推导为已到期（止日当天仍属保障中），无需手动切换状态。",
+      "entryTitle": "从建档到对账",
+      "step1Title": "1. 维护保险公司",
+      "step1Desc": "独立字典不混商户",
+      "step2Title": "2. 新建保单",
+      "step2Desc": "录入保障核心要素",
+      "step3Title": "3. 筛选与维护",
+      "step3Desc": "查状态/改档案/留痕",
+      "insurerRule": "保司字典：点击「管理保险公司」维护独立字典，与消费商户严格分家，保费流水不挂商户。",
+      "statsRule": "统计口径：累计已缴（支出）与累计流入（收入）仅统计直挂本保单的有效流水，并按当前本位币折算；支持按险种、保单号或保司名称/拼音搜索。",
+      "deleteRule": "删除与留痕：删除保单仅从列表隐藏（软删），历史流水上的保单引用会保留以便对账。",
+      "scopeTitle": "边界与不做什么",
+      "scopeItems": {
+        "netWorth": "不计入净资产（仅覆盖消费型保单，保额不作资产估值，不建返还型现金价值模型）",
+        "inflowNotRefund": "理赔、退保与满期返还不作为退款（按收入 income 口径记录，避免冲减保费支出）",
+        "noMerchant": "不与商户字典混用（保险公司独立维护，保费流水不关联商户）",
+        "noAggregate": "不做跨保单金额汇总（仅展示单份保单的保额、累计已缴与累计流入，顶部仅汇总份数与临期数）"
+      }
     }
   }
 }

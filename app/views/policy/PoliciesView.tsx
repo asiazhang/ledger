@@ -2,6 +2,7 @@ import { cleanup, computed, effect, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerPolicy } from "../../api";
 import {
+  ActionIcon,
   AppDialog,
   Field,
   ModalCard,
@@ -26,6 +27,7 @@ import {
 import { navigate } from "../../state/router";
 import { toastSuccess, toastWarning } from "../../state/toast";
 import type { Policy, PolicyInput, PolicyStats } from "../../types";
+import { PolicyGuideModal } from "./PolicyGuideModal";
 import { daysUntilPolicyExpiry, isPolicyExpired, policyStatAmountText } from "./policyHelpers";
 
 interface PolicyRow {
@@ -55,6 +57,7 @@ export function PoliciesView() {
   const formOpen = signal(false);
   const editing = signal<Policy | null>(null);
   const deleting = signal<Policy | null>(null);
+  const guideOpen = signal(false);
   const saving = signal(false);
 
   const insurerId = signal("");
@@ -361,7 +364,17 @@ export function PoliciesView() {
             })}
           </Text>
         </View>
-        <View class="flex-row items-center gap-2">
+        <View class="flex-row flex-wrap items-center gap-2">
+          <Button
+            testID="policy-guide-btn"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+            onPress={() => guideOpen.set(true)}
+          >
+            <ActionIcon name="help" tone="muted" size={13} />
+            <Text class="text-[12px] text-foreground whitespace-nowrap">
+              {t("policies.guide.button")}
+            </Text>
+          </Button>
           <Button
             testID="policy-manage-insurers"
             class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
@@ -417,10 +430,23 @@ export function PoliciesView() {
             cell: "text-[12px] text-foreground px-2.5",
           }}
           empty={
-            <View class="py-10 items-center justify-center">
-              <Text testID="policy-empty-guide" class="text-[13px] text-muted-foreground">
+            <View class="py-10 px-4 items-center justify-center gap-3">
+              <Text
+                testID="policy-empty-guide"
+                class="text-[13px] text-muted-foreground text-center"
+              >
                 {t("policies.emptyGuide")}
               </Text>
+              <If when={policies().length === 0}>
+                <Button
+                  testID="policy-empty-guide-btn"
+                  class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+                  onPress={() => guideOpen.set(true)}
+                >
+                  <ActionIcon name="help" tone="muted" size={13} />
+                  <Text class="text-[12px] text-foreground">{t("policies.guide.button")}</Text>
+                </Button>
+              </If>
             </View>
           }
         />
@@ -571,6 +597,13 @@ export function PoliciesView() {
           </View>
         </ModalCard>
       </AppDialog>
+
+      <PolicyGuideModal
+        open={guideOpen}
+        onClose={() => guideOpen.set(false)}
+        policies={policies}
+        statsById={statsById}
+      />
     </View>
   );
 }

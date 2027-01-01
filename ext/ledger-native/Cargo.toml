@@ -23,6 +23,9 @@ ledger-app-core = { path = "../../backend/crates/app-core", features = ["api-ser
 axum = "0.8"
 tower = { version = "0.5", features = ["util"] }
 
+[build-dependencies]
+flate2 = "1"
+
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"

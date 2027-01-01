@@ -179,6 +179,49 @@
     "editTitle": "Edit Policy",
     "validation": {
       "required": "Fill insurer, product, policy number, and start date"
+    },
+    "guide": {
+      "button": "How it works",
+      "title": "How Policies Work",
+      "overviewTitle": "Coverage, premiums, and inflows",
+      "sourceLive": "Your current policy",
+      "sourceSample": "Sample",
+      "cardCoverage": "Coverage",
+      "cardCoverageSub": "Payout cap",
+      "cardPaid": "Total paid",
+      "cardPaidSub": "Premium expense",
+      "cardInflow": "Total inflow",
+      "cardInflowSub": "Income inflow",
+      "liveResultLabel": "Current example: %{name}",
+      "sampleResultLabel": "Sample: coverage 500,000, paid 12,000, inflow 2,000",
+      "statsMeta": "Stats in base currency %{currency} · Coverage in %{coverageCurrency}",
+      "statsMetaNoCoverage": "Stats in base currency %{currency} · No coverage set",
+      "overviewNote": "Coverage is the payout cap, not total paid or cash value. Claims, surrenders, and maturity payouts are recorded as income and do not reduce premium expense.",
+      "lifecycleTitle": "Coverage period & status",
+      "nodeStart": "Start date",
+      "nodeExpiring": "Expiring (≤30d)",
+      "nodeEnd": "End / lifetime",
+      "phaseActive": "Active · Expiry warning",
+      "phaseActiveDesc": "Leaving the end date empty marks the policy as lifetime. Policies ending within 30 days (including today) are flagged as expiring soon.",
+      "phaseExpired": "Expired · Derived live",
+      "phaseExpiredDesc": "Once the end date is before today, status switches to Expired automatically (still active on the end date itself).",
+      "entryTitle": "From archive to reconciliation",
+      "step1Title": "1. Insurers",
+      "step1Desc": "Separate from merchants",
+      "step2Title": "2. Add policy",
+      "step2Desc": "Archive core terms",
+      "step3Title": "3. Filter & edit",
+      "step3Desc": "Track status & history",
+      "insurerRule": "Insurers: use \"Manage insurers\" to maintain a separate directory from merchants. Premium transactions never attach a merchant.",
+      "statsRule": "Stats: Total Paid (expense) and Total Inflow (income) count only active transactions linked to the policy, converted to your base currency. Search supports product, policy no., and insurer (name/pinyin).",
+      "deleteRule": "Deletion: deleting a policy hides it from the list (soft delete) while keeping policy references on historical transactions.",
+      "scopeTitle": "Scope & what is excluded",
+      "scopeItems": {
+        "netWorth": "Excluded from net worth (protection-only policies; coverage is not valued as an asset or cash value)",
+        "inflowNotRefund": "Claims, surrenders, and maturity payouts are not refunds (recorded as income to avoid offsetting premiums)",
+        "noMerchant": "Separate from merchants (insurers are maintained independently; premiums carry no merchant)",
+        "noAggregate": "No cross-policy monetary totals (amounts are shown per policy; the header summarizes counts only)"
+      }
     }
   }
 }

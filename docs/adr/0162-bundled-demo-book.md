@@ -1,7 +1,7 @@
 # ADR-0162: 随包演示账本（Demo Book）——以标记 Book 分发完整快照并排除跨本汇总与后台机制
 
-- 状态：已接受（2027-01-01 修订决策 2：快照落后自动迁移、超前拒绝）
-- 日期：2026-12-30（修订：2027-01-01）
+- 状态：已接受（2027-01-01 修订决策 2：快照落后自动迁移、超前拒绝；2027-01-02 修订决策 2：改为精简按表 SQL 种子 + 迁移链建库）
+- 日期：2026-12-30（修订：2027-01-01 / 2027-01-02）
 - 关联：ADR-0089（多账本与库外注册表）、ADR-0114（跨账本投资汇总）、ADR-0144（账本指纹与备份归属）、ADR-0157（NSH 单一发布轨）
 
 ## 背景
@@ -11,12 +11,12 @@
 ## 决策
 
 1. **形态**：演示账本是一个真实、可切换的 **Book**（ADR-0089），不新增 UI 只读预览模式，不改数据库 schema、不加 `book_id`；一目录一库，各模块天然可用，用户可自由读写。
-2. **随包快照**：由生成脚本从本机 `com.zhangheng.ledger` 的 `ledger.db` **原样**导出（不裁行、不删表、不为 `transaction_fundings` 等空子表额外合成样例），压缩为随包资源并以 `include_bytes!` 编译期嵌入（NSH 无资源声明字段且打包后不保留宿主机路径）；用户显式创建演示账本时解压写入 `books/<uuid>/ledger.db`；写入前以临时文件核对 `schema_version`：与当前迁移链计数一致时直接落盘，落后时先在临时文件上跑现有迁移链升至最新再落盘（与老普通本升级同一路径，迁移失败不落盘、无半成品），超前于当前版本则拒绝并报 `book.demo-snapshot-version`。运行时不访问开发机路径。
+2. **随包精简 SQL 种子**：仓库内不再提交整库二进制快照（`.db.gz` 每次迁移净增 ~2 MB 且不可 delta 压缩、易混入网上同步缓存），改为在 `ext/ledger-native/assets/demo_seed/*.sql` 按表存放带显式列名的纯数据 `INSERT` 语句（不含 DDL、不存 `fx_rate_history` / `exchange_rates` / `app_settings` / `sync_*` / `account_balance_cache` / 迁移自带的 `currencies` 与 `insurers`，并剔除 `price_history` / `market_prices` 中的 `sina` / `tencent` / `ecb` / `eastmoney` 网上同步快照，仅保留 `manual` 离线兜底序列与由其推导的 `market_prices`）。`ext/ledger-native/build.rs` 在编译期将 `demo_seed/*.sql` 打包 gzip 压入 `OUT_DIR/demo_seed.sql.gz` 并以 `include_bytes!` 嵌入二进制。用户显式创建或重置演示账本时，先用现有迁移链（`init_db`）建到最新 schema，再于临时库内关闭外键、单事务导入种子 SQL、清空 `V046` 触发器产生的 `sync_dirty`/`sync_row_stamps`、调用 `ledger_accounts::balance::refresh_account_balances` 重算全部账户余额缓存并做 `PRAGMA foreign_key_check`，通过后原子落盘至 `books/<uuid>/ledger.db`。运行时不访问开发机路径。
 3. **注册表标记与三处排除**：`data_location.json` 的 book 条目新增向后兼容的可选 `kind: "demo"`（老条目缺省视为普通本，不升 `version`）；按标记而非展示名识别演示本，最多存在一本。在以下三处排除演示本：
    - `CrossBookInvestmentSummary`（ADR-0114 唯一跨本例外）遍历时跳过 `kind == "demo"`，避免演示投资数据污染真实净资产与财务自由度；
    - 自动备份调度与同步触发在活动本为演示本时不启动，避免产生垃圾备份与同步 `sync_dirty` / `row_sync` v3 噪声。
    演示本内部各模块仍按普通本完整读写。
-4. **入口与生命周期**：Book 侧栏与设置页提供显式「创建演示账本」入口，不在启动时自动创建或切换活动指针；空账本时仅作引导提示。「重置演示账本」要求当前活动本非演示本，复用同一 `books/<uuid>/ledger.db` 用随包快照覆盖，保留 Book id 与展示名，不产生孤儿目录。演示本可改名、可移除（移除只摘登记、不删库文件，ADR-0089），移除后可重新创建。
+4. **入口与生命周期**：Book 侧栏与设置页提供显式「创建演示账本」入口，不在启动时自动创建或切换活动指针；空账本时仅作引导提示。「重置演示账本」支持在演示账本处于非活动态或当前活动态时直接执行：活动态下先释放 agent 会话、于临时库准备并校验新库后再经 `placeholder_db` 释放旧连接、原子替换 `books/<uuid>/ledger.db` 并原地重开连接池与刷新前端，保留 Book id 与展示名，不产生孤儿目录（若种子构建失败则不触碰旧连接）。演示本可改名、可移除（移除只摘登记、不删库文件，ADR-0089），移除后可重新创建。
 5. **文档落点**：本 ADR 记录决策与取舍；词汇表「演示账本（Demo Book）」词条已随实现补入 `docs/contexts/CONTEXT-reference-settings.md`。
 
 ## 备选与否决
@@ -30,5 +30,5 @@
 
 ## 后果
 
-- 随包压缩快照进入仓库与安装包，体积以实测为准；刷新快照须重跑生成脚本并复核 `schema_version`；新增迁移后须以 `bun scripts/generate-demo-book.ts --from-bundled` 把仓内快照同步至当前迁移链，`scripts/check-demo-snapshot.ts` 守门在版本不一致时报红——运行时自动迁移只是兜底，不替代入仓快照同步。
+- **随包文本 SQL 种子**：仓库历史由 ~15 MB 二进制 blob 降至 <1 MB 可读 SQL，每次改单表数据（如 `items`）仅产生数 KB diff；新增可空/带默认值列迁移时无需重新提交演示库；`scripts/check-demo-snapshot.ts` 在内存 SQLite 上对当前迁移链执行全量导入、外键、完整性与「零网上同步缓存」守门；如需从外部源库刷新种子，运行 `bun scripts/generate-demo-book.ts --source <ledger.db>`。
 - 注册表新增字段属加法变更，旧版本客户端会忽略 `kind`，从而不具备演示本排除保护；跨版本共存期间需注意。

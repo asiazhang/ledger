@@ -2,76 +2,97 @@ use std::io::Read;
 use std::path::Path;
 
 use flate2::read::GzDecoder;
+use ledger_app_core::ledger_accounts;
 use ledger_app_core::ledger_infra::db::data_location::DB_FILE_NAME;
-use ledger_app_core::ledger_infra::db::migrate::MIGRATION_COUNT;
-use ledger_app_core::ledger_infra::db::{init_db, schema_version};
+use ledger_app_core::ledger_infra::db::init_db;
 use ledger_app_core::ledger_infra::error::{AppError, Result};
 use ledger_app_core::ledger_infra::fs_util::{
     cleanup, remove_sqlite_sidecars, replace_file, temp_sibling,
 };
-use ledger_app_core::rusqlite::{Connection, OpenFlags};
+use ledger_app_core::rusqlite::Connection;
 
 pub const DEMO_BOOK_NAME: &str = "演示账本";
 
-const DEMO_SNAPSHOT_GZ: &[u8] = include_bytes!("../assets/demo_ledger.db.gz");
-const SQLITE_MAGIC: &[u8] = b"SQLite format 3\0";
+const DEMO_SEED_SQL_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/demo_seed.sql.gz"));
 
 fn demo_error(code: &str, message: impl Into<String>) -> AppError {
     AppError::coded(code, message)
 }
 
 pub fn install_demo_snapshot(dir: &Path) -> Result<()> {
-    let mut decoder = GzDecoder::new(DEMO_SNAPSHOT_GZ);
-    let mut raw = Vec::new();
-    decoder.read_to_end(&mut raw).map_err(|e| {
-        demo_error(
-            "book.demo-snapshot-corrupt",
-            format!("演示账本快照解压失败：{e}"),
-        )
-    })?;
-    install_snapshot_bytes(&raw, dir)
+    install_demo_snapshot_with(dir, || Ok(()))
 }
 
-fn install_snapshot_bytes(raw: &[u8], dir: &Path) -> Result<()> {
-    if !raw.starts_with(SQLITE_MAGIC) {
-        return Err(demo_error(
+pub fn install_demo_snapshot_with(
+    dir: &Path,
+    before_replace: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let mut decoder = GzDecoder::new(DEMO_SEED_SQL_GZ);
+    let mut sql = String::new();
+    decoder.read_to_string(&mut sql).map_err(|e| {
+        demo_error(
             "book.demo-snapshot-corrupt",
-            "演示账本快照不是有效的 SQLite 数据库",
-        ));
-    }
+            format!("演示账本种子解压失败：{e}"),
+        )
+    })?;
+    install_seed_sql(&sql, dir, before_replace)
+}
+
+fn install_seed_sql(
+    sql: &str,
+    dir: &Path,
+    before_replace: impl FnOnce() -> Result<()>,
+) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     let db_path = dir.join(DB_FILE_NAME);
     let tmp = temp_sibling(&db_path, "demo");
     let outcome = (|| -> Result<()> {
-        std::fs::write(&tmp, raw)?;
-        let current = MIGRATION_COUNT as i64;
-        let version = {
-            let conn = Connection::open_with_flags(&tmp, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-            schema_version(&conn)?
+        let mut conn = Connection::open(&tmp)?;
+        init_db(&mut conn)?;
+        conn.execute_batch("PRAGMA foreign_keys = OFF;")?;
+        let tx_result = (|| -> Result<()> {
+            conn.execute_batch("BEGIN;")?;
+            conn.execute_batch(sql)?;
+            conn.execute_batch("DELETE FROM sync_dirty; DELETE FROM sync_row_stamps;")?;
+            let account_ids: Vec<String> = {
+                let mut stmt = conn.prepare("SELECT id FROM accounts WHERE is_deleted = 0")?;
+                let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+                rows.collect::<std::result::Result<Vec<_>, _>>()?
+            };
+            let id_refs: Vec<&str> = account_ids.iter().map(String::as_str).collect();
+            ledger_accounts::balance::refresh_account_balances(&conn, &id_refs)?;
+            conn.execute_batch("COMMIT;")?;
+            Ok(())
+        })();
+        if let Err(err) = tx_result {
+            let _ = conn.execute_batch("ROLLBACK;");
+            return Err(err);
+        }
+        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        let fk_violations: i64 = {
+            let mut stmt = conn.prepare("PRAGMA foreign_key_check;")?;
+            let mut rows = stmt.query([])?;
+            let mut count = 0_i64;
+            while rows.next()?.is_some() {
+                count += 1;
+            }
+            count
         };
-        if version > current {
+        if fk_violations > 0 {
             return Err(demo_error(
-                "book.demo-snapshot-version",
-                format!("演示账本快照版本 {version} 超前于当前应用 {current}，无法打开"),
+                "book.demo-snapshot-corrupt",
+                format!("演示账本种子存在 {fk_violations} 处外键约束冲突"),
             ));
         }
-        if version < current {
-            let mut conn = Connection::open(&tmp)?;
-            init_db(&mut conn)?;
-            let migrated = schema_version(&conn)?;
-            drop(conn);
-            if migrated != current {
-                return Err(demo_error(
-                    "book.demo-snapshot-version",
-                    format!(
-                        "演示账本快照版本 {version} 迁移后版本 {migrated} 与当前应用 {current} 不一致"
-                    ),
-                ));
-            }
-        }
+        conn.execute_batch("ANALYZE;")?;
         Ok(())
     })();
     if let Err(err) = outcome {
+        remove_sqlite_sidecars(&tmp);
+        cleanup(&tmp);
+        return Err(err);
+    }
+    if let Err(err) = before_replace() {
         remove_sqlite_sidecars(&tmp);
         cleanup(&tmp);
         return Err(err);
@@ -85,30 +106,86 @@ fn install_snapshot_bytes(raw: &[u8], dir: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use ledger_app_core::ledger_infra::db::book_registry;
+    use ledger_app_core::ledger_infra::db::migrate::MIGRATION_COUNT;
     use ledger_app_core::ledger_infra::db::schema_version;
+    use ledger_app_core::ledger_item;
+
+    fn temp_dir(prefix: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "{}-{}",
+            prefix,
+            ledger_app_core::ledger_infra::db::new_uuid()
+        ))
+    }
 
     #[test]
-    fn embedded_snapshot_has_current_schema_and_core_data() {
-        let dir = std::env::temp_dir().join(format!(
-            "ledger-demo-test-{}",
-            ledger_app_core::ledger_infra::db::new_uuid()
-        ));
+    fn embedded_seed_installs_clean_consistent_demo_book() {
+        let dir = temp_dir("ledger-demo-test");
         install_demo_snapshot(&dir).unwrap();
         let conn = ledger_app_core::ledger_infra::db::open_connection_in(&dir).unwrap();
         let ro = ledger_app_core::ledger_infra::db::open_connection_readonly_in(&dir).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), MIGRATION_COUNT as i64);
         assert_eq!(schema_version(&ro).unwrap(), MIGRATION_COUNT as i64);
         assert!(!dir.join("sync.db").exists());
-        let count: i64 = conn
+
+        let tx_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM transactions", [], |r| r.get(0))
             .unwrap();
-        assert!(count > 0);
+        assert!(tx_count > 4000);
+
+        let items = ledger_item::list_items(&conn).unwrap();
+        assert_eq!(items.len(), 16);
+        let disposed = items
+            .iter()
+            .filter(|i| i.item.status == ledger_item::ItemStatus::Disposed)
+            .count();
+        assert_eq!(disposed, 5);
+
+        for empty_table in [
+            "fx_rate_history",
+            "exchange_rates",
+            "app_settings",
+            "sync_dirty",
+            "sync_row_stamps",
+        ] {
+            let count: i64 = conn
+                .query_row(&format!("SELECT COUNT(*) FROM {empty_table}"), [], |r| {
+                    r.get(0)
+                })
+                .unwrap();
+            assert_eq!(count, 0, "{empty_table} 应为空");
+        }
+
+        let online_prices: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM price_history WHERE source IN ('sina','tencent','ecb','eastmoney')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(online_prices, 0);
+
+        let manual_market_prices: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM market_prices WHERE source = 'manual'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(manual_market_prices, 10);
+
         let enabled: i64 = conn
             .query_row("SELECT enabled FROM sync_state WHERE id = 1", [], |r| {
                 r.get(0)
             })
             .unwrap();
         assert_eq!(enabled, 0);
+
+        let audit = ledger_accounts::audit_balance_cache(&conn).unwrap();
+        assert!(audit.drifts.is_empty(), "余额缓存应一致：{audit:?}");
+        assert!(!audit.repaired, "余额缓存不应修复：{audit:?}");
+        assert!(audit.accounts_checked >= 13);
+
         drop(ro);
         drop(conn);
         std::fs::remove_dir_all(dir).unwrap();
@@ -116,10 +193,7 @@ mod tests {
 
     #[test]
     fn registry_rejects_duplicate_demo_book() {
-        let dir = std::env::temp_dir().join(format!(
-            "ledger-demo-reg-{}",
-            ledger_app_core::ledger_infra::db::new_uuid()
-        ));
+        let dir = temp_dir("ledger-demo-reg");
         std::fs::create_dir_all(&dir).unwrap();
         let first = book_registry::create_book_entry_with_kind(
             &dir,
@@ -140,10 +214,7 @@ mod tests {
 
     #[test]
     fn reinstalling_snapshot_clears_stale_wal_sidecars() {
-        let dir = std::env::temp_dir().join(format!(
-            "ledger-demo-wal-{}",
-            ledger_app_core::ledger_infra::db::new_uuid()
-        ));
+        let dir = temp_dir("ledger-demo-wal");
         install_demo_snapshot(&dir).unwrap();
         let db_path = dir.join(DB_FILE_NAME);
         let wal_path = dir.join(format!("{DB_FILE_NAME}-wal"));
@@ -185,67 +256,33 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    fn temp_dir(prefix: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!(
-            "{}-{}",
-            prefix,
-            ledger_app_core::ledger_infra::db::new_uuid()
-        ))
-    }
-
-    fn outdated_snapshot_bytes() -> Vec<u8> {
-        let dir = temp_dir("ledger-demo-old");
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("old.db");
-        let mut conn = Connection::open(&path).unwrap();
-        conn.execute_batch("PRAGMA foreign_keys = OFF; ATTACH DATABASE ':memory:' AS sync;")
-            .unwrap();
-        ledger_app_core::ledger_infra::db::migrations()
-            .to_version(&mut conn, MIGRATION_COUNT - 1)
-            .unwrap();
-        conn.execute_batch("DETACH DATABASE sync; PRAGMA foreign_keys = ON;")
-            .unwrap();
-        drop(conn);
-        let bytes = std::fs::read(&path).unwrap();
-        std::fs::remove_dir_all(dir).unwrap();
-        bytes
-    }
-
     #[test]
-    fn outdated_snapshot_is_migrated_on_install() {
-        let dir = temp_dir("ledger-demo-migrate");
-        install_snapshot_bytes(&outdated_snapshot_bytes(), &dir).unwrap();
-        let ro = ledger_app_core::ledger_infra::db::open_connection_readonly_in(&dir).unwrap();
-        assert_eq!(schema_version(&ro).unwrap(), MIGRATION_COUNT as i64);
-        drop(ro);
+    fn corrupt_seed_leaves_no_partial_db() {
+        let dir = temp_dir("ledger-demo-corrupt");
+        let mut hook_called = false;
+        let err = install_seed_sql("INSERT INTO nonexistent_table VALUES (1);", &dir, || {
+            hook_called = true;
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(!err.to_string().is_empty());
+        assert!(!hook_called);
+        assert!(!dir.join(DB_FILE_NAME).exists());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn newer_snapshot_is_rejected_without_installing() {
-        use std::io::Read as _;
-
-        let dir = temp_dir("ledger-demo-newer-src");
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("newer.db");
-        let mut raw = Vec::new();
-        GzDecoder::new(DEMO_SNAPSHOT_GZ)
-            .read_to_end(&mut raw)
-            .unwrap();
-        std::fs::write(&path, &raw).unwrap();
-        {
-            let conn = Connection::open(&path).unwrap();
-            conn.pragma_update(None, "user_version", MIGRATION_COUNT as i64 + 1)
-                .unwrap();
-        }
-        let bytes = std::fs::read(&path).unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
-
-        let target = temp_dir("ledger-demo-newer");
-        let err = install_snapshot_bytes(&bytes, &target).unwrap_err();
-        assert_eq!(err.code(), Some("book.demo-snapshot-version"));
-        assert!(!target.join(DB_FILE_NAME).exists());
-        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
-        std::fs::remove_dir_all(&target).unwrap();
+    fn install_hook_runs_before_replacing_existing_db() {
+        let dir = temp_dir("ledger-demo-hook");
+        install_demo_snapshot(&dir).unwrap();
+        let mut order = Vec::new();
+        install_demo_snapshot_with(&dir, || {
+            order.push("before_replace");
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(order, vec!["before_replace"]);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

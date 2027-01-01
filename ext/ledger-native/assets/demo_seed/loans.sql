@@ -1,0 +1,2 @@
+INSERT INTO loans (id,name,debt_account_id,default_payment_account_id,interest_category_id,repayment_method,initial_principal_cents,annual_rate_bps,total_periods,repayment_day,first_repayment_date,status,is_deleted,version,device_id,created_at,updated_at) VALUES
+('018cc4ae-5b12-7f19-9209-2331c58701d7','成都住房商业贷款','018cc44b-85d5-76c3-8ca3-9c3d60a0f58d','018cc440-5a69-7cce-a97b-b2f4ae30ce76','4b060377-24e1-5b2e-b8a5-68b9171f4204','equal_payment',90000000,330,300,20,'2024-01-20','active',0,1,'01a083e7-bd72-7768-823f-5701d9becdc6','2024-01-01T11:00:00Z','2024-01-01T11:00:00Z');

@@ -384,17 +384,52 @@ impl LedgerBook {
     #[doc = "将演示账本恢复为内置快照数据。"]
     pub async fn reset_demo_book() -> Result<JsonValue, JsError> {
         let rt = check_gate("reset_demo_book").map_err(to_js_error)?;
-        let default_dir = rt.default_data_dir().to_path_buf();
-        let boot = rt.current_boot();
-        finish_json(
-            run_db("reset_demo_book", move || {
-                data_location::mutable_registry(boot.as_ref())?;
-                let book = book_registry::resettable_demo_book(&default_dir)?;
-                crate::demo::install_demo_snapshot(&book.dir)?;
-                Ok(book)
+        let lookup_dir = rt.default_data_dir().to_path_buf();
+        let lookup_boot = rt.current_boot();
+        let book = run_db("find_demo_book", move || {
+            data_location::mutable_registry(lookup_boot.as_ref())?;
+            book_registry::find_demo_book(&lookup_dir)?.ok_or_else(|| {
+                AppError::coded("book.demo-not-found", "演示账本不存在，请先创建演示账本")
             })
-            .await,
-        )
+        })
+        .await
+        .map_err(to_js_error)?;
+
+        let is_active = rt.active_book_id().as_deref() == Some(book.id.as_str());
+        if !is_active {
+            let book_dir = book.dir.clone();
+            run_db("reset_demo_book", move || {
+                crate::demo::install_demo_snapshot(&book_dir)
+            })
+            .await
+            .map_err(to_js_error)?;
+            return finish_json(Ok(book));
+        }
+
+        crate::agent::teardown_current_agent_sessions(&rt).await;
+        let rt_for_db = rt.clone();
+        let book_dir = book.dir.clone();
+        run_db("reset_active_demo_book", move || {
+            let mut detached = false;
+            let install_res = crate::demo::install_demo_snapshot_with(&book_dir, || {
+                rt_for_db.placeholder_db()?;
+                detached = true;
+                Ok(())
+            });
+            if !detached {
+                return install_res;
+            }
+            let reopen_res = (|| -> ledger_app_core::ledger_infra::error::Result<()> {
+                let conn = db::open_connection_in(&book_dir)?;
+                let read_conns = db::open_readonly_pool_in(&book_dir, db::READ_POOL_SIZE)?;
+                rt_for_db.swap_or_init_db_state(conn, read_conns)
+            })();
+            install_res?;
+            reopen_res
+        })
+        .await
+        .map_err(to_js_error)?;
+        finish_json(Ok(book))
     }
 
     #[doc = "登记已有账本目录。"]

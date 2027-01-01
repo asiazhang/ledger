@@ -2415,3 +2415,105 @@ test("ItemDisposeModal supports method selection, zero residual, live preview, v
   await app.waitUntil(() => !app.shows("id:item-dispose-dialog"));
   expect(restoredIds).toEqual(["it-2"]);
 });
+
+test("PolicyGuideModal opens from PoliciesView, shows live policy example, and closes with Escape", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const samplePolicy: Policy = {
+    id: "pol-guide-1",
+    insurer_id: "ins1",
+    policy_number: "PN-GUIDE-001",
+    product_name: "终身重疾险",
+    start_date: "2025-01-01",
+    end_date: "2055-01-01",
+    coverage_amount_cents: 50_000_000,
+    coverage_currency_code: "CNY",
+    note: null,
+    is_deleted: false,
+    created_at: "2025-01-01T00:00:00Z",
+    updated_at: "2025-01-01T00:00:00Z",
+    version: 1,
+    device_id: "dev1",
+  };
+  const nativeMock = mock["ledger-native"] as Record<string, unknown>;
+  nativeMock["LedgerPolicy.listPolicies"] = async () => [samplePolicy];
+  nativeMock["LedgerPolicy.listPolicyStats"] = async () => [
+    {
+      policy_id: "pol-guide-1",
+      native_currency: "CNY",
+      total_paid_native_cents: 1_200_000,
+      total_inflow_native_cents: 200_000,
+      next_charge_date: null,
+      is_expired: false,
+    },
+  ];
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "macos",
+    width: 1200,
+    height: 800,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("policies") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:policies-view");
+  await app.waitFor("text:终身重疾险");
+  await app.waitFor("id:policy-guide-btn");
+  await app.press("id:policy-guide-btn");
+  await app.waitFor("id:policy-guide-modal");
+  await app.waitFor("id:policy-guide-overview");
+  await app.waitFor("id:policy-guide-lifecycle");
+  await app.waitFor("id:policy-guide-entry");
+  await app.waitFor("id:policy-guide-scope");
+
+  const overviewText = app.texts("id:policy-guide-overview").join(" ");
+  expect(overviewText).toContain("你的当前保单");
+  expect(overviewText).toContain("终身重疾险");
+  expect(overviewText).toContain("¥50,0000");
+  expect(overviewText).toContain("¥1,2000");
+  expect(overviewText).toContain("¥2000");
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:policy-guide-modal"));
+});
+
+test("PolicyGuideModal falls back to sample when policies list is empty and fits 360x780 touch", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const nativeMock = mock["ledger-native"] as Record<string, unknown>;
+  nativeMock["LedgerPolicy.listPolicies"] = async () => [];
+  nativeMock["LedgerPolicy.listPolicyStats"] = async () => [];
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("policies") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:policies-view");
+  await app.waitFor("id:policy-empty-guide-btn");
+  await app.press("id:policy-empty-guide-btn");
+  await app.waitFor("id:policy-guide-modal");
+
+  for (const id of [
+    "policy-guide-overview",
+    "policy-guide-lifecycle",
+    "policy-guide-entry",
+    "policy-guide-scope",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+
+  expect(app.texts("id:policy-guide-overview").join(" ")).toContain("示例口径");
+});

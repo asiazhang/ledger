@@ -134,9 +134,17 @@ export async function resetDemoBook(): Promise<boolean> {
   if (demoBusy()) return false;
   demoBusy.set(true);
   try {
-    await LedgerBook.resetDemoBook();
+    const book = (await LedgerBook.resetDemoBook()) as Book | undefined;
     toastSuccess(t("books.toasts.demoReset"));
-    await refreshBooks();
+    if (book && activeBookId() === book.id) {
+      notifyBookReset();
+      await refreshBooks({ emitSwitchEvents: false });
+      if (gatePhase() === "ready") {
+        notifyBookSwitched();
+      }
+    } else {
+      await refreshBooks();
+    }
     return true;
   } catch (err) {
     toastError(errorMessage(err));

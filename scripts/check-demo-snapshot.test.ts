@@ -1,94 +1,127 @@
-import { afterAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { gzipSync } from "node:zlib";
-import {
-  countMigrations,
-  migrationNameProblem,
-  readSnapshotUserVersion,
-  readSqliteUserVersion,
-} from "./check-demo-snapshot.ts";
+import { join } from "node:path";
+
 import { gateScript, runGateScript } from "./run-gate-script.test-helper.ts";
+import { countMigrations, migrationNameProblem, verifyDemoSeeds } from "./check-demo-snapshot.ts";
 
 const script = gateScript("check-demo-snapshot.ts");
-const run = (args: string[] = []) => runGateScript(script, args);
-
+const runGate = (target: string, args: string[] = []) => runGateScript(target, args);
 const tempDirs: string[] = [];
-afterAll(() => {
-  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
-});
 
-function sqliteHeader(userVersion: number): Buffer {
-  const raw = Buffer.alloc(100);
-  Buffer.from("SQLite format 3\0", "utf8").copy(raw, 0);
-  raw.writeUInt32BE(userVersion, 60);
-  return raw;
-}
-
-function makeFixture(snapshotGz: Buffer, migrationCount: number): string {
-  const dir = mkdtempSync(join(tmpdir(), "check-demo-snapshot-"));
+function makeFixture(options: {
+  migrations?: Record<string, string>;
+  seeds?: Record<string, string>;
+}): string {
+  const dir = mkdtempSync(join(tmpdir(), "check-demo-seed-"));
   tempDirs.push(dir);
-  const snapshotPath = join(dir, "ext/ledger-native/assets/demo_ledger.db.gz");
-  mkdirSync(dirname(snapshotPath), { recursive: true });
-  writeFileSync(snapshotPath, snapshotGz);
   const migrationsDir = join(dir, "backend/migrations");
   mkdirSync(migrationsDir, { recursive: true });
-  for (let i = 1; i <= migrationCount; i += 1) {
-    writeFileSync(
-      join(migrationsDir, `V${String(i).padStart(3, "0")}__fixture_${i}.sql`),
-      "-- fixture\n",
-    );
+  const migrations = options.migrations ?? {
+    "V001__init.sql": "CREATE TABLE items (id TEXT PRIMARY KEY, name TEXT NOT NULL);",
+    "V002__market.sql": "CREATE TABLE price_history (id TEXT PRIMARY KEY, source TEXT NOT NULL);",
+  };
+  for (const [name, content] of Object.entries(migrations)) {
+    writeFileSync(join(migrationsDir, name), content);
+  }
+  if (options.seeds) {
+    const seedDir = join(dir, "ext/ledger-native/assets/demo_seed");
+    mkdirSync(seedDir, { recursive: true });
+    for (const [name, content] of Object.entries(options.seeds)) {
+      writeFileSync(join(seedDir, name), content);
+    }
   }
   return dir;
 }
 
-describe("check-demo-snapshot（演示账本快照 schema 版本守门，ADR-0162）", () => {
-  it("纯函数：从 SQLite 文件头读 user_version 并计数迁移文件", () => {
-    expect(readSqliteUserVersion(sqliteHeader(49))).toBe(49);
-    expect(readSnapshotUserVersion(gzipSync(sqliteHeader(50)))).toBe(50);
-    expect(() => readSqliteUserVersion(Buffer.from("not-a-sqlite-db"))).toThrow();
-    expect(() => readSqliteUserVersion(Buffer.alloc(100, 0x78))).toThrow("魔数");
-    expect(countMigrations(["V001__a.sql", "V050__b.sql", "README.md", "V3__c.sql"])).toBe(3);
-    expect(migrationNameProblem(["V001__a.sql", "README.md"])).toBeNull();
-    expect(migrationNameProblem(["V1__a.sql"])).toBeNull();
-    expect(migrationNameProblem(["v001__a.sql"])).toContain("不匹配");
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("check-demo-snapshot（演示账本 SQL 种子守门，ADR-0162）", () => {
+  test("passes when seeds import cleanly against current migrations", () => {
+    const root = makeFixture({
+      seeds: {
+        "items.sql": "INSERT INTO items (id,name) VALUES ('i1','台灯');\n",
+      },
+    });
+    const r = runGate(script, [root]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("通过");
+  });
+
+  test("fails when seed directory is missing or empty", () => {
+    const missing = makeFixture({});
+    const r1 = runGate(script, [missing]);
+    expect(r1.status).toBe(1);
+    expect(r1.output).toContain("不存在");
+
+    const empty = makeFixture({ seeds: {} });
+    const r2 = runGate(script, [empty]);
+    expect(r2.status).toBe(1);
+    expect(r2.output).toContain("为空");
+  });
+
+  test("fails when forbidden sync or cache seed file is present", () => {
+    const root = makeFixture({
+      seeds: {
+        "items.sql": "INSERT INTO items (id,name) VALUES ('i1','台灯');\n",
+        "fx_rate_history.sql": "",
+      },
+    });
+    const r = runGate(script, [root]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("fx_rate_history.sql");
+  });
+
+  test("fails when online market price rows sneak into seed", () => {
+    const root = makeFixture({
+      seeds: {
+        "price_history.sql": "INSERT INTO price_history (id,source) VALUES ('p1','sina');\n",
+      },
+    });
+    const r = runGate(script, [root]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("网上同步行情");
+  });
+
+  test("fails when migration adds a NOT NULL column without default breaking seed import", () => {
+    const root = makeFixture({
+      migrations: {
+        "V001__init.sql":
+          "CREATE TABLE items (id TEXT PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL);",
+      },
+      seeds: {
+        "items.sql": "INSERT INTO items (id,name) VALUES ('i1','台灯');\n",
+      },
+    });
+    const r = runGate(script, [root]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("items.sql");
+    expect(r.output).toContain("bun scripts/generate-demo-book.ts --source <ledger.db>");
+  });
+
+  test("explicit column inserts remain compatible with added nullable/default columns", () => {
+    const root = makeFixture({
+      migrations: {
+        "V001__init.sql":
+          "CREATE TABLE items (id TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT, flag INTEGER NOT NULL DEFAULT 0);",
+      },
+      seeds: {
+        "items.sql": "INSERT INTO items (id,name) VALUES ('i1','台灯');\n",
+      },
+    });
+    expect(verifyDemoSeeds(root)).toEqual({ tableCount: 1, migrationCount: 1 });
+  });
+
+  test("flags duplicate or malformed migration filenames", () => {
+    expect(countMigrations(["V001__init.sql", "README.md", "V002__next.sql"])).toBe(2);
     expect(migrationNameProblem(["V001__a.sql", "V1__b.sql"])).toContain("重复");
-  });
-
-  it("默认扫描本仓：随包快照 schema 与迁移链计数一致（门槛路径全绿）", () => {
-    const r = run();
-    expect(r.status).toBe(0);
-    expect(r.output).toContain("演示账本快照版本守门通过");
-  });
-
-  it("负向判据：快照版本落后于迁移链即红，并给出再生命令", () => {
-    const dir = makeFixture(gzipSync(sqliteHeader(1)), 2);
-    const r = run([dir]);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("快照 schema 版本 1 与当前迁移链计数 2 不一致");
-    expect(r.output).toContain("bun scripts/generate-demo-book.ts --from-bundled");
-  });
-
-  it("快照版本与迁移链计数一致即绿", () => {
-    const dir = makeFixture(gzipSync(sqliteHeader(2)), 2);
-    const r = run([dir]);
-    expect(r.status).toBe(0);
-    expect(r.output).toContain("快照 schema 2 与迁移链计数 2 一致");
-  });
-
-  it("迁移目录含拼错命名的 .sql 时红（与 build.rs 失败语义对齐）", () => {
-    const dir = makeFixture(gzipSync(sqliteHeader(2)), 2);
-    writeFileSync(join(dir, "backend/migrations/V003_bad.sql"), "-- fixture\n");
-    const r = run([dir]);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("迁移文件名不匹配");
-  });
-
-  it("快照不是有效 gzip 时红并报告解压失败", () => {
-    const dir = makeFixture(Buffer.from("not a gzip stream"), 2);
-    const r = run([dir]);
-    expect(r.status).toBe(1);
-    expect(r.output).toContain("演示账本快照解压失败");
+    expect(migrationNameProblem(["bad.sql"])).toContain("不匹配");
+    expect(migrationNameProblem(["V001__a.sql", "V002__b.sql"])).toBeNull();
   });
 });

@@ -1,20 +1,30 @@
 #!/usr/bin/env bun
 
+import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { gunzipSync } from "node:zlib";
 
 const DEFAULT_ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 
-export const SNAPSHOT_REL = "ext/ledger-native/assets/demo_ledger.db.gz";
+export const SEED_DIR_REL = "ext/ledger-native/assets/demo_seed";
 export const MIGRATIONS_REL = "backend/migrations";
-export const REGENERATE_COMMAND = "bun scripts/generate-demo-book.ts --from-bundled";
+export const REGENERATE_COMMAND = "bun scripts/generate-demo-book.ts --source <ledger.db>";
 
-const SQLITE_MAGIC = "SQLite format 3\0";
-const SQLITE_HEADER_BYTES = 100;
-const USER_VERSION_OFFSET = 60;
 const MIGRATION_FILE_RE = /^V(\d+)__.+\.sql$/;
+
+export const FORBIDDEN_SEED_FILES = new Set([
+  "account_balance_cache.sql",
+  "app_settings.sql",
+  "currencies.sql",
+  "exchange_rates.sql",
+  "fx_rate_history.sql",
+  "insurers.sql",
+  "sync_dirty.sql",
+  "sync_peer_positions.sql",
+  "sync_row_stamps.sql",
+  "sync_state.sql",
+]);
 
 export function countMigrations(names: readonly string[]): number {
   return names.filter((name) => MIGRATION_FILE_RE.test(name)).length;
@@ -37,64 +47,112 @@ export function migrationNameProblem(names: readonly string[]): string | null {
   return null;
 }
 
-export function readSqliteUserVersion(raw: Buffer): number {
-  if (raw.length < SQLITE_HEADER_BYTES) {
-    throw new Error("演示账本快照过短，不是有效的 SQLite 数据库");
+export function verifyDemoSeeds(root: string): { tableCount: number; migrationCount: number } {
+  const seedDir = join(root, SEED_DIR_REL);
+  if (!existsSync(seedDir)) {
+    throw new Error(`演示账本 SQL 种子目录不存在：${SEED_DIR_REL}`);
   }
-  if (raw.subarray(0, 16).toString("utf8") !== SQLITE_MAGIC) {
-    throw new Error("演示账本快照不是有效的 SQLite 数据库（文件头魔数不符）");
+  const migrationsDir = join(root, MIGRATIONS_REL);
+  if (!existsSync(migrationsDir)) {
+    throw new Error(`迁移目录不存在：${MIGRATIONS_REL}`);
   }
-  return raw.readUInt32BE(USER_VERSION_OFFSET);
-}
+  const migrationNames = readdirSync(migrationsDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .filter((name) => name.endsWith(".sql"));
+  const nameProblem = migrationNameProblem(migrationNames);
+  if (nameProblem !== null) {
+    throw new Error(nameProblem);
+  }
+  const sortedMigrations = [...migrationNames].sort((a, b) => {
+    const na = Number(MIGRATION_FILE_RE.exec(a)?.[1] ?? 0);
+    const nb = Number(MIGRATION_FILE_RE.exec(b)?.[1] ?? 0);
+    return na - nb;
+  });
 
-export function readSnapshotUserVersion(gz: Buffer): number {
-  let raw: Buffer;
-  try {
-    raw = gunzipSync(gz);
-  } catch (error) {
-    throw new Error(
-      `演示账本快照解压失败：${error instanceof Error ? error.message : String(error)}`,
-    );
+  const seedEntries = readdirSync(seedDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+    .sort();
+  if (seedEntries.length === 0) {
+    throw new Error(`演示账本 SQL 种子目录为空：${SEED_DIR_REL}`);
   }
-  return readSqliteUserVersion(raw);
+  for (const name of seedEntries) {
+    if (!name.endsWith(".sql")) {
+      throw new Error(`演示账本 SQL 种子目录含非 .sql 文件：${name}`);
+    }
+    if (FORBIDDEN_SEED_FILES.has(name)) {
+      throw new Error(`演示账本 SQL 种子包含应剔除的同步/缓存/默认表文件：${name}`);
+    }
+  }
+
+  const db = new Database(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = OFF;");
+    db.exec("ATTACH DATABASE ':memory:' AS sync;");
+    for (const mig of sortedMigrations) {
+      db.exec(readFileSync(join(migrationsDir, mig), "utf8"));
+    }
+    db.exec("DETACH DATABASE sync;");
+    db.exec("BEGIN;");
+    for (const seed of seedEntries) {
+      try {
+        db.exec(readFileSync(join(seedDir, seed), "utf8"));
+      } catch (error) {
+        throw new Error(
+          `种子文件 ${seed} 在当前迁移链上导入失败：${error instanceof Error ? error.message : String(error)}——请检查列定义或运行：${REGENERATE_COMMAND}`,
+        );
+      }
+    }
+    db.exec("COMMIT;");
+    db.exec("PRAGMA foreign_keys = ON;");
+    const fkRows = db.query("PRAGMA foreign_key_check;").all();
+    if (fkRows.length > 0) {
+      throw new Error(`演示账本 SQL 种子存在 ${fkRows.length} 处外键约束冲突`);
+    }
+    const integrity = (
+      db.query("PRAGMA integrity_check;").get() as { integrity_check: string } | null
+    )?.integrity_check;
+    if (integrity !== "ok") {
+      throw new Error(`演示账本 SQL 种子完整性检查失败：${String(integrity)}`);
+    }
+    for (const table of ["price_history", "market_prices"]) {
+      const hasTable = db
+        .query("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
+        .get(table);
+      if (!hasTable) continue;
+      const online = (
+        db
+          .query(
+            `SELECT COUNT(*) AS cnt FROM "${table}" WHERE source IN ('sina','tencent','ecb','eastmoney')`,
+          )
+          .get() as { cnt: number }
+      ).cnt;
+      if (online > 0) {
+        throw new Error(`演示账本 ${table} 含 ${online} 条网上同步行情行，应予以剔除`);
+      }
+    }
+    return { tableCount: seedEntries.length, migrationCount: sortedMigrations.length };
+  } finally {
+    db.close();
+  }
 }
 
 function fail(message: string): never {
-  console.error(`✗ 演示账本快照版本守门：${message}`);
+  console.error(`✗ 演示账本种子守门：${message}`);
   process.exit(1);
 }
 
 function main(): void {
   const root = process.argv[2] ? resolve(process.argv[2]) : DEFAULT_ROOT;
-  const snapshotPath = join(root, SNAPSHOT_REL);
-  if (!existsSync(snapshotPath)) {
-    fail(`随包演示快照不存在：${SNAPSHOT_REL}`);
-  }
-  const migrationsDir = join(root, MIGRATIONS_REL);
-  if (!existsSync(migrationsDir)) {
-    fail(`迁移目录不存在：${MIGRATIONS_REL}`);
-  }
-  const migrationNames = readdirSync(migrationsDir, { withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => entry.name);
-  const nameProblem = migrationNameProblem(migrationNames);
-  if (nameProblem !== null) {
-    fail(nameProblem);
-  }
-  const expected = countMigrations(migrationNames);
-  let actual: number;
   try {
-    actual = readSnapshotUserVersion(readFileSync(snapshotPath));
+    const { tableCount, migrationCount } = verifyDemoSeeds(root);
+    console.log(
+      `✓ 演示账本种子守门通过：${tableCount} 个 SQL 种子表在 ${migrationCount} 个迁移上导入成功且通过外键与完整性校验`,
+    );
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));
   }
-  if (actual !== expected) {
-    fail(
-      `演示账本快照 schema 版本 ${actual} 与当前迁移链计数 ${expected} 不一致` +
-        `——新增迁移后须同步快照，先运行：${REGENERATE_COMMAND}`,
-    );
-  }
-  console.log(`✓ 演示账本快照版本守门通过：快照 schema ${actual} 与迁移链计数 ${expected} 一致`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

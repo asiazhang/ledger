@@ -1,0 +1,3 @@
+INSERT INTO physical_assets (id,name,purchase_date,purchase_price_cents,purchase_currency_code,status,disposal_date,disposal_price_cents,disposal_currency_code,is_deleted,version,device_id,created_at,updated_at) VALUES
+('018cc99d-a178-7ad1-9ec5-dab0cef4a8b8','成华区自住住宅(110㎡)','2021-06-18',168000000,'CNY','holding',NULL,NULL,NULL,0,1,'01a083e7-bd72-7768-823f-5701d9becdc6','2024-01-01T10:00:00Z','2024-01-01T10:00:00Z'),
+('018cc9a2-3941-717c-8f1d-dc4e75c4b1d7','比亚迪宋Plus DM-i','2023-05-12',15980000,'CNY','holding',NULL,NULL,NULL,0,1,'01a083e7-bd72-7768-823f-5701d9becdc6','2024-01-01T10:00:00Z','2024-01-01T10:00:00Z');
