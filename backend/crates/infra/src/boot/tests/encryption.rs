@@ -389,6 +389,10 @@ fn unlock_accepts_correct_passphrase_and_retries_after_wrong() {
         encrypted_bytes,
         "失败重试不得改动库文件"
     );
+    let wal_path = std::path::PathBuf::from(format!("{}-wal", db.display()));
+    let shm_path = std::path::PathBuf::from(format!("{}-shm", db.display()));
+    assert!(!wal_path.exists(), "错误口令尝试不得切换产生 WAL 文件");
+    assert!(!shm_path.exists(), "错误口令尝试不得产生 SHM 文件");
 
     let conn = unlock_db_file(&db, "正确口令").unwrap();
     assert_eq!(count_transactions(&conn), 3);

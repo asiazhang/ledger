@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use crate::fund::fetch_fund_quote_from;
-use crate::http::Pacer;
+use crate::http::PacerRegistry;
 use crate::sina_fund::SINA_FUND_BATCH_REFERER;
 use ledger_infra::error::AppError;
 use ledger_investment::prices::{CSRC_PRICE_SOURCE, SINA_PRICE_SOURCE};
@@ -39,14 +39,14 @@ fn request_line(head: &str) -> &str {
 #[test]
 fn normal_fund_answers_from_batch_face_alone() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (sina, sina_requests) = crate::tests::spawn_header_capture_server(gbk(BATCH_BODY));
     let (csrc, csrc_requests) =
         crate::tests::spawn_header_capture_server(CSRC_MONEY_PAYLOAD.to_string());
 
     let quote = ledger_test_support::block_on(fetch_fund_quote_from(
         &client,
-        &mut pacer,
+        &pacers,
         "000001",
         &[sina.as_str()],
         &[csrc.as_str()],
@@ -85,14 +85,14 @@ fn normal_fund_answers_from_batch_face_alone() {
 #[test]
 fn money_fund_row_confirmed_by_disclosure_lands_constant_price() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (sina, _) = crate::tests::spawn_header_capture_server(gbk(BATCH_BODY));
     let (csrc, csrc_requests) =
         crate::tests::spawn_header_capture_server(CSRC_MONEY_PAYLOAD.to_string());
 
     let quote = ledger_test_support::block_on(fetch_fund_quote_from(
         &client,
-        &mut pacer,
+        &pacers,
         "000198",
         &[sina.as_str()],
         &[csrc.as_str()],
@@ -117,14 +117,14 @@ fn money_fund_row_confirmed_by_disclosure_lands_constant_price() {
 #[test]
 fn terminated_fund_missing_from_batch_falls_back_to_disclosure() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (sina, _) = crate::tests::spawn_header_capture_server(gbk(BATCH_BODY));
     let (csrc, csrc_requests) =
         crate::tests::spawn_header_capture_server(CSRC_TERMINATED_PAYLOAD.to_string());
 
     let quote = ledger_test_support::block_on(fetch_fund_quote_from(
         &client,
-        &mut pacer,
+        &pacers,
         "002503",
         &[sina.as_str()],
         &[csrc.as_str()],
@@ -153,7 +153,7 @@ fn terminated_fund_missing_from_batch_falls_back_to_disclosure() {
 #[test]
 fn terminated_money_fund_row_confirms_constant_price_too() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let terminated_money_batch = "var hq_str_f_000905=\"鹏华安盈宝货币A,,, ,2024-01-05,\";\n";
     let (sina, _) = crate::tests::spawn_header_capture_server(gbk(terminated_money_batch));
     let (csrc, _) =
@@ -161,7 +161,7 @@ fn terminated_money_fund_row_confirms_constant_price_too() {
 
     let quote = ledger_test_support::block_on(fetch_fund_quote_from(
         &client,
-        &mut pacer,
+        &pacers,
         "000905",
         &[sina.as_str()],
         &[csrc.as_str()],
@@ -175,14 +175,14 @@ fn terminated_money_fund_row_confirms_constant_price_too() {
 #[test]
 fn missing_from_both_sources_is_coded_not_found() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (sina, _) = crate::tests::spawn_header_capture_server(gbk(BATCH_BODY));
     let (csrc, _) =
         crate::tests::spawn_header_capture_server(CSRC_TRUSTED_EMPTY_PAYLOAD.to_string());
 
     let err = ledger_test_support::block_on(fetch_fund_quote_from(
         &client,
-        &mut pacer,
+        &pacers,
         "999999",
         &[sina.as_str()],
         &[csrc.as_str()],
@@ -197,14 +197,14 @@ fn missing_from_both_sources_is_coded_not_found() {
 #[test]
 fn fund_not_found_predicate_recognizes_constructor_error() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (sina, _) = crate::tests::spawn_header_capture_server(gbk(BATCH_BODY));
     let (csrc, _) =
         crate::tests::spawn_header_capture_server(CSRC_TRUSTED_EMPTY_PAYLOAD.to_string());
 
     let err = ledger_test_support::block_on(fetch_fund_quote_from(
         &client,
-        &mut pacer,
+        &pacers,
         "999999",
         &[sina.as_str()],
         &[csrc.as_str()],
@@ -230,13 +230,13 @@ fn fund_not_found_predicate_recognizes_constructor_error() {
 #[test]
 fn disclosure_malformed_propagates_fail_closed() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (sina, _) = crate::tests::spawn_header_capture_server(gbk(BATCH_BODY));
     let (csrc, _) = crate::tests::spawn_header_capture_server(CSRC_ERROR_HTML.to_string());
 
     let err = ledger_test_support::block_on(fetch_fund_quote_from(
         &client,
-        &mut pacer,
+        &pacers,
         "002503",
         &[sina.as_str()],
         &[csrc.as_str()],
@@ -251,7 +251,7 @@ fn disclosure_malformed_propagates_fail_closed() {
 #[test]
 fn batch_face_intercepted_fails_without_fallback() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (sina, _) =
         crate::tests::spawn_header_capture_server(b"<html>risk control</html>".to_vec());
     let (csrc, csrc_requests) =
@@ -259,7 +259,7 @@ fn batch_face_intercepted_fails_without_fallback() {
 
     let err = ledger_test_support::block_on(fetch_fund_quote_from(
         &client,
-        &mut pacer,
+        &pacers,
         "002503",
         &[sina.as_str()],
         &[csrc.as_str()],

@@ -1841,3 +1841,275 @@ test("Installment and Transfer guide modals render within 360x780 on touch", asy
     expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
   }
 });
+
+test("ScheduledView subscriptions support ,/. year shortcuts and keep SubscriptionSpendPanel title aligned while loading", async () => {
+  resetAllState();
+  const base = createExtendedMock();
+  let resolvePastOverview: ((value: unknown) => void) | null = null;
+  const mock = {
+    "ledger-native": {
+      ...base["ledger-native"],
+      "LedgerReports.reportDateRange": async () => ({
+        min_date: "2024-03-01",
+        max_date: "2026-12-20",
+      }),
+      "LedgerScheduled.subscriptionSpendOverview": async (year?: number | null) => {
+        if (year !== null && year !== undefined) {
+          return await new Promise((resolve) => {
+            resolvePastOverview = resolve;
+          });
+        }
+        return base["ledger-native"]["LedgerScheduled.subscriptionSpendOverview"]();
+      },
+    },
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:group-more-bookkeeping");
+  await app.waitFor("id:more-tab-subscriptions");
+  await app.press("id:more-tab-subscriptions");
+  await app.waitFor("id:subscription-spend-panel");
+  await app.waitFor("id:spend-this-month");
+
+  expect(app.texts("id:scheduled-year-prev")[0]).toContain(",");
+  expect(app.texts("id:scheduled-year-next")[0]).toContain(".");
+  const initialYearText = app.texts("id:scheduled-year-label")[0] ?? "";
+  const initialYear = Number(initialYearText.match(/\d{4}/)?.[0]);
+  const prevYear = initialYear - 1;
+
+  await app.keyboard.press(",");
+  await app.waitFor("id:scheduled-past-banner");
+  expect(app.texts("id:scheduled-year-label")[0]).toContain(String(prevYear));
+  expect(app.texts("id:scheduled-year-current")[0]).toContain("Esc");
+  expect(app.shows("id:spend-this-month")).toBe(true);
+  expect(app.texts("id:subscription-spend-panel")[0]).toContain("实际花费");
+  expect(app.texts("id:subscription-spend-panel")[0]).not.toContain(`${prevYear} 年`);
+
+  await app.waitUntil(() => resolvePastOverview !== null);
+  resolvePastOverview!({
+    native_currency: "CNY",
+    this_month_native_cents: 0,
+    this_year_native_cents: 24000,
+    projected_month_native_cents: 12000,
+    projected_year_native_cents: 144000,
+    months: [{ month: `${prevYear}-12`, native_cents: 24000 }],
+    rows: [],
+  });
+  await app.waitUntil(() =>
+    (app.texts("id:subscription-spend-panel")[0] ?? "").includes(`${prevYear} 年`),
+  );
+  expect(app.shows("id:spend-year-monthly-avg")).toBe(true);
+
+  await app.keyboard.press(".");
+  await app.waitUntil(() => !app.shows("id:scheduled-past-banner"));
+  expect(app.texts("id:scheduled-year-label")[0]).toContain(String(initialYear));
+
+  await app.keyboard.press(",");
+  await app.waitFor("id:scheduled-past-banner");
+  expect(app.texts("id:scheduled-year-label")[0]).toContain(String(prevYear));
+  await app.press("id:subscription-guide-btn");
+  await app.waitFor("id:subscription-guide-modal");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:subscription-guide-modal"));
+  expect(app.shows("id:scheduled-past-banner")).toBe(true);
+  expect(app.texts("id:scheduled-year-label")[0]).toContain(String(prevYear));
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:scheduled-past-banner"));
+  expect(app.texts("id:scheduled-year-label")[0]).toContain(String(initialYear));
+});
+
+test("ScheduledView installments support m/q/y, ,/., and Esc period filter shortcuts", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:group-more-bookkeeping");
+  await app.waitFor("id:more-tab-installments");
+  await app.press("id:more-tab-installments");
+  await app.waitFor("id:installment-period-bar");
+
+  expect(app.texts("id:installment-unit-month")[0]).toContain("m");
+  expect(app.texts("id:installment-unit-quarter")[0]).toContain("q");
+  expect(app.texts("id:installment-unit-year")[0]).toContain("y");
+  expect(app.shows("id:installment-period-clear")).toBe(false);
+
+  await app.keyboard.press("q");
+  await app.waitUntil(() => (app.value("id:installment-period-input") ?? "").includes("Q"));
+  const quarterVal = app.value("id:installment-period-input");
+  expect(app.texts("id:installment-period-clear")[0]).toBe("全部Esc");
+
+  await app.keyboard.press(",");
+  await app.waitUntil(() => app.value("id:installment-period-input") !== quarterVal);
+  await app.keyboard.press(".");
+  await app.waitUntil(() => app.value("id:installment-period-input") === quarterVal);
+
+  await app.keyboard.press("y");
+  await app.waitUntil(() => /^\d{4}$/.test(app.value("id:installment-period-input") ?? ""));
+  const yearVal = Number(app.value("id:installment-period-input"));
+  await app.keyboard.press(",");
+  await app.waitUntil(() => app.value("id:installment-period-input") === String(yearVal - 1));
+
+  await app.press("id:installment-guide-btn");
+  await app.waitFor("id:installment-guide-modal");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:installment-guide-modal"));
+  expect(app.value("id:installment-period-input")).toBe(String(yearVal - 1));
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:installment-period-clear"));
+});
+
+test("PoliciesView mutation refreshes once despite echoed ledger:changed and external events still refresh", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const nativeMock = mock["ledger-native"] as Record<string, unknown>;
+  let eventSeq = 0;
+  let listCalls = 0;
+  let emitEvents:
+    | ((batch: {
+        seq: number;
+        events: Array<{ seq: number; event: string; payload?: unknown }>;
+      }) => void)
+    | null = null;
+  const rows: Policy[] = [];
+
+  nativeMock["LedgerRuntime.latestEventSeq"] = () => eventSeq;
+  nativeMock["LedgerRuntime.waitEvents"] = () =>
+    new Promise((resolve) => {
+      emitEvents = resolve as typeof emitEvents;
+    });
+  nativeMock["LedgerInsurer.listInsurers"] = async () => [
+    {
+      id: "ins-1",
+      name: "平安人寿",
+      phone: null,
+      note: null,
+      is_deleted: false,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+    },
+  ];
+  nativeMock["LedgerPolicy.listPolicies"] = async () => {
+    listCalls += 1;
+    return [...rows];
+  };
+  nativeMock["LedgerPolicy.createPolicy"] = async (input: {
+    insurer_id: string;
+    policy_number: string;
+    product_name: string;
+    start_date: string;
+    end_date: string | null;
+    coverage_amount_cents: number | null;
+    coverage_currency_code: string | null;
+    note: string | null;
+  }) => {
+    const created: Policy = {
+      id: `pol-${rows.length + 1}`,
+      insurer_id: input.insurer_id,
+      policy_number: input.policy_number,
+      product_name: input.product_name,
+      start_date: input.start_date,
+      end_date: input.end_date,
+      coverage_amount_cents: input.coverage_amount_cents,
+      coverage_currency_code: input.coverage_currency_code,
+      note: input.note,
+      is_deleted: false,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+    };
+    rows.push(created);
+    eventSeq += 1;
+    return created;
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:group-more-assets");
+  await app.waitFor("id:more-tab-policies");
+  await app.press("id:more-tab-policies");
+  await app.waitFor("id:policies-view");
+  await app.waitUntil(() => emitEvents !== null);
+  const callsAfterMount = listCalls;
+
+  await app.press("id:policy-new");
+  await app.waitFor("id:policy-product-input");
+  await app.type("id:policy-product-input", "重疾险");
+  await app.type("id:policy-number-input", "PN-SINGLE-1");
+  await app.press("id:policy-save-btn");
+  await app.waitFor("text:PN-SINGLE-1");
+  const echoSeq = eventSeq;
+  expect(listCalls).toBe(callsAfterMount + 1);
+
+  const resolveEcho = emitEvents!;
+  emitEvents = null;
+  resolveEcho({
+    seq: echoSeq,
+    events: [{ seq: echoSeq, event: "ledger:changed", payload: { kinds: ["policies"] } }],
+  });
+  await new Promise((r) => setTimeout(r, 420));
+  expect(listCalls).toBe(callsAfterMount + 1);
+
+  await app.waitUntil(() => emitEvents !== null);
+  const callsBeforeExt = listCalls;
+  rows.push({
+    id: "pol-ext",
+    insurer_id: "ins-1",
+    policy_number: "PN-EXTERNAL-2",
+    product_name: "医疗险",
+    start_date: "2026-01-01",
+    end_date: null,
+    coverage_amount_cents: null,
+    coverage_currency_code: null,
+    note: null,
+    is_deleted: false,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    version: 1,
+    device_id: "dev1",
+  });
+  eventSeq += 1;
+  const resolveExt = emitEvents!;
+  emitEvents = null;
+  resolveExt({
+    seq: eventSeq,
+    events: [{ seq: eventSeq, event: "ledger:changed", payload: { kinds: ["policies"] } }],
+  });
+  await app.waitFor("text:PN-EXTERNAL-2");
+  expect({ callsAfterMount, callsBeforeExt, listCalls }).toEqual({
+    callsAfterMount: 1,
+    callsBeforeExt: 2,
+    listCalls: 3,
+  });
+});

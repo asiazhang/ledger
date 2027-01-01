@@ -1,4 +1,4 @@
-import { cleanup, computed, platform, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, Scroll, signal, Text, View } from "nsh";
 import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerReports, LedgerScheduled } from "../../api";
 import {
@@ -6,6 +6,7 @@ import {
   AppDialog,
   ModalCard,
   ScrollableDataTable,
+  stepPeriodValue,
   UnifiedPeriodPicker,
 } from "../../components";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
@@ -20,9 +21,15 @@ import {
   accountById,
   currencyByCode,
   merchantById,
-  onLedgerEvent,
+  subscribeLedgerChanged,
 } from "../../state/referenceStore";
-import { isMobileTier } from "../../state/responsive";
+import { isMobileTier, isTouchUi, showShortcutHints } from "../../state/responsive";
+import { currentRoute } from "../../state/router";
+import {
+  onEscapeShortcut,
+  onGranularityShortcut,
+  onPeriodStepShortcut,
+} from "../../state/shortcuts";
 import type {
   ReportDateRange,
   ScheduledKind,
@@ -96,6 +103,48 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     if (clamped !== selectedYear()) selectedYear.set(clamped);
   };
 
+  const isOnScheduledTabRoute = (kind: ScheduledKind, routeName: string, tab: string) => {
+    if (activeKind() !== kind) return false;
+    const route = currentRoute();
+    return (
+      route.name === routeName || (route.name === "bookkeeping-more" && route.query?.tab === tab)
+    );
+  };
+  const isOnSubscriptionsRoute = () =>
+    isOnScheduledTabRoute("subscription", "subscriptions", "subscriptions");
+  const isOnInstallmentsRoute = () =>
+    isOnScheduledTabRoute("installment", "installments", "installments");
+  const offGranularity = onGranularityShortcut((g) => {
+    if (!isOnInstallmentsRoute()) return;
+    installmentUnit.set(g);
+    installmentPeriod.set(currentPeriodValue(g));
+  });
+  const offPeriodStep = onPeriodStepShortcut((dir) => {
+    if (isOnSubscriptionsRoute()) {
+      selectYear(selectedYear() + (dir === "next" ? 1 : -1));
+      return;
+    }
+    if (isOnInstallmentsRoute()) {
+      const unit = installmentUnit();
+      const cur = installmentPeriod() ?? currentPeriodValue(unit);
+      installmentPeriod.set(stepPeriodValue(unit, cur, dir === "next" ? 1 : -1));
+    }
+  });
+  const offEscape = onEscapeShortcut(() => {
+    if (isOnSubscriptionsRoute() && isPastYear()) {
+      selectYear(currentYear);
+      return;
+    }
+    if (isOnInstallmentsRoute() && installmentPeriod() !== null) {
+      installmentPeriod.set(null);
+    }
+  });
+  cleanup(() => {
+    offGranularity();
+    offPeriodStep();
+    offEscape();
+  });
+
   const modalOpen = signal(false);
   const editingPlan = signal<ScheduledTransactionWithExt | null>(null);
   const detailPlanId = signal<string | null>(null);
@@ -140,14 +189,22 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     void loadDateRange();
   }
 
-  const off = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed" || ev.event === "ledger:scheduled-catch-up") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void loadPlans();
-    }
-  });
+    },
+    {
+      scopes: ["scheduled", "transactions", "accounts", "currencies"],
+      includeScheduledCatchUp: true,
+    },
+  );
+  const reloadPlansAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return loadPlans();
+  };
   cleanup(() => {
     mounted = false;
-    off();
+    ledgerSub.unsubscribe();
   });
 
   const guideLabel = () => {
@@ -295,7 +352,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         id: row.core.id,
         new_status: next,
       });
-      await loadPlans();
+      await reloadPlansAfterWrite();
     } catch (err) {
       reportAppError(err);
     }
@@ -329,11 +386,11 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     );
   };
 
-  const isTouchPlatform = !platform.desktop;
-  const rowHeight = isTouchPlatform ? 46 : 40;
-  const rowActionBtnClass = isTouchPlatform
-    ? "h-8 px-2 rounded-[6px] active:bg-accent items-center justify-center"
-    : "h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center";
+  const rowHeight = () => (isTouchUi() ? 46 : 40);
+  const rowActionBtnClass = () =>
+    isTouchUi()
+      ? "h-8 px-2 rounded-[6px] active:bg-accent items-center justify-center"
+      : "h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center";
 
   const columns = (): DataTableColumn[] => {
     const tab = activeTab();
@@ -393,7 +450,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     const actionsCol: DataTableColumn = {
       key: "actions",
       title: t("scheduled.column.actions"),
-      width: isTouchPlatform ? 156 : 138,
+      width: isTouchUi() ? 156 : 138,
       renderCell: (cell) => {
         const raw = filteredPlans()[cell.row];
         if (!raw) return <View />;
@@ -401,7 +458,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           <View class="flex-1 flex-row items-center gap-0.5">
             <Button
               testID={`scheduled-detail-btn-${raw.core.id}`}
-              class={rowActionBtnClass}
+              class={rowActionBtnClass()}
               onPress={() => detailPlanId.set(raw.core.id)}
             >
               <Text class="text-[12px] font-medium text-primary">
@@ -409,7 +466,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               </Text>
             </Button>
             <Button
-              class={rowActionBtnClass}
+              class={rowActionBtnClass()}
               onPress={() => {
                 editingPlan.set(raw);
                 modalOpen.set(true);
@@ -419,7 +476,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             </Button>
             <If when={canTogglePauseResume(raw.core.status)}>
               <Button
-                class={rowActionBtnClass}
+                class={rowActionBtnClass()}
                 onPress={() => {
                   void toggleStatus(raw);
                 }}
@@ -609,14 +666,14 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       <View class="shrink-0 flex-row rounded-[6px] border border-border/80 bg-background p-0.5">
         {(
           [
-            { id: "month", label: "月" },
-            { id: "quarter", label: "季" },
-            { id: "year", label: "年" },
-          ] as { id: PeriodUnit; label: string }[]
+            { id: "month", label: "月", shortcut: "m" },
+            { id: "quarter", label: "季", shortcut: "q" },
+            { id: "year", label: "年", shortcut: "y" },
+          ] as { id: PeriodUnit; label: string; shortcut: string }[]
         ).map((u) => (
           <Button
             testID={`installment-unit-${u.id}`}
-            class={`rounded-[4px] px-2.5 h-7 flex-row items-center justify-center ${
+            class={`rounded-[4px] px-2.5 h-7 flex-row items-center justify-center gap-1 ${
               installmentUnit() === u.id ? "bg-primary" : "hover:bg-accent"
             }`}
             onPress={() => {
@@ -633,6 +690,17 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             >
               {u.label}
             </Text>
+            <If when={showShortcutHints()}>
+              <Text
+                class={`text-[10px] whitespace-nowrap ${
+                  installmentUnit() === u.id
+                    ? "text-primary-foreground/75"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {u.shortcut}
+              </Text>
+            </If>
           </Button>
         ))}
       </View>
@@ -646,6 +714,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             installmentPeriod.set(v);
           }}
           showStepper
+          stepShortcutHints={showShortcutHints() ? [",", "."] : undefined}
           inputTestID="installment-period-input"
         />
       </View>
@@ -653,12 +722,15 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       <If when={installmentPeriod() !== null}>
         <Button
           testID="installment-period-clear"
-          class="h-8 px-3 rounded-[6px] border border-border bg-background hover:bg-accent active:bg-accent items-center justify-center"
+          class="h-8 px-3 rounded-[6px] border border-border bg-background hover:bg-accent active:bg-accent flex-row items-center justify-center gap-1"
           onPress={() => {
             installmentPeriod.set(null);
           }}
         >
-          <Text class="text-[12px] text-foreground whitespace-nowrap">全部期间</Text>
+          <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
+          <If when={showShortcutHints()}>
+            <Text class="text-[10px] text-muted-foreground">Esc</Text>
+          </If>
         </Button>
       </If>
     </View>
@@ -688,7 +760,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               return (
                 <Button
                   testID={`scheduled-mobile-row-${p().core.id}`}
-                  class="w-full py-2.5 px-0.5 border-b border-border/50 flex-col items-stretch justify-center gap-1 active:bg-accent/50"
+                  class="w-full min-h-12 py-2.5 px-0.5 border-b border-border/50 flex-col items-stretch justify-center gap-1 active:bg-accent/50"
                   onPress={() => actionPlan.set(p())}
                 >
                   <View class="flex-row items-center justify-between gap-2 min-w-0">
@@ -814,10 +886,15 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       <Button
         testID="scheduled-year-prev"
         disabled={!canStepPrevYear()}
-        class="h-8 w-8 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent disabled:opacity-40"
+        class={`${
+          showShortcutHints() ? "px-2" : "w-8"
+        } h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40`}
         onPress={() => selectYear(selectedYear() - 1)}
       >
         <Text class="text-[13px] text-foreground">‹</Text>
+        <If when={showShortcutHints()}>
+          <Text class="text-[10px] text-muted-foreground">,</Text>
+        </If>
       </Button>
       <Text
         testID="scheduled-year-label"
@@ -828,20 +905,28 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       <Button
         testID="scheduled-year-next"
         disabled={!canStepNextYear()}
-        class="h-8 w-8 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent disabled:opacity-40"
+        class={`${
+          showShortcutHints() ? "px-2" : "w-8"
+        } h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40`}
         onPress={() => selectYear(selectedYear() + 1)}
       >
+        <If when={showShortcutHints()}>
+          <Text class="text-[10px] text-muted-foreground">.</Text>
+        </If>
         <Text class="text-[13px] text-foreground">›</Text>
       </Button>
       <If when={isPastYear()}>
         <Button
           testID="scheduled-year-current"
-          class="h-8 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
+          class="h-8 px-2.5 rounded-[6px] hover:bg-accent flex-row items-center justify-center gap-1"
           onPress={() => selectYear(currentYear)}
         >
           <Text class="text-[12px] text-primary font-medium whitespace-nowrap">
             {t("scheduled.review.backToCurrent")}
           </Text>
+          <If when={showShortcutHints()}>
+            <Text class="text-[10px] text-muted-foreground">Esc</Text>
+          </If>
         </Button>
       </If>
     </View>
@@ -935,7 +1020,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             <View class="gap-1.5 pt-1 border-t border-border/60">
               <Button
                 testID={`scheduled-detail-btn-${actionPlan()!.core.id}`}
-                class="h-10 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                class="min-h-12 py-1 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
                 onPress={() => {
                   const raw = actionPlan()!;
                   actionPlan.set(null);
@@ -947,7 +1032,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                 </Text>
               </Button>
               <Button
-                class="h-10 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                class="min-h-12 py-1 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
                 onPress={() => {
                   const raw = actionPlan()!;
                   actionPlan.set(null);
@@ -959,7 +1044,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               </Button>
               <If when={canTogglePauseResume(actionPlan()!.core.status)}>
                 <Button
-                  class="h-10 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                  class="min-h-12 py-1 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
                   onPress={() => {
                     const raw = actionPlan()!;
                     actionPlan.set(null);
@@ -974,7 +1059,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                 </Button>
               </If>
               <Button
-                class="h-10 w-full px-3 rounded-[8px] bg-secondary active:bg-accent items-center justify-center"
+                class="min-h-12 py-1 w-full px-3 rounded-[8px] bg-secondary active:bg-accent items-center justify-center"
                 onPress={() => actionPlan.set(null)}
               >
                 <Text class="text-[13px] text-secondary-foreground">
@@ -992,7 +1077,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         editing={editingPlan}
         onClose={() => modalOpen.set(false)}
         onSaved={() => {
-          void loadPlans();
+          void reloadPlansAfterWrite();
         }}
       />
 
@@ -1001,7 +1086,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         planId={detailPlanId}
         onClose={() => detailPlanId.set(null)}
         onChanged={() => {
-          void loadPlans();
+          void reloadPlansAfterWrite();
         }}
       />
 
@@ -1086,7 +1171,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             <ScrollableDataTable
               columns={columns()}
               data={tableRows()}
-              rowHeight={rowHeight}
+              rowHeight={rowHeight()}
               headerHeight={32}
               stripe
               loading={loading()}
@@ -1095,7 +1180,10 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                 activeTab() === "subscriptions"
                   ? undefined
                   : {
-                      height: Math.max(120, Math.min(560, filteredPlans().length * rowHeight + 38)),
+                      height: Math.max(
+                        120,
+                        Math.min(560, filteredPlans().length * rowHeight() + 38),
+                      ),
                     }
               }
               classes={{

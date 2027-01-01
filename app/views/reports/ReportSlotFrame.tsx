@@ -19,9 +19,9 @@ export function ReportSlotFrame(props: {
             <If when={props.loading()}>
               <View
                 testID={`report-slot-loading-${props.testID}`}
-                class="rounded-[12px] bg-card/70 px-3 py-1.5 items-center justify-center border border-border mt-2"
+                class="absolute top-2.5 right-2.5 rounded-full bg-card/90 px-2.5 py-1 items-center justify-center border border-border pointer-events-none"
               >
-                <Text class="text-[12px] text-muted-foreground">
+                <Text class="text-[11px] text-muted-foreground">
                   {t("common.globalBusyBar.label")}
                 </Text>
               </View>

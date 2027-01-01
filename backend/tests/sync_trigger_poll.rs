@@ -20,7 +20,7 @@ use ledger_infra::settings::{self, SettingKey};
 use ledger_integration_test_support::{
     NoopSink, S3Addressing, S3StubConfig, ScratchDir, spawn_s3_stub,
 };
-use ledger_sync_engine::trigger::SessionEnvelope;
+use ledger_sync_engine::trigger::{forget_sync_passphrase, remember_sync_passphrase};
 use ledger_sync_engine::{
     SyncChannelConfig, SyncTriggerContext, TriggerTimings, start_sync_scheduler_with,
 };
@@ -54,7 +54,7 @@ async fn poll_interval_elapses_into_a_round() {
         )
         .unwrap();
     }
-    SessionEnvelope::remember(SessionEnvelope::Encrypted("test-sync-pass".into()));
+    remember_sync_passphrase(None, Some("test-sync-pass".into()));
 
     start_sync_scheduler_with(
         SyncTriggerContext {
@@ -86,5 +86,5 @@ async fn poll_interval_elapses_into_a_round() {
         );
         std::thread::sleep(Duration::from_millis(50));
     }
-    SessionEnvelope::forget();
+    forget_sync_passphrase();
 }

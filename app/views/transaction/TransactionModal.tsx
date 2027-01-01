@@ -28,6 +28,7 @@ import {
   modalCardClass,
   modalCardStyle,
   showShortcutHints,
+  touchControlHeight,
 } from "../../state/responsive";
 import { tabShortcutHint } from "../../state/shortcuts";
 import {
@@ -836,7 +837,7 @@ export function TransactionModal(props: TransactionModalProps) {
           <Button
             testID="tx-form-cancel"
             focusable={false}
-            class="min-h-8 py-1 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+            class={`${touchControlHeight("min-h-8 py-1")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
             onPress={() => {
               props.onClose();
             }}
@@ -849,7 +850,7 @@ export function TransactionModal(props: TransactionModalProps) {
             testID="tx-form-submit"
             focusable={false}
             disabled={submitting()}
-            class="min-h-8 py-1 px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
+            class={`${touchControlHeight("min-h-8 py-1")} px-4 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50`}
             onPress={() => {
               void handleSubmit();
             }}

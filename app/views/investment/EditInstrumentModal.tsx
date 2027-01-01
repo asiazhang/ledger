@@ -5,6 +5,7 @@ import { t } from "nsh/i18n";
 import { MARKET_TYPES, type Instrument, type MarketType } from "../../types";
 import { AppDialog, Field, ModalCard, SingleSelect } from "../../components";
 import { reportAppError } from "../../state/desktop";
+import { touchControlHeight } from "../../state/responsive";
 
 export function EditInstrumentModal(props: {
   open: () => boolean;
@@ -115,7 +116,7 @@ export function EditInstrumentModal(props: {
           <Button
             testID="cancel-edit-instrument"
             disabled={busy()}
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
             onPress={() => props.onOpenChange(false)}
           >
             <Text class="text-[12px] text-secondary-foreground">
@@ -125,7 +126,7 @@ export function EditInstrumentModal(props: {
           <Button
             testID="submit-edit-instrument"
             disabled={!canSubmit()}
-            class="h-8 px-4 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+            class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50`}
             onPress={() => {
               void submit();
             }}

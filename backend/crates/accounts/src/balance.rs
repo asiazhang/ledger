@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use ledger_infra::db::query::{FromRow, query_all};
 use ledger_infra::error::{AppError, Result};
 use ledger_transaction::amount::{TransferSide, account_flow_expr, funding_item_flow_expr};
-use ledger_transaction::seams::balance::RowAccounts;
 use rusqlite::{Connection, OptionalExtension};
 
 use super::model::{Account, AccountBalance};
@@ -162,42 +161,14 @@ pub fn list_account_balances_with_visibility(
         .collect()
 }
 
-fn affected_accounts<'a>(
-    old: Option<RowAccounts<'a>>,
-    new: Option<RowAccounts<'a>>,
-) -> Vec<&'a str> {
-    let mut affected: Vec<&'a str> = Vec::new();
-    for row in [old, new].into_iter().flatten() {
-        for reference in [row.account_id, row.to_account_id, row.funding_account_id]
-            .into_iter()
-            .flatten()
-            .chain(row.funding_items.iter().copied())
-        {
-            if !affected.contains(&reference) {
-                affected.push(reference);
-            }
-        }
-    }
-    affected
-}
-
 fn now_iso_millis() -> String {
     chrono::Utc::now()
         .format("%Y-%m-%dT%H:%M:%S%.3fZ")
         .to_string()
 }
 
-fn balance_refresh_hook(
-    conn: &Connection,
-    old: Option<RowAccounts<'_>>,
-    new: Option<RowAccounts<'_>>,
-) -> ledger_infra::error::Result<()> {
-    let affected = affected_accounts(old, new);
-    refresh_account_balances(conn, &affected)
-}
-
 pub fn install_balance_refresh_hook() {
-    ledger_transaction::seams::balance::register_balance_refresh_hook(balance_refresh_hook);
+    ledger_transaction::seams::balance::register_balance_refresh_hook(refresh_account_balances);
 }
 
 pub fn refresh_account_balances(conn: &Connection, account_ids: &[&str]) -> Result<()> {

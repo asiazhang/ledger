@@ -67,6 +67,8 @@ impl BootPhase {
 pub struct BootStatus {
     pub phase: &'static str,
     pub error_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_detail: Option<String>,
 }
 
 pub struct AppRuntime {
@@ -275,7 +277,8 @@ impl AppRuntime {
 
     pub fn recover_boot_failure(&self, error: &AppError) -> Result<()> {
         tracing::error!(error = %error, "数据库初始化失败，登记启动失败状态，交由前端失败恢复屏接管");
-        self.boot_gate.set_failed(error.code());
+        self.boot_gate
+            .set_failed_with_detail(error.code(), Some(&error.to_string()));
         self.placeholder_db()
     }
 
@@ -302,6 +305,9 @@ impl AppRuntime {
         BootStatus {
             phase: phase.as_str(),
             error_code: (phase == BootPhase::Failed).then(|| self.boot_gate.failure_code()),
+            error_detail: (phase == BootPhase::Failed)
+                .then(|| self.boot_gate.failure_detail())
+                .flatten(),
         }
     }
 
@@ -324,6 +330,7 @@ impl AppRuntime {
     pub fn backup_context(&self) -> Result<BackupRuntimeContext> {
         Ok(BackupRuntimeContext {
             write_handle: self.write_handle()?,
+            read_handle: self.read_handle()?,
             encryption_gate: self.gate.clone(),
             boot_failure_gate: self.boot_gate.clone(),
             package_version: self.app_version.clone(),
@@ -353,6 +360,7 @@ impl AppRuntime {
         if !self.active_book_is_demo() {
             ledger_backup::start_scheduler_with(BackupRuntimeContext {
                 write_handle: state.write_handle(),
+                read_handle: state.read_handle(),
                 encryption_gate: self.gate.clone(),
                 boot_failure_gate: self.boot_gate.clone(),
                 package_version: self.app_version.clone(),
@@ -559,16 +567,23 @@ mod tests {
         let status = rt.get_boot_status();
         assert_eq!(status.phase, "ready");
         assert_eq!(status.error_code, None);
+        assert_eq!(status.error_detail, None);
 
         rt.boot_gate.set_failed(Some(BOOT_SCHEMA_DRIFT));
         let status = rt.get_boot_status();
         assert_eq!(status.phase, "failed");
         assert_eq!(status.error_code.as_deref(), Some("boot.schema-drift"));
+        assert_eq!(status.error_detail, None);
 
-        rt.boot_gate.set_failed(None);
+        rt.boot_gate
+            .set_failed_with_detail(None, Some("database disk image is malformed"));
         let status = rt.get_boot_status();
         assert_eq!(status.phase, "failed");
         assert_eq!(status.error_code.as_deref(), Some("boot.db-unreadable"));
+        assert_eq!(
+            status.error_detail.as_deref(),
+            Some("database disk image is malformed")
+        );
     }
 
     #[test]

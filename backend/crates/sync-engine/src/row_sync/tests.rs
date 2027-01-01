@@ -774,3 +774,413 @@ fn bootstrap_row_sync_enforces_passphrase_and_encryption_contracts() {
         Some("sync-channel.checkpoint-double-encrypted")
     );
 }
+
+thread_local! {
+    static TRACE_SQL: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn record_sql_trace(event: rusqlite::trace::TraceEvent<'_>) {
+    if let rusqlite::trace::TraceEvent::Stmt(_, sql) = event {
+        TRACE_SQL.with(|log| log.borrow_mut().push(sql.to_string()));
+    }
+}
+
+fn trace_statements<T>(
+    conn: &mut rusqlite::Connection,
+    f: impl FnOnce(&rusqlite::Connection) -> T,
+) -> (T, Vec<String>) {
+    TRACE_SQL.with(|log| log.borrow_mut().clear());
+    conn.trace_v2(
+        rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
+        Some(record_sql_trace),
+    )
+    .unwrap();
+    let result = f(conn);
+    conn.trace_v2(
+        rusqlite::trace::TraceEventCodes::empty(),
+        None::<fn(rusqlite::trace::TraceEvent<'_>)>,
+    )
+    .unwrap();
+    let sqls = TRACE_SQL.with(|log| std::mem::take(&mut *log.borrow_mut()));
+    (result, sqls)
+}
+
+fn count_sql_prefix(sqls: &[String], prefix: &str) -> usize {
+    sqls.iter().filter(|sql| sql.starts_with(prefix)).count()
+}
+
+fn count_sql_contains(sqls: &[String], needle: &str) -> usize {
+    sqls.iter().filter(|sql| sql.contains(needle)).count()
+}
+
+fn assert_all_cached_match_computed(conn: &rusqlite::Connection, account_ids: &[&str]) {
+    for id in account_ids {
+        let cached = ledger_accounts::balance::cached_balance(conn, id).unwrap();
+        let computed = ledger_accounts::balance::compute_balance(conn, id).unwrap();
+        assert_eq!(cached, computed, "account={id}");
+    }
+}
+
+struct MutexRoundConn(std::sync::Mutex<rusqlite::Connection>);
+
+impl crate::channel::RoundConn for MutexRoundConn {
+    fn with_connection<R, F>(&self, use_connection: F) -> ledger_infra::error::Result<R>
+    where
+        F: FnOnce(&rusqlite::Connection) -> ledger_infra::error::Result<R>,
+    {
+        let conn = self.0.lock().unwrap();
+        use_connection(&conn)
+    }
+
+    fn round_key(&self) -> u64 {
+        crate::channel::connection_round_key(&self.0)
+    }
+}
+
+struct FailOnPathTransport {
+    inner: MemTransport,
+    fail_substring: String,
+}
+
+impl Transport for FailOnPathTransport {
+    fn ensure_dir(&self, path: &str) -> ledger_infra::error::Result<()> {
+        self.inner.ensure_dir(path)
+    }
+
+    fn read_file(&self, path: &str) -> ledger_infra::error::Result<Option<Vec<u8>>> {
+        if path.contains(&self.fail_substring) {
+            return Err(ledger_infra::error::AppError::Io(format!(
+                "injected read failure for {path}"
+            )));
+        }
+        self.inner.read_file(path)
+    }
+
+    fn write_file(&self, path: &str, bytes: &[u8]) -> ledger_infra::error::Result<()> {
+        self.inner.write_file(path, bytes)
+    }
+
+    fn list_prefix(&self, prefix: &str) -> ledger_infra::error::Result<Vec<String>> {
+        self.inner.list_prefix(prefix)
+    }
+}
+
+#[test]
+fn export_and_apply_query_table_info_once_per_table() {
+    let (_da, mut conn_a) = setup_enabled_db("schema-cache-a", "dev-a");
+    let (_db, mut conn_b) = setup_enabled_db("schema-cache-b", "dev-b");
+
+    seed_account_raw(&conn_a, "acc-1", "现金", 10_000);
+    for i in 0..5 {
+        let tx_id = format!("tx-sc-{i}");
+        seed_tx_raw(&conn_a, &tx_id, "acc-1", 100 + i, "dev-a", "测试");
+        conn_a
+            .execute(
+                "INSERT INTO transaction_fundings (transaction_id, sort, account_id, amount_cents) VALUES (?1, 0, 'acc-1', ?2)",
+                rusqlite::params![tx_id, 100 + i],
+            )
+            .unwrap();
+    }
+
+    let (exported, export_sqls) =
+        trace_statements(&mut conn_a, |conn| export_pending_batches(conn).unwrap());
+    assert_eq!(exported.len(), 1);
+    assert_eq!(
+        count_sql_prefix(&export_sqls, "PRAGMA table_info(transactions)"),
+        1
+    );
+    assert_eq!(
+        count_sql_prefix(&export_sqls, "PRAGMA table_info(transaction_fundings)"),
+        1
+    );
+    assert_eq!(
+        count_sql_prefix(&export_sqls, "PRAGMA table_info(accounts)"),
+        1
+    );
+
+    let (report, apply_sqls) = trace_statements(&mut conn_b, |conn| {
+        apply_batch(conn, &exported[0].batch).unwrap()
+    });
+    assert_eq!(report.applied, 6);
+    assert!(!report.needs_full_recompute);
+    assert_eq!(
+        count_sql_prefix(&apply_sqls, "PRAGMA table_info(transactions)"),
+        1
+    );
+    assert_eq!(
+        count_sql_prefix(&apply_sqls, "PRAGMA table_info(transaction_fundings)"),
+        1
+    );
+    assert_eq!(
+        count_sql_prefix(&apply_sqls, "PRAGMA table_info(accounts)"),
+        1
+    );
+}
+
+#[test]
+fn export_byte_counter_splits_segments_at_max_segment_raw_bytes() {
+    let (_da, conn_a) = setup_enabled_db("byte-split", "dev-a");
+    seed_account_raw(&conn_a, "acc-1", "现金", 0);
+    let big_note = "a".repeat(1_500_000);
+    for i in 0..4 {
+        seed_tx_raw(
+            &conn_a,
+            &format!("tx-big-{i}"),
+            "acc-1",
+            100 + i,
+            "dev-a",
+            &big_note,
+        );
+    }
+
+    let batches = export_pending_batches(&conn_a).unwrap();
+    assert_eq!(batches.len(), 2);
+    for item in &batches {
+        let total: usize = item
+            .batch
+            .records
+            .iter()
+            .map(|r| serde_json::to_vec(r).unwrap().len())
+            .sum();
+        assert!(total <= super::MAX_SEGMENT_RAW_BYTES);
+    }
+    let total_records: usize = batches.iter().map(|b| b.batch.records.len()).sum();
+    assert_eq!(total_records, 5);
+}
+
+#[test]
+fn apply_transaction_reassign_funding_and_delete_refresh_old_and_new_accounts() {
+    let (_da, conn_a) = setup_enabled_db("txn-aff-a", "dev-a");
+    let (_db, mut conn_b) = setup_enabled_db("txn-aff-b", "dev-b");
+    let accounts = ["acc-1", "acc-2", "acc-3", "acc-4", "acc-5"];
+    for id in accounts {
+        seed_account_raw(&conn_a, id, id, 10_000);
+    }
+    let init = export_pending_batches(&conn_a).unwrap();
+    dirty::clear_entries_through(&conn_a, &init[0].dirty_entries).unwrap();
+    apply_batch(&conn_b, &init[0].batch).unwrap();
+
+    conn_a
+        .execute(
+            "INSERT INTO transactions (id, kind, date, amount_cents, amount_native_cents, currency_code, account_id, to_account_id, note, device_id, created_at, updated_at) \
+             VALUES ('tx-mv', 'transfer', '2026-01-01', 1000, 1000, 'CNY', 'acc-1', 'acc-2', '初始', 'dev-a', ?1, ?1)",
+            [FIXED_NOW],
+        )
+        .unwrap();
+    conn_a
+        .execute(
+            "INSERT INTO transaction_fundings (transaction_id, sort, account_id, amount_cents) VALUES ('tx-mv', 0, 'acc-3', 500)",
+            [],
+        )
+        .unwrap();
+    let batch_insert = export_pending_batches(&conn_a).unwrap();
+    dirty::clear_entries_through(&conn_a, &batch_insert[0].dirty_entries).unwrap();
+    let (rep_insert, insert_sqls) = trace_statements(&mut conn_b, |conn| {
+        apply_batch(conn, &batch_insert[0].batch).unwrap()
+    });
+    assert!(!rep_insert.needs_full_recompute);
+    assert_eq!(
+        count_sql_contains(&insert_sqls, "INSERT INTO account_balance_cache"),
+        1
+    );
+    assert_eq!(count_sql_contains(&insert_sqls, "WHERE true"), 0);
+    assert_all_cached_match_computed(&conn_b, &accounts);
+
+    conn_a
+        .execute(
+            "UPDATE transactions SET account_id = 'acc-4', to_account_id = NULL, funding_account_id = NULL, updated_at = '2026-01-02T00:00:00Z' WHERE id = 'tx-mv'",
+            [],
+        )
+        .unwrap();
+    conn_a
+        .execute(
+            "DELETE FROM transaction_fundings WHERE transaction_id = 'tx-mv'",
+            [],
+        )
+        .unwrap();
+    conn_a
+        .execute(
+            "INSERT INTO transaction_fundings (transaction_id, sort, account_id, amount_cents) VALUES ('tx-mv', 0, 'acc-5', 700)",
+            [],
+        )
+        .unwrap();
+    let batch_update = export_pending_batches(&conn_a).unwrap();
+    dirty::clear_entries_through(&conn_a, &batch_update[0].dirty_entries).unwrap();
+    let (rep_update, update_sqls) = trace_statements(&mut conn_b, |conn| {
+        apply_batch(conn, &batch_update[0].batch).unwrap()
+    });
+    assert!(!rep_update.needs_full_recompute);
+    assert_eq!(
+        count_sql_contains(&update_sqls, "INSERT INTO account_balance_cache"),
+        1
+    );
+    assert_eq!(count_sql_contains(&update_sqls, "WHERE true"), 0);
+    assert_all_cached_match_computed(&conn_b, &accounts);
+
+    conn_a
+        .execute("DELETE FROM transactions WHERE id = 'tx-mv'", [])
+        .unwrap();
+    let batch_delete = export_pending_batches(&conn_a).unwrap();
+    dirty::clear_entries_through(&conn_a, &batch_delete[0].dirty_entries).unwrap();
+    let (rep_delete, delete_sqls) = trace_statements(&mut conn_b, |conn| {
+        apply_batch(conn, &batch_delete[0].batch).unwrap()
+    });
+    assert!(!rep_delete.needs_full_recompute);
+    assert_eq!(
+        count_sql_contains(&delete_sqls, "INSERT INTO account_balance_cache"),
+        1
+    );
+    assert_eq!(count_sql_contains(&delete_sqls, "WHERE true"), 0);
+    assert_all_cached_match_computed(&conn_b, &accounts);
+}
+
+#[test]
+fn apply_fx_currency_and_settings_do_not_trigger_balance_refresh() {
+    let (_da, conn_a) = setup_enabled_db("meta-a", "dev-a");
+    let (_db, mut conn_b) = setup_enabled_db("meta-b", "dev-b");
+    seed_account_raw(&conn_a, "acc-1", "现金", 5_000);
+    let init = export_pending_batches(&conn_a).unwrap();
+    dirty::clear_entries_through(&conn_a, &init[0].dirty_entries).unwrap();
+    apply_batch(&conn_b, &init[0].batch).unwrap();
+
+    conn_a
+        .execute(
+            "INSERT OR REPLACE INTO currencies (code, name, symbol, decimal_places) VALUES ('ZZZ', '测试币', 'Z', 2)",
+            [],
+        )
+        .unwrap();
+    conn_a
+        .execute(
+            "INSERT OR REPLACE INTO exchange_rates (id, base_code, quote_code, rate, priced_at, source, updated_at, device_id) VALUES ('fx-zzz-1', 'ZZZ', 'CNY', 7.5, ?1, 'manual', ?1, 'dev-a')",
+            [FIXED_NOW],
+        )
+        .unwrap();
+    conn_a
+        .execute(
+            "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('ledger.base_currency', 'CNY')",
+            [],
+        )
+        .unwrap();
+    let batch = export_pending_batches(&conn_a).unwrap();
+    assert_eq!(batch.len(), 1);
+    let (report, sqls) = trace_statements(&mut conn_b, |conn| {
+        apply_batch(conn, &batch[0].batch).unwrap()
+    });
+    assert_eq!(report.applied, 3);
+    assert!(!report.needs_full_recompute);
+    assert_eq!(
+        count_sql_contains(&sqls, "INSERT INTO account_balance_cache"),
+        0
+    );
+}
+
+#[test]
+fn multi_batch_round_merges_balance_refresh_and_handles_partial_failure() {
+    let (_da, conn_a) = setup_enabled_db("round-merge-a", "dev-a");
+    let (_db, mut conn_b) = setup_enabled_db("round-merge-b", "dev-b");
+    let transport = MemTransport::new();
+    let layout = ChannelLayout::new("merge-space").unwrap();
+    let pass = "merge round pass";
+
+    seed_account_raw(&conn_a, "acc-1", "现金", 10_000);
+    run_row_sync_round(&conn_a, &transport, &layout, pass, &test_params()).unwrap();
+    run_row_sync_round(&conn_b, &transport, &layout, pass, &test_params()).unwrap();
+
+    seed_tx_raw(&conn_a, "tx-seg-2", "acc-1", 1_000, "dev-a", "seg2");
+    run_row_sync_round(&conn_a, &transport, &layout, pass, &test_params()).unwrap();
+    seed_tx_raw(&conn_a, "tx-seg-3", "acc-1", 2_500, "dev-a", "seg3");
+    run_row_sync_round(&conn_a, &transport, &layout, pass, &test_params()).unwrap();
+
+    let (rep_b, sqls_b) = trace_statements(&mut conn_b, |conn| {
+        run_row_sync_round(conn, &transport, &layout, pass, &test_params()).unwrap()
+    });
+    assert_eq!(rep_b.downloaded_segments, 2);
+    assert_eq!(rep_b.applied, 2);
+    assert!(!rep_b.needs_full_recompute);
+    assert_eq!(
+        count_sql_contains(&sqls_b, "INSERT INTO account_balance_cache"),
+        1
+    );
+    assert_all_cached_match_computed(&conn_b, &["acc-1"]);
+
+    let (_dc, conn_c) = setup_enabled_db("round-merge-c", "dev-c");
+    let locks_c = MutexRoundConn(std::sync::Mutex::new(conn_c));
+    let (rep_c, sqls_c) = {
+        let mut guard = locks_c.0.lock().unwrap();
+        guard
+            .trace_v2(
+                rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
+                Some(record_sql_trace),
+            )
+            .unwrap();
+        TRACE_SQL.with(|log| log.borrow_mut().clear());
+        drop(guard);
+        let rep = super::run_row_sync_round_segmented(
+            &locks_c,
+            &transport,
+            &layout,
+            pass,
+            &test_params(),
+        )
+        .unwrap();
+        let mut guard = locks_c.0.lock().unwrap();
+        guard
+            .trace_v2(
+                rusqlite::trace::TraceEventCodes::empty(),
+                None::<fn(rusqlite::trace::TraceEvent<'_>)>,
+            )
+            .unwrap();
+        let sqls = TRACE_SQL.with(|log| std::mem::take(&mut *log.borrow_mut()));
+        (rep, sqls)
+    };
+    assert_eq!(rep_c.downloaded_segments, 3);
+    assert!(!rep_c.needs_full_recompute);
+    assert_eq!(
+        count_sql_contains(&sqls_c, "INSERT INTO account_balance_cache"),
+        1
+    );
+    assert_all_cached_match_computed(&locks_c.0.lock().unwrap(), &["acc-1"]);
+
+    let (_dd, conn_d) = setup_enabled_db("round-partial-d", "dev-d");
+    let transport_partial = MemTransport::new();
+    let layout_partial = ChannelLayout::new("partial-space").unwrap();
+    let (_de, conn_e) = setup_enabled_db("round-partial-e", "dev-e");
+    seed_account_raw(&conn_e, "acc-p", "现金", 10_000);
+    seed_tx_raw(&conn_e, "tx-p1", "acc-p", 1_200, "dev-e", "p1");
+    run_row_sync_round(
+        &conn_e,
+        &transport_partial,
+        &layout_partial,
+        pass,
+        &test_params(),
+    )
+    .unwrap();
+    seed_tx_raw(&conn_e, "tx-p2", "acc-p", 800, "dev-e", "p2");
+    run_row_sync_round(
+        &conn_e,
+        &transport_partial,
+        &layout_partial,
+        pass,
+        &test_params(),
+    )
+    .unwrap();
+
+    let failing_transport = FailOnPathTransport {
+        inner: transport_partial,
+        fail_substring: "seg-000002.enc".to_string(),
+    };
+    let err = run_row_sync_round(
+        &conn_d,
+        &failing_transport,
+        &layout_partial,
+        pass,
+        &test_params(),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("injected read failure"));
+    assert_eq!(
+        ledger_accounts::balance::cached_balance(&conn_d, "acc-p").unwrap(),
+        8_800
+    );
+    assert_all_cached_match_computed(&conn_d, &["acc-p"]);
+}

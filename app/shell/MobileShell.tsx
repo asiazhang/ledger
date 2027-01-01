@@ -6,6 +6,7 @@ import { isDarkColorScheme } from "../theme";
 import { AppIcon, SCROLL_WHEEL_LINE_HEIGHT_PX, scrollWheelLineHeight } from "../components";
 import { useOverlay } from "../components/useOverlay";
 import { toggleAmountPrivacy, toggleLocale, toggleTheme } from "../state/appStore";
+import { updateBadgeVisible } from "../state/appUpdate";
 import { isFeatureClosed } from "../state/featureToggles";
 import { isDesktopOnlyRoute, safeAreaPaddingStyle } from "../state/responsive";
 import {
@@ -37,6 +38,7 @@ import { RouteContent } from "./RouteContent";
 
 function DrawerNavItem(props: { name: RouteName; onSelect: (name: RouteName) => void }) {
   const isActive = () => activeNavKey() === props.name;
+  const showUpdateDot = () => props.name === "settings" && updateBadgeVisible();
   return (
     <Button
       testID={`mobile-nav-item-${props.name}`}
@@ -62,6 +64,12 @@ function DrawerNavItem(props: { name: RouteName; onSelect: (name: RouteName) => 
       >
         {viewLabel(props.name)}
       </Text>
+      <If when={showUpdateDot()}>
+        <View
+          testID="mobile-nav-settings-update-dot"
+          class="w-2 h-2 rounded-full bg-primary shrink-0"
+        />
+      </If>
     </Button>
   );
 }
@@ -106,13 +114,19 @@ export function MobileShell() {
           <Button
             testID="mobile-menu-btn"
             accessibilityLabel={t("common.nav.openDrawer")}
-            class="w-12 h-12 rounded-[10px] items-center justify-center active:bg-accent shrink-0"
+            class="relative w-12 h-12 rounded-[10px] items-center justify-center active:bg-accent shrink-0"
             onPress={() => {
               Keyboard.dismiss();
               drawerOpen.set(true);
             }}
           >
             <Text class="text-[20px] leading-[1] text-foreground">≡</Text>
+            <If when={updateBadgeVisible()}>
+              <View
+                testID="mobile-menu-update-dot"
+                class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-primary"
+              />
+            </If>
           </Button>
           <If when={canGoBack()}>
             <Button

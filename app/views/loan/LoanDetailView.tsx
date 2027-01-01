@@ -11,6 +11,7 @@ import {
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
+import { touchControlHeight } from "../../state/responsive";
 import { accountById, categoryPath, fundingCandidateAccounts } from "../../state/referenceStore";
 import { currentRoute, navigate } from "../../state/router";
 import { toastSuccess } from "../../state/toast";
@@ -776,14 +777,14 @@ export function LoanDetailView() {
           <Text class="text-[13px] text-foreground">{t("loans.confirm.delete")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card items-center justify-center`}
               onPress={() => showDelete.set(false)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="loan-delete-confirm-btn"
-              class="h-8 px-3 rounded-[6px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-destructive items-center justify-center`}
               disabled={acting()}
               onPress={() => {
                 void deleteLoan();

@@ -355,4 +355,108 @@ describe("check-nsh-ui-guards", () => {
       ["render-cell-uncached-derivation", 14],
     ]);
   });
+
+  it("flags mobile-reachable AppDialog primary and footer buttons below 48px while allowing touchControlHeight, segmented toggles, and desktop-only exemptions", () => {
+    const src = [
+      'import { View } from "nsh";',
+      'import { Button } from "nsh/base";',
+      'import { AppDialog, ModalCard } from "../../components";',
+      'import { touchControlHeight } from "../../state/responsive";',
+      "export function Demo(open: () => boolean, active: boolean, onClose: () => void) {",
+      "  return (",
+      '    <AppDialog name="d" open={open} onOpenChange={() => onClose()}>',
+      "      <ModalCard width={420}>",
+      '        <View class="flex-row rounded-[6px] border border-border bg-background p-0.5">',
+      '          <Button class={`flex-1 min-h-8 py-1 items-center justify-center ${active ? "bg-primary" : "hover:bg-accent"}`} />',
+      "        </View>",
+      '        <View class="flex-row justify-end gap-2">',
+      '          <Button class={`${touchControlHeight("h-8")} px-3 border bg-secondary items-center justify-center`} />',
+      '          <Button class={`${touchControlHeight("h-8")} px-3 bg-primary items-center justify-center`} />',
+      '          <Button class="h-8 px-3 border bg-secondary items-center justify-center" />',
+      '          <Button class="h-8 px-3 bg-primary items-center justify-center" />',
+      "          {active ? (",
+      '            <Button class="h-8 px-3 border bg-secondary items-center justify-center" />',
+      "          ) : null}",
+      "        </View>",
+      '        <View class="flex-row justify-end gap-2">',
+      '          <Button class="min-h-12 py-1 px-3 bg-destructive items-center justify-center" />',
+      "        </View>",
+      "      </ModalCard>",
+      "    </AppDialog>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/DialogDemo.tsx", src);
+    expect(violations.map((v) => [v.rule, v.line])).toEqual([
+      ["dialog-touch-button-height", 15],
+      ["dialog-touch-button-height", 16],
+      ["dialog-touch-button-height", 18],
+    ]);
+    expect(scanNshUiSource("app/shell/WindowCloseModal.tsx", src)).toEqual([]);
+    expect(scanNshUiSource("app/views/ai/AiWorkbenchView.tsx", src)).toEqual([]);
+    const widthViolations = scanNshUiSource(
+      "app/views/ai/AiWorkbenchView.tsx",
+      [
+        'import { View } from "nsh";',
+        'import { AppDialog } from "../../components";',
+        'export const D = (o: () => boolean) => <AppDialog name="x" open={o} onOpenChange={() => {}}><View class="w-[420px]" /></AppDialog>;',
+      ].join("\n"),
+    );
+    expect(widthViolations.map((v) => v.rule)).toEqual(["dialog-fixed-width"]);
+  });
+
+  it("flags full-width buttons below 48px inside touch/mobile branches while ignoring compact toolbar buttons and desktop branches", () => {
+    const src = [
+      'import { If, View } from "nsh";',
+      'import { Button } from "nsh/base";',
+      'import { isMobileTier, isTabletPortraitTier, isTouchUi, showShortcutHints } from "../../state/responsive";',
+      "export function Demo() {",
+      "  return (",
+      "    <View>",
+      "      <If when={isMobileTier()}>",
+      '        <Button class="h-10 w-full px-3 bg-card items-center justify-center" />',
+      '        <Button class="h-8 px-2.5 bg-card items-center justify-center" />',
+      '        <Button class="min-h-12 py-1 w-full px-3 bg-card items-center justify-center" />',
+      "      </If>",
+      "      <If when={isTouchUi()}>",
+      '        <Button class="h-11 w-full px-3 bg-card items-center justify-center" />',
+      "      </If>",
+      "      <If when={!isTabletPortraitTier()}>",
+      '        <Button class="h-8 w-full px-3 bg-card items-center justify-center" />',
+      "      </If>",
+      "      <If when={showShortcutHints()}>",
+      '        <Button class="h-8 w-full px-3 bg-card items-center justify-center" />',
+      "      </If>",
+      "    </View>",
+      "  );",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/TouchBranch.tsx", src);
+    expect(violations.map((v) => [v.rule, v.line])).toEqual([
+      ["touch-branch-full-width-button-height", 8],
+      ["touch-branch-full-width-button-height", 13],
+    ]);
+  });
+
+  it("flags ad-hoc !platform.desktop checks in views and shells while exempting keymap.bind effects and responsive/shortcuts modules", () => {
+    const src = [
+      'import { effect, keymap, platform, View } from "nsh";',
+      "export function Demo() {",
+      "  const isTouch = !platform.desktop;",
+      "  effect(() => {",
+      "    if (!platform.desktop) return;",
+      '    const unbind = keymap.bind("mod+enter", () => {});',
+      "    return unbind;",
+      "  });",
+      '  return <View class={isTouch ? "p-2" : "p-4"} />;',
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/PlatformDemo.tsx", src);
+    expect(violations.map((v) => [v.rule, v.line])).toEqual([["ad-hoc-platform-desktop", 3]]);
+    expect(scanNshUiSource("app/shell/ShellDemo.tsx", src).map((v) => v.rule)).toEqual([
+      "ad-hoc-platform-desktop",
+    ]);
+    expect(scanNshUiSource("app/state/responsive.ts", src)).toEqual([]);
+    expect(scanNshUiSource("app/state/shortcuts.ts", src)).toEqual([]);
+  });
 });

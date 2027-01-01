@@ -6,7 +6,7 @@ use tracing::Level;
 
 use crate::csrc::fetch_fund_nav_series_from;
 use crate::ecb::fetch_ecb_90d_incremental;
-use crate::http::{Pacer, RetryConfig};
+use crate::http::{PacerRegistry, RetryConfig};
 use crate::sina_fund::{fetch_fund_nav_history, fetch_sina_fund_nav_rows};
 use crate::tencent::fetch_tencent_batch;
 use crate::tests::spawn_capture_server;
@@ -32,7 +32,7 @@ impl ExpectedError {
     }
 }
 
-type Fetch = Box<dyn FnOnce(&reqwest::Client, &str, &mut Pacer) -> Result<()>>;
+type Fetch = Box<dyn FnOnce(&reqwest::Client, &str, &PacerRegistry) -> Result<()>>;
 
 struct MalformedCase {
     label: &'static str,
@@ -61,10 +61,10 @@ fn assert_source_malformed_tail(case: MalformedCase) {
     let (url, _heads) = spawn_capture_server(move |_| (status, body.clone()));
     let client = reqwest::Client::new();
     let baseline = Duration::from_millis(10);
-    let mut pacer = Pacer::new(baseline);
+    let pacers = PacerRegistry::new(baseline);
 
     let mut outcome: Option<AppError> = None;
-    let events = capture_events(|| outcome = fetch(&client, &url, &mut pacer).err());
+    let events = capture_events(|| outcome = fetch(&client, &url, &pacers).err());
 
     let error = outcome.unwrap_or_else(|| panic!("[{label}] 畸形响应应报错"));
     assert!(
@@ -73,10 +73,11 @@ fn assert_source_malformed_tail(case: MalformedCase) {
         expect.describe()
     );
 
+    let host_pacer = pacers.for_url(&url);
     assert!(
-        pacer.interval() > baseline,
+        host_pacer.interval() > baseline,
         "[{label}] 源畸形必须补降速信号（基线 {baseline:?}），实际间隔 {:?}",
-        pacer.interval()
+        host_pacer.interval()
     );
 
     let warns: Vec<&CapturedEvent> = events

@@ -15,7 +15,6 @@ pub use search_transactions_internal as search_transactions;
 
 const MAX_PAGE_SIZE: usize = 200;
 const MAX_PUSHED_HIT_IDS: usize = 20_000;
-const SUMMARY_CHUNK_SIZE: usize = 10_000;
 
 #[doc(hidden)]
 pub struct TermLowered {
@@ -437,11 +436,30 @@ fn push_placeholders(ids: &[String], params: &mut Vec<Value>) -> String {
         .join(",")
 }
 
+fn push_hit_cte(
+    hit_ids: Vec<Value>,
+    params: &mut Vec<Value>,
+    cte_defs: &mut Vec<String>,
+) -> String {
+    let start = params.len();
+    let tuples = hit_ids
+        .iter()
+        .enumerate()
+        .map(|(i, _)| format!("(?{})", start + i + 1))
+        .collect::<Vec<_>>()
+        .join(",");
+    params.extend(hit_ids);
+    let name = format!("h{}", cte_defs.len());
+    cte_defs.push(format!("{name}(id) AS (VALUES {tuples})"));
+    format!("t.id IN (SELECT id FROM {name})")
+}
+
 fn term_clause(
     term: &TermLowered,
     dicts: &SearchDicts,
     hits: &TermHitPushes,
     params: &mut Vec<Value>,
+    cte_defs: &mut Vec<String>,
 ) -> String {
     let mut parts: Vec<String> = Vec::with_capacity(8);
     params.push(like_substring_pattern(&term.lower).into());
@@ -477,89 +495,81 @@ fn term_clause(
         InClauseKind::In,
     ));
 
-    match &hits.purchase {
-        HitPush::Ids(ids) if !ids.is_empty() => {
-            let ids: Vec<Value> = ids.iter().cloned().map(Value::Text).collect();
-            parts.push(push_in_clause("t.id", ids, params, InClauseKind::In));
+    let mut pushed_ids: Vec<Value> = Vec::new();
+    let collect_ids = |push: &HitPush, out: &mut Vec<Value>| {
+        if let HitPush::Ids(ids) = push {
+            out.extend(ids.iter().cloned().map(Value::Text));
         }
-        HitPush::Exists => {
-            params.push(like_substring_pattern(&term.lower).into());
-            let pattern_index = params.len();
-            if category_ids.is_empty() {
-                parts.push(format!(
-                    "EXISTS (SELECT 1 FROM transaction_purchases p WHERE p.transaction_id = t.id AND p.name LIKE ?{pattern_index} ESCAPE '\\')"
-                ));
-            } else {
-                let placeholders = push_placeholders(&category_ids, params);
-                parts.push(format!(
-                    "EXISTS (SELECT 1 FROM transaction_purchases p WHERE p.transaction_id = t.id AND (p.name LIKE ?{pattern_index} ESCAPE '\\' OR p.category_id IN ({placeholders})))"
-                ));
-            }
-        }
-        HitPush::Ids(_) => {}
+    };
+    collect_ids(&hits.purchase, &mut pushed_ids);
+    collect_ids(&hits.order, &mut pushed_ids);
+    collect_ids(&hits.to_account, &mut pushed_ids);
+    collect_ids(&hits.instrument, &mut pushed_ids);
+    if !pushed_ids.is_empty() {
+        parts.push(push_hit_cte(pushed_ids, params, cte_defs));
     }
 
-    match &hits.order {
-        HitPush::Ids(ids) if !ids.is_empty() => {
-            let ids: Vec<Value> = ids.iter().cloned().map(Value::Text).collect();
-            parts.push(push_in_clause("t.id", ids, params, InClauseKind::In));
-        }
-        HitPush::Exists => {
-            params.push(like_substring_pattern(&term.lower).into());
-            let pattern_index = params.len();
+    if matches!(hits.purchase, HitPush::Exists) {
+        params.push(like_substring_pattern(&term.lower).into());
+        let pattern_index = params.len();
+        if category_ids.is_empty() {
             parts.push(format!(
-                "EXISTS (SELECT 1 FROM transactions o WHERE o.id = t.id AND o.source_order_no LIKE ?{pattern_index} ESCAPE '\\')"
+                "EXISTS (SELECT 1 FROM transaction_purchases p WHERE p.transaction_id = t.id AND p.name LIKE ?{pattern_index} ESCAPE '\\')"
+            ));
+        } else {
+            let placeholders = push_placeholders(&category_ids, params);
+            parts.push(format!(
+                "EXISTS (SELECT 1 FROM transaction_purchases p WHERE p.transaction_id = t.id AND (p.name LIKE ?{pattern_index} ESCAPE '\\' OR p.category_id IN ({placeholders})))"
             ));
         }
-        HitPush::Ids(_) => {}
     }
 
-    match &hits.to_account {
-        HitPush::Ids(ids) if !ids.is_empty() => {
-            let ids: Vec<Value> = ids.iter().cloned().map(Value::Text).collect();
-            parts.push(push_in_clause("t.id", ids, params, InClauseKind::In));
-        }
-        HitPush::Exists if !account_ids.is_empty() => {
-            let placeholders = push_placeholders(&account_ids, params);
+    if matches!(hits.order, HitPush::Exists) {
+        params.push(like_substring_pattern(&term.lower).into());
+        let pattern_index = params.len();
+        parts.push(format!(
+            "EXISTS (SELECT 1 FROM transactions o WHERE o.id = t.id AND o.source_order_no LIKE ?{pattern_index} ESCAPE '\\')"
+        ));
+    }
+
+    if matches!(hits.to_account, HitPush::Exists) && !account_ids.is_empty() {
+        let placeholders = push_placeholders(&account_ids, params);
+        parts.push(format!(
+            "EXISTS (SELECT 1 FROM transactions ta WHERE ta.id = t.id AND ta.to_account_id IN ({placeholders}))"
+        ));
+    }
+
+    if matches!(hits.instrument, HitPush::Exists) {
+        let instrument_ids = matched_instrument_ids(term, dicts);
+        if !instrument_ids.is_empty() {
+            let placeholders = push_placeholders(&instrument_ids, params);
             parts.push(format!(
-                "EXISTS (SELECT 1 FROM transactions ta WHERE ta.id = t.id AND ta.to_account_id IN ({placeholders}))"
+                "EXISTS (SELECT 1 FROM security_transactions s WHERE s.transaction_id = t.id AND (s.instrument_id IN ({placeholders}) OR s.to_instrument_id IN ({placeholders})))"
             ));
         }
-        HitPush::Ids(_) | HitPush::Exists => {}
-    }
-
-    match &hits.instrument {
-        HitPush::Ids(ids) if !ids.is_empty() => {
-            let ids: Vec<Value> = ids.iter().cloned().map(Value::Text).collect();
-            parts.push(push_in_clause("t.id", ids, params, InClauseKind::In));
-        }
-        HitPush::Exists => {
-            let instrument_ids = matched_instrument_ids(term, dicts);
-            if !instrument_ids.is_empty() {
-                let placeholders = push_placeholders(&instrument_ids, params);
-                parts.push(format!(
-                    "EXISTS (SELECT 1 FROM security_transactions s WHERE s.transaction_id = t.id AND (s.instrument_id IN ({placeholders}) OR s.to_instrument_id IN ({placeholders})))"
-                ));
-            }
-        }
-        HitPush::Ids(_) => {}
     }
 
     format!("({})", parts.join(" OR "))
 }
 
-#[doc(hidden)]
-pub fn build_stage1_query(
+struct Stage1Where {
+    cte_sql: String,
+    where_sql: String,
+    params: Vec<Value>,
+}
+
+fn build_stage1_where(
     term_lowers: &[TermLowered],
     dicts: &SearchDicts,
     hits: &[TermHitPushes],
     filters: &[Stage1Filter],
-) -> Stage1Query {
+) -> Stage1Where {
     assert!(
         term_lowers.len() == hits.len(),
         "hits 与词条按下标一一对应（release 下 zip 静默截断会少拼子句、漏命中面）"
     );
     let mut params: Vec<Value> = Vec::new();
+    let mut cte_defs: Vec<String> = Vec::new();
     let mut clauses: Vec<String> = Vec::with_capacity(term_lowers.len() + 4);
     clauses.push("t.is_deleted = 0".to_string());
 
@@ -592,7 +602,7 @@ pub fn build_stage1_query(
     ));
 
     for (term, hit) in term_lowers.iter().zip(hits) {
-        clauses.push(term_clause(term, dicts, hit, &mut params));
+        clauses.push(term_clause(term, dicts, hit, &mut params, &mut cte_defs));
     }
 
     for f in filters {
@@ -600,14 +610,34 @@ pub fn build_stage1_query(
         clauses.push(format!("{} {} ?{}", f.column, f.op, params.len()));
     }
 
+    let cte_sql = if cte_defs.is_empty() {
+        String::new()
+    } else {
+        format!("WITH {} ", cte_defs.join(", "))
+    };
+    Stage1Where {
+        cte_sql,
+        where_sql: clauses.join(" AND "),
+        params,
+    }
+}
+
+#[doc(hidden)]
+pub fn build_stage1_query(
+    term_lowers: &[TermLowered],
+    dicts: &SearchDicts,
+    hits: &[TermHitPushes],
+    filters: &[Stage1Filter],
+) -> Stage1Query {
+    let stage1 = build_stage1_where(term_lowers, dicts, hits, filters);
     Stage1Query {
         sql: format!(
-            "SELECT t.id FROM transactions t INDEXED BY idx_transactions_note_search \
+            "{}SELECT t.id FROM transactions t INDEXED BY idx_transactions_note_search \
              WHERE {} \
              ORDER BY t.date DESC, t.created_at DESC, t.id DESC",
-            clauses.join(" AND ")
+            stage1.cte_sql, stage1.where_sql
         ),
-        params,
+        params: stage1.params,
     }
 }
 
@@ -641,45 +671,46 @@ fn accumulate_summary(
     }
 }
 
-fn compute_hit_summary(
+fn query_keyword_total_and_summary(
     conn: &Connection,
-    matched_ids: &[String],
-) -> Result<TransactionSearchSummary> {
-    let mut summary = TransactionSearchSummary::default();
-    if matched_ids.is_empty() {
-        return Ok(summary);
-    }
+    cte_sql: &str,
+    where_sql: &str,
+    params: &[Value],
+) -> Result<(i64, TransactionSearchSummary)> {
     let income_expr = income_net_expr("t");
     let expense_expr = expense_net_expr("t");
-    for chunk in matched_ids.chunks(SUMMARY_CHUNK_SIZE) {
-        let placeholders = chunk
-            .iter()
-            .enumerate()
-            .map(|(i, _)| format!("?{}", i + 1))
-            .collect::<Vec<_>>()
-            .join(",");
-        let sql = format!(
-            "SELECT \
-             COALESCE(SUM({income_expr}), 0), \
-             COALESCE(SUM({expense_expr}), 0), \
-             COALESCE(SUM(CASE WHEN t.kind = 'transfer' THEN t.amount_native_cents ELSE 0 END), 0), \
-             COALESCE(SUM(CASE WHEN t.kind = 'buy' THEN t.amount_native_cents ELSE 0 END), 0), \
-             COALESCE(SUM(CASE WHEN t.kind = 'sell' THEN t.amount_native_cents ELSE 0 END), 0) \
-             FROM transactions t WHERE t.id IN ({placeholders})"
-        );
-        let mut stmt = conn.prepare(&sql)?;
-        let params: Vec<Value> = chunk.iter().cloned().map(Value::Text).collect();
-        let (income, expense, transfer, buy, sell): (i64, i64, i64, i64, i64) = stmt
-            .query_row(rusqlite::params_from_iter(params.iter()), |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
-            })?;
-        summary.income_net_cents += income;
-        summary.expense_net_cents += expense;
-        summary.transfer_cents += transfer;
-        summary.buy_cents += buy;
-        summary.sell_cents += sell;
-    }
-    Ok(summary)
+    let sql = format!(
+        "{cte_sql}SELECT \
+         COUNT(*), \
+         COALESCE(SUM({income_expr}), 0), \
+         COALESCE(SUM({expense_expr}), 0), \
+         COALESCE(SUM(CASE WHEN t.kind = 'transfer' THEN t.amount_native_cents ELSE 0 END), 0), \
+         COALESCE(SUM(CASE WHEN t.kind = 'buy' THEN t.amount_native_cents ELSE 0 END), 0), \
+         COALESCE(SUM(CASE WHEN t.kind = 'sell' THEN t.amount_native_cents ELSE 0 END), 0) \
+         FROM transactions t WHERE {where_sql}"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let (total, income, expense, transfer, buy, sell): (i64, i64, i64, i64, i64, i64) = stmt
+        .query_row(rusqlite::params_from_iter(params.iter()), |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
+        })?;
+    Ok((
+        total,
+        TransactionSearchSummary {
+            income_net_cents: income,
+            expense_net_cents: expense,
+            transfer_cents: transfer,
+            buy_cents: buy,
+            sell_cents: sell,
+        },
+    ))
 }
 
 fn fetch_display_rows(conn: &Connection, page_ids: &[String]) -> Result<Vec<Transaction>> {
@@ -822,23 +853,38 @@ pub fn search_transactions_internal(
                 })
                 .collect();
             let hits = resolve_term_hit_pushes(conn, &term_lowers, &dicts)?;
-            let query = build_stage1_query(&term_lowers, &dicts, &hits, &filters);
-            let mut matched_ids: Vec<String> = Vec::new();
-            let mut stmt = conn.prepare(&query.sql)?;
-            let rows = stmt.query_map(rusqlite::params_from_iter(query.params.iter()), |row| {
-                let id = row.get_ref(0)?.as_str()?;
-                total += 1;
-                let id_string = id.to_string();
-                if total as usize > offset && page_ids.len() < page_size {
-                    page_ids.push(id_string.clone());
+            let mut stage1 = build_stage1_where(&term_lowers, &dicts, &hits, &filters);
+            let (matched_total, summary) = query_keyword_total_and_summary(
+                conn,
+                &stage1.cte_sql,
+                &stage1.where_sql,
+                &stage1.params,
+            )?;
+            total = matched_total;
+            if offset < matched_total as usize && matched_total > 0 {
+                let limit_idx = stage1.params.len() + 1;
+                let offset_idx = stage1.params.len() + 2;
+                let page_sql = format!(
+                    "{}SELECT t.id FROM transactions t INDEXED BY idx_transactions_note_search \
+                     WHERE {} \
+                     ORDER BY t.date DESC, t.created_at DESC, t.id DESC \
+                     LIMIT ?{limit_idx} OFFSET ?{offset_idx}",
+                    stage1.cte_sql, stage1.where_sql
+                );
+                stage1.params.push(Value::Integer(page_size as i64));
+                stage1
+                    .params
+                    .push(Value::Integer(i64::try_from(offset).unwrap_or(i64::MAX)));
+                let mut stmt = conn.prepare(&page_sql)?;
+                let rows = stmt
+                    .query_map(rusqlite::params_from_iter(stage1.params.iter()), |row| {
+                        row.get::<_, String>(0)
+                    })?;
+                for row in rows {
+                    page_ids.push(row?);
                 }
-                matched_ids.push(id_string);
-                Ok(())
-            })?;
-            for row in rows {
-                row?;
             }
-            compute_hit_summary(conn, &matched_ids)?
+            summary
         };
 
         let mut items = fetch_display_rows(conn, &page_ids)?;

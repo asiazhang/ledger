@@ -517,6 +517,68 @@ test("mobile startup failure hides desktop file-dialog restore channel", async (
   expect(app.shows("id:failure-reset-open")).toBe(true);
 });
 
+test("mobile startup failure screen shows diagnostic detail and switches back to another book", async () => {
+  resetAllState();
+  const base = createMobileMockModules();
+  const bookList = [
+    { id: "b-default", name: "默认账本", dir: "/tmp/default" },
+    { id: "b-demo", name: "演示账本", dir: "/tmp/demo", kind: "demo" },
+  ];
+  let activeId = "b-demo";
+  let phase = "failed";
+  const switchedTo: string[] = [];
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 390,
+    height: 844,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    modules: {
+      "ledger-native": {
+        ...base.modules["ledger-native"],
+        "LedgerRuntime.bootstrap": async () => ({
+          phase,
+          error_code: phase === "failed" ? "boot.db-unreadable" : null,
+          error_detail: phase === "failed" ? "数据库错误: database disk image is malformed" : null,
+        }),
+        "LedgerRuntime.getBootStatus": () => ({
+          phase,
+          error_code: phase === "failed" ? "boot.db-unreadable" : null,
+          error_detail: phase === "failed" ? "数据库错误: database disk image is malformed" : null,
+        }),
+        "LedgerRuntime.restartApp": async () => {
+          phase = activeId === "b-default" ? "ready" : "failed";
+          return { phase };
+        },
+        "LedgerBook.listBooks": async () => ({
+          books: bookList,
+          active_id: activeId,
+          mutable: true,
+          fallback_reason: null,
+        }),
+        "LedgerBook.switchBook": async (id: string) => {
+          switchedTo.push(id);
+          activeId = id;
+          return bookList.find((b) => b.id === id);
+        },
+      },
+    },
+  });
+
+  await app.waitFor("id:startup-failure-screen");
+  await app.waitFor("id:failure-diagnostic-text");
+  expect(app.texts("id:failure-diagnostic-text")).toEqual([
+    "boot.db-unreadable: 数据库错误: database disk image is malformed",
+  ]);
+  await app.waitFor("id:failure-switch-book-b-default");
+  expect(app.shows("id:failure-switch-book-b-demo")).toBe(false);
+  await app.press("id:failure-switch-book-b-default");
+  await app.waitFor("id:mobile-shell");
+  expect(switchedTo).toEqual(["b-default"]);
+});
+
 test("mobile transactions default to 20 per page even when stored desktop pref is 100", async () => {
   resetAllState();
   const base = createMobileMockModules();
@@ -877,4 +939,277 @@ test("pension setup, cross-book summary, and category manager fit within 360x780
   await settingsApp.setViewport(600, 900);
   await settingsApp.waitUntil(() => (settingsApp.layout("id:category-manager")?.width ?? 0) >= 500);
   assertFits(settingsApp, "category-search-input", 600);
+});
+
+test("ADR-0088 touch targets meet 48px on touch UI, preserve compact desktop and toolbars, and keep mod+enter on narrowed desktop", async () => {
+  const assertMinHeight = (app: Awaited<ReturnType<typeof open>>, id: string, minHeight = 48) => {
+    const rect = app.layout(`id:${id}`);
+    expect(rect).not.toBeNull();
+    expect(rect!.height).toBeGreaterThanOrEqual(minHeight - 0.5);
+  };
+  const assertCompactHeight = (
+    app: Awaited<ReturnType<typeof open>>,
+    id: string,
+    maxHeight = 36,
+  ) => {
+    const rect = app.layout(`id:${id}`);
+    expect(rect).not.toBeNull();
+    expect(rect!.height).toBeLessThanOrEqual(maxHeight + 0.5);
+  };
+
+  resetAllState();
+  const mobileMock = createMobileMockModules();
+  const native = mobileMock.modules["ledger-native"] as Record<string, unknown>;
+  native["LedgerMerchants.listMerchantTransactionCounts"] = async () => [
+    { merchant_id: "m1", transaction_count: 3 },
+  ];
+  native["LedgerBudget.budgetProgress"] = async () => [
+    {
+      budget: {
+        id: "bg1",
+        category_id: "c1",
+        period: "monthly",
+        amount_cents: 100_000,
+        start_date: "2026-01-01",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+        version: 1,
+        device_id: "dev1",
+        is_deleted: false,
+      },
+      target_cents: 100_000,
+      spent_cents: 38_000,
+      over_budget: false,
+    },
+  ];
+  native["LedgerScheduled.listScheduledTransactions"] = async () => [
+    {
+      core: {
+        id: "sp1",
+        kind: "subscription",
+        status: "active",
+        account_id: "a1",
+        category_id: "c1",
+        amount_cents: 9900,
+        currency_code: "CNY",
+        recurrence_type: "monthly",
+        recurrence_interval: 1,
+        recurrence_day: 15,
+        start_date: "2026-01-15",
+        note: "Cloud Pro",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+        version: 1,
+        device_id: "dev1",
+        is_deleted: false,
+      },
+      merchant_id: null,
+      policy_id: null,
+      total_amount_cents: null,
+      total_interest_cents: null,
+      total_occurrences: null,
+      to_account_id: null,
+      failed_occurrences: 0,
+      next_pending_occurrence: { scheduled_date: "2027-01-15", amount_cents: 9900 },
+      completed_occurrences: 2,
+      completed_amount_cents: 19800,
+    },
+  ];
+
+  const mobileApp = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("settings"),
+      locale_setting: JSON.stringify("zh-Hans"),
+    },
+    modules: mobileMock.modules,
+  });
+
+  await mobileApp.waitFor("id:settings-mobile-list");
+  assertMinHeight(mobileApp, "settings-tab-appearance");
+  await mobileApp.press("id:settings-tab-appearance");
+  await mobileApp.waitFor("id:settings-mobile-back");
+  assertMinHeight(mobileApp, "settings-mobile-back");
+
+  await mobileApp.press("id:mobile-menu-btn");
+  await mobileApp.waitFor("id:mobile-nav-item-merchants");
+  await mobileApp.press("id:mobile-nav-item-merchants");
+  await mobileApp.waitFor("id:merchant-mobile-row-m1");
+  assertMinHeight(mobileApp, "merchant-mobile-row-m1");
+  await mobileApp.press("id:merchant-mobile-row-m1");
+  await mobileApp.waitFor("id:merchant-row-actions-dialog");
+  assertMinHeight(mobileApp, "merchant-count-link-m1");
+  assertMinHeight(mobileApp, "merchant-edit-btn-m1");
+  assertMinHeight(mobileApp, "merchant-delete-btn-m1");
+  await mobileApp.back();
+  await mobileApp.waitUntil(() => !mobileApp.shows("id:merchant-row-actions-dialog"));
+
+  await mobileApp.press("id:mobile-menu-btn");
+  await mobileApp.waitFor("id:mobile-nav-item-budget");
+  await mobileApp.press("id:mobile-nav-item-budget");
+  await mobileApp.waitFor("id:budget-mobile-card-bg1");
+  assertMinHeight(mobileApp, "budget-mobile-card-bg1");
+  await mobileApp.press("id:budget-mobile-card-bg1");
+  await mobileApp.waitFor("id:budget-row-actions-dialog");
+  assertMinHeight(mobileApp, "budget-spent-bg1");
+  assertMinHeight(mobileApp, "budget-edit-bg1");
+  assertMinHeight(mobileApp, "budget-delete-bg1");
+  await mobileApp.back();
+  await mobileApp.waitUntil(() => !mobileApp.shows("id:budget-row-actions-dialog"));
+
+  await mobileApp.press("id:mobile-menu-btn");
+  await mobileApp.waitFor("id:mobile-nav-item-subscriptions");
+  await mobileApp.press("id:mobile-nav-item-subscriptions");
+  await mobileApp.waitFor("id:scheduled-mobile-row-sp1");
+  assertMinHeight(mobileApp, "scheduled-mobile-row-sp1");
+  await mobileApp.press("id:scheduled-mobile-row-sp1");
+  await mobileApp.waitFor("id:scheduled-detail-btn-sp1");
+  assertMinHeight(mobileApp, "scheduled-detail-btn-sp1");
+  await mobileApp.back();
+  await mobileApp.waitUntil(() => !mobileApp.shows("id:scheduled-detail-btn-sp1"));
+
+  await mobileApp.press("id:mobile-menu-btn");
+  await mobileApp.waitFor("id:mobile-nav-item-transactions");
+  await mobileApp.press("id:mobile-nav-item-transactions");
+  await mobileApp.waitFor("id:tx-mobile-list");
+  assertCompactHeight(mobileApp, "tx-mobile-filter-toggle");
+  assertCompactHeight(mobileApp, "tx-search-btn");
+  assertCompactHeight(mobileApp, "tx-prev-page");
+  await mobileApp.press("id:tx-mobile-fab");
+  await mobileApp.waitFor("id:tx-fab-create-expense");
+  await mobileApp.press("id:tx-fab-create-expense");
+  await mobileApp.waitFor("id:tx-form-submit");
+  assertMinHeight(mobileApp, "tx-form-cancel");
+  assertMinHeight(mobileApp, "tx-form-submit");
+
+  resetAllState();
+  const largeTextMock = createMobileMockModules();
+  const largeTextApp = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    fontScale: 1.5,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("settings"),
+      locale_setting: JSON.stringify("zh-Hans"),
+    },
+    modules: largeTextMock.modules,
+  });
+  await largeTextApp.waitFor("id:settings-mobile-list");
+  assertMinHeight(largeTextApp, "settings-tab-appearance");
+  await largeTextApp.press("id:settings-tab-appearance");
+  await largeTextApp.waitFor("id:settings-mobile-back");
+  assertMinHeight(largeTextApp, "settings-mobile-back");
+  await largeTextApp.press("id:mobile-menu-btn");
+  await largeTextApp.waitFor("id:mobile-nav-item-transactions");
+  await largeTextApp.press("id:mobile-nav-item-transactions");
+  await largeTextApp.waitFor("id:tx-mobile-fab");
+  await largeTextApp.press("id:tx-mobile-fab");
+  await largeTextApp.waitFor("id:tx-fab-create-expense");
+  await largeTextApp.press("id:tx-fab-create-expense");
+  await largeTextApp.waitFor("id:tx-form-submit");
+  assertMinHeight(largeTextApp, "tx-form-cancel");
+  assertMinHeight(largeTextApp, "tx-form-submit");
+
+  resetAllState();
+  const desktopMock = createMobileMockModules();
+  const initialCount = desktopMock.txs.length;
+  const desktopApp = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 760,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("transactions"),
+      locale_setting: JSON.stringify("zh-Hans"),
+    },
+    modules: desktopMock.modules,
+  });
+  await desktopApp.waitFor("id:tx-create-btn");
+  await desktopApp.press("id:tx-create-btn");
+  await desktopApp.waitFor("id:tx-form-submit");
+  assertCompactHeight(desktopApp, "tx-form-cancel");
+  assertCompactHeight(desktopApp, "tx-form-submit");
+  await desktopApp.press("id:tx-form-cancel");
+  await desktopApp.waitUntil(() => !desktopApp.shows("id:tx-form-submit"));
+
+  await desktopApp.setViewport(360, 780);
+  await desktopApp.waitFor("id:tx-mobile-fab");
+  await desktopApp.press("id:tx-mobile-fab");
+  await desktopApp.waitFor("id:tx-fab-create-expense");
+  await desktopApp.press("id:tx-fab-create-expense");
+  await desktopApp.waitFor("id:tx-form-submit");
+  assertMinHeight(desktopApp, "tx-form-cancel");
+  assertMinHeight(desktopApp, "tx-form-submit");
+
+  await desktopApp.type("id:tx-form-amount", "42");
+  await desktopApp.keyboard.press("ctrl+enter");
+  await desktopApp.waitUntil(() => desktopMock.txs.length === initialCount + 1);
+});
+
+test("search defaults to 20 rows per page on mobile platforms and after reset", async () => {
+  resetAllState();
+  const capturedPageSizes: number[] = [];
+  const mock = createMobileMockModules();
+  const modules = {
+    "ledger-native": {
+      ...mock.modules["ledger-native"],
+      "LedgerTransactions.searchTransactions": async (
+        _query: string,
+        _page: number,
+        pageSize: number,
+      ) => {
+        capturedPageSizes.push(pageSize);
+        return {
+          items: [],
+          total: 0,
+          summary: {
+            income_net_cents: 0,
+            expense_net_cents: 0,
+            transfer_cents: 0,
+            buy_cents: 0,
+            sell_cents: 0,
+          },
+        };
+      },
+    },
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("transactions"),
+      locale_setting: JSON.stringify("zh-Hans"),
+    },
+    modules,
+  });
+
+  await app.waitFor("id:tx-search-btn");
+  await app.press("id:tx-search-btn");
+  await app.waitFor("id:view-search");
+  await app.type("id:search-keyword-input", "咖啡");
+  await app.press("id:search-submit-btn");
+  await app.waitUntil(() => capturedPageSizes.length >= 1);
+  expect(capturedPageSizes[0]).toBe(20);
+
+  await app.press("id:search-reset-btn");
+  await app.type("id:search-keyword-input", "餐饮");
+  await app.press("id:search-submit-btn");
+  await app.waitUntil(() => capturedPageSizes.length >= 2);
+  expect(capturedPageSizes[1]).toBe(20);
 });

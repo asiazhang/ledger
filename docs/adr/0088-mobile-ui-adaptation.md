@@ -12,6 +12,7 @@
 3. **移动导航与 FAB**：<840 切为顶栏 + 导航抽屉，完全复用 `ViewState` 分组与收纳语义；交易页右下提供记一笔悬浮按钮（当前 `app/views/transaction/TransactionsView.tsx` 实际仅渲染 `["expense", "income", "transfer"]` 三项；原 `#2390` 注记所称的「借出 / 借入」与 `LENDING_CREATE_DIRECTIONS` 在现行 NSH UI 中尚未接入 FAB，待产品确认是否补回）。
 4. **触控交互替换**：交易行「⋯」菜单按钮跨平台常显（取代长按与纯右键）；触控轴隐藏快捷键提示与裸键监听；所有 hover 信息触控下必一击可达；触控目标下限 `≥48px`。
    - 修订注记（2026-12-31）：区分视觉高度与主操作触控目标——顶栏导航/隐私按钮、抽屉项、列表卡片与「⋯」按钮、FAB 及弹窗主提交按钮维持 `≥48px`（`h-12`）；紧凑工具栏按钮、期间步进与分页按钮使用 `32px`（`h-8`，分段内按钮 `28px` / `h-7`），展开筛选 chip 使用 `28px`（`h-7`）。
+   - 修订注记（2027-01-01，#2793）：细化上述分层口径并统一接缝——在 `app/state/responsive.ts` 新增共享判定 `isTouchUi()`（`= !platform.desktop || isMobileTier()`）与轻量高度 helper（`touchControlHeight(compactClass)` 返回 `isTouchUi() ? "min-h-12 py-1" : compactClass`），同时覆盖手机、平板竖屏、平板横屏触控与桌面缩窗验证；除既有闭集外，移动端行内操作弹层菜单项、图文说明弹层底部确认按钮、子页返回按钮及弹窗底栏与主提交按钮并排的取消/次操作按钮一并纳入 `≥48px`，统一采用 `min-h-12 py-1`（兼容 `ADR-0164` 大字号），桌面原宽维持既有紧凑高度。禁止在视图与壳层直接写 `!platform.desktop` 替代共享接缝；防回退由 `scripts/check-nsh-ui-guards.ts` 守门（复用桌面专属文件豁免，避免误伤紧凑工具栏/期间步进/分页/筛选 chip）。
 5. **弹层、系统返回与列表双渲染**：
    - 点遮罩仍不关闭；Android 系统返回键经 `ADR-0035` 栈顶通道作为第四显式关闭出口（有弹层关弹层，否则路由回退，不清除筛选 `ADR-0061`）。
    - `<840` 时弹窗容器（`modalCardClass` / `modalCardStyle`）自动走全屏化布局（标签上置、底栏固定），不引入 bottom sheet。

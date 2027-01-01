@@ -6,6 +6,7 @@ import { AppDialog, Field, ModalCard } from "../../components";
 import { errorMessage } from "../../errors";
 import { reportAppError } from "../../state/desktop";
 import { restartBackendAndProbe } from "../../state/encryptionGate";
+import { touchControlHeight } from "../../state/responsive";
 import { toastError, toastSuccess } from "../../state/toast";
 import type {
   SyncBootstrapOutcome,
@@ -1118,7 +1119,7 @@ export function SettingsSyncTab() {
             <Button
               testID="settings-sync-export-copy-btn"
               disabled={!exportUri()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary disabled:opacity-45 items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary disabled:opacity-45 items-center justify-center`}
               onPress={() => {
                 void copyExportUri();
               }}
@@ -1129,7 +1130,7 @@ export function SettingsSyncTab() {
             </Button>
             <Button
               testID="settings-sync-export-close-btn"
-              class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-primary items-center justify-center`}
               onPress={() => {
                 exportOpen.set(false);
                 exportUri.set(null);
@@ -1255,7 +1256,7 @@ export function SettingsSyncTab() {
             <Button
               testID="settings-sync-import-cancel"
               disabled={importSaving()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => importOpen.set(false)}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -1265,7 +1266,7 @@ export function SettingsSyncTab() {
             <Button
               testID="settings-sync-import-confirm"
               disabled={!parsedImport().payload || importSaving()}
-              class="h-8 px-3 rounded-[6px] bg-primary disabled:opacity-45 items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-primary disabled:opacity-45 items-center justify-center`}
               onPress={() => {
                 void confirmImportPairing();
               }}
@@ -1336,7 +1337,7 @@ export function SettingsSyncTab() {
             <Button
               testID="settings-sync-publish-confirm-modal-cancel"
               disabled={syncBusy()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => publishConfirmOpen.set(false)}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -1346,7 +1347,7 @@ export function SettingsSyncTab() {
             <Button
               testID="settings-sync-publish-confirm-modal-confirm"
               disabled={syncBusy() || publishPrechecking()}
-              class="h-8 px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45`}
               onPress={() => {
                 void confirmPublishCheckpoint();
               }}
@@ -1463,7 +1464,7 @@ export function SettingsSyncTab() {
             <Button
               testID="settings-sync-bootstrap-modal-cancel"
               disabled={bootstrapping()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => bootstrapOpen.set(false)}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -1473,7 +1474,7 @@ export function SettingsSyncTab() {
             <Button
               testID="settings-sync-bootstrap-modal-confirm"
               disabled={!bootstrapCheckpoint() || bootstrapping()}
-              class="h-8 px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45`}
               onPress={() => {
                 void confirmBootstrap();
               }}

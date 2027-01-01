@@ -6,7 +6,6 @@ use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::db::{new_uuid, now_iso};
 use ledger_infra::error::Result;
 use ledger_investment::upsert_auto_exchange_rate;
-use ledger_sync_protocol::device::device_id;
 
 use super::ecb::FxPairWeeklySeries;
 use super::weekly::commit_fx_rate_history_weekly;
@@ -71,13 +70,14 @@ pub(super) fn persist_ecb_fx_series(
     })
 }
 
-pub(super) fn upsert_fx_rate_history(
+pub(super) fn upsert_fx_rate_history_with_device(
     conn: &Connection,
     base_code: &str,
     quote_code: &str,
     trade_date: &str,
     rate: f64,
     source: &str,
+    device_id: &str,
 ) -> Result<()> {
     let now = now_iso();
     conn.execute(
@@ -86,7 +86,7 @@ pub(super) fn upsert_fx_rate_history(
          ON CONFLICT(base_code, quote_code, week_start) DO UPDATE SET \
          trade_date=excluded.trade_date, rate=excluded.rate, source=excluded.source, \
          updated_at=excluded.updated_at, version=version+1",
-        params![new_uuid(), base_code, quote_code, trade_date, rate, source, now, device_id(conn)?],
+        params![new_uuid(), base_code, quote_code, trade_date, rate, source, now, device_id],
     )?;
     Ok(())
 }

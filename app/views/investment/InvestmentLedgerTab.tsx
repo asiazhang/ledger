@@ -27,9 +27,20 @@ import {
   type PeriodUnit,
 } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
-import { accountById, accounts, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
-import { isMobileTier, isPhoneTier, showShortcutHints } from "../../state/responsive";
 import {
+  accountById,
+  accounts,
+  currencyByCode,
+  subscribeLedgerChanged,
+} from "../../state/referenceStore";
+import {
+  isMobileTier,
+  isPhoneTier,
+  showShortcutHints,
+  touchControlHeight,
+} from "../../state/responsive";
+import {
+  onEscapeShortcut,
   onGranularityShortcut,
   onPaginationShortcut,
   onPeriodStepShortcut,
@@ -120,9 +131,16 @@ export function InvestmentLedgerTab() {
     });
   });
 
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") void load();
-  });
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
+      void load();
+    },
+    { scopes: ["transactions", "instruments", "accounts", "holdings", "currencies"] },
+  );
+  const reloadAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return load();
+  };
 
   const offGranularity = onGranularityShortcut((g) => {
     if (investmentsActiveTab() !== "ledger") return;
@@ -146,12 +164,20 @@ export function InvestmentLedgerTab() {
     ledgerPage.set(target);
   });
 
+  const offEscape = onEscapeShortcut(() => {
+    if (investmentsActiveTab() !== "ledger") return;
+    if (ledgerFilterPeriod() === null) return;
+    ledgerFilterPeriod.set(null);
+    ledgerPage.set(1);
+  });
+
   cleanup(() => {
     mounted = false;
-    offLedger();
+    ledgerSub.unsubscribe();
     offGranularity();
     offStep();
     offPage();
+    offEscape();
   });
 
   const filtersActive = () =>
@@ -190,7 +216,7 @@ export function InvestmentLedgerTab() {
       await LedgerTransactions.deleteTransaction(target.id);
       deleteTarget.set(null);
       toastSuccess(t("transactions.list.deleted"));
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       toastError(reportAppError(err));
     } finally {
@@ -519,7 +545,7 @@ export function InvestmentLedgerTab() {
                   <View class="border-b border-border/50">
                     <Button
                       testID={`ledger-row-${row.id}`}
-                      class="w-full py-3 px-0.5 flex-row items-center justify-between gap-3 active:bg-accent/40"
+                      class="w-full min-h-12 py-3 px-0.5 flex-row items-center justify-between gap-3 active:bg-accent/40"
                       onPress={() => {
                         expandedRowId.set(expanded() ? null : row.id);
                       }}
@@ -629,7 +655,7 @@ export function InvestmentLedgerTab() {
                         <View class="flex-row items-center justify-end gap-2">
                           <Button
                             testID={`ledger-detail-${row.id}`}
-                            class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+                            class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
                             onPress={() => detailRow.set(row)}
                           >
                             <Text class="text-[12px] font-medium text-primary">
@@ -639,7 +665,7 @@ export function InvestmentLedgerTab() {
                           <If when={editable}>
                             <Button
                               testID={`ledger-edit-${row.id}`}
-                              class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+                              class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
                               onPress={() => {
                                 void openEdit(row);
                               }}
@@ -651,7 +677,7 @@ export function InvestmentLedgerTab() {
                           </If>
                           <Button
                             testID={`ledger-delete-${row.id}`}
-                            class="h-8 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 items-center justify-center"
+                            class="min-h-12 py-1 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 items-center justify-center"
                             onPress={() => deleteTarget.set(row)}
                           >
                             <Text class="text-[12px] font-medium text-destructive">
@@ -701,7 +727,7 @@ export function InvestmentLedgerTab() {
                 <If when={ledgerFilterPeriod() !== null}>
                   <Button
                     testID="ledger-period-clear"
-                    class={`px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center ${
+                    class={`px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1 ${
                       isMobileTier() ? "h-9" : "h-8"
                     }`}
                     onPress={() => {
@@ -709,7 +735,10 @@ export function InvestmentLedgerTab() {
                       ledgerPage.set(1);
                     }}
                   >
-                    <Text class="text-[12px] text-foreground whitespace-nowrap">全部期间</Text>
+                    <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
+                    <If when={showShortcutHints()}>
+                      <Text class="text-[10px] text-muted-foreground">Esc</Text>
+                    </If>
                   </Button>
                 </If>
               </View>
@@ -777,7 +806,7 @@ export function InvestmentLedgerTab() {
                   ledgerPage.set(1);
                 }}
               >
-                <Text class="text-[12px] text-foreground whitespace-nowrap">全部期间</Text>
+                <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
               </Button>
             </If>
           </View>
@@ -842,7 +871,7 @@ export function InvestmentLedgerTab() {
               rowHeight={36}
               headerHeight={32}
               stripe
-              loading={loading()}
+              loading={loading() && rows().length === 0}
               class="flex-1 min-h-0 h-full w-full"
               classes={{
                 header: "bg-muted/60 border-b border-border/80",
@@ -973,6 +1002,7 @@ export function InvestmentLedgerTab() {
           }
         }}
         onSaved={() => {
+          ledgerSub.markRefreshed();
           if (!editingTrade() && ledgerPage() !== 1) ledgerPage.set(1);
           else void load();
         }}
@@ -1009,7 +1039,7 @@ export function InvestmentLedgerTab() {
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
               disabled={deleting()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -1019,7 +1049,7 @@ export function InvestmentLedgerTab() {
             <Button
               testID="ledger-delete-confirm"
               disabled={deleting()}
-              class="h-8 px-4 rounded-[6px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-destructive items-center justify-center`}
               onPress={() => {
                 void confirmDelete();
               }}

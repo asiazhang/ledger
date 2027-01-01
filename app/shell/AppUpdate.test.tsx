@@ -1,7 +1,7 @@
 import { expect, open, test } from "nsh/test";
 import type { AppUpdate, ShellInfo, UpdateProgress } from "nsh/updater";
 import { setLocale } from "nsh/i18n";
-import { createOverlayToken, resetOverlays } from "../overlayRegistry";
+import { resetOverlays } from "../overlayRegistry";
 import { markUpdateReminded, resetAppStore, updateRemindedVersion } from "../state/appStore";
 import {
   PERIODIC_UPDATE_CHECK_INTERVAL_MS,
@@ -11,9 +11,9 @@ import {
   offerUpdate,
   refreshPreUpdateBackupOnExit,
   resetAppUpdateState,
+  updateBadgeVisible,
   updateInstallOnQuitPending,
   updateModalOpen,
-  updateReadyCardOpen,
   updateStage,
   updateSurface,
 } from "../state/appUpdate";
@@ -281,20 +281,24 @@ test("installAndRestart and installOnQuit require createPreUpdateBackup and abor
   await app.waitFor("id:update-check-version");
   await app.press("id:update-card-download-btn");
   await app.waitFor("id:update-install-btn");
+  expect(app.texts("id:update-install-backup-note")[0]).toContain("安装前将自动创建更新前备份");
 
   await app.press("id:update-install-btn");
   await app.waitFor("id:update-flow-error");
   expect(events).toEqual(["download", "backup:0.12.0"]);
   expect(app.texts("id:update-flow-error")[0]).toContain("更新前备份创建失败");
+  expect(app.texts("id:update-install-backup-note")[0]).toContain("安装前将自动创建更新前备份");
 
   await app.press("id:update-install-on-quit-btn");
   await app.waitUntil(() => events.length === 3);
   expect(events).toEqual(["download", "backup:0.12.0", "backup:0.12.0"]);
   expect(app.shows("id:update-install-on-quit-status")).toBe(false);
+  expect(app.texts("id:update-install-backup-note")[0]).toContain("安装前将自动创建更新前备份");
 
   failBackup = false;
   await app.press("id:update-install-on-quit-btn");
   await app.waitFor("id:update-install-on-quit-status");
+  expect(app.texts("id:update-install-backup-note")[0]).toContain("已自动创建更新前备份");
   expect(events).toEqual([
     "download",
     "backup:0.12.0",
@@ -316,7 +320,7 @@ test("installAndRestart and installOnQuit require createPreUpdateBackup and abor
   ]);
 });
 
-test("offerUpdate reminds at most once per version and defers when an overlay is open", () => {
+test("offerUpdate stays silent, lights up badge, and reminds at most once per version", () => {
   resetAllState();
   updateSurface.set("updater");
   const availableUpdate: AppUpdate = {
@@ -326,20 +330,19 @@ test("offerUpdate reminds at most once per version and defers when an overlay is
     canInstall: true,
     shell: false,
   };
-  const blocker = createOverlayToken("test-blocker");
-  blocker.set(true);
 
   expect(offerUpdate(availableUpdate)).toBe(true);
   expect(updateStage()).toBe("remind");
   expect(updateModalOpen()).toBe(false);
+  expect(updateBadgeVisible()).toBe(true);
 
-  blocker.set(false);
   markUpdateReminded("0.13.0");
   expect(updateRemindedVersion()).toBe("0.13.0");
+  expect(updateBadgeVisible()).toBe(false);
   expect(offerUpdate(availableUpdate)).toBe(false);
 });
 
-test("desktop startup silently downloads, backs up, stages installOnQuit, shows ready card and dot", async () => {
+test("desktop startup silently downloads, backs up, stages installOnQuit, shows badge without popup", async () => {
   resetAllState();
   const events: string[] = [];
   const storageData = new Map<string, string>();
@@ -404,22 +407,18 @@ test("desktop startup silently downloads, backs up, stages installOnQuit, shows 
 
   await app.waitFor("id:desktop-shell");
   await app.clock!.fastForward(STARTUP_UPDATE_CHECK_DELAY_MS + 500);
-  await app.waitFor("id:update-ready-card");
+  await app.waitFor("id:nav-settings-update-dot");
+  expect(app.shows("id:update-ready-card")).toBe(false);
   expect(app.shows("id:update-modal")).toBe(false);
-  expect(app.texts("id:update-ready-version")[0]).toContain("0.13.0");
   expect(events).toEqual(["check", "download", "backup:0.12.0", "installOnQuit"]);
   expect(JSON.parse(storageData.get("update_post_install") ?? "null")).toEqual({
     version: "0.13.0",
     notes: "- Silent updater\n- Bug fixes",
   });
 
-  await app.press("id:update-ready-later-btn");
-  await app.waitUntil(() => !app.shows("id:update-ready-card"));
-  expect(JSON.parse(storageData.get("update_reminded_version") ?? "null")).toBe("0.13.0");
-  await app.waitFor("id:nav-settings-update-dot");
-
   await app.press("id:nav-item-settings");
   await app.waitFor("id:settings-view");
+  await app.waitFor("id:settings-tab-about-update-dot");
   await app.press("id:settings-tab-about");
   await app.waitFor("id:settings-install-on-quit-pending");
   await app.waitFor("id:update-card-install-now-btn");
@@ -432,7 +431,7 @@ test("desktop startup silently downloads, backs up, stages installOnQuit, shows 
   expect(app.texts("id:settings-install-on-quit-pending")[0]).toContain("0.13.0");
 });
 
-test("desktop silent backup failure skips installOnQuit and hides ready card while showing dot and error in settings", async () => {
+test("desktop silent backup failure skips installOnQuit and shows dot and error in settings without popup", async () => {
   resetAllState();
   const events: string[] = [];
   const app = await open("../App.tsx", {
@@ -475,7 +474,6 @@ test("desktop silent backup failure skips installOnQuit and hides ready card whi
   await app.clock!.fastForward(STARTUP_UPDATE_CHECK_DELAY_MS + 500);
   await app.waitUntil(() => events.includes("backup-fail"));
   expect(events).toEqual(["download", "backup-fail"]);
-  expect(updateReadyCardOpen()).toBe(false);
   expect(app.shows("id:update-ready-card")).toBe(false);
   expect(app.shows("id:update-modal")).toBe(false);
   await app.waitFor("id:nav-settings-update-dot");
@@ -535,15 +533,18 @@ test("desktop silent download failure logs quietly and retries on next 24h perio
   expect(downloadAttempts).toBe(1);
   expect(app.shows("id:update-modal")).toBe(false);
   expect(app.shows("id:update-ready-card")).toBe(false);
+  expect(app.shows("id:nav-settings-update-dot")).toBe(false);
   expect(updateStage()).toBe("idle");
 
   await app.clock!.fastForward(PERIODIC_UPDATE_CHECK_INTERVAL_MS);
-  await app.waitFor("id:update-ready-card");
+  await app.waitFor("id:nav-settings-update-dot");
+  expect(app.shows("id:update-ready-card")).toBe(false);
+  expect(app.shows("id:update-modal")).toBe(false);
   expect(checkCount).toBe(2);
   expect(downloadAttempts).toBe(2);
 });
 
-test("one-click upgrade from ready card triggers backup and installAndRestart", async () => {
+test("one-click upgrade from settings about card triggers backup and installAndRestart", async () => {
   resetAllState();
   const events: string[] = [];
 
@@ -585,9 +586,15 @@ test("one-click upgrade from ready card triggers backup and installAndRestart", 
 
   await app.waitFor("id:desktop-shell");
   await app.clock!.fastForward(STARTUP_UPDATE_CHECK_DELAY_MS + 500);
-  await app.waitFor("id:update-ready-install-btn");
+  await app.waitFor("id:nav-settings-update-dot");
+  expect(app.shows("id:update-ready-card")).toBe(false);
 
-  await app.press("id:update-ready-install-btn");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-about");
+  await app.waitFor("id:update-card-install-now-btn");
+
+  await app.press("id:update-card-install-now-btn");
   await app.waitUntil(() => events.includes("installAndRestart"));
   expect(events).toEqual([
     "download",
@@ -617,58 +624,87 @@ test("prepareExitSafe runs beforeExitHook and does not block when refreshPreUpda
   }
 });
 
-test("android startup check keeps manual remind modal and defers behind open overlay without silent download", async () => {
+test("android mobile startup check stays quiet, lights menu/drawer/about badges, renders markdown notes, and dismisses", async () => {
   resetAllState();
   let downloadCalls = 0;
+  const storageData = new Map<string, string>();
   const availableUpdate: AppUpdate = {
     version: "0.13.0",
-    notes: "- Better updater\n- Bug fixes",
+    notes: "### BREAKING\n- **重要变更**：升级 `schema`",
     url: RELEASE_PAGE_URL,
     canInstall: true,
     shell: false,
   };
 
+  const base = createBaseMock({
+    native: {
+      "LedgerRuntime.getUpdateSurface": () => ({
+        platform: "android",
+        arch: "aarch64",
+        appimage: false,
+        managedBy: "nsh/android",
+        apkSelfUpdate: true,
+      }),
+    },
+    updater: {
+      checkForUpdate: async () => availableUpdate,
+      downloadUpdate: async () => {
+        downloadCalls += 1;
+      },
+    },
+  });
+
   const app = await open("../App.tsx", {
     locale: "zh-Hans",
     platform: "android",
-    width: 1200,
-    height: 760,
+    width: 390,
+    height: 844,
     colorScheme: "light",
     clock: { time: 0 },
-    modules: createBaseMock({
-      native: {
-        "LedgerRuntime.getUpdateSurface": () => ({
-          platform: "android",
-          arch: "aarch64",
-          appimage: false,
-          managedBy: "nsh/android",
-          apkSelfUpdate: true,
-        }),
-      },
-      updater: {
-        checkForUpdate: async () => availableUpdate,
-        downloadUpdate: async () => {
-          downloadCalls += 1;
+    modules: {
+      ...base,
+      nsh: {
+        "Storage.keys": async () => [...storageData.keys()],
+        "Storage.getItem": async (key: string) => storageData.get(key) ?? null,
+        "Storage.setItem": async (key: string, value: string) => {
+          storageData.set(key, value);
+        },
+        "Storage.removeItem": async (key: string) => {
+          storageData.delete(key);
         },
       },
-    }),
+    },
   });
 
-  await app.waitFor("id:desktop-shell");
-  await app.press("id:book-entry");
-  await app.waitFor("id:book-summary-entry");
-
+  await app.waitFor("id:mobile-shell");
   await app.clock!.fastForward(STARTUP_UPDATE_CHECK_DELAY_MS + 500);
+  await app.waitFor("id:mobile-menu-update-dot");
   expect(downloadCalls).toBe(0);
   expect(app.shows("id:update-modal")).toBe(false);
+  expect(app.shows("id:update-ready-card")).toBe(false);
 
-  await app.keyboard.press("Escape");
-  await app.waitUntil(() => !app.shows("id:book-summary-entry"));
-  await app.waitFor("id:update-modal");
-  expect(app.texts("id:update-offer-version")[0]).toContain("0.13.0");
+  await app.press("id:mobile-menu-btn");
+  await app.waitFor("id:mobile-nav-settings-update-dot");
+  await app.press("id:mobile-nav-item-settings");
+  await app.waitFor("id:settings-mobile-list");
+  await app.waitFor("id:settings-tab-about-update-dot");
+  await app.press("id:settings-tab-about");
+  await app.waitFor("id:update-available-card");
+  expect(app.texts("id:update-check-version")[0]).toContain("0.13.0");
 
-  await app.press("id:update-later-btn");
-  await app.waitUntil(() => !app.shows("id:update-modal"));
+  const notesText = app.texts("id:update-check-notes").join("\n");
+  expect(notesText).toContain("BREAKING");
+  expect(notesText).toContain("重要变更");
+  expect(notesText).toContain("schema");
+  expect(notesText).not.toContain("###");
+  expect(notesText).not.toContain("**");
+  expect(notesText).not.toContain("`");
+  expect(notesText).not.toContain("• ");
+
+  await app.press("id:update-card-dismiss-btn");
+  await app.waitUntil(() => !app.shows("id:update-available-card"));
+  expect(app.shows("id:mobile-menu-update-dot")).toBe(false);
+  expect(JSON.parse(storageData.get("update_reminded_version") ?? "null")).toBe("0.13.0");
 });
 
 test("linux non-appimage shows release-page even when shellInfo has a version", async () => {
@@ -749,12 +785,15 @@ test("android with apkSelfUpdate enabled uses updater surface", async () => {
   expect(app.shows("id:update-open-release-page")).toBe(false);
 });
 
-test("post-install modal displays persisted release notes once after upgrade", async () => {
+test("post-install notice displays markdown release notes inline in settings once without modal", async () => {
   resetAllState();
   const storageData = new Map<string, string>([
     [
       "update_post_install",
-      JSON.stringify({ version: "0.12.0", notes: "- Auto updater\n- Backup guard" }),
+      JSON.stringify({
+        version: "0.12.0",
+        notes: "### BREAKING\n- **Auto updater** with `pre-update` backup\n- Backup guard",
+      }),
     ],
   ]);
 
@@ -781,12 +820,96 @@ test("post-install modal displays persisted release notes once after upgrade", a
     },
   });
 
-  await app.waitFor("id:updated-modal");
-  expect(app.texts("id:updated-notes").join("\n")).toContain("Auto updater");
+  await app.waitFor("id:desktop-shell");
+  await app.waitFor("id:nav-settings-update-dot");
+  expect(app.shows("id:updated-modal")).toBe(false);
+
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.waitFor("id:settings-tab-about-update-dot");
+  await app.press("id:settings-tab-about");
+  await app.waitFor("id:updated-notice-card");
+
+  const notesText = app.texts("id:updated-notes").join("\n");
+  expect(notesText).toContain("BREAKING");
+  expect(notesText).toContain("Auto updater");
+  expect(notesText).toContain("pre-update");
+  expect(notesText).not.toContain("###");
+  expect(notesText).not.toContain("**");
+  expect(notesText).not.toContain("`");
+  expect(notesText).not.toContain("• ");
+
   await app.press("id:updated-confirm-btn");
-  await app.waitUntil(() => !app.shows("id:updated-modal"));
+  await app.waitUntil(() => !app.shows("id:updated-notice-card"));
+  expect(app.shows("id:nav-settings-update-dot")).toBe(false);
   expect(JSON.parse(storageData.get("update_seen_version") ?? "null")).toBe("0.12.0");
   expect(JSON.parse(storageData.get("update_post_install") ?? "null")).toBeNull();
+});
+
+test("manual download failure returns to remind modal with rendered markdown notes and keeps card when closed", async () => {
+  resetAllState();
+  const storageData = new Map<string, string>();
+  const base = createBaseMock({
+    updater: {
+      checkForUpdate: async () =>
+        ({
+          version: "0.13.0",
+          notes: "### BREAKING\n- **新格式** 支持 `markdown`",
+          url: RELEASE_PAGE_URL,
+          canInstall: true,
+          shell: false,
+        }) satisfies AppUpdate,
+      downloadUpdate: async () => {
+        throw new Error("network interrupted");
+      },
+    },
+  });
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    modules: {
+      ...base,
+      nsh: {
+        "Storage.keys": async () => [...storageData.keys()],
+        "Storage.getItem": async (key: string) => storageData.get(key) ?? null,
+        "Storage.setItem": async (key: string, value: string) => {
+          storageData.set(key, value);
+        },
+        "Storage.removeItem": async (key: string) => {
+          storageData.delete(key);
+        },
+      },
+    },
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+  await app.press("id:settings-tab-about");
+  await app.waitFor("id:update-check-btn");
+  await app.press("id:update-check-btn");
+  await app.waitFor("id:update-card-download-btn");
+  await app.press("id:update-card-download-btn");
+  await app.waitFor("id:update-offer-notes");
+  await app.waitFor("id:update-flow-error");
+
+  const notesText = app.texts("id:update-offer-notes").join("\n");
+  expect(notesText).toContain("BREAKING");
+  expect(notesText).toContain("新格式");
+  expect(notesText).toContain("markdown");
+  expect(notesText).not.toContain("###");
+  expect(notesText).not.toContain("**");
+  expect(notesText).not.toContain("`");
+  expect(notesText).not.toContain("• ");
+
+  await app.press("id:update-later-btn");
+  await app.waitUntil(() => !app.shows("id:update-modal"));
+  expect(app.shows("id:update-available-card")).toBe(true);
+  expect(storageData.get("update_reminded_version") ?? null).toBeNull();
 });
 
 test("runtime isAutoUpdateEnabled=false blocks silent startup check even when UI switch is on", async () => {

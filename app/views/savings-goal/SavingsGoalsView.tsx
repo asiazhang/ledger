@@ -1,4 +1,4 @@
-import { cleanup, computed, platform, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, Scroll, signal, Text, View } from "nsh";
 import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerSavingsGoal } from "../../api";
 import { errorCodeOf } from "../../errors";
@@ -17,8 +17,8 @@ import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/Da
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { isFeatureClosed } from "../../state/featureToggles";
-import { accountById, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
-import { isMobileTier, isPhoneTier } from "../../state/responsive";
+import { accountById, currencyByCode, subscribeLedgerChanged } from "../../state/referenceStore";
+import { isMobileTier, isPhoneTier, isTouchUi, touchControlHeight } from "../../state/responsive";
 import { navigate } from "../../state/router";
 import { toastError, toastSuccess } from "../../state/toast";
 import { SavingsGoalFormModal } from "./SavingsGoalFormModal";
@@ -57,18 +57,33 @@ export function SavingsGoalsView() {
   };
 
   void refresh();
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed" || ev.event === "ledger:prices-changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void refresh();
-    }
-  });
-  cleanup(() => offLedger());
+    },
+    {
+      scopes: [
+        "savings_goals",
+        "accounts",
+        "transactions",
+        "holdings",
+        "prices",
+        "currencies",
+        "settings",
+      ],
+      includePricesChanged: true,
+    },
+  );
+  const refreshAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return refresh();
+  };
+  cleanup(() => ledgerSub.unsubscribe());
 
   const activeGoals = computed(() => goals().filter((g) => g.goal.status === "active"));
   const archivedGoals = computed(() => goals().filter((g) => g.goal.status === "archived"));
   const activeSummary = computed(() => computeActiveGoalsSummary(activeGoals()));
   const showScheduledShortcut = () => !isFeatureClosed("scheduled");
-  const isTouchPlatform = !platform.desktop;
 
   const accountName = (id: string) => accountById(id)?.name ?? id;
 
@@ -88,7 +103,7 @@ export function SavingsGoalsView() {
     try {
       await LedgerSavingsGoal.archiveSavingsGoal(goal.id);
       toastSuccess(t("savingsGoals.msg.archived"));
-      await refresh();
+      await refreshAfterWrite();
     } catch (err) {
       toastError(reportAppError(err));
     } finally {
@@ -102,7 +117,7 @@ export function SavingsGoalsView() {
     try {
       await LedgerSavingsGoal.unarchiveSavingsGoal(goal.id);
       toastSuccess(t("savingsGoals.msg.unarchived"));
-      await refresh();
+      await refreshAfterWrite();
     } catch (err) {
       if (errorCodeOf(err) === "savings-goal.unarchive-account-conflict") {
         const raw = (err as { params?: unknown } | null)?.params;
@@ -129,7 +144,7 @@ export function SavingsGoalsView() {
       await LedgerSavingsGoal.deleteSavingsGoal(target.id);
       deleteTarget.set(null);
       toastSuccess(t("savingsGoals.msg.deleted"));
-      await refresh();
+      await refreshAfterWrite();
     } catch (err) {
       toastError(reportAppError(err));
     } finally {
@@ -166,7 +181,7 @@ export function SavingsGoalsView() {
     const visibleIds = archived
       ? row.goal.account_ids
       : row.goal.account_ids.filter((id) => !excluded.has(id));
-    const chipHeight = isTouchPlatform ? "h-7 px-2" : "h-6 px-2";
+    const chipHeight = isTouchUi() ? "h-7 px-2" : "h-6 px-2";
     return (
       <View class="flex-1 flex-row flex-wrap items-center content-center gap-1 py-1">
         <If when={visibleIds.length === 0 && (archived || row.goal.account_ids.length === 0)}>
@@ -234,12 +249,14 @@ export function SavingsGoalsView() {
     );
   };
 
-  const rowActionBtnClass = isTouchPlatform
-    ? "h-8 px-2 rounded-[6px] active:bg-accent disabled:opacity-40 items-center justify-center"
-    : "h-7 px-2 rounded-[5px] hover:bg-accent disabled:opacity-40 items-center justify-center";
-  const rowDeleteBtnClass = isTouchPlatform
-    ? "h-8 px-2 rounded-[6px] active:bg-destructive/15 disabled:opacity-40 items-center justify-center"
-    : "h-7 px-2 rounded-[5px] hover:bg-destructive/12 disabled:opacity-40 items-center justify-center";
+  const rowActionBtnClass = () =>
+    isTouchUi()
+      ? "h-8 px-2 rounded-[6px] active:bg-accent disabled:opacity-40 items-center justify-center"
+      : "h-7 px-2 rounded-[5px] hover:bg-accent disabled:opacity-40 items-center justify-center";
+  const rowDeleteBtnClass = () =>
+    isTouchUi()
+      ? "h-8 px-2 rounded-[6px] active:bg-destructive/15 disabled:opacity-40 items-center justify-center"
+      : "h-7 px-2 rounded-[5px] hover:bg-destructive/12 disabled:opacity-40 items-center justify-center";
 
   const activeColumns = (): DataTableColumn[] => {
     const today = todayIsoDate();
@@ -335,7 +352,7 @@ export function SavingsGoalsView() {
     cols.push({
       key: "actions",
       title: t("savingsGoals.columns.actions"),
-      width: isTouchPlatform ? 156 : 138,
+      width: isTouchUi() ? 156 : 138,
       renderCell: (cell) => {
         const row = activeGoals()[cell.row];
         if (!row) return <View />;
@@ -344,7 +361,7 @@ export function SavingsGoalsView() {
           <View class="flex-1 flex-row items-center gap-1">
             <Button
               testID={`savings-goal-edit-${row.goal.id}`}
-              class={rowActionBtnClass}
+              class={rowActionBtnClass()}
               onPress={() => openEdit(row.goal)}
             >
               <Text class="text-[12px] text-primary">{t("savingsGoals.actions.edit")}</Text>
@@ -352,7 +369,7 @@ export function SavingsGoalsView() {
             <Button
               testID={`savings-goal-archive-${row.goal.id}`}
               disabled={busy()}
-              class={rowActionBtnClass}
+              class={rowActionBtnClass()}
               onPress={() => {
                 void archiveGoal(row.goal);
               }}
@@ -362,7 +379,7 @@ export function SavingsGoalsView() {
             <Button
               testID={`savings-goal-delete-${row.goal.id}`}
               disabled={busy()}
-              class={rowDeleteBtnClass}
+              class={rowDeleteBtnClass()}
               onPress={() => deleteTarget.set(row.goal)}
             >
               <Text class="text-[12px] text-destructive">{t("savingsGoals.actions.delete")}</Text>
@@ -374,7 +391,7 @@ export function SavingsGoalsView() {
     return cols;
   };
 
-  const archivedColumns: DataTableColumn[] = [
+  const archivedColumns = (): DataTableColumn[] => [
     { key: "name", title: t("savingsGoals.columns.name"), width: 160, grow: 1 },
     {
       key: "accounts",
@@ -419,7 +436,7 @@ export function SavingsGoalsView() {
     {
       key: "actions",
       title: t("savingsGoals.columns.actions"),
-      width: isTouchPlatform ? 160 : 140,
+      width: isTouchUi() ? 160 : 140,
       renderCell: (cell) => {
         const row = archivedGoals()[cell.row];
         if (!row) return <View />;
@@ -429,7 +446,7 @@ export function SavingsGoalsView() {
             <Button
               testID={`savings-goal-unarchive-${row.goal.id}`}
               disabled={busy()}
-              class={rowActionBtnClass}
+              class={rowActionBtnClass()}
               onPress={() => {
                 void unarchiveGoal(row.goal);
               }}
@@ -439,7 +456,7 @@ export function SavingsGoalsView() {
             <Button
               testID={`savings-goal-delete-${row.goal.id}`}
               disabled={busy()}
-              class={rowDeleteBtnClass}
+              class={rowDeleteBtnClass()}
               onPress={() => deleteTarget.set(row.goal)}
             >
               <Text class="text-[12px] text-destructive">{t("savingsGoals.actions.delete")}</Text>
@@ -611,7 +628,7 @@ export function SavingsGoalsView() {
           <If when={!archived}>
             <Button
               testID={`savings-goal-edit-${row.goal.id}`}
-              class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+              class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
               onPress={() => openEdit(row.goal)}
             >
               <Text class="text-[12px] font-medium text-primary">
@@ -621,7 +638,7 @@ export function SavingsGoalsView() {
             <Button
               testID={`savings-goal-archive-${row.goal.id}`}
               disabled={busy()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent disabled:opacity-40 items-center justify-center"
+              class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent disabled:opacity-40 items-center justify-center"
               onPress={() => {
                 void archiveGoal(row.goal);
               }}
@@ -633,7 +650,7 @@ export function SavingsGoalsView() {
             <Button
               testID={`savings-goal-unarchive-${row.goal.id}`}
               disabled={busy()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent disabled:opacity-40 items-center justify-center"
+              class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent disabled:opacity-40 items-center justify-center"
               onPress={() => {
                 void unarchiveGoal(row.goal);
               }}
@@ -646,7 +663,7 @@ export function SavingsGoalsView() {
           <Button
             testID={`savings-goal-delete-${row.goal.id}`}
             disabled={busy()}
-            class="h-8 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 disabled:opacity-40 items-center justify-center"
+            class="min-h-12 py-1 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 disabled:opacity-40 items-center justify-center"
             onPress={() => deleteTarget.set(row.goal)}
           >
             <Text class="text-[12px] font-medium text-destructive">
@@ -1173,7 +1190,7 @@ export function SavingsGoalsView() {
                           <View class="border-t border-border/70">
                             <ScrollableDataTable
                               testID="savings-goals-archived-table"
-                              columns={archivedColumns}
+                              columns={archivedColumns()}
                               data={toRows(archivedGoals())}
                               rowHeight={48}
                               headerHeight={32}
@@ -1219,10 +1236,10 @@ export function SavingsGoalsView() {
         onOpenChange={(next) => formOpen.set(next)}
         onCreated={(payload) => {
           lastCreatedName.set(payload.name);
-          void refresh();
+          void refreshAfterWrite();
         }}
         onUpdated={() => {
-          void refresh();
+          void refreshAfterWrite();
         }}
       />
 
@@ -1256,7 +1273,7 @@ export function SavingsGoalsView() {
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
               disabled={busyId() !== null}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -1266,7 +1283,7 @@ export function SavingsGoalsView() {
             <Button
               testID="savings-goal-delete-confirm"
               disabled={busyId() !== null}
-              class="h-8 px-4 rounded-[6px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-destructive items-center justify-center`}
               onPress={() => {
                 void confirmDelete();
               }}

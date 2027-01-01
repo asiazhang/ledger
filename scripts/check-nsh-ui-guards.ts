@@ -19,13 +19,20 @@ const MIN_WIDTH_PX_TOKEN = /^min-w-\[(\d+(?:\.\d+)?)px\]$/;
 const MOBILE_CONTENT_MAX_WIDTH_PX = 336;
 const TABLET_PORTRAIT_CONTENT_MAX_WIDTH_PX = 568;
 const NARROW_TIER_HELPERS = new Set(["isPhoneTier", "isMobileTier"]);
+const TOUCH_UI_HELPERS = new Set(["isTouchUi", "isPhoneTier", "isMobileTier"]);
 const WIDE_TIER_HELPERS = new Set(["isTabletPortraitTier", "showShortcutHints"]);
 const DESKTOP_WIDE_TIER_HELPERS = new Set(["showShortcutHints"]);
+const SUB_48_HEIGHT_TOKEN = /^(?:min-)?h-(?:[6-9]|1[01])$/;
+const PRIMARY_ACTION_BG_TOKENS = new Set(["bg-primary", "bg-destructive", "bg-warning"]);
 const TRANSPARENT_DIALOG_WRAPPERS = new Set(["If", "Show", "Fragment"]);
 const DESKTOP_ONLY_WIDTH_EXEMPT_FILES = new Set([
   "app/shell/WindowCloseModal.tsx",
   "app/shell/ActiveAgentBookSwitchModal.tsx",
   "app/views/ai/AiComposer.tsx",
+]);
+const DESKTOP_ONLY_TOUCH_EXEMPT_FILES = new Set([
+  ...DESKTOP_ONLY_WIDTH_EXEMPT_FILES,
+  "app/views/ai/AiWorkbenchView.tsx",
 ]);
 const DISALLOWED_ROW_HEIGHTS = new Set([34, 38]);
 const REQUIRED_HEADER_HEIGHT = 32;
@@ -727,9 +734,309 @@ function isComponentsModule(modulePath: string): boolean {
   );
 }
 
+function isGuardedByTouchHelper(attr: ts.JsxAttribute): boolean {
+  if (!attr.initializer) return false;
+  let found = false;
+  const walk = (node: ts.Node): void => {
+    if (found) return;
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      (node.expression.text === "touchControlHeight" || node.expression.text === "isTouchUi")
+    ) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(node, walk);
+  };
+  walk(attr.initializer);
+  return found;
+}
+
+function exprGuaranteesTouch(expr: ts.Expression): boolean {
+  const unwrapped = unwrapParens(expr);
+  if (
+    ts.isPrefixUnaryExpression(unwrapped) &&
+    unwrapped.operator === ts.SyntaxKind.ExclamationToken
+  ) {
+    return exprGuaranteesNonPhone(unwrapped.operand, DESKTOP_WIDE_TIER_HELPERS);
+  }
+  if (ts.isBinaryExpression(unwrapped)) {
+    if (unwrapped.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
+      return exprGuaranteesTouch(unwrapped.left) || exprGuaranteesTouch(unwrapped.right);
+    }
+    if (unwrapped.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return exprGuaranteesTouch(unwrapped.left) && exprGuaranteesTouch(unwrapped.right);
+    }
+  }
+  return isZeroArgCall(unwrapped, TOUCH_UI_HELPERS);
+}
+
+function isInsideTouchTrueBranch(node: ts.Node): boolean {
+  let cur: ts.Node = node;
+  let parent: ts.Node | undefined = cur.parent;
+  while (parent) {
+    if (ts.isConditionalExpression(parent)) {
+      if (parent.whenTrue === cur && exprGuaranteesTouch(parent.condition)) return true;
+      if (
+        parent.whenFalse === cur &&
+        exprGuaranteesNonPhone(parent.condition, DESKTOP_WIDE_TIER_HELPERS)
+      ) {
+        return true;
+      }
+    }
+    if (
+      ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+      parent.right === cur &&
+      exprGuaranteesTouch(parent.left)
+    ) {
+      return true;
+    }
+    if (ts.isIfStatement(parent)) {
+      if (parent.thenStatement === cur && exprGuaranteesTouch(parent.expression)) return true;
+      if (
+        parent.elseStatement === cur &&
+        exprGuaranteesNonPhone(parent.expression, DESKTOP_WIDE_TIER_HELPERS)
+      ) {
+        return true;
+      }
+    }
+    if (ts.isJsxElement(parent)) {
+      const whenExpr = getIfWhenExpression(parent.openingElement);
+      if (whenExpr && cur !== parent.openingElement && exprGuaranteesTouch(whenExpr)) {
+        return true;
+      }
+    }
+    if (
+      ts.isJsxAttribute(parent) &&
+      ts.isIdentifier(parent.name) &&
+      parent.name.text === "else" &&
+      parent.parent &&
+      ts.isJsxAttributes(parent.parent) &&
+      parent.parent.parent &&
+      (ts.isJsxOpeningElement(parent.parent.parent) ||
+        ts.isJsxSelfClosingElement(parent.parent.parent))
+    ) {
+      const whenExpr = getIfWhenExpression(parent.parent.parent);
+      if (whenExpr && exprGuaranteesNonPhone(whenExpr, DESKTOP_WIDE_TIER_HELPERS)) return true;
+    }
+    cur = parent;
+    parent = cur.parent;
+  }
+  return false;
+}
+
+function isInsideDialogContainer(
+  node: ts.Node,
+  appDialogNames: ReadonlySet<string>,
+  modalCardNames: ReadonlySet<string>,
+): boolean {
+  let parent: ts.Node | undefined = node.parent;
+  while (parent) {
+    if (ts.isJsxElement(parent) && ts.isIdentifier(parent.openingElement.tagName)) {
+      const tag = parent.openingElement.tagName.text;
+      if (appDialogNames.has(tag) || modalCardNames.has(tag)) return true;
+    }
+    parent = parent.parent;
+  }
+  return false;
+}
+
+function elementHasPrimaryFill(
+  opening: ts.JsxOpeningLikeElement,
+  stringConsts: Map<string, string>,
+): boolean {
+  const classAttr = getClassAttribute(opening.attributes);
+  if (!classAttr) return false;
+  return resolveClassTextForCheck(classAttr, stringConsts).some((txt) =>
+    tokenizeClassString(txt).some((t) => PRIMARY_ACTION_BG_TOKENS.has(t)),
+  );
+}
+
+function subtreeHasPrimaryButton(
+  node: ts.Node,
+  buttonNames: ReadonlySet<string>,
+  stringConsts: Map<string, string>,
+): boolean {
+  let found = false;
+  const walk = (cur: ts.Node): void => {
+    if (found) return;
+    if (ts.isJsxElement(cur)) {
+      const tag = ts.isIdentifier(cur.openingElement.tagName)
+        ? cur.openingElement.tagName.text
+        : "";
+      if (buttonNames.has(tag) && elementHasPrimaryFill(cur.openingElement, stringConsts)) {
+        found = true;
+        return;
+      }
+      if (isTransparentDialogWrapper(cur.openingElement)) {
+        for (const prop of cur.openingElement.attributes.properties) {
+          if (
+            ts.isJsxAttribute(prop) &&
+            ts.isIdentifier(prop.name) &&
+            (prop.name.text === "else" || prop.name.text === "fallback") &&
+            prop.initializer
+          ) {
+            walk(prop.initializer);
+          }
+        }
+        for (const child of cur.children) walk(child);
+      }
+      return;
+    }
+    if (ts.isJsxSelfClosingElement(cur)) {
+      const tag = ts.isIdentifier(cur.tagName) ? cur.tagName.text : "";
+      if (buttonNames.has(tag) && elementHasPrimaryFill(cur, stringConsts)) {
+        found = true;
+      }
+      return;
+    }
+    if (ts.isJsxFragment(cur)) {
+      for (const child of cur.children) walk(child);
+      return;
+    }
+    if (ts.isJsxExpression(cur) && cur.expression) {
+      walk(cur.expression);
+      return;
+    }
+    if (ts.isConditionalExpression(cur)) {
+      walk(cur.whenTrue);
+      walk(cur.whenFalse);
+    }
+  };
+  walk(node);
+  return found;
+}
+
+function unwrapJsxButtonRoot(btnNode: ts.Node): ts.Node {
+  return btnNode.parent &&
+    ts.isJsxElement(btnNode.parent) &&
+    btnNode.parent.openingElement === btnNode
+    ? btnNode.parent
+    : btnNode;
+}
+
+function isInsideSegmentedContainer(btnNode: ts.Node, stringConsts: Map<string, string>): boolean {
+  let parent: ts.Node | undefined = unwrapJsxButtonRoot(btnNode).parent;
+  while (parent) {
+    if (
+      ts.isJsxExpression(parent) ||
+      ts.isCallExpression(parent) ||
+      ts.isPropertyAccessExpression(parent) ||
+      ts.isArrowFunction(parent) ||
+      ts.isBlock(parent) ||
+      ts.isReturnStatement(parent) ||
+      ts.isParenthesizedExpression(parent)
+    ) {
+      parent = parent.parent;
+      continue;
+    }
+    if (ts.isJsxElement(parent) && ts.isIdentifier(parent.openingElement.tagName)) {
+      if (parent.openingElement.tagName.text !== "View") return false;
+      const classAttr = getClassAttribute(parent.openingElement.attributes);
+      if (!classAttr) return false;
+      const branches = resolveClassTextForCheck(classAttr, stringConsts).map(tokenizeClassString);
+      return branches.some(
+        (tokens) =>
+          tokens.includes("flex-row") && tokens.includes("p-0.5") && tokens.includes("border"),
+      );
+    }
+    return false;
+  }
+  return false;
+}
+
+function isInModalFooterRow(
+  btnNode: ts.Node,
+  buttonNames: ReadonlySet<string>,
+  stringConsts: Map<string, string>,
+): boolean {
+  let parent: ts.Node | undefined = unwrapJsxButtonRoot(btnNode).parent;
+  while (parent) {
+    if (ts.isJsxElement(parent) && isTransparentDialogWrapper(parent.openingElement)) {
+      parent = parent.parent;
+      continue;
+    }
+    if (
+      ts.isJsxFragment(parent) ||
+      ts.isJsxAttribute(parent) ||
+      ts.isJsxAttributes(parent) ||
+      ts.isJsxExpression(parent) ||
+      ts.isConditionalExpression(parent) ||
+      ts.isParenthesizedExpression(parent)
+    ) {
+      parent = parent.parent;
+      continue;
+    }
+    if (ts.isJsxElement(parent) && ts.isIdentifier(parent.openingElement.tagName)) {
+      if (parent.openingElement.tagName.text !== "View") return false;
+      const classAttr = getClassAttribute(parent.openingElement.attributes);
+      if (!classAttr) return false;
+      const branches = resolveClassTextForCheck(classAttr, stringConsts).map(tokenizeClassString);
+      const isFooterLayout = branches.some(
+        (tokens) =>
+          tokens.includes("flex-row") &&
+          (tokens.includes("justify-end") || tokens.includes("justify-between")),
+      );
+      if (!isFooterLayout) return false;
+      const isEndOnly = branches.some((tokens) => tokens.includes("justify-end"));
+      if (isEndOnly) return true;
+      return subtreeHasPrimaryButton(parent, buttonNames, stringConsts);
+    }
+    return false;
+  }
+  return false;
+}
+
+function isNotPlatformDesktopCheck(node: ts.Node): boolean {
+  if (!ts.isPrefixUnaryExpression(node) || node.operator !== ts.SyntaxKind.ExclamationToken) {
+    return false;
+  }
+  const operand = unwrapParens(node.operand);
+  return (
+    ts.isPropertyAccessExpression(operand) &&
+    ts.isIdentifier(operand.expression) &&
+    operand.expression.text === "platform" &&
+    operand.name.text === "desktop"
+  );
+}
+
+function isInsideKeymapEffect(node: ts.Node): boolean {
+  let parent: ts.Node | undefined = node.parent;
+  while (parent) {
+    if (
+      ts.isCallExpression(parent) &&
+      ts.isIdentifier(parent.expression) &&
+      parent.expression.text === "effect"
+    ) {
+      let hasKeymapBind = false;
+      const walk = (cur: ts.Node): void => {
+        if (hasKeymapBind) return;
+        if (
+          ts.isCallExpression(cur) &&
+          ts.isPropertyAccessExpression(cur.expression) &&
+          ts.isIdentifier(cur.expression.expression) &&
+          cur.expression.expression.text === "keymap" &&
+          cur.expression.name.text === "bind"
+        ) {
+          hasKeymapBind = true;
+          return;
+        }
+        ts.forEachChild(cur, walk);
+      };
+      walk(parent);
+      if (hasKeymapBind) return true;
+    }
+    parent = parent.parent;
+  }
+  return false;
+}
+
 export function scanNshUiSource(relPath: string, content: string): NshUiGuardViolation[] {
   const normalizedPath = relPath.replaceAll("\\", "/");
   const isMobileWidthExempt = DESKTOP_ONLY_WIDTH_EXEMPT_FILES.has(normalizedPath);
+  const isTouchExempt = DESKTOP_ONLY_TOUCH_EXEMPT_FILES.has(normalizedPath);
   const violations: NshUiGuardViolation[] = [];
   const sourceFile = ts.createSourceFile(
     relPath,
@@ -751,8 +1058,27 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
   const stringConsts = collectStringConsts(sourceFile);
   const isTestApp = normalizedPath.endsWith("TestApp.tsx");
   const isViewFile = normalizedPath.startsWith("app/views/");
+  const isShellFile = normalizedPath.startsWith("app/shell/");
 
   const visit = (node: ts.Node): void => {
+    if (
+      !isTestApp &&
+      (isViewFile || isShellFile) &&
+      isNotPlatformDesktopCheck(node) &&
+      !isInsideKeymapEffect(node)
+    ) {
+      const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+        node.getStart(sourceFile),
+      );
+      violations.push({
+        file: relPath,
+        line: line + 1,
+        column: character + 1,
+        rule: "ad-hoc-platform-desktop",
+        detail:
+          "视图与壳层禁止直接写 !platform.desktop 做触控/布局判断，请改用 app/state/responsive.ts 的 isTouchUi()（物理桌面快捷键 effect 除外）",
+      });
+    }
     if (isCurrentRouteNameAccess(node) && isInsideReactiveJsxContext(node)) {
       const { line, character } = sourceFile.getLineAndCharacterOfPosition(
         node.getStart(sourceFile),
@@ -1077,6 +1403,50 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
               });
             }
           }
+          if (!isTestApp && !isTouchExempt && !isGuardedByTouchHelper(classAttr)) {
+            const resolvedBranches = resolveClassTextForCheck(classAttr, stringConsts).map(
+              tokenizeClassString,
+            );
+            const sub48Token = resolvedBranches.flat().find((t) => SUB_48_HEIGHT_TOKEN.test(t));
+            if (sub48Token) {
+              const inDesktopOnlyBranch = isGuardedFromPhone(node, DESKTOP_WIDE_TIER_HELPERS);
+              const inDialog = isInsideDialogContainer(node, appDialogNames, modalCardNames);
+              if (inDialog && !inDesktopOnlyBranch) {
+                const isSegmented = isInsideSegmentedContainer(node, stringConsts);
+                const isPrimary =
+                  !isSegmented &&
+                  resolvedBranches.some((tokens) =>
+                    tokens.some((t) => PRIMARY_ACTION_BG_TOKENS.has(t)),
+                  );
+                const inFooter = isInModalFooterRow(node, buttonNames, stringConsts);
+                if (isPrimary || inFooter) {
+                  const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+                    node.getStart(sourceFile),
+                  );
+                  violations.push({
+                    file: relPath,
+                    line: line + 1,
+                    column: character + 1,
+                    rule: "dialog-touch-button-height",
+                    detail: `移动端可达弹窗内主操作/底栏 <${tag}> 固定高度 ${sub48Token} 低于 48px，请改用 touchControlHeight(...) 或 min-h-12 py-1（ADR-0088）`,
+                  });
+                }
+              }
+              const isFullWidth = resolvedBranches.some((tokens) => tokens.includes("w-full"));
+              if (isFullWidth && isInsideTouchTrueBranch(node)) {
+                const { line, character } = sourceFile.getLineAndCharacterOfPosition(
+                  node.getStart(sourceFile),
+                );
+                violations.push({
+                  file: relPath,
+                  line: line + 1,
+                  column: character + 1,
+                  rule: "touch-branch-full-width-button-height",
+                  detail: `触控/移动分支内 w-full <${tag}> 固定高度 ${sub48Token} 低于 48px，请改用 min-h-12 py-1（ADR-0088）`,
+                });
+              }
+            }
+          }
         }
       }
     }
@@ -1116,7 +1486,7 @@ function main(): void {
     process.exit(1);
   }
   console.log(
-    "✓ NSH UI 守门通过（固定高度 <Button> 显式对齐、禁用 JSX 直读 currentRoute().name、移动端宽度防回退、Input placeholder、h-8 圆角、flex-wrap content-center、DataTable 行高与 renderCell 禁未缓存派生规范）",
+    "✓ NSH UI 守门通过（固定高度 <Button> 显式对齐、禁用 JSX 直读 currentRoute().name、移动端宽度防回退、触控 48px 与禁裸 !platform.desktop、Input placeholder、h-8 圆角、flex-wrap content-center、DataTable 行高与 renderCell 禁未缓存派生规范）",
   );
 }
 

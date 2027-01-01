@@ -12,7 +12,7 @@ import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode } from "../../state/referenceStore";
-import { isPhoneTier } from "../../state/responsive";
+import { isPhoneTier, touchControlHeight } from "../../state/responsive";
 import { toastSuccess } from "../../state/toast";
 import type { InstallmentPlan, ScheduledTransactionDetail } from "../../types";
 import {
@@ -330,7 +330,7 @@ export function PlanDetailModal(props: {
           <View class="flex-row flex-wrap items-center gap-2">
             <If when={detail() !== null && canTogglePauseResume(detail()!.core.status)}>
               <Button
-                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+                class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center`}
                 disabled={acting()}
                 onPress={() => {
                   const next = detail()!.core.status === "active" ? "paused" : "active";
@@ -346,7 +346,7 @@ export function PlanDetailModal(props: {
             </If>
             <If when={detail()?.core.status === "active"}>
               <Button
-                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+                class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center`}
                 disabled={acting()}
                 onPress={() => {
                   void expandOccurrences();
@@ -357,7 +357,7 @@ export function PlanDetailModal(props: {
             </If>
           </View>
           <Button
-            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center`}
             onPress={props.onClose}
           >
             <Text class="text-[12px] text-foreground">{t("common.close")}</Text>

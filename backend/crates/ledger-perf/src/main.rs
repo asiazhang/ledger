@@ -59,7 +59,7 @@ const SUBCOMMANDS: &[Subcommand] = &[
     },
     Subcommand {
         name: "bench",
-        summary: "查询基准——17 项查询 × min/avg/p95 报告（issue #461）",
+        summary: "查询基准——18 项查询 × min/avg/p95 报告（issue #461）",
         flags: || flag_helps(bench::FLAGS),
         options_order: 0,
         execute: bench::execute,

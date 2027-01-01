@@ -21,6 +21,14 @@ export function isTabletPortraitTier(): boolean {
   return width >= TABLET_PORTRAIT_MIN_WIDTH_PX && width < MOBILE_BREAKPOINT_PX;
 }
 
+export function isTouchUi(): boolean {
+  return !platform.desktop || isMobileTier();
+}
+
+export function touchControlHeight(compactClass: string): string {
+  return isTouchUi() ? "min-h-12 py-1" : compactClass;
+}
+
 export function showShortcutHints(): boolean {
   return platform.desktop && !isMobileTier();
 }

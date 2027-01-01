@@ -3,7 +3,7 @@ use serde::Deserialize;
 use ledger_infra::error::{AppError, Result};
 
 use super::fund::deserialize_flexible_string;
-use super::http::{Pacer, RetryConfig, request_text_from_hosts};
+use super::http::{PacerRegistry, RetryConfig, request_text_from_hosts};
 use super::source_tail;
 
 const SOURCE: &str = "csrc-disclosure";
@@ -13,6 +13,8 @@ pub(super) const CSRC_HOSTS: &[&str] = &["http://eid.csrc.gov.cn"];
 const QUERY_PATH: &str = "/fund/disclose/getPublicFundJZInfoMore.do";
 
 const PAGE_SIZE: i64 = 500;
+
+const CONFIRM_PAGE_SIZE: i64 = 10;
 
 const MAX_PAGES: usize = 8;
 
@@ -104,6 +106,7 @@ fn ao_data(
     start_date: &str,
     end_date: &str,
     display_start: i64,
+    page_size: i64,
     echo: i64,
 ) -> Result<String> {
     let columns = 5;
@@ -112,7 +115,7 @@ fn ao_data(
         serde_json::json!({"name": "iColumns", "value": columns}),
         serde_json::json!({"name": "sColumns", "value": ""}),
         serde_json::json!({"name": "iDisplayStart", "value": display_start}),
-        serde_json::json!({"name": "iDisplayLength", "value": PAGE_SIZE}),
+        serde_json::json!({"name": "iDisplayLength", "value": page_size}),
     ];
     for i in 0..columns {
         ao.push(serde_json::json!({"name": format!("mDataProp_{i}"), "value": ""}));
@@ -209,26 +212,59 @@ fn positive_value(raw: Option<&str>) -> Option<f64> {
 }
 
 const DISCLOSURE_WINDOW_MONTHS: chrono::Months = chrono::Months::new(120);
+const CONFIRM_WINDOW_MONTHS: chrono::Months = chrono::Months::new(3);
 
-pub(super) fn disclosure_window_dates() -> (String, String) {
+fn window_dates(months: chrono::Months) -> (String, String) {
     let today = super::incremental::beijing_today();
-    let start = today
-        .checked_sub_months(DISCLOSURE_WINDOW_MONTHS)
-        .unwrap_or(today);
+    let start = today.checked_sub_months(months).unwrap_or(today);
     (
         start.format("%Y-%m-%d").to_string(),
         today.format("%Y-%m-%d").to_string(),
     )
 }
 
+pub(super) fn disclosure_window_dates() -> (String, String) {
+    window_dates(DISCLOSURE_WINDOW_MONTHS)
+}
+
+pub(super) fn disclosure_confirm_window_dates() -> (String, String) {
+    window_dates(CONFIRM_WINDOW_MONTHS)
+}
+
 pub(super) async fn confirm_money_fund_form_from(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     code: &str,
     hosts: &[&str],
 ) -> Result<bool> {
-    let (start, end) = disclosure_window_dates();
-    let page = fetch_disclosure_page(client, pacer, code, &start, &end, hosts, 0).await?;
+    let (start, end) = disclosure_confirm_window_dates();
+    let page = fetch_disclosure_page(
+        client,
+        pacers,
+        code,
+        &start,
+        &end,
+        hosts,
+        0,
+        CONFIRM_PAGE_SIZE,
+    )
+    .await?;
+    let page = if page.total == 0 && page.records.is_empty() {
+        let (full_start, full_end) = disclosure_window_dates();
+        fetch_disclosure_page(
+            client,
+            pacers,
+            code,
+            &full_start,
+            &full_end,
+            hosts,
+            0,
+            CONFIRM_PAGE_SIZE,
+        )
+        .await?
+    } else {
+        page
+    };
     Ok(page
         .records
         .iter()
@@ -238,14 +274,17 @@ pub(super) async fn confirm_money_fund_form_from(
 
 pub(super) async fn fetch_fund_nav_series_from(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     code: &str,
     start_date: &str,
     end_date: &str,
     hosts: &[&str],
 ) -> Result<Vec<CsrcNavRecord>> {
     tracing::debug!(code, start = %start_date, end = %end_date, "官方披露区间查询");
-    let first = fetch_disclosure_page(client, pacer, code, start_date, end_date, hosts, 0).await?;
+    let first = fetch_disclosure_page(
+        client, pacers, code, start_date, end_date, hosts, 0, PAGE_SIZE,
+    )
+    .await?;
     let total = first.total;
     let page_count = ((total + PAGE_SIZE - 1) / PAGE_SIZE).max(1) as usize;
     if page_count > MAX_PAGES {
@@ -263,12 +302,13 @@ pub(super) async fn fetch_fund_nav_series_from(
     for page in 1..page_count {
         let next = fetch_disclosure_page(
             client,
-            pacer,
+            pacers,
             code,
             start_date,
             end_date,
             hosts,
             page as i64 * PAGE_SIZE,
+            PAGE_SIZE,
         )
         .await?;
         raw += next.raw;
@@ -286,38 +326,41 @@ pub(super) async fn fetch_fund_nav_series_from(
     Ok(records)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn fetch_disclosure_page(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     code: &str,
     start_date: &str,
     end_date: &str,
     hosts: &[&str],
     display_start: i64,
+    page_size: i64,
 ) -> Result<DisclosurePage> {
     let ao = ao_data(
         code,
         start_date,
         end_date,
         display_start,
-        (display_start / PAGE_SIZE) + 1,
+        page_size,
+        (display_start / page_size.max(1)) + 1,
     )?;
     let params = [("aoData", ao.as_str())];
-    let body = request_text_from_hosts(
+    let response = request_text_from_hosts(
         client,
         &params,
         QUERY_PATH,
         hosts,
         RetryConfig::production(),
-        pacer,
+        pacers,
         &format!("fetch_csrc_nav:{code}"),
         None,
     )
     .await?;
     source_tail::finish(
         SOURCE,
-        body.as_bytes(),
-        pacer,
+        response.body.as_bytes(),
+        &response.pacer,
         source_tail::utf8,
         |text| parse_disclosure_page(text, code),
         malformed_source,

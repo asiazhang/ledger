@@ -401,7 +401,7 @@ fn print_report(db: &Path, cfg: &ImportBenchConfig, results: &[ImportBenchMetric
     println!();
     print_metric_table(results);
     println!();
-    println!("刷新段归因：每行写入都在同一事务内触发一次余额缓存整体重算；");
+    println!("刷新段归因：整批导入在同一事务末对去重后的受影响账户统一执行一次余额缓存整体重算；");
     println!(
         "该段耗时经既有耗时日志按语句归因：RUST_LOG=debug 重跑后按「INSERT INTO account_balance_cache」检索全量明细（DEBUG 级），慢查询（≥100ms）以 warn「慢查询」直接可见。"
     );

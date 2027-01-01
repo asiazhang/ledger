@@ -28,8 +28,10 @@ pub(crate) use facade_handles::facade_installed;
 pub use facade_handles::{DbReadHandle, DbSlotPair, DbWriteHandle, install_facade};
 pub use job_gate::LockOutcome;
 pub use migrate::{init_db, migrations, schema_version};
+#[cfg(any(test, feature = "test-utils"))]
+pub use runtime::bump_db_epoch_for_test;
 pub use runtime::{
-    AfterCommitHook, DbState, LOCK_HOLD_PROBE_THRESHOLD, placeholderize_read_conn_slots,
+    AfterCommitHook, DbState, LOCK_HOLD_PROBE_THRESHOLD, db_epoch, placeholderize_read_conn_slots,
     register_after_commit_hook, replace_read_conn_slots, run_db, write_locked,
 };
 pub use runtime::{probe_lock_hold, probe_lock_hold_within, register_lock_hold_budget};

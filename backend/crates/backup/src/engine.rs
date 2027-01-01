@@ -286,18 +286,26 @@ fn collect_scoped_in_dir(
     Ok(())
 }
 
-pub fn managed_write_target(dir: &Path, file_name: &str, conn: &Connection) -> Result<PathBuf> {
-    let target = match identity::source_device_id(conn) {
+pub(crate) fn managed_write_target_for_device(
+    dir: &Path,
+    file_name: &str,
+    device_id: Option<&str>,
+) -> Result<PathBuf> {
+    match device_id {
         Some(device) => {
-            let device_dir = dir.join(&device);
+            let device_dir = dir.join(device);
             if dir.is_dir() {
                 std::fs::create_dir_all(&device_dir)?;
             }
-            device_dir.join(file_name)
+            Ok(device_dir.join(file_name))
         }
-        None => dir.join(file_name),
-    };
-    Ok(target)
+        None => Ok(dir.join(file_name)),
+    }
+}
+
+pub fn managed_write_target(dir: &Path, file_name: &str, conn: &Connection) -> Result<PathBuf> {
+    let device = identity::source_device_id(conn);
+    managed_write_target_for_device(dir, file_name, device.as_deref())
 }
 
 pub fn managed_command_target(target: &Path, conn: &Connection) -> Result<PathBuf> {
@@ -484,17 +492,8 @@ pub fn expected_schema_version() -> Result<i64> {
         .map_err(AppError::from)
 }
 
-fn schema_version(conn: &Connection) -> Result<i64> {
-    conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
-        .map_err(AppError::from)
-}
-
-fn ensure_source_snapshotable(conn: &Connection) -> Result<()> {
-    let path = match conn.path() {
-        Some(p) if !p.is_empty() => p,
-        _ => return Ok(()),
-    };
-    let probe = db::encryption::probe_file(Path::new(path))?;
+pub(crate) fn ensure_source_snapshotable_path(path: &Path) -> Result<()> {
+    let probe = db::encryption::probe_file(path)?;
     if probe.kind == DbFileKind::Plaintext && probe.reserved_bytes.is_some_and(|v| v != 0) {
         return Err(AppError::coded(
             "backup.foreign-form",
@@ -504,12 +503,38 @@ fn ensure_source_snapshotable(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-pub fn backup_db_to(
-    conn: &Connection,
-    target: &Path,
-    app_version: &str,
-    kind: BackupKind,
-) -> Result<BackupResult> {
+fn ensure_source_snapshotable(conn: &Connection) -> Result<()> {
+    let path = match conn.path() {
+        Some(p) if !p.is_empty() => p,
+        _ => return Ok(()),
+    };
+    ensure_source_snapshotable_path(Path::new(path))
+}
+
+pub(crate) fn schema_version(conn: &Connection) -> Result<i64> {
+    conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+        .map_err(AppError::from)
+}
+
+pub(crate) struct PreparedBackup {
+    pub target: PathBuf,
+    pub tmp_db: PathBuf,
+    pub tmp_zip: PathBuf,
+    pub app_version: String,
+    pub kind: BackupKind,
+    pub schema_version: i64,
+    pub fingerprint: String,
+    pub device_id: Option<String>,
+}
+
+impl Drop for PreparedBackup {
+    fn drop(&mut self) {
+        cleanup(&self.tmp_db);
+        cleanup(&self.tmp_zip);
+    }
+}
+
+pub(crate) fn ensure_target_parent_dir(target: &Path) -> Result<()> {
     let parent = match target.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
@@ -521,59 +546,105 @@ pub fn backup_db_to(
             &[&parent.display().to_string()],
         ));
     }
+    Ok(())
+}
 
+pub(crate) fn prepared_backup_from_meta(
+    target: &Path,
+    app_version: &str,
+    kind: BackupKind,
+    schema_version: i64,
+    fingerprint: String,
+    device_id: Option<String>,
+) -> Result<PreparedBackup> {
+    ensure_target_parent_dir(target)?;
+    Ok(PreparedBackup {
+        target: target.to_path_buf(),
+        tmp_db: temp_sibling(target, "db"),
+        tmp_zip: temp_sibling(target, "zip"),
+        app_version: app_version.to_string(),
+        kind,
+        schema_version,
+        fingerprint,
+        device_id,
+    })
+}
+
+pub(crate) fn prepare_backup(
+    conn: &Connection,
+    target: &Path,
+    app_version: &str,
+    kind: BackupKind,
+) -> Result<PreparedBackup> {
+    ensure_target_parent_dir(target)?;
     ensure_source_snapshotable(conn)?;
+    let fingerprint = identity::book_fingerprint(conn)?;
+    let device_id = identity::source_device_id(conn);
+    let schema_version = schema_version(conn)?;
+    prepared_backup_from_meta(
+        target,
+        app_version,
+        kind,
+        schema_version,
+        fingerprint,
+        device_id,
+    )
+}
 
-    let tmp_db = temp_sibling(target, "db");
-    let tmp_zip = temp_sibling(target, "zip");
+pub(crate) fn vacuum_snapshot_into(conn: &Connection, tmp_db: &Path) -> Result<()> {
+    conn.execute(
+        "VACUUM INTO ?1",
+        rusqlite::params![tmp_db.to_string_lossy()],
+    )?;
+    Ok(())
+}
 
-    let result = (|| -> Result<BackupResult> {
-        let fingerprint = identity::book_fingerprint(conn)?;
-        let device_id = identity::source_device_id(conn);
-        conn.execute(
-            "VACUUM INTO ?1",
-            rusqlite::params![tmp_db.to_string_lossy()],
-        )?;
-        let paired = false;
+pub(crate) fn package_backup(prepared: &PreparedBackup) -> Result<BackupResult> {
+    let encrypted = matches!(
+        db::encryption::probe_file_kind(&prepared.tmp_db)?,
+        DbFileKind::Encrypted
+    );
+    let meta = BackupMeta {
+        created_at: db::now_iso(),
+        app_version: prepared.app_version.clone(),
+        schema_version: prepared.schema_version,
+        kind: prepared.kind,
+        encrypted,
+        paired: false,
+        fingerprint: Some(prepared.fingerprint.clone()),
+        device_id: prepared.device_id.clone(),
+    };
+    let file = File::create(&prepared.tmp_zip)?;
+    let mut zip = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default();
+    zip.start_file(ZIP_DB_ENTRY, options)?;
+    let mut db_file = File::open(&prepared.tmp_db)?;
+    std::io::copy(&mut db_file, &mut zip)?;
+    zip.start_file(ZIP_META_ENTRY, options)?;
+    zip.write_all(serde_json::to_string_pretty(&meta)?.as_bytes())?;
+    zip.finish()?;
 
-        let encrypted = matches!(
-            db::encryption::probe_file_kind(&tmp_db)?,
-            DbFileKind::Encrypted
-        );
-        let meta = BackupMeta {
-            created_at: db::now_iso(),
-            app_version: app_version.to_string(),
-            schema_version: schema_version(conn)?,
-            kind,
-            encrypted,
-            paired,
-            fingerprint: Some(fingerprint),
-            device_id,
-        };
-        let file = File::create(&tmp_zip)?;
-        let mut zip = zip::ZipWriter::new(file);
-        let options = zip::write::SimpleFileOptions::default();
-        zip.start_file(ZIP_DB_ENTRY, options)?;
-        let mut db_file = File::open(&tmp_db)?;
-        std::io::copy(&mut db_file, &mut zip)?;
-        zip.start_file(ZIP_META_ENTRY, options)?;
-        zip.write_all(serde_json::to_string_pretty(&meta)?.as_bytes())?;
-        zip.finish()?;
+    replace_file(&prepared.tmp_zip, &prepared.target)?;
 
-        replace_file(&tmp_zip, target)?;
+    let size_bytes = std::fs::metadata(&prepared.target)?.len();
+    tracing::info!(target = %prepared.target.display(), size = %size_bytes, schema = %meta.schema_version, "备份完成");
+    Ok(BackupResult {
+        path: prepared.target.to_string_lossy().into_owned(),
+        size_bytes,
+        schema_version: meta.schema_version,
+        created_at: meta.created_at,
+    })
+}
 
-        let size_bytes = std::fs::metadata(target)?.len();
-        tracing::info!(target = %target.display(), size = %size_bytes, schema = %meta.schema_version, "备份完成");
-        Ok(BackupResult {
-            path: target.to_string_lossy().into_owned(),
-            size_bytes,
-            schema_version: meta.schema_version,
-            created_at: meta.created_at,
-        })
-    })();
-    cleanup(&tmp_db);
-    cleanup(&tmp_zip);
-    result
+pub fn backup_db_to(
+    conn: &Connection,
+    target: &Path,
+    app_version: &str,
+    kind: BackupKind,
+) -> Result<BackupResult> {
+    let prepared = prepare_backup(conn, target, app_version, kind)?;
+    vacuum_snapshot_into(conn, &prepared.tmp_db)?;
+    package_backup(&prepared)
 }
 
 pub const PRE_UPDATE_BACKUP_FILE_NAME: &str = "pre-update.db.zip";

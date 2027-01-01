@@ -1,4 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap};
+use std::io::{self, Write};
 
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -94,12 +96,46 @@ pub(crate) fn table_columns(conn: &Connection, table: &str) -> Result<Vec<String
     Ok(cols)
 }
 
+fn cached_table_columns<'a>(
+    conn: &Connection,
+    cache: &'a mut HashMap<&'static str, Vec<String>>,
+    table: &'static str,
+) -> Result<&'a [String]> {
+    match cache.entry(table) {
+        Entry::Occupied(entry) => Ok(entry.into_mut().as_slice()),
+        Entry::Vacant(entry) => Ok(entry.insert(table_columns(conn, table)?).as_slice()),
+    }
+}
+
+struct ByteCounter(usize);
+
+impl Write for ByteCounter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0 += buf.len();
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn estimate_record_json_bytes(record: &ChangeRecord) -> usize {
+    let mut counter = ByteCounter(0);
+    if serde_json::to_writer(&mut counter, record).is_ok() {
+        counter.0
+    } else {
+        0
+    }
+}
+
 fn read_row_by_pk(
     conn: &Connection,
+    cols_cache: &mut HashMap<&'static str, Vec<String>>,
     spec: &EntityTableSpec,
     entity_id: &str,
 ) -> Result<Option<BTreeMap<String, JsonValue>>> {
-    let cols = table_columns(conn, spec.table)?;
+    let cols = cached_table_columns(conn, cols_cache, spec.table)?;
     let select_list = cols.join(", ");
     let sql = format!(
         "SELECT {select_list} FROM {} WHERE {} = ?1",
@@ -119,11 +155,12 @@ fn read_row_by_pk(
 
 fn read_child_rows(
     conn: &Connection,
-    table: &str,
+    cols_cache: &mut HashMap<&'static str, Vec<String>>,
+    table: &'static str,
     fk_column: &str,
     parent_id: &str,
 ) -> Result<Vec<BTreeMap<String, JsonValue>>> {
-    let cols = table_columns(conn, table)?;
+    let cols = cached_table_columns(conn, cols_cache, table)?;
     let select_list = cols.join(", ");
     let sql = format!("SELECT {select_list} FROM {table} WHERE {fk_column} = ?1");
     let mut stmt = conn.prepare(&sql)?;
@@ -148,6 +185,7 @@ pub fn export_pending_batches(conn: &Connection) -> Result<Vec<ExportedBatch>> {
         return Ok(Vec::new());
     }
     let dev_id = device::device_id(conn)?;
+    let mut cols_cache: HashMap<&'static str, Vec<String>> = HashMap::new();
     let mut batches: Vec<ExportedBatch> = Vec::new();
     let mut cur_records: Vec<ChangeRecord> = Vec::new();
     let mut cur_dirty: Vec<DirtyEntry> = Vec::new();
@@ -201,7 +239,7 @@ pub fn export_pending_batches(conn: &Connection) -> Result<Vec<ExportedBatch>> {
                 children: BTreeMap::new(),
             }
         } else {
-            match read_row_by_pk(conn, spec, &entry.entity_id)? {
+            match read_row_by_pk(conn, &mut cols_cache, spec, &entry.entity_id)? {
                 None => ChangeRecord {
                     entity_type: entry.entity_type.clone(),
                     entity_id: entry.entity_id.clone(),
@@ -214,8 +252,13 @@ pub fn export_pending_batches(conn: &Connection) -> Result<Vec<ExportedBatch>> {
                 Some(row) => {
                     let mut children = BTreeMap::new();
                     for child in spec.children {
-                        let child_rows =
-                            read_child_rows(conn, child.table, child.fk_column, &entry.entity_id)?;
+                        let child_rows = read_child_rows(
+                            conn,
+                            &mut cols_cache,
+                            child.table,
+                            child.fk_column,
+                            &entry.entity_id,
+                        )?;
                         children.insert(child.table.to_string(), child_rows);
                     }
                     ChangeRecord {
@@ -231,7 +274,7 @@ pub fn export_pending_batches(conn: &Connection) -> Result<Vec<ExportedBatch>> {
             }
         };
 
-        let est_size = serde_json::to_vec(&record).map(|v| v.len()).unwrap_or(0);
+        let est_size = estimate_record_json_bytes(&record);
         if !cur_records.is_empty()
             && (cur_records.len() >= MAX_SEGMENT_RECORDS
                 || cur_bytes + est_size > MAX_SEGMENT_RAW_BYTES)

@@ -201,6 +201,94 @@ fn delete_transactions_internal_rejects_empty_selection() {
 }
 
 #[test]
+fn delete_transactions_internal_refreshes_balance_cache_once_including_cascaded_sells() {
+    let conn = crate::tests::common::open_wired();
+    test_support::seed_account(&conn, "acc-del-a", "现金", "cash", "CNY", 1_000);
+    test_support::seed_account(&conn, "acc-del-b", "银行卡", "bank", "CNY", 2_000);
+    test_support::seed_account(&conn, "acc-del-fund", "美元资金户", "cash", "USD", 10_000);
+    test_support::seed_investment_setup(&conn, "acc-del-inv", "inst-del");
+
+    let tx_inc = create_transaction_internal(
+        &conn,
+        make_input("acc-del-a", TransactionKind::Income, 500, "2026-01-01"),
+    )
+    .unwrap()
+    .id;
+
+    let mut transfer = make_input("acc-del-a", TransactionKind::Transfer, 300, "2026-01-02");
+    transfer.to_account_id = Some("acc-del-b".into());
+    let tx_tr = create_transaction_internal(&conn, transfer).unwrap().id;
+
+    let mut split = make_input("acc-del-a", TransactionKind::Expense, 400, "2026-01-03");
+    split.account_id = None;
+    split.funding = vec![
+        ledger_transaction::TransactionFundingInput {
+            account_id: "acc-del-a".into(),
+            amount_cents: 150,
+            label: None,
+        },
+        ledger_transaction::TransactionFundingInput {
+            account_id: "acc-del-b".into(),
+            amount_cents: 250,
+            label: None,
+        },
+    ];
+    let tx_split = create_transaction_internal(&conn, split).unwrap().id;
+
+    let mut buy = make_buy_input("acc-del-inv", "inst-del", 10.0, 100_000, 0);
+    buy.funding_account_id = Some("acc-del-fund".into());
+    buy.fx_rate = Some(7.2);
+    let tx_buy = create_transaction_internal(&conn, buy).unwrap().id;
+
+    let mut sell = make_buy_input("acc-del-inv", "inst-del", 4.0, 110_000, 0);
+    sell.kind = TransactionKind::Sell;
+    sell.date = "2026-01-20".into();
+    sell.funding_account_id = Some("acc-del-fund".into());
+    sell.fx_rate = Some(7.2);
+    let tx_sell = create_transaction_internal(&conn, sell).unwrap().id;
+
+    let events = ledger_infra::test_utils::capture_events(|| {
+        let count = delete_transactions_internal(&conn, &[tx_inc, tx_tr, tx_split, tx_buy.clone()])
+            .unwrap();
+        assert_eq!(count, 4);
+    });
+
+    let balance_refresh_events = events
+        .iter()
+        .filter(|e| {
+            e.fields
+                .iter()
+                .any(|(k, v)| k == "sql" && v.contains("INSERT INTO account_balance_cache"))
+        })
+        .count();
+    assert_eq!(
+        balance_refresh_events, 1,
+        "整批删除（含级联卖出）应仅执行一次余额缓存整体重算，实际 {balance_refresh_events} 次"
+    );
+
+    let sell_deleted: i64 = conn
+        .query_row(
+            "SELECT is_deleted FROM transactions WHERE id=?1",
+            params![tx_sell],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(sell_deleted, 1, "买入应级联软删对应卖出");
+
+    for acc in ["acc-del-a", "acc-del-b", "acc-del-fund", "acc-del-inv"] {
+        let cached: i64 = conn
+            .query_row(
+                "SELECT balance_cents FROM account_balance_cache WHERE account_id=?1",
+                params![acc],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let realtime = ledger_accounts::balance::compute_balance(&conn, acc).unwrap();
+        assert_eq!(cached, realtime, "账户 {acc} 缓存余额应与实时重算一致");
+    }
+}
+
+#[test]
 fn create_transaction_internal_dispatches_dividend_to_investment_guard() {
     let conn = crate::tests::common::open_wired();
     test_support::seed_account(&conn, "acc-div", "现金", "cash", "CNY", 0);

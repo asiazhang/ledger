@@ -10,7 +10,7 @@ import {
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount, formatAmountFixed } from "../../money";
 import { currencyByCode } from "../../state/referenceStore";
-import { isPhoneTier } from "../../state/responsive";
+import { isPhoneTier, touchControlHeight } from "../../state/responsive";
 import { themeToken } from "../../theme";
 import type { PensionEstimate } from "../../types";
 import {
@@ -430,8 +430,8 @@ export function PensionMethodologyModal(props: {
           <Button
             class={
               isPhoneTier()
-                ? "w-full h-10 rounded-[8px] bg-primary items-center justify-center"
-                : "h-8 px-5 rounded-[6px] bg-primary items-center justify-center"
+                ? "w-full min-h-12 py-1 rounded-[8px] bg-primary items-center justify-center"
+                : `${touchControlHeight("h-8")} px-5 rounded-[6px] bg-primary items-center justify-center`
             }
             onPress={props.onClose}
           >

@@ -17,7 +17,12 @@ import { ScrollableDataTable, SingleSelect } from "../../components";
 import { SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { PortfolioStatsCards } from "../dashboard/PortfolioStatsCards";
 import { reportAppError } from "../../state/desktop";
-import { accounts, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import {
+  INVESTMENT_LEDGER_SCOPES,
+  accounts,
+  currencyByCode,
+  subscribeLedgerChanged,
+} from "../../state/referenceStore";
 import { toastError, toastSuccess } from "../../state/toast";
 import {
   INVESTED_INSTRUMENT_FETCH_LIMIT,
@@ -135,11 +140,19 @@ export function HoldingsOverview() {
   };
 
   void load();
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed" || ev.event === "ledger:prices-changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void load();
-    }
-  });
+    },
+    {
+      scopes: INVESTMENT_LEDGER_SCOPES,
+      includePricesChanged: true,
+    },
+  );
+  const reloadAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return load();
+  };
   const offPage = onPaginationShortcut((dir) => {
     if (investmentsActiveTab() !== "holdings") return;
     const target = dir === "next" ? holdingsPage() + 1 : holdingsPage() - 1;
@@ -148,7 +161,7 @@ export function HoldingsOverview() {
   });
   cleanup(() => {
     mounted = false;
-    offLedger();
+    ledgerSub.unsubscribe();
     offPage();
   });
 
@@ -158,7 +171,7 @@ export function HoldingsOverview() {
     try {
       await LedgerSync.syncInstrumentInfo();
       toastSuccess(t("investments.holdings.sync"));
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       toastError(reportAppError(err));
     } finally {
@@ -494,7 +507,7 @@ export function HoldingsOverview() {
             <View class="border-b border-border/50">
               <Button
                 testID={`holding-row-${row.holdingId}`}
-                class="w-full py-3 px-1 flex-row items-center justify-between gap-3 active:bg-accent/40"
+                class="w-full min-h-12 py-3 px-1 flex-row items-center justify-between gap-3 active:bg-accent/40"
                 onPress={() => {
                   expandedHoldingId.set(expanded() ? null : row.holdingId);
                 }}
@@ -610,7 +623,7 @@ export function HoldingsOverview() {
                   <View class="flex-row justify-end">
                     <Button
                       testID={`holding-detail-ledger-${row.holdingId}`}
-                      class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+                      class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
                       onPress={() =>
                         drillToInstrumentLedger(
                           row.instrumentId,
@@ -1042,7 +1055,7 @@ export function HoldingsOverview() {
         }}
         onQuoted={(msg) => {
           toastSuccess(msg);
-          void load();
+          void reloadAfterWrite();
         }}
       />
     </View>

@@ -12,7 +12,6 @@ import {
 } from "nsh/updater";
 import { LedgerRuntime } from "../api";
 import { errorMessage } from "../errors";
-import { hasOpenOverlay } from "../overlayRegistry";
 import {
   autoUpdateEnabled,
   markUpdateReminded,
@@ -45,6 +44,14 @@ export type ManualCheckState =
     }
   | { kind: "error"; message: string };
 
+export interface AvailableUpdateInfo {
+  version: string;
+  notes: string | null;
+  url: string;
+  canInstall: boolean;
+  canDismiss: boolean;
+}
+
 interface NativeUpdateSurfaceInfo {
   platform?: unknown;
   arch?: unknown;
@@ -64,7 +71,6 @@ export const updateCanInstall = signal(true);
 export const updateReceived = signal(0);
 export const updateTotal = signal<number | null>(null);
 export const updateDismissed = signal(false);
-export const updateDeferred = signal(false);
 export const updateSilentMode = signal(false);
 export const updateFlowError = signal<string | null>(null);
 export const updateInstalling = signal(false);
@@ -80,30 +86,55 @@ export function isDesktopSilentUpdateSupported(): boolean {
 }
 
 export function updateModalOpen(): boolean {
-  return !updateSilentMode() && updateStage() !== "idle" && !updateDismissed() && !updateDeferred();
+  return !updateSilentMode() && updateStage() !== "idle" && !updateDismissed();
 }
 
-export function updateReadyCardOpen(): boolean {
+export function updateBadgeVisible(): boolean {
+  if (updateModalOpen()) return false;
+  if (updatedInfo() !== null) return true;
+  if (updateStage() === "downloaded") return true;
   return (
-    isDesktopSilentUpdateSupported() &&
+    updateStage() === "remind" &&
     updateSilentMode() &&
-    updateStage() === "downloaded" &&
-    updateInstallOnQuitPending() &&
-    !updateDismissed()
+    updateVersion() !== null &&
+    updateRemindedVersion() !== updateVersion()
   );
 }
 
-export function updateSidebarBadgeVisible(): boolean {
-  return (
-    isDesktopSilentUpdateSupported() &&
-    updateStage() === "downloaded" &&
-    !updateReadyCardOpen() &&
-    !updateModalOpen()
-  );
+export function availableUpdateInfo(): AvailableUpdateInfo | null {
+  if (updateStage() === "downloading" || updateStage() === "downloaded") return null;
+  const manual = updateManualCheck();
+  if (manual.kind === "available") {
+    return {
+      version: manual.version,
+      notes: manual.notes,
+      url: manual.url,
+      canInstall: manual.canInstall,
+      canDismiss: updateStage() === "remind" && updateSilentMode(),
+    };
+  }
+  if (updateStage() === "remind" && updateVersion() !== null) {
+    return {
+      version: updateVersion()!,
+      notes: updateNotes(),
+      url: updateUrl(),
+      canInstall: updateCanInstall(),
+      canDismiss: updateSilentMode(),
+    };
+  }
+  return null;
 }
 
-export function updatedModalOpen(): boolean {
-  return updatedInfo() !== null;
+function resetUpdateFlowState(): void {
+  updateStage.set("idle");
+  updateVersion.set(null);
+  updateNotes.set(null);
+  updateUrl.set(RELEASE_PAGE_URL);
+  updateCanInstall.set(true);
+  updateFlowError.set(null);
+  updateDismissed.set(false);
+  updateSilentMode.set(false);
+  updateInstallOnQuitPending.set(false);
 }
 
 export function updateDownloadPercent(): number | null {
@@ -200,7 +231,7 @@ function evaluatePostInstall(): void {
   updatedInfo.set({ version: pending.version, notes: pending.notes ?? null });
 }
 
-export function dismissUpdatedModal(): void {
+export function dismissUpdatedNotice(): void {
   const info = updatedInfo();
   if (!info) return;
   updatedInfo.set(null);
@@ -239,12 +270,6 @@ export async function initAppUpdate(): Promise<UpdateSurface> {
   return updateSurface() ?? "release-page";
 }
 
-export function syncDeferredOverlayState(): void {
-  if (!hasOpenOverlay() && updateDeferred()) {
-    updateDeferred.set(false);
-  }
-}
-
 export function offerUpdate(update: AppUpdate): boolean {
   if (updateSurface() !== "updater") return false;
   if (!update.version) return false;
@@ -257,11 +282,10 @@ export function offerUpdate(update: AppUpdate): boolean {
   updateUrl.set(update.url || RELEASE_PAGE_URL);
   updateCanInstall.set(update.canInstall !== false);
   updateStage.set("remind");
-  updateSilentMode.set(false);
+  updateSilentMode.set(true);
   updateDismissed.set(false);
   updateFlowError.set(null);
   updateInstallOnQuitPending.set(false);
-  updateDeferred.set(hasOpenOverlay());
   return true;
 }
 
@@ -290,9 +314,8 @@ async function startSilentUpdateDownload(update: AppUpdate): Promise<boolean> {
   updateReceived.set(0);
   updateTotal.set(null);
   updateFlowError.set(null);
-  updateDeferred.set(false);
   updateInstallOnQuitPending.set(false);
-  updateDismissed.set(updateRemindedVersion() === targetVersion);
+  updateDismissed.set(false);
 
   try {
     await downloadUpdate((progress: UpdateProgress) => {
@@ -301,13 +324,7 @@ async function startSilentUpdateDownload(update: AppUpdate): Promise<boolean> {
     });
   } catch (err) {
     logUpdateError("silentDownloadUpdate", err);
-    updateStage.set("idle");
-    updateVersion.set(null);
-    updateNotes.set(null);
-    updateUrl.set(RELEASE_PAGE_URL);
-    updateSilentMode.set(false);
-    updateDismissed.set(false);
-    updateFlowError.set(null);
+    resetUpdateFlowState();
     return false;
   }
 
@@ -330,7 +347,6 @@ async function startSilentUpdateDownload(update: AppUpdate): Promise<boolean> {
     await installOnQuit();
     saveUpdatePostInstall({ version: targetVersion, notes });
     updateInstallOnQuitPending.set(true);
-    updateDismissed.set(updateRemindedVersion() === targetVersion);
     return true;
   } catch (err) {
     saveUpdatePostInstall(prevPostInstall);
@@ -410,6 +426,9 @@ export async function checkUpdatesManually(): Promise<void> {
       });
     } else {
       updateManualCheck.set({ kind: "latest" });
+      if (updateStage() === "remind") {
+        resetUpdateFlowState();
+      }
     }
   } catch (err) {
     updateManualCheck.set({ kind: "error", message: errorMessage(err) });
@@ -426,9 +445,8 @@ export async function openUpdateReleasePage(targetUrl?: string): Promise<void> {
 }
 
 export async function startUpdateDownload(): Promise<void> {
-  if (updateStage() === "idle") {
-    const manual = updateManualCheck();
-    if (manual.kind !== "available") return;
+  const manual = updateManualCheck();
+  if (manual.kind === "available" && (updateStage() === "idle" || updateStage() === "remind")) {
     updateVersion.set(manual.version);
     updateNotes.set(manual.notes);
     updateUrl.set(manual.url || RELEASE_PAGE_URL);
@@ -441,7 +459,6 @@ export async function startUpdateDownload(): Promise<void> {
     await openUpdateReleasePage(updateUrl());
     return;
   }
-  updateDeferred.set(false);
   updateDismissed.set(false);
   updateSilentMode.set(false);
   updateStage.set("downloading");
@@ -462,27 +479,13 @@ export async function startUpdateDownload(): Promise<void> {
 }
 
 export function dismissUpdateFlow(): void {
-  if (updateStage() === "remind") {
+  if (updateStage() === "remind" && updateSilentMode()) {
     const targetVersion = updateVersion();
     if (targetVersion) {
       markUpdateReminded(targetVersion);
     }
-    updateStage.set("idle");
-    updateVersion.set(null);
-    updateNotes.set(null);
-    updateUrl.set(RELEASE_PAGE_URL);
-    updateCanInstall.set(true);
-    updateFlowError.set(null);
-    updateDeferred.set(false);
-    updateSilentMode.set(false);
-    updateInstallOnQuitPending.set(false);
+    resetUpdateFlowState();
     return;
-  }
-  if (updateSilentMode() && updateStage() === "downloaded") {
-    const targetVersion = updateVersion();
-    if (targetVersion) {
-      markUpdateReminded(targetVersion);
-    }
   }
   updateDismissed.set(true);
 }
@@ -571,7 +574,6 @@ export function resetAppUpdateState(): void {
   updateReceived.set(0);
   updateTotal.set(null);
   updateDismissed.set(false);
-  updateDeferred.set(false);
   updateSilentMode.set(false);
   updateFlowError.set(null);
   updateInstalling.set(false);

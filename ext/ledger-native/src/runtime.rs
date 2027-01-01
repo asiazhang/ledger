@@ -15,41 +15,6 @@ use crate::support::{
     try_runtime,
 };
 
-const APP_ID: &str = "com.zhangheng.ledger";
-const LEGACY_DATA_MARKERS: &[&str] = &["ledger.db", "data_location.json", "books"];
-
-fn has_any_marker(dir: &std::path::Path, markers: &[&str]) -> bool {
-    markers.iter().any(|name| dir.join(name).exists())
-}
-
-#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
-pub(crate) fn resolve_android_data_dir(nsh_data_dir: PathBuf) -> PathBuf {
-    if has_any_marker(&nsh_data_dir, &["ledger.db", "data_location.json"]) {
-        return nsh_data_dir;
-    }
-    let is_app_dir = nsh_data_dir.file_name().is_some_and(|name| name == APP_ID);
-    let Some(nsh_parent) = nsh_data_dir.parent() else {
-        return nsh_data_dir;
-    };
-    let is_nsh_parent = nsh_parent.file_name().is_some_and(|name| name == "nsh");
-    if is_app_dir
-        && is_nsh_parent
-        && let Some(legacy_dir) = nsh_parent.parent()
-        && has_any_marker(legacy_dir, LEGACY_DATA_MARKERS)
-    {
-        return legacy_dir.to_path_buf();
-    }
-    nsh_data_dir
-}
-
-fn resolve_platform_data_dir(nsh_data_dir: PathBuf) -> PathBuf {
-    if cfg!(target_os = "android") {
-        resolve_android_data_dir(nsh_data_dir)
-    } else {
-        nsh_data_dir
-    }
-}
-
 #[cfg_attr(
     all(any(target_os = "android", target_os = "ios"), not(test)),
     allow(dead_code)
@@ -126,9 +91,7 @@ impl LedgerRuntime {
                 "无法获取系统持久化数据目录",
             ))
         })?;
-        Ok(resolve_platform_data_dir(dir)
-            .to_string_lossy()
-            .into_owned())
+        Ok(dir.to_string_lossy().into_owned())
     }
 
     #[doc = "返回日志目录路径。"]
@@ -136,14 +99,12 @@ impl LedgerRuntime {
         if let Some(dir) = logger::maybe_log_dir() {
             return Ok(dir.to_string_lossy().into_owned());
         }
-        let base = nsh_core::data_dir()
-            .map(resolve_platform_data_dir)
-            .ok_or_else(|| {
-                to_js_error(AppError::coded(
-                    "runtime.log-dir-unavailable",
-                    "无法获取日志目录",
-                ))
-            })?;
+        let base = nsh_core::data_dir().ok_or_else(|| {
+            to_js_error(AppError::coded(
+                "runtime.log-dir-unavailable",
+                "无法获取日志目录",
+            ))
+        })?;
         Ok(base.join("logs").to_string_lossy().into_owned())
     }
 
@@ -163,14 +124,12 @@ impl LedgerRuntime {
             .filter(|s| !s.is_empty())
         {
             Some(path) => PathBuf::from(path),
-            None => nsh_core::data_dir()
-                .map(resolve_platform_data_dir)
-                .ok_or_else(|| {
-                    to_js_error(AppError::coded(
-                        "runtime.data-dir-unavailable",
-                        "无法获取系统持久化数据目录（严禁落入 cache_dir）",
-                    ))
-                })?,
+            None => nsh_core::data_dir().ok_or_else(|| {
+                to_js_error(AppError::coded(
+                    "runtime.data-dir-unavailable",
+                    "无法获取系统持久化数据目录（严禁落入 cache_dir）",
+                ))
+            })?,
         };
         let bus = event_bus();
         let rt = match try_runtime() {
@@ -342,76 +301,6 @@ impl LedgerRuntime {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use std::fs;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    fn scratch_dir(label: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "ledger-native-runtime-{label}-{}-{nanos}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    #[test]
-    fn resolve_android_data_dir_reuses_legacy_files_dir_with_existing_data() {
-        let root = scratch_dir("legacy");
-        let nsh_dir = root.join("nsh").join(APP_ID);
-        fs::create_dir_all(&nsh_dir).unwrap();
-        fs::write(root.join("ledger.db"), b"legacy-db").unwrap();
-
-        assert_eq!(resolve_android_data_dir(nsh_dir), root);
-        let _ = fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn resolve_android_data_dir_detects_registry_or_books_in_legacy_dir() {
-        let root_registry = scratch_dir("registry");
-        let nsh_registry = root_registry.join("nsh").join(APP_ID);
-        fs::write(root_registry.join("data_location.json"), b"{}").unwrap();
-        assert_eq!(resolve_android_data_dir(nsh_registry), root_registry);
-        let _ = fs::remove_dir_all(&root_registry);
-
-        let root_books = scratch_dir("books");
-        let nsh_books = root_books.join("nsh").join(APP_ID);
-        fs::create_dir_all(root_books.join("books")).unwrap();
-        assert_eq!(resolve_android_data_dir(nsh_books), root_books);
-        let _ = fs::remove_dir_all(&root_books);
-    }
-
-    #[test]
-    fn resolve_android_data_dir_prefers_initialized_nsh_dir_and_fresh_installs() {
-        let root = scratch_dir("initialized");
-        let nsh_dir = root.join("nsh").join(APP_ID);
-        fs::create_dir_all(&nsh_dir).unwrap();
-        fs::write(root.join("ledger.db"), b"legacy-db").unwrap();
-        fs::write(nsh_dir.join("ledger.db"), b"nsh-db").unwrap();
-
-        assert_eq!(resolve_android_data_dir(nsh_dir.clone()), nsh_dir);
-
-        let fresh_root = scratch_dir("fresh");
-        let fresh_nsh = fresh_root.join("nsh").join(APP_ID);
-        assert_eq!(resolve_android_data_dir(fresh_nsh.clone()), fresh_nsh);
-
-        let _ = fs::remove_dir_all(&root);
-        let _ = fs::remove_dir_all(&fresh_root);
-    }
-
-    #[test]
-    fn resolve_android_data_dir_ignores_unexpected_parent_layout() {
-        let root = scratch_dir("other");
-        let nested = root.join("custom").join(APP_ID);
-        fs::write(root.join("ledger.db"), b"unrelated").unwrap();
-
-        assert_eq!(resolve_android_data_dir(nested.clone()), nested);
-        let _ = fs::remove_dir_all(&root);
-    }
 
     #[test]
     fn api_server_policy_always_disabled_on_mobile() {

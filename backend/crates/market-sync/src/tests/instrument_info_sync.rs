@@ -680,7 +680,9 @@ fn witness_survives_mid_run_failure_after_write() {
 
     let prices = [("600001", Some(100_000))];
     let mut fetch = mock_fetch(&prices);
-    let mut nav = |_: &str| super::ready(Err(AppError::Io("模拟净值网络失败".into())));
+    let mut nav = |_: &str, _: Option<&str>, _: Option<&str>| {
+        super::ready(Err(AppError::Io("模拟净值网络失败".into())))
+    };
     let mut witness = WriteWitness::default();
     let err = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
@@ -785,7 +787,7 @@ fn witness_mirrors_result_any_written_on_success() {
     );
 }
 
-fn no_nav(_: &str) -> FetchFuture<Vec<NavPoint>> {
+fn no_nav(_: &str, _: Option<&str>, _: Option<&str>) -> FetchFuture<Vec<NavPoint>> {
     super::ready(Ok(vec![]))
 }
 
@@ -934,8 +936,8 @@ fn nav_points(points: &[(&str, f64)]) -> Vec<NavPoint> {
 fn mock_nav<'a>(
     history_by_code: &'a [(&'a str, Vec<NavPoint>)],
     requested: &'a Mutex<Vec<String>>,
-) -> impl FnMut(&str) -> FetchFuture<Vec<NavPoint>> + Send + 'a {
-    move |code: &str| {
+) -> impl FnMut(&str, Option<&str>, Option<&str>) -> FetchFuture<Vec<NavPoint>> + Send + 'a {
+    move |code: &str, _datefrom: Option<&str>, _dateto: Option<&str>| {
         requested.lock().unwrap().push(code.to_string());
         super::ready(Ok(history_by_code
             .iter()
@@ -1072,7 +1074,9 @@ fn fund_nav_fetch_error_propagates() {
     );
 
     let mut fetch = mock_fetch(&[]);
-    let mut nav = |_: &str| super::ready(Err(AppError::Io("模拟净值请求失败".into())));
+    let mut nav = |_: &str, _: Option<&str>, _: Option<&str>| {
+        super::ready(Err(AppError::Io("模拟净值请求失败".into())))
+    };
     let err = ledger_test_support::block_on(do_incremental_sync_with(
         &conn,
         &mut fetch,
@@ -1401,7 +1405,7 @@ fn production_quote_channel_requests_tencent_batch_endpoint() {
     let body = tencent_a_share_line("600000", "浦发银行", "9.07", "20260918161458");
     let gbk = encoding_rs::GBK.encode(&body).0.into_owned();
     let (url, requests) = super::spawn_header_capture_server(gbk);
-    let mut channels = SyncFetchChannels::production_lane_on_pacer(
+    let mut channels = SyncFetchChannels::production_lane_on_pacers(
         Lane::Foreground,
         SyncFetchHosts {
             quote: vec![url],
@@ -1424,6 +1428,14 @@ fn production_quote_channel_requests_tencent_batch_endpoint() {
 
     assert_eq!(result.synced, 1);
     assert_eq!(market_price_of(&conn, "inst-sh"), Some(90_700));
+    let version: i64 = conn
+        .query_row(
+            "SELECT version FROM market_prices WHERE instrument_id='inst-sh'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(version, 1, "单只股票增量刷新仅写入一次 market_prices");
     assert_eq!(instrument_name(&conn, "inst-sh"), "浦发银行");
     let captured = requests.lock().unwrap().clone();
     assert_eq!(
@@ -1453,7 +1465,7 @@ fn production_fund_batch_channel_requests_sina_batch_endpoint() {
         format!("var hq_str_f_000001=\"华夏成长混合A,1.333,3.906,1.298,{today_s},24.0598\";\n");
     let gbk = encoding_rs::GBK.encode(&body).0.into_owned();
     let (url, requests) = super::spawn_header_capture_server(gbk);
-    let mut channels = SyncFetchChannels::production_lane_on_pacer(
+    let mut channels = SyncFetchChannels::production_lane_on_pacers(
         Lane::Foreground,
         SyncFetchHosts {
             quote: vec![],
@@ -1532,7 +1544,7 @@ fn production_fund_name_channel_falls_back_to_disclosure_host() {
     );
     let (nav_url, _nav_requests) = super::spawn_header_capture_server(nav_body);
 
-    let mut channels = SyncFetchChannels::production_lane_on_pacer(
+    let mut channels = SyncFetchChannels::production_lane_on_pacers(
         Lane::Foreground,
         SyncFetchHosts {
             quote: vec![],
@@ -1602,7 +1614,7 @@ fn production_confirm_channel_requests_disclosure_host() {
     );
     let (disclosure_url, disclosure_requests) = super::spawn_header_capture_server(disclosure_body);
 
-    let mut channels = SyncFetchChannels::production_lane_on_pacer(
+    let mut channels = SyncFetchChannels::production_lane_on_pacers(
         Lane::Foreground,
         SyncFetchHosts {
             quote: vec![],
@@ -2312,7 +2324,7 @@ fn fund_progress_advances_after_nav_and_name_complete() {
     let events = Mutex::new(Vec::new());
     let mut fetch = mock_fetch(&[]);
     let today_s = beijing_today().format("%Y-%m-%d").to_string();
-    let mut nav = |code: &str| {
+    let mut nav = |code: &str, _datefrom: Option<&str>, _dateto: Option<&str>| {
         events.lock().unwrap().push(format!("nav:{code}"));
         let date = today_s.clone();
         super::ready(Ok(nav_points(&[(date.as_str(), 3.3)])))
@@ -2503,7 +2515,7 @@ fn fund_channels(
         }),
         fetch_kline: Box::new({
             let calls = quote_calls.kline.clone();
-            move |_: &QuoteQuery| {
+            move |_: &QuoteQuery, _: &str, _: &str| {
                 calls.fetch_add(1, Ordering::SeqCst);
                 unreachable!("用例现场无行情通道标的")
             }
@@ -2551,7 +2563,7 @@ fn batch_surfaces(names: FundNameDictionary, nav: FundNavTable) -> BulkFetchSurf
 }
 
 fn counting_nav(calls: Arc<AtomicUsize>, date: String, nav: f64) -> FetchNavHistory {
-    Box::new(move |_: &str| {
+    Box::new(move |_: &str, _: Option<&str>, _: Option<&str>| {
         let calls = calls.clone();
         let date = date.clone();
         Box::pin(async move {
@@ -2562,7 +2574,7 @@ fn counting_nav(calls: Arc<AtomicUsize>, date: String, nav: f64) -> FetchNavHist
 }
 
 fn empty_nav(calls: Arc<AtomicUsize>) -> FetchNavHistory {
-    Box::new(move |_: &str| {
+    Box::new(move |_: &str, _: Option<&str>, _: Option<&str>| {
         let calls = calls.clone();
         Box::pin(async move {
             calls.fetch_add(1, Ordering::SeqCst);
@@ -2649,7 +2661,7 @@ fn bulk_surfaces_pin_daily_sync_request_count_to_a_constant() {
             quote_calls.clone(),
             {
                 let calls = per_fund_nav_calls.clone();
-                Box::new(move |_: &str| {
+                Box::new(move |_: &str, _: Option<&str>, _: Option<&str>| {
                     let calls = calls.clone();
                     Box::pin(async move {
                         calls.fetch_add(1, Ordering::SeqCst);
@@ -3119,7 +3131,9 @@ fn bulk_week_gap_beyond_one_week_falls_back_per_instrument_to_fill_missing_weeks
 
     let per_fund_nav_calls = Arc::new(AtomicUsize::new(0));
     let requested = Arc::new(Mutex::new(Vec::new()));
+    let requested_windows = Arc::new(Mutex::new(Vec::new()));
     let requested_clone = requested.clone();
+    let windows_clone = requested_windows.clone();
     let per_fund_calls = per_fund_nav_calls.clone();
     let page_date = today.clone();
     let stale_date = (watermark_date - chrono::Duration::days(7))
@@ -3127,9 +3141,13 @@ fn bulk_week_gap_beyond_one_week_falls_back_per_instrument_to_fill_missing_weeks
         .to_string();
     let mut channels = fund_channels(
         QuoteChannelCalls::default(),
-        Box::new(move |code: &str| {
+        Box::new(move |code: &str, from: Option<&str>, to: Option<&str>| {
             per_fund_calls.fetch_add(1, Ordering::SeqCst);
             requested_clone.lock().unwrap().push(code.to_string());
+            windows_clone
+                .lock()
+                .unwrap()
+                .push((from.map(str::to_string), to.map(str::to_string)));
             let page_date = page_date.clone();
             let stale_date = stale_date.clone();
             super::ready(Ok(nav_points(&[
@@ -3170,7 +3188,15 @@ fn bulk_week_gap_beyond_one_week_falls_back_per_instrument_to_fill_missing_weeks
     assert_eq!(
         requested.lock().unwrap().as_slice(),
         ["100000"],
-        "逐只回退即新浪全历史通道：每只一次请求、不携带窗口参数"
+        "逐只回退应请求对应基金代码"
+    );
+    let expected_from = (watermark_date + chrono::Duration::days(1))
+        .format("%Y-%m-%d")
+        .to_string();
+    assert_eq!(
+        requested_windows.lock().unwrap().as_slice(),
+        [(Some(expected_from), Some(today.clone()))],
+        "增量刷新应向新浪传递有界 (datefrom, dateto) 窗口"
     );
     assert_eq!(result.written, 1);
     assert_eq!(
@@ -3379,7 +3405,7 @@ fn money_fund_signal_marks_instrument_and_lands_nothing() {
     let per_fund_nav_calls = Arc::new(AtomicUsize::new(0));
     let calls_outer = per_fund_nav_calls.clone();
     let date = today.clone();
-    let nav: FetchNavHistory = Box::new(move |_: &str| {
+    let nav: FetchNavHistory = Box::new(move |_: &str, _: Option<&str>, _: Option<&str>| {
         let date = date.clone();
         let calls = calls_outer.clone();
         Box::pin(async move {
@@ -3453,7 +3479,7 @@ fn money_fund_absent_signal_lands_nav_without_marking() {
     seed_fund(&conn, "inst-fund", "110022", "消费行业");
 
     let nav_date = today.clone();
-    let nav: FetchNavHistory = Box::new(move |_: &str| {
+    let nav: FetchNavHistory = Box::new(move |_: &str, _: Option<&str>, _: Option<&str>| {
         let date = nav_date.clone();
         Box::pin(async move { Ok(nav_points(&[(date.as_str(), 2.811)])) })
     });
@@ -3501,7 +3527,7 @@ fn money_fund_disclosure_unavailable_lands_nothing() {
 
     let nav_calls = Arc::new(AtomicUsize::new(0));
     let nav_calls_clone = nav_calls.clone();
-    let nav: FetchNavHistory = Box::new(move |_: &str| {
+    let nav: FetchNavHistory = Box::new(move |_: &str, _: Option<&str>, _: Option<&str>| {
         let calls = nav_calls_clone.clone();
         let date = today.clone();
         Box::pin(async move {
@@ -3569,7 +3595,7 @@ fn confirmed_money_fund_generates_no_per_round_requests() {
     });
     let nav_calls = Arc::new(AtomicUsize::new(0));
     let nav_calls_clone = nav_calls.clone();
-    let nav: FetchNavHistory = Box::new(move |_: &str| {
+    let nav: FetchNavHistory = Box::new(move |_: &str, _: Option<&str>, _: Option<&str>| {
         let calls = nav_calls_clone.clone();
         Box::pin(async move {
             calls.fetch_add(1, Ordering::SeqCst);
@@ -3659,7 +3685,7 @@ fn mixed_ledger_keeps_constant_fund_out_of_requests_denominator_and_gaps() {
     .collect();
     let mut channels = SyncFetchChannels {
         fetch_quotes: Box::new(mock_fetch(&[("600519", Some(100_000))])),
-        fetch_kline: Box::new(|_| {
+        fetch_kline: Box::new(|_, _, _| {
             Box::pin(async { unreachable!("历史日 K 已移出现价刷新编排") })
         }),
         fetch_nav_history: counting_nav(per_fund_nav_calls.clone(), today_s.clone(), 3.0),

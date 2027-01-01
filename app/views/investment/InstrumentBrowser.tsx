@@ -1,6 +1,6 @@
 import { cleanup, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
-import { LedgerInvestment, LedgerSync } from "../../api";
+import { LedgerInvestment, LedgerSync, createLatestWins } from "../../api";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatPrice } from "../../money";
 import {
@@ -15,8 +15,8 @@ import {
 import { AppDialog, ModalCard, ScrollableDataTable, SingleSelect } from "../../components";
 import { SlotAlert } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
-import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
-import { isPhoneTier } from "../../state/responsive";
+import { currencyByCode, subscribeLedgerChanged } from "../../state/referenceStore";
+import { isPhoneTier, touchControlHeight } from "../../state/responsive";
 import { toastError, toastSuccess } from "../../state/toast";
 import { AddInstrumentModal } from "./AddInstrumentModal";
 import { EditInstrumentModal } from "./EditInstrumentModal";
@@ -24,6 +24,7 @@ import { loadOnlyInvestedPref, saveOnlyInvestedPref } from "./investmentHelpers"
 import { ManualPriceModal, type PriceQuoteTarget } from "./ManualPriceModal";
 
 const PAGE_SIZE = 50;
+const SEARCH_DEBOUNCE_MS = 200;
 
 function enumLabel(
   domain: "priceChannel" | "market" | "type",
@@ -38,6 +39,7 @@ export function InstrumentBrowser() {
   const total = signal(0);
   const page = signal(1);
   const search = signal("");
+  const composing = signal(false);
   const market = signal<string>("");
   const onlyInvested = signal(loadOnlyInvestedPref());
   const loading = signal(false);
@@ -51,33 +53,104 @@ export function InstrumentBrowser() {
   const deleting = signal(false);
   const expandedId = signal<string | null>(null);
 
-  const load = async () => {
-    loading.set(true);
-    try {
-      const res = (await LedgerInvestment.listInstruments({
-        search: search().trim() || null,
-        market: (market() || null) as MarketType | null,
-        only_invested: onlyInvested() ? true : null,
-        page: page(),
-        page_size: PAGE_SIZE,
-      })) as InstrumentListResult;
-      instruments.set(res.items);
-      total.set(res.total);
-      error.set(null);
-    } catch (err) {
-      error.set(reportAppError(err));
-    } finally {
-      loading.set(false);
+  const latestLoad = createLatestWins();
+  let mounted = true;
+  let requestSeq = 0;
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastCommittedSearch = "";
+
+  const clearSearchTimer = () => {
+    if (searchTimer !== undefined) {
+      clearTimeout(searchTimer);
+      searchTimer = undefined;
     }
   };
 
-  void load();
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:prices-changed" || ev.event === "ledger:changed") {
-      void load();
+  const load = async () => {
+    const seq = ++requestSeq;
+    loading.set(true);
+    try {
+      const outcome = await latestLoad.run(
+        () =>
+          LedgerInvestment.listInstruments({
+            search: search().trim() || null,
+            market: (market() || null) as MarketType | null,
+            only_invested: onlyInvested() ? true : null,
+            page: page(),
+            page_size: PAGE_SIZE,
+          }) as Promise<InstrumentListResult>,
+      );
+      if (!mounted || outcome.stale || seq !== requestSeq) return;
+      instruments.set(outcome.value.items);
+      total.set(outcome.value.total);
+      error.set(null);
+    } catch (err) {
+      if (!mounted || seq !== requestSeq) return;
+      error.set(reportAppError(err));
+    } finally {
+      if (mounted && seq === requestSeq) loading.set(false);
     }
+  };
+
+  const scheduleSearch = (immediate = false) => {
+    clearSearchTimer();
+    if (composing()) return;
+    const delay = SEARCH_DEBOUNCE_MS;
+    if (immediate || delay <= 0) {
+      lastCommittedSearch = search().trim();
+      page.set(1);
+      void load();
+      return;
+    }
+    searchTimer = setTimeout(() => {
+      searchTimer = undefined;
+      if (!mounted || composing()) return;
+      lastCommittedSearch = search().trim();
+      page.set(1);
+      void load();
+    }, delay);
+  };
+
+  const handleSearchComposition = (e: { composing: boolean; text: string }) => {
+    composing.set(Boolean(e.composing));
+    if (e.composing) {
+      clearSearchTimer();
+      return;
+    }
+    if (search().trim() === lastCommittedSearch) return;
+    scheduleSearch(true);
+  };
+
+  const handleSearchChange = (e: { value?: string; text?: string }) => {
+    search.set(String(e.value ?? e.text ?? ""));
+    if (!composing()) scheduleSearch(false);
+  };
+
+  const handleSearchSubmit = () => {
+    if (!composing()) scheduleSearch(true);
+  };
+
+  void load();
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
+      void load();
+    },
+    {
+      scopes: ["instruments", "holdings", "transactions", "prices", "currencies"],
+      includePricesChanged: true,
+    },
+  );
+  const reloadManual = () => {
+    clearSearchTimer();
+    ledgerSub.markRefreshed();
+    return load();
+  };
+  cleanup(() => {
+    mounted = false;
+    clearSearchTimer();
+    latestLoad.cancel();
+    ledgerSub.unsubscribe();
   });
-  cleanup(() => offLedger());
 
   const runSync = async () => {
     if (syncing()) return;
@@ -85,7 +158,7 @@ export function InstrumentBrowser() {
     try {
       await LedgerSync.syncInstrumentInfo();
       toastSuccess(t("investments.browser.syncInstrumentInfo"));
-      await load();
+      await reloadManual();
     } catch (err) {
       toastError(reportAppError(err));
     } finally {
@@ -102,10 +175,10 @@ export function InstrumentBrowser() {
       await LedgerInvestment.deleteInstrument(row.id);
       deleteTarget.set(null);
       toastSuccess(t("investments.browser.deleteSuccess", { name: label }));
-      await load();
-      if (instruments().length === 0 && page() > 1) {
+      await reloadManual();
+      if (mounted && instruments().length === 0 && page() > 1) {
         page.set(page() - 1);
-        await load();
+        await reloadManual();
       }
     } catch (err) {
       toastError(t("investments.browser.deleteFailed", { message: reportAppError(err) }));
@@ -290,7 +363,7 @@ export function InstrumentBrowser() {
                 <View class="border-b border-border/50">
                   <Button
                     testID={`instrument-row-${row.symbol}`}
-                    class="w-full py-3 px-0.5 flex-row items-center justify-between gap-3 active:bg-accent/40"
+                    class="w-full min-h-12 py-3 px-0.5 flex-row items-center justify-between gap-3 active:bg-accent/40"
                     onPress={() => {
                       expandedId.set(expanded() ? null : row.id);
                     }}
@@ -374,7 +447,7 @@ export function InstrumentBrowser() {
                           <If when={row.price_channel === "manual"}>
                             <Button
                               testID={`quote-${row.symbol}`}
-                              class="h-8 px-3 rounded-[6px] border border-primary/40 bg-primary/10 active:bg-primary/20 items-center justify-center"
+                              class="min-h-12 py-1 px-3 rounded-[6px] border border-primary/40 bg-primary/10 active:bg-primary/20 items-center justify-center"
                               onPress={() =>
                                 quoteTarget.set({
                                   id: row.id,
@@ -391,7 +464,7 @@ export function InstrumentBrowser() {
                           <If when={row.source === "manual"}>
                             <Button
                               testID={`edit-instrument-${row.symbol}`}
-                              class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+                              class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
                               onPress={() => editTarget.set(row)}
                             >
                               <Text class="text-[12px] font-medium text-foreground">
@@ -400,7 +473,7 @@ export function InstrumentBrowser() {
                             </Button>
                             <Button
                               testID={`delete-instrument-${row.symbol}`}
-                              class="h-8 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 items-center justify-center"
+                              class="min-h-12 py-1 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 items-center justify-center"
                               onPress={() => deleteTarget.set(row)}
                             >
                               <Text class="text-[12px] font-medium text-destructive">
@@ -435,11 +508,9 @@ export function InstrumentBrowser() {
                 value={search()}
                 placeholder={t("investments.browser.searchPlaceholder")}
                 class="h-8 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
-                onChange={(e: { value?: string; text?: string }) => {
-                  search.set(String(e.value ?? e.text ?? ""));
-                  page.set(1);
-                  void load();
-                }}
+                onCompositionChange={handleSearchComposition}
+                onChange={handleSearchChange}
+                onSubmit={handleSearchSubmit}
               />
               <View class="w-[140px]">
                 <SingleSelect
@@ -448,6 +519,7 @@ export function InstrumentBrowser() {
                   items={marketOptions()}
                   value={market}
                   onChange={(v) => {
+                    clearSearchTimer();
                     market.set(v);
                     page.set(1);
                     void load();
@@ -462,6 +534,7 @@ export function InstrumentBrowser() {
                     : "border-border bg-background hover:bg-accent"
                 }`}
                 onPress={() => {
+                  clearSearchTimer();
                   const next = !onlyInvested();
                   onlyInvested.set(next);
                   saveOnlyInvestedPref(next);
@@ -512,11 +585,9 @@ export function InstrumentBrowser() {
             value={search()}
             placeholder={t("investments.browser.searchPlaceholder")}
             class="h-9 w-full rounded-[8px] border border-border/80 bg-background px-3 text-[13px] text-foreground placeholder:text-muted-foreground"
-            onChange={(e: { value?: string; text?: string }) => {
-              search.set(String(e.value ?? e.text ?? ""));
-              page.set(1);
-              void load();
-            }}
+            onCompositionChange={handleSearchComposition}
+            onChange={handleSearchChange}
+            onSubmit={handleSearchSubmit}
           />
 
           <View class="flex-row items-center gap-2 min-w-0">
@@ -527,6 +598,7 @@ export function InstrumentBrowser() {
                 items={marketOptions()}
                 value={market}
                 onChange={(v) => {
+                  clearSearchTimer();
                   market.set(v);
                   page.set(1);
                   void load();
@@ -541,6 +613,7 @@ export function InstrumentBrowser() {
                   : "border-border bg-background active:bg-accent"
               }`}
               onPress={() => {
+                clearSearchTimer();
                 const next = !onlyInvested();
                 onlyInvested.set(next);
                 saveOnlyInvestedPref(next);
@@ -695,7 +768,7 @@ export function InstrumentBrowser() {
         onAdded={(msg) => {
           toastSuccess(msg);
           page.set(1);
-          void load();
+          void reloadManual();
         }}
       />
 
@@ -707,7 +780,7 @@ export function InstrumentBrowser() {
         }}
         onUpdated={(msg) => {
           toastSuccess(msg);
-          void load();
+          void reloadManual();
         }}
       />
 
@@ -719,7 +792,7 @@ export function InstrumentBrowser() {
         }}
         onQuoted={(msg) => {
           toastSuccess(msg);
-          void load();
+          void reloadManual();
         }}
       />
 
@@ -745,7 +818,7 @@ export function InstrumentBrowser() {
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
               disabled={deleting()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -755,7 +828,7 @@ export function InstrumentBrowser() {
             <Button
               testID="confirm-delete-instrument"
               disabled={deleting()}
-              class="h-8 px-4 rounded-[6px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-destructive items-center justify-center`}
               onPress={() => {
                 void confirmDelete();
               }}

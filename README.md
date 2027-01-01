@@ -109,13 +109,33 @@ nsh build --release
 
 > 需要本机安装 Rust 工具链、Node.js、pnpm（版本由 `package.json` 的 `packageManager` 字段锁定）与 `nsh` CLI（版本范围由 `nsh.json` 声明，当前 `>=0.12.0, <0.13`，CI 固定 `v0.12.0`）。Linux 构建另需 GTK4 等系统依赖（见 `.github/docker/backend-ci.Dockerfile`）。开发命令与架构约定见 [AGENTS.md](AGENTS.md) 与 [docs/](docs/)。
 
+## 路线图
+
+项目公开演进方向以 GitHub 上带 `spec` 标签的 open issues 作为唯一事实源：[查看全部进行中 spec](https://github.com/asiazhang/ledger/issues?q=is%3Aissue+is%3Aopen+label%3Aspec)。**当前不承诺固定发布日期**，优先级与范围会随反馈调整。
+
+当前追踪的公开方向（状态核对自 GitHub `spec` issues）：
+
+- **终端界面（TUI）**：[#2770](https://github.com/asiazhang/ledger/issues/2770)（`open`）— 基于 NSH ratatui 的交互式终端界面（核心记账 + 养老规划，[ADR-0161](docs/adr/0161-nsh-tui-shell.md)）。
+- **多端移动扩展**：[#2696](https://github.com/asiazhang/ledger/issues/2696)（`open`）— 移动端迁移至 NSH TSX（Android / iOS / 鸿蒙 HarmonyOS；Android 已基于 NSH 原生发布，iOS / 鸿蒙等扩展方向仍在追踪）。
+- **桌面端 NSH 迁移追踪**：[#2643](https://github.com/asiazhang/ledger/issues/2643)（`open`）— NSH TSX 重写桌面端 UI（桌面端已切换为 NSH 原生发布并退役 Tauri，见 [ADR-0157](docs/adr/0157-retire-tauri-full-migration.md)，该 issue 仍保持 `open` 状态）。
+
+## 版本与兼容性策略
+
+在 `0.x` 阶段，仓库遵循以下四项约定（具体迁移与升级指引以对应版本的 [CHANGELOG.md](CHANGELOG.md) 为准）：
+
+1. **版本节奏与破坏性变更**：次版本（`0.y.0`）可能包含破坏性变更，统一在 `CHANGELOG.md` 的 `BREAKING` 段显式标注并附升级/迁移说明；修订版本（`0.y.z`）聚焦缺陷修复与低风险调整。
+2. **本地数据库仅向前迁移**：桌面端应用内自动更新安装前会创建更新前备份（`PreUpdateBackup`），**仅覆盖当前活动账本**（不遍历未解锁或非活动账本）。旧版本应用打开更高版本的数据库 schema 时，会被启动期版本超前守卫拦截并引导升级。
+3. **多端同步协议兼容性**：不承诺跨越 `BREAKING` 同步协议版本的长期互通（例如 `v0.22.0` 的单层 `LSE1` 检查点快照，[ADR-0165](docs/adr/0165-sync-passphrase-decoupling-and-pairing-qr.md)）；发生不兼容变更时，各设备须同步升级并按 `CHANGELOG.md` 指引重新发布检查点。
+4. **本地 AI API 与外部契约**：`0.x` 阶段不冻结本地 AI API 及其他外部集成契约，变更统一记录在 `CHANGELOG.md`（例如 `v0.21.0` 退役外部提示词令牌与启动期 Bearer 令牌）。
+
 ## 文档与导航
 
 - **[官方网站](https://asiazhang.github.io/ledger/)** — 交互式界面预览与逐功能演示
 - **[CHANGELOG.md](CHANGELOG.md)** — 各版本用户可见变更
 - **[AGENTS.md](AGENTS.md)** — 开发者文档：架构原则、工作流与测试规范
 - **[CONTEXT-MAP.md](CONTEXT-MAP.md)** — 领域词汇表地图（分域文档位于 `docs/contexts/`）
-- **[docs/](docs/)** — 数据模型、API 契约与架构决策记录（ADR）
+- **[docs/adr/README.md](docs/adr/README.md)** — 架构决策记录（ADR）索引与关键边界速查表
+- **[docs/](docs/)** — 数据模型、API 契约与完整文档目录
 
 ## License
 

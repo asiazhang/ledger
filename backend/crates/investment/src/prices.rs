@@ -30,6 +30,27 @@ pub fn upsert_price_history(
     currency: &str,
     source: &str,
 ) -> Result<()> {
+    let dev_id = device_id(conn)?;
+    upsert_price_history_with_device(
+        conn,
+        instrument_id,
+        trade_date,
+        price_cents,
+        currency,
+        source,
+        &dev_id,
+    )
+}
+
+pub fn upsert_price_history_with_device(
+    conn: &Connection,
+    instrument_id: &str,
+    trade_date: &str,
+    price_cents: i64,
+    currency: &str,
+    source: &str,
+    device_id: &str,
+) -> Result<()> {
     let now = now_iso();
     conn.execute(
         "INSERT INTO price_history (id,instrument_id,trade_date,price_cents,currency_code,source,created_at,updated_at,version,device_id) \
@@ -38,7 +59,7 @@ pub fn upsert_price_history(
          trade_date=excluded.trade_date, price_cents=excluded.price_cents, \
          currency_code=excluded.currency_code, source=excluded.source, \
          updated_at=excluded.updated_at, version=version+1",
-        params![new_uuid(), instrument_id, trade_date, price_cents, currency, source, now, device_id(conn)?],
+        params![new_uuid(), instrument_id, trade_date, price_cents, currency, source, now, device_id],
     )?;
     Ok(())
 }
