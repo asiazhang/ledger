@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use super::as_of::{AsOfPriceEntry, AsOfPrices, load_latest_price_for_instrument};
+use super::as_of::{AsOfPriceEntry, AsOfPrices, load_latest_prices_for_requests};
 use super::constant_price::{ConstantPriceValue, load_constant_prices, week_monday};
 use super::fx_week::{FxWeekHistory, fx_rate_at_week, load_fx_week_history_for_pairs};
 use super::holdings::{holdings_legs_by_account_instrument, qty_as_of_from_legs};
@@ -636,6 +636,7 @@ fn apply_boundaries(
     let mut start_qty_cache: HashMap<(String, String), f64> = HashMap::new();
     let mut end_qty_cache: HashMap<(String, String), f64> = HashMap::new();
 
+    let mut t0_requests: Vec<(String, NaiveDate)> = Vec::new();
     if let Some(legs_map) = &legs_by_pair {
         for key in &keys {
             let pair = &pairs[key];
@@ -645,23 +646,8 @@ fn apply_boundaries(
                     let t0_str = t0.to_string();
                     let qty = qty_as_of_from_legs(legs, &t0_str);
                     t0_qty_cache.insert(key.clone(), qty);
-                    if qty > QTY_GUARD_EPSILON {
-                        let entry = match constant_map.get(key.1.as_str()) {
-                            Some(c) => Some((
-                                t0_str,
-                                week_monday(t0).to_string(),
-                                c.price_cents,
-                                c.currency_code.clone(),
-                            )),
-                            None => load_latest_price_for_instrument(conn, &key.1, t0)?,
-                        };
-                        if let Some(price_entry) = entry {
-                            if price_entry.3 != pair.currency_code {
-                                fx_pairs
-                                    .insert((price_entry.3.clone(), pair.currency_code.clone()));
-                            }
-                            t0_prices.insert((key.1.clone(), t0), price_entry);
-                        }
+                    if qty > QTY_GUARD_EPSILON && !constant_map.contains_key(key.1.as_str()) {
+                        t0_requests.push((key.1.clone(), t0));
                     }
                 }
                 continue;
@@ -685,6 +671,35 @@ fn apply_boundaries(
                 {
                     fx_pairs.insert((price_ccy.to_string(), pair.currency_code.clone()));
                 }
+            }
+        }
+        let batch_t0_prices = load_latest_prices_for_requests(conn, &t0_requests)?;
+        for key in &keys {
+            let pair = &pairs[key];
+            if !pair.has_opening {
+                continue;
+            }
+            let Some(t0) = pair.first_real_flow else {
+                continue;
+            };
+            let qty = t0_qty_cache.get(key).copied().unwrap_or(0.0);
+            if qty <= QTY_GUARD_EPSILON {
+                continue;
+            }
+            let entry = match constant_map.get(key.1.as_str()) {
+                Some(c) => Some((
+                    t0.to_string(),
+                    week_monday(t0).to_string(),
+                    c.price_cents,
+                    c.currency_code.clone(),
+                )),
+                None => batch_t0_prices.get(&(key.1.clone(), t0)).cloned(),
+            };
+            if let Some(price_entry) = entry {
+                if price_entry.3 != pair.currency_code {
+                    fx_pairs.insert((price_entry.3.clone(), pair.currency_code.clone()));
+                }
+                t0_prices.insert((key.1.clone(), t0), price_entry);
             }
         }
     }

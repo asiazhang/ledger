@@ -44,14 +44,15 @@ pub mod unwind;
 mod model;
 
 pub use model::{
-    AccountPnl, AddFundResult, AddStockInstrumentResult, CumulativePnlNativeTotal,
-    CurrencyCumulativePnl, CurrencyHoldingTotals, FinancialFreedomOverview, Holding, Instrument,
-    InstrumentInput, InstrumentListFilter, InstrumentListResult, InstrumentSourceDisplay,
-    InstrumentType, InvestmentConvertFields, InvestmentOverview, InvestmentSplitFields,
-    InvestmentTradeFields, InvestmentTransactionListFilter, InvestmentTransactionListResult,
-    InvestmentTransactionRow, MANUAL_SOURCE, ManualPriceInput, ManualPriceResult, MarketPrice,
-    MarketPriceInput, PnlFilter, PortfolioTrendPoint, PortfolioValueTrend, RealizedPnlSummary,
-    TransactionConvert, TransactionSplit, TransactionTrade, TrendRange, YearPnl,
+    AccountPnl, AddFundResult, AddStockInstrumentResult, BookInvestmentFigures,
+    CumulativePnlNativeTotal, CurrencyCumulativePnl, CurrencyHoldingTotals,
+    FinancialFreedomOverview, Holding, Instrument, InstrumentInput, InstrumentListFilter,
+    InstrumentListResult, InstrumentSourceDisplay, InstrumentType, InvestmentConvertFields,
+    InvestmentOverview, InvestmentSplitFields, InvestmentTradeFields,
+    InvestmentTransactionListFilter, InvestmentTransactionListResult, InvestmentTransactionRow,
+    MANUAL_SOURCE, ManualPriceInput, ManualPriceResult, MarketPrice, MarketPriceInput, PnlFilter,
+    PortfolioTrendPoint, PortfolioValueTrend, RealizedPnlSummary, TransactionConvert,
+    TransactionSplit, TransactionTrade, TrendRange, YearPnl,
 };
 
 pub use backfill::{TrendBackfillState, TrendBackfillStatus};
@@ -88,7 +89,7 @@ pub use mwr::{
 pub use overview::query_investment_overview;
 pub use quote::{InstrumentCreateOutcome, Quote, QuoteAdoptionInput};
 pub use reports::{
-    query_cumulative_pnl_native_total, query_cumulative_pnl_summary,
+    query_book_investment_figures, query_cumulative_pnl_native_total, query_cumulative_pnl_summary,
     query_holdings_summary_by_currency, query_realized_pnl_summary,
 };
 pub use source::source_display_by_transaction_ids;

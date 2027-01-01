@@ -139,6 +139,102 @@ fn refund_explicit_override_reads_back_persisted_breakdown() {
 }
 
 #[test]
+fn multiple_refunds_on_one_page_derive_from_batch_loaded_originals() {
+    let conn = crate::tests::common::open_wired();
+    let expense_id = seed_combined_payment(&conn);
+
+    for amount in [14080, 2816] {
+        create_transaction_internal(
+            &conn,
+            TransactionInput {
+                account_id: None,
+                refund_of_transaction_id: Some(expense_id.clone()),
+                ..crate::tests::common::make_input(
+                    "",
+                    TransactionKind::Refund,
+                    amount,
+                    "2026-01-02",
+                )
+            },
+        )
+        .unwrap();
+    }
+
+    let list = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();
+    let refunds: Vec<_> = list
+        .items
+        .iter()
+        .filter(|t| t.kind == TransactionKind::Refund)
+        .collect();
+    assert_eq!(refunds.len(), 2);
+    for refund in &refunds {
+        assert_eq!(refund.fundings.len(), 2, "批量派生应覆盖页内每笔退款");
+        assert!(refund.fundings.iter().all(|f| f.derived));
+        let sum: i64 = refund.fundings.iter().map(|f| f.amount_cents).sum();
+        assert_eq!(sum, refund.amount_cents);
+    }
+    let half = refunds.iter().find(|t| t.amount_cents == 14080).unwrap();
+    assert_eq!(half.fundings[0].amount_cents, 1427);
+    assert_eq!(half.fundings[1].amount_cents, 12653);
+}
+
+#[test]
+fn refunds_of_different_originals_on_one_page_derive_independently() {
+    let conn = crate::tests::common::open_wired();
+    let expense_one = seed_combined_payment(&conn);
+    test_support::seed_account(&conn, "acc-c", "丙", "cash", "CNY", 0);
+    test_support::seed_account(&conn, "acc-d", "丁", "cash", "CNY", 0);
+    let expense_two = create_transaction_internal(
+        &conn,
+        TransactionInput {
+            account_id: None,
+            funding: vec![item("acc-c", 4000, None), item("acc-d", 6000, None)],
+            ..crate::tests::common::make_input("", TransactionKind::Expense, 10000, "2026-01-01")
+        },
+    )
+    .unwrap()
+    .id;
+
+    let refund_one = create_transaction_internal(
+        &conn,
+        TransactionInput {
+            account_id: None,
+            refund_of_transaction_id: Some(expense_one),
+            ..crate::tests::common::make_input("", TransactionKind::Refund, 14080, "2026-01-02")
+        },
+    )
+    .unwrap()
+    .id;
+    let refund_two = create_transaction_internal(
+        &conn,
+        TransactionInput {
+            account_id: None,
+            refund_of_transaction_id: Some(expense_two.clone()),
+            ..crate::tests::common::make_input("", TransactionKind::Refund, 5000, "2026-01-03")
+        },
+    )
+    .unwrap()
+    .id;
+
+    let list = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();
+    let by_id = |id: &str| list.items.iter().find(|t| t.id == id).unwrap();
+    assert_eq!(by_id(&refund_one).fundings[0].amount_cents, 1427);
+    assert_eq!(by_id(&refund_one).fundings[1].amount_cents, 12653);
+    assert_eq!(by_id(&refund_two).fundings[0].amount_cents, 2000);
+    assert_eq!(by_id(&refund_two).fundings[1].amount_cents, 3000);
+    assert!(by_id(&refund_two).fundings.iter().all(|f| f.derived));
+
+    delete_transaction_internal(&conn, &expense_two).unwrap();
+    let refund_two_after = get_transaction_internal(&conn, &refund_two).unwrap();
+    assert!(
+        refund_two_after.fundings.is_empty(),
+        "原交易已删时批量派生应过滤该原交易（t.is_deleted=0），不派生"
+    );
+    let refund_one_after = get_transaction_internal(&conn, &refund_one).unwrap();
+    assert_eq!(refund_one_after.fundings.len(), 2, "另一原交易不受影响");
+}
+
+#[test]
 fn involving_account_filter_hits_funding_item_accounts() {
     let conn = crate::tests::common::open_wired();
     seed_combined_payment(&conn);
