@@ -31,6 +31,7 @@ const BACKEND_GATES = [
   "check-infra-dml",
   "check-invariants",
   "check-eastmoney-residue",
+  "check-demo-snapshot",
   "check-background-services",
   "check-test-support",
   "test-exec-check",
