@@ -210,6 +210,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
   it("场景10：仅改脚本文件入选 vue-tsc-scripts 门", () => {
     const scriptsSelection = selectForPaths(["scripts/check-structure.ts"]);
     expect(scriptsSelection.gates).toContain("vue-tsc-scripts");
+    expect(scriptsSelection.gates).toContain("check-demo-snapshot");
     expect(scriptsSelection.gates).not.toContain("clippy");
   });
 
@@ -238,6 +239,9 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
         "check-nsh-ui-guards",
       );
       expect(selection.gates, `应包含 check-comment-gate: ${path}`).toContain("check-comment-gate");
+      expect(selection.gates, `应包含 check-demo-snapshot: ${path}`).toContain(
+        "check-demo-snapshot",
+      );
       expect(selection.gates, `应包含 oxlint: ${path}`).toContain("oxlint");
       expect(selection.gates, `应包含 oxfmt: ${path}`).toContain("oxfmt");
       expect(selection.gates, `不应含 vue-tsc-scripts: ${path}`).not.toContain("vue-tsc-scripts");
@@ -255,6 +259,7 @@ describe("按变动选跑选择器（issue #2393 删除即变红场景）", () =
     expect(extSelection.gates).toContain("nsh-clippy");
     expect(extSelection.gates).toContain("nsh-check");
     expect(extSelection.gates).toContain("check-comment-gate");
+    expect(extSelection.gates).toContain("check-demo-snapshot");
     expect(extSelection.gates).toContain("clippy");
     expect(bucketForPath("ext/ledger-native/src/lib.rs")).toBe("backend");
     expect(bucketForPath("ext/ledger-native/Cargo.toml")).toBe("backend");

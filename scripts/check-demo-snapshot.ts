@@ -12,15 +12,33 @@ export const MIGRATIONS_REL = "backend/migrations";
 export const REGENERATE_COMMAND = "bun scripts/generate-demo-book.ts --from-bundled";
 
 const SQLITE_MAGIC = "SQLite format 3\0";
+const SQLITE_HEADER_BYTES = 100;
 const USER_VERSION_OFFSET = 60;
-const MIGRATION_FILE_RE = /^V\d+__.+\.sql$/;
+const MIGRATION_FILE_RE = /^V(\d+)__.+\.sql$/;
 
 export function countMigrations(names: readonly string[]): number {
   return names.filter((name) => MIGRATION_FILE_RE.test(name)).length;
 }
 
+export function migrationNameProblem(names: readonly string[]): string | null {
+  const seen = new Set<number>();
+  for (const name of names) {
+    if (!name.endsWith(".sql")) continue;
+    const match = MIGRATION_FILE_RE.exec(name);
+    if (match === null) {
+      return `迁移文件名不匹配 V<数字>__<名称>.sql：${name}`;
+    }
+    const version = Number(match[1]);
+    if (seen.has(version)) {
+      return `迁移版本号重复 V${version}：${name}`;
+    }
+    seen.add(version);
+  }
+  return null;
+}
+
 export function readSqliteUserVersion(raw: Buffer): number {
-  if (raw.length < USER_VERSION_OFFSET + 4) {
+  if (raw.length < SQLITE_HEADER_BYTES) {
     throw new Error("演示账本快照过短，不是有效的 SQLite 数据库");
   }
   if (raw.subarray(0, 16).toString("utf8") !== SQLITE_MAGIC) {
@@ -56,7 +74,14 @@ function main(): void {
   if (!existsSync(migrationsDir)) {
     fail(`迁移目录不存在：${MIGRATIONS_REL}`);
   }
-  const expected = countMigrations(readdirSync(migrationsDir));
+  const migrationNames = readdirSync(migrationsDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name);
+  const nameProblem = migrationNameProblem(migrationNames);
+  if (nameProblem !== null) {
+    fail(nameProblem);
+  }
+  const expected = countMigrations(migrationNames);
   let actual: number;
   try {
     actual = readSnapshotUserVersion(readFileSync(snapshotPath));

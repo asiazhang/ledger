@@ -64,16 +64,14 @@ try {
     }).trim(),
   );
   const migrationsDir = join(ROOT, "backend", "migrations");
+  const migrationNumber = (name: string) => Number(name.slice(1, name.indexOf("__")));
   const migrations = readdirSync(migrationsDir)
-    .filter((name) => /^V\d{3}__.+\.sql$/.test(name))
-    .sort();
+    .filter((name) => /^V\d+__.+\.sql$/.test(name))
+    .sort((a, b) => migrationNumber(a) - migrationNumber(b));
   if (version > migrations.length) {
     throw new Error(`源库 schema 版本 ${version} 超前于迁移链 ${migrations.length}`);
   }
-  let currentVersion = version;
-  for (const name of migrations) {
-    const num = Number(name.slice(1, 4));
-    if (num <= currentVersion) continue;
+  for (const name of migrations.slice(version)) {
     try {
       execFileSync("sqlite3", [tmpDb], {
         input: readFileSync(join(migrationsDir, name)),
@@ -83,13 +81,10 @@ try {
       const message = String(error);
       if (!message.includes("duplicate column name")) throw error;
     }
-    currentVersion = num;
   }
-  if (currentVersion !== migrations.length) {
-    execFileSync("sqlite3", [tmpDb, `PRAGMA user_version = ${migrations.length}`], {
-      stdio: "pipe",
-    });
-  }
+  execFileSync("sqlite3", [tmpDb, `PRAGMA user_version = ${migrations.length}`], {
+    stdio: "pipe",
+  });
   const raw = readFileSync(tmpDb);
   if (raw.subarray(0, 16).toString("utf8") !== "SQLite format 3\0") {
     throw new Error("演示数据源库不是明文 SQLite 文件");

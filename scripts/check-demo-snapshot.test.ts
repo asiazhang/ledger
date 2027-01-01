@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import {
   countMigrations,
+  migrationNameProblem,
   readSnapshotUserVersion,
   readSqliteUserVersion,
 } from "./check-demo-snapshot.ts";
@@ -47,7 +48,12 @@ describe("check-demo-snapshot（演示账本快照 schema 版本守门，ADR-016
     expect(readSqliteUserVersion(sqliteHeader(49))).toBe(49);
     expect(readSnapshotUserVersion(gzipSync(sqliteHeader(50)))).toBe(50);
     expect(() => readSqliteUserVersion(Buffer.from("not-a-sqlite-db"))).toThrow();
+    expect(() => readSqliteUserVersion(Buffer.alloc(100, 0x78))).toThrow("魔数");
     expect(countMigrations(["V001__a.sql", "V050__b.sql", "README.md", "V3__c.sql"])).toBe(3);
+    expect(migrationNameProblem(["V001__a.sql", "README.md"])).toBeNull();
+    expect(migrationNameProblem(["V1__a.sql"])).toBeNull();
+    expect(migrationNameProblem(["v001__a.sql"])).toContain("不匹配");
+    expect(migrationNameProblem(["V001__a.sql", "V1__b.sql"])).toContain("重复");
   });
 
   it("默认扫描本仓：随包快照 schema 与迁移链计数一致（门槛路径全绿）", () => {
@@ -69,6 +75,14 @@ describe("check-demo-snapshot（演示账本快照 schema 版本守门，ADR-016
     const r = run([dir]);
     expect(r.status).toBe(0);
     expect(r.output).toContain("快照 schema 2 与迁移链计数 2 一致");
+  });
+
+  it("迁移目录含拼错命名的 .sql 时红（与 build.rs 失败语义对齐）", () => {
+    const dir = makeFixture(gzipSync(sqliteHeader(2)), 2);
+    writeFileSync(join(dir, "backend/migrations/V003_bad.sql"), "-- fixture\n");
+    const r = run([dir]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("迁移文件名不匹配");
   });
 
   it("快照不是有效 gzip 时红并报告解压失败", () => {

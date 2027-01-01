@@ -72,6 +72,7 @@ fn install_snapshot_bytes(raw: &[u8], dir: &Path) -> Result<()> {
         Ok(())
     })();
     if let Err(err) = outcome {
+        remove_sqlite_sidecars(&tmp);
         cleanup(&tmp);
         return Err(err);
     }
@@ -244,6 +245,7 @@ mod tests {
         let err = install_snapshot_bytes(&bytes, &target).unwrap_err();
         assert_eq!(err.code(), Some("book.demo-snapshot-version"));
         assert!(!target.join(DB_FILE_NAME).exists());
+        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
         std::fs::remove_dir_all(&target).unwrap();
     }
 }
