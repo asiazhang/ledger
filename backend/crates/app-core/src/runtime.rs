@@ -330,6 +330,7 @@ impl AppRuntime {
     pub fn backup_context(&self) -> Result<BackupRuntimeContext> {
         Ok(BackupRuntimeContext {
             write_handle: self.write_handle()?,
+            read_handle: self.read_handle()?,
             encryption_gate: self.gate.clone(),
             boot_failure_gate: self.boot_gate.clone(),
             package_version: self.app_version.clone(),
@@ -359,6 +360,7 @@ impl AppRuntime {
         if !self.active_book_is_demo() {
             ledger_backup::start_scheduler_with(BackupRuntimeContext {
                 write_handle: state.write_handle(),
+                read_handle: state.read_handle(),
                 encryption_gate: self.gate.clone(),
                 boot_failure_gate: self.boot_gate.clone(),
                 package_version: self.app_version.clone(),

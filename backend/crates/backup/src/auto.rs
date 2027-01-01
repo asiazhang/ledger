@@ -1,16 +1,16 @@
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Local, Offset, TimeZone, Utc};
+use chrono::{DateTime, Local, NaiveDate, Offset, TimeZone, Utc};
 use rusqlite::Connection;
 
-use ledger_infra::db::LockOutcome;
 use ledger_infra::db::boot::BootFailureGate;
 use ledger_infra::db::encryption::EncryptionGate;
-use ledger_infra::db::{self, DbWriteHandle};
+use ledger_infra::db::{self, DbReadHandle, DbWriteHandle, LockOutcome};
 use ledger_infra::error::{self, AppError};
 use ledger_infra::settings::{self, SettingKey};
 
@@ -113,14 +113,61 @@ pub fn set_state(conn: &Connection, state: &AutoBackupState) -> error::Result<()
         SettingKey::AutoBackupConsecutiveFailures,
         &state.consecutive_failures,
     )?;
+    if state.dirty {
+        record_dirty_cache(conn);
+    } else {
+        clear_dirty_cache(conn);
+    }
+    shared_coordinator().reset_hints();
     Ok(())
 }
 
+static DIRTY_CACHE: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
+
+fn dirty_cache() -> &'static Mutex<HashMap<String, u64>> {
+    DIRTY_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn with_dirty_cache<R>(
+    conn: &Connection,
+    f: impl FnOnce(&mut HashMap<String, u64>, &str, u64) -> R,
+) -> Option<R> {
+    let path = conn.path().filter(|p| !p.is_empty())?;
+    let epoch = db::db_epoch();
+    let mut cache = dirty_cache().lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|_, cached_epoch| *cached_epoch == epoch);
+    Some(f(&mut cache, path, epoch))
+}
+
+fn is_dirty_cached(conn: &Connection) -> bool {
+    with_dirty_cache(conn, |cache, path, epoch| {
+        cache.get(path).copied() == Some(epoch)
+    })
+    .unwrap_or(false)
+}
+
+fn record_dirty_cache(conn: &Connection) {
+    with_dirty_cache(conn, |cache, path, epoch| {
+        cache.insert(path.to_string(), epoch);
+    });
+}
+
+fn clear_dirty_cache(conn: &Connection) {
+    with_dirty_cache(conn, |cache, path, _| {
+        cache.remove(path);
+    });
+}
+
 fn mark_dirty(conn: &Connection) -> error::Result<()> {
-    settings::set(conn, SettingKey::AutoBackupDirty, &true)
+    settings::set(conn, SettingKey::AutoBackupDirty, &true)?;
+    record_dirty_cache(conn);
+    Ok(())
 }
 
 fn mark_dirty_ignoring_failure(conn: &Connection) {
+    if is_dirty_cached(conn) {
+        return;
+    }
     if let Err(e) = mark_dirty(conn) {
         tracing::warn!(error = %e, "写库成功但置脏失败（忽略）");
     }
@@ -128,8 +175,7 @@ fn mark_dirty_ignoring_failure(conn: &Connection) {
 
 pub fn after_commit_hook(conn: &Connection) {
     mark_dirty_ignoring_failure(conn);
-    let dir = shared_prefs().snapshot_dir();
-    run_due_backup(conn, dir.as_deref(), env!("CARGO_PKG_VERSION"), Utc::now());
+    notify_due_backup();
 }
 
 pub fn install_after_commit_hook() {
@@ -138,6 +184,11 @@ pub fn install_after_commit_hook() {
 
 pub fn occurrence_dirty_hook(conn: &Connection) {
     mark_dirty_ignoring_failure(conn);
+    notify_due_backup();
+}
+
+pub fn notify_due_backup() {
+    shared_coordinator().notify_due();
 }
 
 type CatchUpHook = fn(&Connection) -> usize;
@@ -175,7 +226,10 @@ pub fn mark_clean(conn: &Connection, now: &str) -> error::Result<()> {
         conn,
         SettingKey::AutoBackupLastBackupAt,
         &Some(now.to_string()),
-    )
+    )?;
+    clear_dirty_cache(conn);
+    shared_coordinator().reset_backoff();
+    Ok(())
 }
 
 pub fn reset(conn: &Connection, now: &str) -> error::Result<()> {
@@ -186,6 +240,16 @@ pub const AUTO_BACKUP_PREFIX: &str = "ledger-auto-";
 
 const CHECK_INTERVAL_SECS: u64 = 10 * 60;
 pub const LOCK_TIMEOUT: Duration = Duration::from_secs(5);
+const BACKOFF_BASE: Duration = Duration::from_secs(30);
+const BACKOFF_MAX: Duration = Duration::from_secs(30 * 60);
+
+pub(crate) fn failure_backoff(consecutive_failures: u32) -> Duration {
+    if consecutive_failures == 0 {
+        return Duration::ZERO;
+    }
+    let shift = consecutive_failures.saturating_sub(1).min(6);
+    BACKOFF_BASE.saturating_mul(1_u32 << shift).min(BACKOFF_MAX)
+}
 
 pub fn auto_backup_file_name<Tz: TimeZone>(now: DateTime<Tz>, book: Option<&str>) -> String
 where
@@ -219,6 +283,9 @@ pub enum SkipReason {
     AlreadyBackedUpToday,
     Clean,
     ListNotEmpty,
+    BackedOff,
+    Busy,
+    BookSwitched,
 }
 
 fn perform_backup(
@@ -261,27 +328,34 @@ fn gate(conn: &Connection, dir: Option<&str>) -> Result<(AutoBackupState, String
     Ok((state, dir.to_string()))
 }
 
-fn record_failure(conn: &Connection) {
+fn record_failure(conn: &Connection) -> Option<u32> {
     let prev: u32 = match settings::get(conn, SettingKey::AutoBackupConsecutiveFailures, 0) {
         Ok(v) => v,
         Err(e) => {
             tracing::warn!(error = %e, "读取连续失败计数失败，本次不累加");
-            return;
+            return None;
         }
     };
     let next = prev.saturating_add(1);
     if let Err(e) = settings::set(conn, SettingKey::AutoBackupConsecutiveFailures, &next) {
         tracing::warn!(error = %e, "写入连续失败计数失败（忽略）");
-        return;
+        return None;
     }
     if prev < FAILURE_ALERT_THRESHOLD && failure_alerting(next) {
         tracing::warn!(count = next, "自动备份连续失败达提示阈值，通知前端呈现");
         notify_threshold_crossing();
     }
+    Some(next)
+}
+
+fn emit_backups_changed() {
+    ledger_infra::events::emit_backups_changed_current();
+    #[cfg(test)]
+    BACKUPS_CHANGED_EMISSIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 fn notify_threshold_crossing() {
-    ledger_infra::events::emit_backups_changed_current();
+    emit_backups_changed();
     #[cfg(test)]
     THRESHOLD_ALERT_EMISSIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
@@ -289,6 +363,13 @@ fn notify_threshold_crossing() {
 #[cfg(test)]
 static THRESHOLD_ALERT_EMISSIONS: std::sync::atomic::AtomicU32 =
     std::sync::atomic::AtomicU32::new(0);
+
+#[cfg(test)]
+static BACKUPS_CHANGED_EMISSIONS: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0);
+
+#[cfg(test)]
+pub(crate) static TEST_GLOBAL_LOCK: Mutex<()> = Mutex::new(());
 
 fn classify_result(
     conn: &Connection,
@@ -298,7 +379,7 @@ fn classify_result(
     match performed {
         Ok(path) => {
             tracing::info!(trigger, path = %path, "自动备份完成");
-            ledger_infra::events::emit_backups_changed_current();
+            emit_backups_changed();
             AttemptOutcome::Performed { path }
         }
         Err(e) => {
@@ -408,7 +489,19 @@ impl PrefsState {
     }
 
     pub fn set_dir(&self, dir: Option<String>) {
-        *self.lock_dir() = dir;
+        let changed = {
+            let mut guard = self.lock_dir();
+            let changed = *guard != dir;
+            *guard = dir;
+            changed
+        };
+        if changed {
+            let coord = shared_coordinator();
+            coord.reset_backoff();
+            if self.snapshot_dir().is_some_and(|d| !d.trim().is_empty()) {
+                coord.notify_due();
+            }
+        }
     }
 
     pub fn snapshot_dir(&self) -> Option<String> {
@@ -418,6 +511,147 @@ impl PrefsState {
     pub fn claim_first_fallback(&self) -> bool {
         !self.first_fallback_claimed.swap(true, Ordering::SeqCst)
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BackedUpDay {
+    epoch: u64,
+    date: NaiveDate,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BackoffEntry {
+    epoch: u64,
+    failures: u32,
+    retry_at: Instant,
+}
+
+#[derive(Debug, Default)]
+struct CoordinatorState {
+    due_requested: bool,
+    backed_up_on: Option<BackedUpDay>,
+    backoff: Option<BackoffEntry>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CoordinatorGate {
+    Proceed,
+    AlreadyBackedUpToday,
+    BackedOff,
+}
+
+#[derive(Default)]
+pub(crate) struct BackupCoordinator {
+    state: Mutex<CoordinatorState>,
+    wakeup: Condvar,
+}
+
+impl BackupCoordinator {
+    pub(crate) fn notify_due(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if !state.due_requested {
+            state.due_requested = true;
+            self.wakeup.notify_one();
+        }
+    }
+
+    pub(crate) fn wait_for_next(&self, timeout: Duration) -> bool {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if state.due_requested {
+            state.due_requested = false;
+            return true;
+        }
+        let (mut state, _) = self
+            .wakeup
+            .wait_timeout(state, timeout)
+            .unwrap_or_else(|e| e.into_inner());
+        if state.due_requested {
+            state.due_requested = false;
+            true
+        } else {
+            false
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_due_request(&self) -> bool {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::take(&mut state.due_requested)
+    }
+
+    pub(crate) fn check_gate(
+        &self,
+        epoch: u64,
+        today_local: NaiveDate,
+        now: Instant,
+    ) -> CoordinatorGate {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(day) = state.backed_up_on {
+            if day.epoch != epoch {
+                state.backed_up_on = None;
+            } else if day.date >= today_local {
+                return CoordinatorGate::AlreadyBackedUpToday;
+            }
+        }
+        if let Some(entry) = state.backoff {
+            if entry.epoch != epoch {
+                state.backoff = None;
+            } else if now < entry.retry_at {
+                return CoordinatorGate::BackedOff;
+            }
+        }
+        CoordinatorGate::Proceed
+    }
+
+    pub(crate) fn record_backed_up(&self, epoch: u64, date: NaiveDate) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.backed_up_on = Some(BackedUpDay { epoch, date });
+        state.backoff = None;
+    }
+
+    pub(crate) fn record_failure(&self, epoch: u64, failures: u32, now: Instant) {
+        let delay = failure_backoff(failures);
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.backoff = (delay > Duration::ZERO).then_some(BackoffEntry {
+            epoch,
+            failures,
+            retry_at: now + delay,
+        });
+    }
+
+    pub(crate) fn escalate_failure(&self, epoch: u64, now: Instant) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let prev = state
+            .backoff
+            .filter(|entry| entry.epoch == epoch)
+            .map_or(0, |entry| entry.failures);
+        let next = prev.saturating_add(1);
+        let delay = failure_backoff(next);
+        state.backoff = (delay > Duration::ZERO).then_some(BackoffEntry {
+            epoch,
+            failures: next,
+            retry_at: now + delay,
+        });
+    }
+
+    pub(crate) fn reset_backoff(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.backoff = None;
+    }
+
+    pub(crate) fn reset_hints(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.backed_up_on = None;
+        state.backoff = None;
+    }
+}
+
+static SHARED_COORDINATOR: OnceLock<Arc<BackupCoordinator>> = OnceLock::new();
+
+pub(crate) fn shared_coordinator() -> Arc<BackupCoordinator> {
+    SHARED_COORDINATOR
+        .get_or_init(|| Arc::new(BackupCoordinator::default()))
+        .clone()
 }
 
 pub fn lock_conn_with_timeout(conn: &Arc<Mutex<Connection>>) -> Option<MutexGuard<'_, Connection>> {
@@ -452,9 +686,272 @@ pub fn lock_conn_within(
 
 static SCHEDULER_SPAWNED: AtomicBool = AtomicBool::new(false);
 
-fn run_scheduled_round(conn: &Connection, dir: Option<&str>, version: &str) {
-    run_due_backup(conn, dir, version, Utc::now());
-    run_catch_up_hook(conn);
+struct DueBackupMeta {
+    db_path: std::path::PathBuf,
+    file_name: String,
+    fingerprint: String,
+    device_id: Option<String>,
+    schema_version: i64,
+}
+
+enum PrepareStep {
+    Skip(SkipReason),
+    Failed { reason: String, failures: u32 },
+    NeedFileBackup(DueBackupMeta),
+    ReadyToPackage(super::engine::PreparedBackup),
+}
+
+fn prepare_due_step(
+    conn: &Connection,
+    dir: &str,
+    version: &str,
+    now: DateTime<Utc>,
+) -> PrepareStep {
+    let state = match gate(conn, Some(dir)) {
+        Ok((state, _)) => state,
+        Err(AttemptOutcome::Skipped(reason)) => return PrepareStep::Skip(reason),
+        Err(AttemptOutcome::Failed { reason }) => {
+            let failures = record_failure(conn).unwrap_or(1);
+            return PrepareStep::Failed { reason, failures };
+        }
+        Err(AttemptOutcome::Performed { .. }) => return PrepareStep::Skip(SkipReason::NotDue),
+    };
+    let last = anchor_of(&state);
+    match due_decision(state.dirty, last, to_local(now)) {
+        BackupDecision::BackupNow => {}
+        BackupDecision::Clean => return PrepareStep::Skip(SkipReason::NotDue),
+        BackupDecision::AlreadyBackedUpToday => {
+            tracing::debug!(
+                trigger = "due",
+                "今天已自动备份，日界门静默跳过（先到先触发）"
+            );
+            return PrepareStep::Skip(SkipReason::AlreadyBackedUpToday);
+        }
+    }
+    let meta = (|| -> error::Result<(String, Option<String>, i64, Option<std::path::PathBuf>)> {
+        let fingerprint = super::identity::book_fingerprint(conn)?;
+        let device_id = super::identity::source_device_id(conn);
+        let schema_version = super::engine::schema_version(conn)?;
+        let db_path = conn
+            .path()
+            .filter(|p| !p.is_empty())
+            .map(std::path::PathBuf::from);
+        Ok((fingerprint, device_id, schema_version, db_path))
+    })();
+    let (fingerprint, device_id, schema_version, db_path) = match meta {
+        Ok(m) => m,
+        Err(e) => {
+            tracing::warn!(trigger = "due", error = %e, "自动备份准备失败，保留脏标记待退避后重试");
+            let failures = record_failure(conn).unwrap_or(1);
+            return PrepareStep::Failed {
+                reason: e.to_string(),
+                failures,
+            };
+        }
+    };
+    let file_name = auto_backup_file_name(now.with_timezone(&Local), Some(&fingerprint));
+    if let Some(db_path) = db_path {
+        return PrepareStep::NeedFileBackup(DueBackupMeta {
+            db_path,
+            file_name,
+            fingerprint,
+            device_id,
+            schema_version,
+        });
+    }
+    let prepared = (|| -> error::Result<super::engine::PreparedBackup> {
+        let target = super::engine::managed_write_target_for_device(
+            Path::new(dir),
+            &file_name,
+            device_id.as_deref(),
+        )?;
+        let prepared = super::engine::prepared_backup_from_meta(
+            &target,
+            version,
+            super::engine::BackupKind::Auto,
+            schema_version,
+            fingerprint,
+            device_id,
+        )?;
+        super::engine::vacuum_snapshot_into(conn, &prepared.tmp_db)?;
+        Ok(prepared)
+    })();
+    match prepared {
+        Ok(prepared) => PrepareStep::ReadyToPackage(prepared),
+        Err(e) => {
+            tracing::warn!(trigger = "due", error = %e, "自动备份快照失败，保留脏标记待退避后重试");
+            let failures = record_failure(conn).unwrap_or(1);
+            PrepareStep::Failed {
+                reason: e.to_string(),
+                failures,
+            }
+        }
+    }
+}
+
+fn finalize_due_failure(
+    ctx: &BackupRuntimeContext,
+    coordinator: &BackupCoordinator,
+    start_epoch: u64,
+    err: AppError,
+    monotonic_now: Instant,
+) -> AttemptOutcome {
+    let reason = err.to_string();
+    tracing::warn!(trigger = "due", error = %reason, "自动备份失败，保留脏标记待退避后重试");
+    let outcome = ctx.write_handle.run_raw_blocking_within(
+        "backup.scheduler-round",
+        LOCK_TIMEOUT,
+        move |conn| {
+            if db::db_epoch() != start_epoch {
+                return Ok(None);
+            }
+            Ok(record_failure(conn))
+        },
+    );
+    if let LockOutcome::Ran(Ok(Some(failures))) = outcome {
+        coordinator.record_failure(start_epoch, failures, monotonic_now);
+    } else {
+        coordinator.escalate_failure(start_epoch, monotonic_now);
+    }
+    AttemptOutcome::Failed { reason }
+}
+
+pub(crate) fn run_background_due_round(
+    ctx: &BackupRuntimeContext,
+    coordinator: &BackupCoordinator,
+    dir: Option<&str>,
+    now: DateTime<Utc>,
+    monotonic_now: Instant,
+) -> AttemptOutcome {
+    let Some(dir) = effective_dir(dir).map(str::to_string) else {
+        return AttemptOutcome::Skipped(SkipReason::DirMissing);
+    };
+    let start_epoch = db::db_epoch();
+    let today_local = to_local(now).date_naive();
+    match coordinator.check_gate(start_epoch, today_local, monotonic_now) {
+        CoordinatorGate::Proceed => {}
+        CoordinatorGate::AlreadyBackedUpToday => {
+            return AttemptOutcome::Skipped(SkipReason::AlreadyBackedUpToday);
+        }
+        CoordinatorGate::BackedOff => {
+            return AttemptOutcome::Skipped(SkipReason::BackedOff);
+        }
+    }
+
+    let version = ctx.package_version.clone();
+    let dir_for_prepare = dir.clone();
+    let prepare_outcome = ctx.write_handle.run_raw_blocking_within(
+        "backup.scheduler-round",
+        LOCK_TIMEOUT,
+        move |conn| Ok(prepare_due_step(conn, &dir_for_prepare, &version, now)),
+    );
+
+    let prepared = match prepare_outcome {
+        LockOutcome::Abandoned => return AttemptOutcome::Skipped(SkipReason::Busy),
+        LockOutcome::Ran(Err(error)) => {
+            tracing::warn!(trigger = "due", error = %error, "自动备份准备作业失败");
+            return AttemptOutcome::Failed {
+                reason: error.to_string(),
+            };
+        }
+        LockOutcome::Ran(Ok(PrepareStep::Skip(reason))) => {
+            if reason == SkipReason::AlreadyBackedUpToday {
+                coordinator.record_backed_up(start_epoch, today_local);
+            }
+            return AttemptOutcome::Skipped(reason);
+        }
+        LockOutcome::Ran(Ok(PrepareStep::Failed { reason, failures })) => {
+            coordinator.record_failure(start_epoch, failures, monotonic_now);
+            return AttemptOutcome::Failed { reason };
+        }
+        LockOutcome::Ran(Ok(PrepareStep::ReadyToPackage(prepared))) => prepared,
+        LockOutcome::Ran(Ok(PrepareStep::NeedFileBackup(meta))) => {
+            let prepared = (|| -> error::Result<super::engine::PreparedBackup> {
+                super::engine::ensure_source_snapshotable_path(&meta.db_path)?;
+                let target = super::engine::managed_write_target_for_device(
+                    Path::new(&dir),
+                    &meta.file_name,
+                    meta.device_id.as_deref(),
+                )?;
+                super::engine::prepared_backup_from_meta(
+                    &target,
+                    &ctx.package_version,
+                    super::engine::BackupKind::Auto,
+                    meta.schema_version,
+                    meta.fingerprint,
+                    meta.device_id,
+                )
+            })();
+            let prepared = match prepared {
+                Ok(p) => p,
+                Err(err) => {
+                    return finalize_due_failure(ctx, coordinator, start_epoch, err, monotonic_now);
+                }
+            };
+            let tmp_db = prepared.tmp_db.clone();
+            let snapshot_outcome =
+                ctx.read_handle
+                    .run_blocking_within("backup.snapshot", LOCK_TIMEOUT, move |conn| {
+                        super::engine::vacuum_snapshot_into(conn, &tmp_db)
+                    });
+            match snapshot_outcome {
+                LockOutcome::Abandoned => return AttemptOutcome::Skipped(SkipReason::Busy),
+                LockOutcome::Ran(Err(err)) => {
+                    return finalize_due_failure(ctx, coordinator, start_epoch, err, monotonic_now);
+                }
+                LockOutcome::Ran(Ok(())) => prepared,
+            }
+        }
+    };
+
+    if db::db_epoch() != start_epoch {
+        return AttemptOutcome::Skipped(SkipReason::BookSwitched);
+    }
+
+    let expected_fp = prepared.fingerprint.clone();
+    let package_result = super::engine::package_backup(&prepared);
+    drop(prepared);
+
+    let backup = match package_result {
+        Ok(result) => result,
+        Err(err) => {
+            return finalize_due_failure(ctx, coordinator, start_epoch, err, monotonic_now);
+        }
+    };
+
+    let path = backup.path.clone();
+    let iso_now = db::iso_at(now);
+    let finalize_outcome = ctx.write_handle.run_raw_blocking_within(
+        "backup.scheduler-round",
+        LOCK_TIMEOUT,
+        move |conn| {
+            if db::db_epoch() != start_epoch {
+                return Ok(false);
+            }
+            let current_fp = super::identity::book_fingerprint_readonly(conn)?;
+            if current_fp.as_deref() != Some(expected_fp.as_str()) {
+                return Ok(false);
+            }
+            mark_clean(conn, &iso_now)?;
+            Ok(true)
+        },
+    );
+    match finalize_outcome {
+        LockOutcome::Ran(Ok(true)) => {
+            coordinator.record_backed_up(start_epoch, today_local);
+            tracing::info!(trigger = "due", path = %path, "自动备份完成");
+            emit_backups_changed();
+            AttemptOutcome::Performed { path }
+        }
+        LockOutcome::Ran(Ok(false)) => AttemptOutcome::Skipped(SkipReason::BookSwitched),
+        LockOutcome::Abandoned => AttemptOutcome::Skipped(SkipReason::Busy),
+        LockOutcome::Ran(Err(error)) => {
+            tracing::warn!(trigger = "due", error = %error, "自动备份完成后清脏失败");
+            AttemptOutcome::Failed {
+                reason: error.to_string(),
+            }
+        }
+    }
 }
 
 fn log_timed_outcome(trigger: &str, outcome: LockOutcome<()>) {
@@ -476,6 +973,7 @@ fn log_timed_outcome(trigger: &str, outcome: LockOutcome<()>) {
 #[derive(Clone)]
 pub struct BackupRuntimeContext {
     pub write_handle: DbWriteHandle,
+    pub read_handle: DbReadHandle,
     pub encryption_gate: EncryptionGate,
     pub boot_failure_gate: BootFailureGate,
     pub package_version: String,
@@ -485,29 +983,50 @@ pub fn start_scheduler_with(ctx: BackupRuntimeContext) {
     if SCHEDULER_SPAWNED.swap(true, Ordering::SeqCst) {
         return;
     }
-    let conn = ctx.write_handle;
-    let gate = ctx.encryption_gate;
-    let boot_gate = ctx.boot_failure_gate;
-    let version = ctx.package_version;
     let dir_mirror = Arc::clone(&shared_prefs().dir);
-    std::thread::spawn(move || {
-        loop {
-            std::thread::sleep(Duration::from_secs(CHECK_INTERVAL_SECS));
-            if gate.is_locked() || boot_gate.is_failed() {
-                continue;
-            }
-            let version = version.clone();
-            let outcome = conn.run_raw_blocking_within("backup.scheduler-round", LOCK_TIMEOUT, {
-                let dir_mirror = Arc::clone(&dir_mirror);
-                move |conn| {
-                    let dir = dir_mirror.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                    run_scheduled_round(conn, dir.as_deref(), &version);
-                    Ok(())
+    let coordinator = shared_coordinator();
+    let spawn_result = std::thread::Builder::new()
+        .name("auto-backup".to_string())
+        .spawn(move || {
+            let interval = Duration::from_secs(CHECK_INTERVAL_SECS);
+            let mut next_periodic = Instant::now() + interval;
+            loop {
+                let remaining = next_periodic.saturating_duration_since(Instant::now());
+                let due_woke = coordinator.wait_for_next(remaining);
+                let periodic_due = Instant::now() >= next_periodic;
+                if periodic_due {
+                    next_periodic = Instant::now() + interval;
                 }
-            });
-            log_timed_outcome("scheduler-round", outcome);
-        }
-    });
+                if ctx.encryption_gate.is_locked() || ctx.boot_failure_gate.is_failed() {
+                    continue;
+                }
+                if due_woke || periodic_due {
+                    let dir = dir_mirror.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                    let _ = run_background_due_round(
+                        &ctx,
+                        &coordinator,
+                        dir.as_deref(),
+                        Utc::now(),
+                        Instant::now(),
+                    );
+                }
+                if periodic_due {
+                    let outcome = ctx.write_handle.run_raw_blocking_within(
+                        "backup.scheduler-round",
+                        LOCK_TIMEOUT,
+                        move |conn| {
+                            run_catch_up_hook(conn);
+                            Ok(())
+                        },
+                    );
+                    log_timed_outcome("scheduler-round", outcome);
+                }
+            }
+        });
+    if let Err(e) = spawn_result {
+        SCHEDULER_SPAWNED.store(false, Ordering::SeqCst);
+        tracing::error!(error = %e, "自动备份后台线程启动失败");
+    }
 }
 
 pub fn exit_fallback_with(ctx: BackupRuntimeContext) {
@@ -690,8 +1209,6 @@ mod scheduler_tests {
     fn temp_dir(tag: &str) -> ScratchDir {
         ScratchDir::new(&format!("auto-test-{tag}"))
     }
-
-    static CROSSING_TESTS: Mutex<()> = Mutex::new(());
 
     fn now_at(s: &str) -> DateTime<Utc> {
         DateTime::parse_from_rfc3339(s)
@@ -965,7 +1482,7 @@ mod scheduler_tests {
 
     #[test]
     fn consecutive_failures_accumulate_to_threshold() {
-        let _serial = CROSSING_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let _serial = TEST_GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let c = conn();
         let missing_root = ScratchDir::new("auto-fail-count");
         let missing = missing_root.join("nested");
@@ -996,7 +1513,7 @@ mod scheduler_tests {
 
     #[test]
     fn success_resets_failure_counter() {
-        let _serial = CROSSING_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let _serial = TEST_GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let c = conn();
         let missing_root = ScratchDir::new("auto-fail-reset");
         let missing = missing_root.join("nested");
@@ -1031,7 +1548,7 @@ mod scheduler_tests {
 
     #[test]
     fn threshold_crossing_emits_notification_once() {
-        let _serial = CROSSING_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let _serial = TEST_GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let c = conn();
         let missing_root = ScratchDir::new("auto-cross-emit");
         let missing = missing_root.join("nested");
@@ -1066,7 +1583,7 @@ mod scheduler_tests {
 
     #[test]
     fn catch_up_round_emits_notice_only_when_executed_positive() {
-        let _serial = CROSSING_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let _serial = TEST_GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let c = conn();
         register_catch_up_hook(fake_catch_up_hook);
         ledger_infra::test_utils::reset_scheduled_catch_up_emissions();
@@ -1303,5 +1820,388 @@ mod book_scope_tests {
             now_at("2026-02-17T09:00:00Z"),
         );
         assert_eq!(again, AttemptOutcome::Skipped(SkipReason::ListNotEmpty));
+    }
+}
+
+#[cfg(test)]
+mod async_due_tests {
+    use super::*;
+    use ledger_test_support::ScratchDir;
+    use std::fs;
+    use std::sync::atomic::AtomicUsize;
+
+    fn file_db_state(tag: &str) -> (ScratchDir, db::DbState) {
+        let dir = ScratchDir::new(&format!("auto-async-db-{tag}"));
+        let state = db::open_db_in(&dir).expect("应能打开文件库");
+        (dir, state)
+    }
+
+    fn encrypted_file_db_state(tag: &str, passphrase: &str) -> (ScratchDir, db::DbState) {
+        let (plain_conn, dir) =
+            ledger_test_support::open_file_scratch_bare(&format!("auto-async-enc-{tag}"));
+        drop(plain_conn);
+        let path = dir.join("ledger.db");
+        db::encryption::enable_encryption_for_file(&path, passphrase).expect("加密测试库");
+        let conn = db::open_connection_with_passphrase(&path, passphrase).expect("开加密写库");
+        let reads = db::open_readonly_pool_with_passphrase(&path, passphrase, db::READ_POOL_SIZE)
+            .expect("开加密只读池");
+        let state = db::DbState::from_parts(conn, reads).expect("构造 DbState");
+        (dir, state)
+    }
+
+    fn backup_ctx(state: &db::DbState) -> BackupRuntimeContext {
+        BackupRuntimeContext {
+            write_handle: state.write_handle(),
+            read_handle: state.read_handle(),
+            encryption_gate: EncryptionGate::new(false),
+            boot_failure_gate: BootFailureGate::new(),
+            package_version: "0.2.0".to_string(),
+        }
+    }
+
+    fn count_files_recursive(dir: &Path) -> usize {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return 0;
+        };
+        let mut count = 0;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                count += count_files_recursive(&path);
+            } else {
+                count += 1;
+            }
+        }
+        count
+    }
+
+    #[test]
+    fn failure_backoff_exponential_and_capped() {
+        assert_eq!(failure_backoff(0), Duration::ZERO);
+        assert_eq!(failure_backoff(1), Duration::from_secs(30));
+        assert_eq!(failure_backoff(2), Duration::from_secs(60));
+        assert_eq!(failure_backoff(3), Duration::from_secs(120));
+        assert_eq!(failure_backoff(4), Duration::from_secs(240));
+        assert_eq!(failure_backoff(5), Duration::from_secs(480));
+        assert_eq!(failure_backoff(6), Duration::from_secs(960));
+        assert_eq!(failure_backoff(7), Duration::from_secs(1800));
+        assert_eq!(failure_backoff(100), Duration::from_secs(1800));
+    }
+
+    #[test]
+    fn after_commit_hook_marks_dirty_and_schedules_without_running_backup_sync() {
+        let _serial = TEST_GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        install_after_commit_hook();
+        let (_db_dir, state) = file_db_state("hook-async");
+        let backup_dir = ScratchDir::new("auto-async-hook-out");
+        let coord = shared_coordinator();
+        let _ = coord.take_due_request();
+        shared_prefs().set_dir(Some(backup_dir.to_string_lossy().into_owned()));
+        let _ = coord.take_due_request();
+
+        {
+            let guard = state.conn.lock().expect("取写槽");
+            db::write_locked(&guard, |_conn| Ok(())).expect("写提交应成功");
+            assert!(
+                get_state(&guard).expect("读状态").dirty,
+                "提交后置脏应立即落库（删除 register_after_commit_hook 或 mark_dirty 即红）"
+            );
+        }
+
+        assert!(
+            coord.take_due_request(),
+            "提交后应触发异步到期备份调度信号（删除 notify_due_backup 即红）"
+        );
+        assert_eq!(
+            count_files_recursive(&backup_dir),
+            0,
+            "after_commit_hook 不得在 db-write 提交路径同步创建备份包"
+        );
+        shared_prefs().set_dir(None);
+    }
+
+    #[test]
+    fn repeated_writes_coalesce_dirty_app_settings_io() {
+        let _serial = TEST_GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (_db_dir, state) = file_db_state("coalesce");
+        let app_settings_sql = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&app_settings_sql);
+        {
+            let mut guard = state.conn.lock().expect("取写槽");
+            let _ = guard.trace_v2(
+                rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
+                Some(move |event: rusqlite::trace::TraceEvent<'_>| {
+                    if let rusqlite::trace::TraceEvent::Stmt(_, sql) = event
+                        && sql.contains("app_settings")
+                    {
+                        counter.fetch_add(1, Ordering::Relaxed);
+                    }
+                }),
+            );
+            let before_first = guard.total_changes();
+            after_commit_hook(&guard);
+            assert_eq!(
+                guard.total_changes() - before_first,
+                1,
+                "首次提交应写入 auto_backup.dirty"
+            );
+            let sql_after_first = app_settings_sql.load(Ordering::Relaxed);
+            let changes_after_first = guard.total_changes();
+            for _ in 0..10 {
+                after_commit_hook(&guard);
+            }
+            assert_eq!(
+                guard.total_changes() - changes_after_first,
+                0,
+                "已脏状态下重复提交不应再次写入 app_settings"
+            );
+            assert_eq!(
+                app_settings_sql.load(Ordering::Relaxed) - sql_after_first,
+                0,
+                "已脏状态下重复提交不应触发 app_settings 读写风暴"
+            );
+
+            mark_clean(&guard, "2026-02-17T10:00:00Z").expect("置洁");
+            let changes_after_clean = guard.total_changes();
+            after_commit_hook(&guard);
+            assert_eq!(
+                guard.total_changes() - changes_after_clean,
+                1,
+                "mark_clean 后下一笔提交应重新持久化 dirty"
+            );
+
+            db::bump_db_epoch_for_test();
+            let changes_after_epoch = guard.total_changes();
+            after_commit_hook(&guard);
+            assert_eq!(
+                guard.total_changes() - changes_after_epoch,
+                1,
+                "db_epoch 递增（切库/恢复）后应使脏缓存失效并重新落库"
+            );
+        }
+    }
+
+    #[test]
+    fn async_due_round_backs_up_via_read_handle_and_marks_clean() {
+        let _serial = TEST_GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (_db_dir, state) = file_db_state("read-handle");
+        let backup_dir = ScratchDir::new("auto-async-read-out");
+        let ctx = backup_ctx(&state);
+        let coord = BackupCoordinator::default();
+        let now = DateTime::parse_from_rfc3339("2026-02-17T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let mono = Instant::now();
+        {
+            let guard = state.conn.lock().expect("取写槽");
+            mark_dirty(&guard).expect("置脏");
+        }
+        BACKUPS_CHANGED_EMISSIONS.store(0, Ordering::Relaxed);
+        let outcome = run_background_due_round(&ctx, &coord, backup_dir.to_str(), now, mono);
+        match &outcome {
+            AttemptOutcome::Performed { path } => {
+                assert!(Path::new(path).is_file(), "后台备份产物应存在");
+                assert_eq!(
+                    crate::read_backup_kind(Path::new(path)).expect("读取备份类型"),
+                    crate::BackupKind::Auto
+                );
+                let meta = crate::probe_backup_meta(Path::new(path)).expect("探测备份元信息");
+                assert!(!meta.encrypted, "明文库产物应标为未加密");
+            }
+            other => panic!("应执行后台自动备份，实际 {other:?}"),
+        }
+        assert_eq!(
+            BACKUPS_CHANGED_EMISSIONS.load(Ordering::Relaxed),
+            1,
+            "后台备份完成后应发出 ledger:backups-changed"
+        );
+        let st = get_state(&state.conn.lock().expect("取写槽")).expect("读状态");
+        assert!(!st.dirty, "完成后应清脏");
+        assert_eq!(st.last_backup_at, Some(db::iso_at(now)));
+        assert_eq!(st.consecutive_failures, 0);
+
+        {
+            let guard = state.conn.lock().expect("取写槽");
+            mark_dirty(&guard).expect("再次置脏");
+        }
+        let second = run_background_due_round(
+            &ctx,
+            &coord,
+            backup_dir.to_str(),
+            now + chrono::Duration::minutes(5),
+            mono + Duration::from_secs(300),
+        );
+        assert_eq!(
+            second,
+            AttemptOutcome::Skipped(SkipReason::AlreadyBackedUpToday)
+        );
+        assert_eq!(count_files_recursive(&backup_dir), 1);
+    }
+
+    #[test]
+    fn async_due_round_encrypted_db_snapshots_via_read_handle() {
+        let _serial = TEST_GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (_db_dir, state) = encrypted_file_db_state("enc", "test-passphrase-2830");
+        let backup_dir = ScratchDir::new("auto-async-enc-out");
+        let ctx = backup_ctx(&state);
+        let coord = BackupCoordinator::default();
+        let now = DateTime::parse_from_rfc3339("2026-02-17T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        {
+            let guard = state.conn.lock().expect("取写槽");
+            mark_dirty(&guard).expect("置脏");
+        }
+        let outcome =
+            run_background_due_round(&ctx, &coord, backup_dir.to_str(), now, Instant::now());
+        match &outcome {
+            AttemptOutcome::Performed { path } => {
+                assert!(Path::new(path).is_file(), "加密库后台备份产物应存在");
+                let meta = crate::probe_backup_meta(Path::new(path)).expect("探测加密备份元信息");
+                assert!(meta.encrypted, "加密库产物应标为已加密");
+            }
+            other => panic!("加密库应通过只读连接完成 VACUUM INTO 备份，实际 {other:?}"),
+        }
+        assert!(
+            !get_state(&state.conn.lock().expect("取写槽"))
+                .unwrap()
+                .dirty
+        );
+    }
+
+    #[test]
+    fn async_due_round_applies_backoff_and_alerts_at_threshold() {
+        let _serial = TEST_GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (_db_dir, state) = file_db_state("backoff");
+        let missing_root = ScratchDir::new("auto-async-missing");
+        let missing = missing_root.join("nested");
+        let ctx = backup_ctx(&state);
+        let coord = BackupCoordinator::default();
+        let now = DateTime::parse_from_rfc3339("2026-02-17T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let mut mono = Instant::now();
+        {
+            let guard = state.conn.lock().expect("取写槽");
+            mark_dirty(&guard).expect("置脏");
+        }
+        THRESHOLD_ALERT_EMISSIONS.store(0, Ordering::Relaxed);
+
+        for n in 1..=FAILURE_ALERT_THRESHOLD {
+            let outcome = run_background_due_round(&ctx, &coord, missing.to_str(), now, mono);
+            assert!(
+                matches!(outcome, AttemptOutcome::Failed { .. }),
+                "第 {n} 次应失败，实际 {outcome:?}"
+            );
+            let st = get_state(&state.conn.lock().expect("取写槽")).expect("读状态");
+            assert_eq!(st.consecutive_failures, n);
+            assert_eq!(
+                THRESHOLD_ALERT_EMISSIONS.load(Ordering::Relaxed),
+                u32::from(n >= FAILURE_ALERT_THRESHOLD)
+            );
+            let throttled = run_background_due_round(
+                &ctx,
+                &coord,
+                missing.to_str(),
+                now,
+                mono + Duration::from_secs(1),
+            );
+            assert_eq!(
+                throttled,
+                AttemptOutcome::Skipped(SkipReason::BackedOff),
+                "失败后退避窗口内不得重试"
+            );
+            let st_after = get_state(&state.conn.lock().expect("取写槽")).expect("读状态");
+            assert_eq!(st_after.consecutive_failures, n, "退避跳过不应累加失败计数");
+            mono += failure_backoff(n);
+        }
+
+        let valid_dir = ScratchDir::new("auto-async-recovered");
+        coord.reset_backoff();
+        let recovered = run_background_due_round(&ctx, &coord, valid_dir.to_str(), now, mono);
+        assert!(
+            matches!(recovered, AttemptOutcome::Performed { .. }),
+            "恢复目录并重置退避后应立即成功，实际 {recovered:?}"
+        );
+        let final_state = get_state(&state.conn.lock().expect("取写槽")).expect("读状态");
+        assert!(!final_state.dirty);
+        assert_eq!(final_state.consecutive_failures, 0);
+        assert!(!failure_alerting(final_state.consecutive_failures));
+    }
+
+    #[test]
+    fn raw_write_bypass_does_not_mark_dirty_and_manual_backup_does_not_satisfy_gate() {
+        let _serial = TEST_GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (_db_dir, state) = file_db_state("invariants");
+        let backup_dir = ScratchDir::new("auto-async-invariants-out");
+        let ctx = backup_ctx(&state);
+        let coord = BackupCoordinator::default();
+        let _ = shared_coordinator().take_due_request();
+
+        ledger_test_support::block_on(ctx.write_handle.run_raw("bypass-test", |conn| {
+            settings::set(conn, SettingKey::AutoBackupEnabled, &true)
+        }))
+        .expect("run_raw 旁路应成功");
+        assert!(
+            !get_state(&state.conn.lock().expect("取写槽"))
+                .unwrap()
+                .dirty,
+            "run_raw 旁路写入不得置脏"
+        );
+        assert!(
+            !shared_coordinator().take_due_request(),
+            "run_raw 旁路写入不得触发到期备份调度"
+        );
+
+        let now = DateTime::parse_from_rfc3339("2026-02-17T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        {
+            let guard = state.conn.lock().expect("取写槽");
+            let manual_target = backup_dir.join("ledger-backup-manual.db.zip");
+            crate::backup_db_to(&guard, &manual_target, "0.2.0", crate::BackupKind::Manual)
+                .expect("手动备份应成功");
+            mark_dirty(&guard).expect("置脏");
+        }
+        let outcome =
+            run_background_due_round(&ctx, &coord, backup_dir.to_str(), now, Instant::now());
+        assert!(
+            matches!(outcome, AttemptOutcome::Performed { .. }),
+            "手动备份不得抵扣当日自动备份配额，实际 {outcome:?}"
+        );
+    }
+
+    #[test]
+    fn coordinator_escalates_backoff_when_failure_count_unavailable() {
+        let coord = BackupCoordinator::default();
+        let now = Instant::now();
+        coord.record_failure(7, 2, now);
+        assert_eq!(
+            coord.check_gate(7, Local::now().date_naive(), now + Duration::from_secs(59)),
+            CoordinatorGate::BackedOff
+        );
+        coord.escalate_failure(7, now);
+        assert_eq!(
+            coord.check_gate(7, Local::now().date_naive(), now + Duration::from_secs(119)),
+            CoordinatorGate::BackedOff
+        );
+        assert_eq!(
+            coord.check_gate(7, Local::now().date_naive(), now + Duration::from_secs(120)),
+            CoordinatorGate::Proceed
+        );
+    }
+
+    #[test]
+    fn coordinator_wakes_background_thread_on_write_commit() {
+        let _serial = TEST_GLOBAL_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let coord = Arc::new(BackupCoordinator::default());
+        let waiter = Arc::clone(&coord);
+        let handle = std::thread::spawn(move || waiter.wait_for_next(Duration::from_secs(5)));
+        std::thread::sleep(Duration::from_millis(20));
+        let started = Instant::now();
+        coord.notify_due();
+        let woke = handle.join().expect("等待线程不应 panic");
+        assert!(woke, "notify_due 应立即唤醒等待中的后台线程");
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }

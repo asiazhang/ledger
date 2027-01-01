@@ -111,6 +111,22 @@ impl DbReadHandle {
     {
         self.0.facade()?.run_read(command, f).await
     }
+
+    pub fn run_blocking_within<T, F>(
+        &self,
+        command: &'static str,
+        timeout: Duration,
+        f: F,
+    ) -> LockOutcome<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Connection) -> Result<T> + Send + 'static,
+    {
+        match self.0.facade() {
+            Ok(facade) => facade.run_read_blocking_within(command, timeout, f),
+            Err(error) => LockOutcome::Ran(Err(error)),
+        }
+    }
 }
 
 struct FacadeEntry {

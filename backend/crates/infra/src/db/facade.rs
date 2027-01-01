@@ -144,38 +144,9 @@ impl DbWorker {
         T: Send + 'static,
         F: FnOnce(&Connection) -> Result<T> + Send + 'static,
     {
-        let (reply_tx, reply_rx) = mpsc::channel::<Result<T>>();
-        let job_gate = JobGate::queued();
-        if let Err(error) = self.enqueue(job_of(
-            command,
-            Arc::clone(&job_gate),
-            execute,
-            move |result| {
-                let _ = reply_tx.send(result);
-            },
-        )) {
-            return LockOutcome::Ran(Err(error));
-        }
-        match reply_rx.recv_timeout(timeout) {
-            Ok(result) => LockOutcome::Ran(result),
-            Err(RecvTimeoutError::Timeout) => {
-                if let Ok(result) = reply_rx.try_recv() {
-                    return LockOutcome::Ran(result);
-                }
-                if job_gate.abandon() {
-                    LockOutcome::Abandoned
-                } else {
-                    LockOutcome::Ran(
-                        reply_rx
-                            .recv()
-                            .unwrap_or_else(|_| Err(worker_gone_error(self.name))),
-                    )
-                }
-            }
-            Err(RecvTimeoutError::Disconnected) => {
-                LockOutcome::Ran(Err(worker_gone_error(self.name)))
-            }
-        }
+        run_blocking_within(self.name, timeout, |gate, reply| {
+            self.enqueue(job_of(command, gate, execute, reply))
+        })
     }
 
     fn enqueue(&self, job: Job) -> Result<()> {
@@ -212,6 +183,45 @@ impl DbWorker {
 impl Drop for DbWorker {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+fn run_blocking_within<T, E>(
+    worker_label: &'static str,
+    timeout: Duration,
+    enqueue: E,
+) -> LockOutcome<T>
+where
+    T: Send + 'static,
+    E: FnOnce(Arc<JobGate>, Box<dyn FnOnce(Result<T>) + Send>) -> Result<()>,
+{
+    let (reply_tx, reply_rx) = mpsc::channel::<Result<T>>();
+    let job_gate = JobGate::queued();
+    let reply = Box::new(move |result| {
+        let _ = reply_tx.send(result);
+    });
+    if let Err(error) = enqueue(Arc::clone(&job_gate), reply) {
+        return LockOutcome::Ran(Err(error));
+    }
+    match reply_rx.recv_timeout(timeout) {
+        Ok(result) => LockOutcome::Ran(result),
+        Err(RecvTimeoutError::Timeout) => {
+            if let Ok(result) = reply_rx.try_recv() {
+                return LockOutcome::Ran(result);
+            }
+            if job_gate.abandon() {
+                LockOutcome::Abandoned
+            } else {
+                LockOutcome::Ran(
+                    reply_rx
+                        .recv()
+                        .unwrap_or_else(|_| Err(worker_gone_error(worker_label))),
+                )
+            }
+        }
+        Err(RecvTimeoutError::Disconnected) => {
+            LockOutcome::Ran(Err(worker_gone_error(worker_label)))
+        }
     }
 }
 
@@ -357,6 +367,22 @@ impl DbReadPool {
         Ok(reply_rx)
     }
 
+    fn submit_blocking_within<T, F>(
+        &self,
+        command: &'static str,
+        timeout: Duration,
+        f: F,
+    ) -> LockOutcome<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Connection) -> Result<T> + Send + 'static,
+    {
+        run_blocking_within(READ_POOL_LABEL, timeout, |gate, reply| {
+            self.queue
+                .enqueue(job_of(command, gate, f, reply), READ_POOL_LABEL)
+        })
+    }
+
     fn shutdown(&mut self) {
         self.queue.close();
         for handle in std::mem::take(&mut self.handles) {
@@ -457,6 +483,19 @@ impl DbFacade {
         F: FnOnce(&Connection) -> Result<T> + Send + 'static,
     {
         self.write.submit_blocking_within(command, timeout, f)
+    }
+
+    pub fn run_read_blocking_within<T, F>(
+        &self,
+        command: &'static str,
+        timeout: Duration,
+        f: F,
+    ) -> LockOutcome<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Connection) -> Result<T> + Send + 'static,
+    {
+        self.read.submit_blocking_within(command, timeout, f)
     }
 
     pub fn shutdown(&mut self) {
