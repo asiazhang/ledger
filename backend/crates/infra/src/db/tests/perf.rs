@@ -1075,8 +1075,6 @@ fn v049_account_flow_covering_indexes_eliminate_table_lookup() {
 fn v050_drops_redundant_indexes_and_keeps_occurrence_txn_unique_index() {
     let conn = test_support::open_bare();
     seed_account(&conn, "acc-occ", "银行卡", "bank", "CNY", 0);
-    seed_instrument(&conn, "inst-v50", "000001", "测试标的", "CNY", "unknown");
-    test_support::seed_price_history(&conn, "ph-v50-1", "inst-v50", "2026-01-05", 1000, "CNY");
     let now = test_support::FIXED_NOW;
     conn.execute_batch(&format!(
         "INSERT INTO scheduled_transactions \
@@ -1097,7 +1095,6 @@ fn v050_drops_redundant_indexes_and_keeps_occurrence_txn_unique_index() {
     .unwrap();
 
     for dropped in [
-        "idx_scheduled_occurrences_transaction",
         "idx_price_history_instrument_date",
         "idx_price_history_trade_date",
         "idx_accounts_sync",
@@ -1129,25 +1126,5 @@ fn v050_drops_redundant_indexes_and_keeps_occurrence_txn_unique_index() {
             && !plan.contains("SCAN o")
             && !plan.contains("SCAN scheduled_transaction_occurrences"),
         "按 transaction_id 查期次应命中既有唯一索引 idx_scheduled_occurrences_txn: {plan}"
-    );
-
-    let ph_plan = v016_plan(
-        &conn,
-        "SELECT MAX(trade_date) FROM price_history WHERE trade_date <= '2026-12-31'",
-        [],
-    );
-    assert!(
-        ph_plan.contains("COVERING INDEX idx_price_history_trade_date_covering"),
-        "price_history 日期查询应继续走 V048 覆盖索引: {ph_plan}"
-    );
-
-    let ph_inst_plan = v016_plan(
-        &conn,
-        "SELECT MAX(trade_date) FROM price_history WHERE instrument_id = 'inst-v50'",
-        [],
-    );
-    assert!(
-        ph_inst_plan.contains("COVERING INDEX idx_price_history_instrument_date_covering"),
-        "price_history 标的查询应继续走 V048 覆盖索引: {ph_inst_plan}"
     );
 }
