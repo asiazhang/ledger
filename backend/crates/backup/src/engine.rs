@@ -600,8 +600,10 @@ pub(crate) fn vacuum_snapshot_into(conn: &Connection, tmp_db: &Path) -> Result<(
 }
 
 pub(crate) fn verify_snapshot_integrity(conn: &Connection, tmp_db: &Path) -> Result<()> {
-    let escaped = tmp_db.to_string_lossy().replace('\'', "''");
-    conn.execute_batch(&format!("ATTACH DATABASE '{escaped}' AS backup_verify"))?;
+    conn.execute(
+        "ATTACH DATABASE ?1 AS backup_verify",
+        rusqlite::params![tmp_db.to_string_lossy()],
+    )?;
     let result = (|| -> Result<()> {
         let row: String =
             conn.query_row("PRAGMA backup_verify.integrity_check", [], |r| r.get(0))?;
@@ -614,8 +616,15 @@ pub(crate) fn verify_snapshot_integrity(conn: &Connection, tmp_db: &Path) -> Res
         }
         Ok(())
     })();
-    let _ = conn.execute_batch("DETACH DATABASE backup_verify");
-    result
+    let detach = conn.execute_batch("DETACH DATABASE backup_verify");
+    match (result, detach) {
+        (Ok(()), Err(e)) => Err(e.into()),
+        (Err(e), Err(detach_err)) => {
+            tracing::error!(error = %e, detach_error = %detach_err, "备份快照校验失败且分离失败，快照别名可能滞留连接");
+            Err(e)
+        }
+        (result, _) => result,
+    }
 }
 
 pub(crate) fn package_backup(prepared: &PreparedBackup) -> Result<BackupResult> {

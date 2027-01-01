@@ -1553,3 +1553,22 @@ fn verify_snapshot_integrity_rejects_index_content_drift() {
     let wire = serde_json::to_value(&err).unwrap();
     assert_eq!(wire["code"], "db.integrity-check-failed");
 }
+
+#[test]
+fn verify_snapshot_integrity_accepts_encrypted_snapshot_on_writable_and_readonly_conns() {
+    let dir = ScratchDir::new("backup-test-enc-snapshot");
+    let src = dir.join("src.db");
+    let tmp = temp_file("vacuum-encrypted");
+    {
+        let conn =
+            ledger_infra::db::open_connection_with_passphrase(&src, "正确口令-备份校验").unwrap();
+        conn.execute_batch("CREATE TABLE t(a, b); INSERT INTO t VALUES (1, 1), (2, 2);")
+            .unwrap();
+        super::engine::vacuum_snapshot_into(&conn, tmp.path()).unwrap();
+    }
+
+    let readonly =
+        ledger_infra::db::open_connection_readonly_with_passphrase(tmp.path(), "正确口令-备份校验")
+            .unwrap();
+    super::engine::verify_snapshot_integrity(&readonly, tmp.path()).unwrap();
+}
