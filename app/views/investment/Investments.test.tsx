@@ -1323,3 +1323,74 @@ test("InstrumentBrowser debounces search and keeps latest response on out-of-ord
   expect(tableTexts).toContain("600519");
   expect(tableTexts).not.toContain("000001");
 });
+
+test("HoldingsOverview starts moneyWeightedReturnSummary concurrently before listHoldings resolves and caches early MWR", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const baseNative = (mock.modules as Record<string, Record<string, unknown>>)["ledger-native"];
+  const origListHoldings = baseNative["LedgerInvestment.listHoldings"] as () => Promise<unknown>;
+  let resolveHoldings!: () => void;
+  const holdingsGate = new Promise<void>((resolve) => {
+    resolveHoldings = resolve;
+  });
+  let mwrCalledWhileHoldingsPending = false;
+  let holdingsPending = false;
+  let mwrCalls = 0;
+
+  const modules = {
+    ...mock.modules,
+    "ledger-native": {
+      ...baseNative,
+      "LedgerInvestment.listHoldings": async () => {
+        holdingsPending = true;
+        await holdingsGate;
+        holdingsPending = false;
+        return await origListHoldings();
+      },
+      "LedgerInvestment.moneyWeightedReturnSummary": async () => {
+        mwrCalls += 1;
+        if (holdingsPending) {
+          mwrCalledWhileHoldingsPending = true;
+        }
+        return {
+          by_instrument: [
+            {
+              account_id: "inv1",
+              instrument_id: "i1",
+              currency_code: "CNY",
+              basis: "annualized",
+              rate: 0.155,
+            },
+          ],
+          by_account: [],
+          total: [],
+        };
+      },
+    },
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.waitFor("id:view-investments");
+  await app.press("id:investments-tab-holdings");
+
+  await app.waitUntil(() => mwrCalls >= 1);
+  expect(mwrCalledWhileHoldingsPending).toBe(true);
+
+  resolveHoldings();
+  await app.waitFor("id:holdings-data-table >> text:+15.50%");
+
+  await app.press("id:investments-tab-overview");
+  await app.waitFor("id:investment-overview");
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-data-table >> text:+15.50%");
+});

@@ -31,6 +31,7 @@ import {
   niceSymmetricRange,
 } from "./chartHelpers";
 import { resetReportsSession } from "./reportsSession";
+import { resetReportsSnapshot } from "./reportsSnapshot";
 import {
   aggregateMonthlyByYear,
   buildSavingsSeries,
@@ -71,6 +72,7 @@ function resetAllState() {
   resetDesktopState();
   clearAllToasts();
   resetReportsSession();
+  resetReportsSnapshot();
   amountPrivacyEnabled.set(false);
   setLocale("zh-Hans");
 }
@@ -1087,4 +1089,297 @@ test("ReportSlotFrame loading overlay does not shift slot height during period c
     pendingResolvers.shift()!([]);
   }
   await app.waitUntil(() => !app.shows("id:report-slot-loading-monthly"));
+});
+
+test("ReportsView and BalanceSheetTab render SWR snapshots immediately on return and refresh in background", async () => {
+  resetAllState();
+  const mock = createMockReportsBackend();
+  const baseNative = mock.modules["ledger-native"];
+  const origMonthly = baseNative["LedgerReports.monthlySummary"];
+  const origBalanceSheet = baseNative["LedgerReports.balanceSheet"];
+  const origNetWorthTrend = baseNative["LedgerReports.netWorthTrend"];
+
+  let blockReloads = false;
+  let monthlyReloads = 0;
+  let sheetReloads = 0;
+  let trendReloads = 0;
+  const monthlyResolvers: Array<() => void> = [];
+  const sheetResolvers: Array<() => void> = [];
+  const trendResolvers: Array<() => void> = [];
+
+  baseNative["LedgerReports.monthlySummary"] = async (year: number, from?: string, to?: string) => {
+    if (blockReloads) {
+      monthlyReloads += 1;
+      await new Promise<void>((resolve) => {
+        monthlyResolvers.push(resolve);
+      });
+      return [
+        {
+          month: "2026-01",
+          income_cents: 8_800_000,
+          expense_cents: 1_000_000,
+          refund_cents: 0,
+        },
+      ];
+    }
+    return await origMonthly(year, from, to);
+  };
+
+  baseNative["LedgerReports.balanceSheet"] = async () => {
+    if (blockReloads) {
+      sheetReloads += 1;
+      await new Promise<void>((resolve) => {
+        sheetResolvers.push(resolve);
+      });
+      const base = await origBalanceSheet();
+      return { ...base, net_worth_cents: 99_000_000 };
+    }
+    return await origBalanceSheet();
+  };
+
+  baseNative["LedgerReports.netWorthTrend"] = async () => {
+    if (blockReloads) {
+      trendReloads += 1;
+      await new Promise<void>((resolve) => {
+        trendResolvers.push(resolve);
+      });
+    }
+    return await origNetWorthTrend();
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:reports-monthly-totals");
+  await app.waitUntil(() => app.texts("id:reports-monthly-totals").join(" ").includes("7,5000"));
+  await app.waitFor("id:cash-flow-sankey-plot");
+
+  await app.press("id:reports-tab-balanceSheet");
+  await app.waitFor("id:balance-sheet-net-worth");
+  expect(app.texts("id:balance-sheet-net-worth").join(" ")).toContain("45,0000");
+  await app.waitFor("id:net-worth-trend-plot");
+
+  blockReloads = true;
+  await app.press("id:reports-tab-overview");
+  await app.waitFor("id:reports-monthly-totals");
+
+  await app.press("id:nav-item-transactions");
+  await app.waitFor("id:view-transactions");
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:reports-monthly-totals");
+  expect(app.texts("id:reports-monthly-totals").join(" ")).toContain("7,5000");
+  expect(app.shows("id:report-slot-loading-monthly")).toBe(false);
+  await app.waitUntil(() => monthlyReloads >= 3);
+
+  while (monthlyResolvers.length > 0) monthlyResolvers.shift()!();
+  await app.waitUntil(() => app.texts("id:reports-monthly-totals").join(" ").includes("8,8000"));
+
+  await app.press("id:reports-tab-balanceSheet");
+  await app.waitFor("id:balance-sheet-net-worth");
+  expect(app.texts("id:balance-sheet-net-worth").join(" ")).toContain("45,0000");
+  await app.waitUntil(() => sheetReloads >= 1 && trendReloads >= 1);
+
+  while (sheetResolvers.length > 0) sheetResolvers.shift()!();
+  while (trendResolvers.length > 0) trendResolvers.shift()!();
+  await app.waitUntil(() => app.texts("id:balance-sheet-net-worth").join(" ").includes("99,0000"));
+});
+
+test("switchBook isolates Reports and Balance Sheet snapshots across books", async () => {
+  resetAllState();
+  const mock = createMockReportsBackend();
+  const baseNative = mock.modules["ledger-native"] as Record<string, unknown>;
+  const origMonthly = baseNative["LedgerReports.monthlySummary"] as (
+    year: number,
+    from?: string,
+    to?: string,
+  ) => Promise<unknown[]>;
+  const origBalanceSheet = baseNative["LedgerReports.balanceSheet"] as () => Promise<
+    Record<string, unknown>
+  >;
+
+  let activeId = "b1";
+  let blockBookB = false;
+  const bookBMonthlyResolvers: Array<() => void> = [];
+  const bookBSheetResolvers: Array<() => void> = [];
+
+  baseNative["LedgerRuntime.restartApp"] = async () => ({ phase: "ready" });
+  baseNative["LedgerBook.listBooks"] = async () => ({
+    active_id: activeId,
+    books: [
+      { id: "b1", name: "账本A", dir: "/tmp/b1" },
+      { id: "b2", name: "账本B", dir: "/tmp/b2" },
+    ],
+    mutable: true,
+    fallback_reason: null,
+  });
+  baseNative["LedgerBook.switchBook"] = async (id: string) => {
+    activeId = id;
+    return { id };
+  };
+  baseNative["LedgerReports.monthlySummary"] = async (year: number, from?: string, to?: string) => {
+    if (activeId === "b2") {
+      if (blockBookB) {
+        await new Promise<void>((resolve) => {
+          bookBMonthlyResolvers.push(resolve);
+        });
+      }
+      return [
+        {
+          month: "2026-01",
+          income_cents: 1_230_000,
+          expense_cents: 400_000,
+          refund_cents: 0,
+        },
+      ];
+    }
+    return await origMonthly(year, from, to);
+  };
+  baseNative["LedgerReports.balanceSheet"] = async () => {
+    const base = await origBalanceSheet();
+    if (activeId === "b2") {
+      if (blockBookB) {
+        await new Promise<void>((resolve) => {
+          bookBSheetResolvers.push(resolve);
+        });
+      }
+      return { ...base, net_worth_cents: 12_340_000 };
+    }
+    return base;
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-reports");
+  await app.waitUntil(() => app.texts("id:reports-monthly-totals").join(" ").includes("7,5000"));
+  await app.press("id:reports-tab-balanceSheet");
+  await app.waitUntil(() => app.texts("id:balance-sheet-net-worth").join(" ").includes("45,0000"));
+
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-view");
+
+  blockBookB = true;
+  await app.press("id:book-entry");
+  await app.waitFor("id:book-row-b2");
+  await app.press("text:账本B");
+  await app.waitFor("id:book-switch-confirm");
+  await app.press("id:book-switch-confirm");
+  await app.waitUntil(() => activeId === "b2");
+  await app.waitUntil(() => !app.shows("id:book-row-b2"));
+
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:balance-sheet-tab");
+  expect(app.texts("id:balance-sheet-net-worth").join(" ")).not.toContain("45,0000");
+
+  await app.press("id:reports-tab-overview");
+  await app.waitFor("id:monthly-card");
+  expect(app.texts("id:monthly-card").join(" ")).not.toContain("7,5000");
+
+  blockBookB = false;
+  while (bookBMonthlyResolvers.length > 0) bookBMonthlyResolvers.shift()!();
+  while (bookBSheetResolvers.length > 0) bookBSheetResolvers.shift()!();
+  await app.waitUntil(() => app.texts("id:reports-monthly-totals").join(" ").includes("1,2300"));
+
+  await app.press("id:reports-tab-balanceSheet");
+  while (bookBSheetResolvers.length > 0) bookBSheetResolvers.shift()!();
+  await app.waitUntil(() => app.texts("id:balance-sheet-net-worth").join(" ").includes("12,3400"));
+});
+
+test("leaving ready gatePhase clears Reports snapshot on same book before unlock", async () => {
+  resetAllState();
+  const mock = createMockReportsBackend();
+  const baseNative = mock.modules["ledger-native"] as Record<string, unknown>;
+  const origMonthly = baseNative["LedgerReports.monthlySummary"] as (
+    year: number,
+    from?: string,
+    to?: string,
+  ) => Promise<unknown[]>;
+  let bootPhase: "ready" | "locked" = "ready";
+  let fileEncrypted = false;
+  let blockMonthly = false;
+  const monthlyResolvers: Array<() => void> = [];
+
+  baseNative["LedgerRuntime.getBootStatus"] = () => ({ phase: bootPhase, error_code: null });
+  baseNative["LedgerRuntime.restartApp"] = async () => {
+    bootPhase = "locked";
+    return { phase: "locked" };
+  };
+  baseNative["LedgerEncryption.getEncryptionStatus"] = async () => ({
+    locked: bootPhase === "locked",
+    file_encrypted: fileEncrypted,
+  });
+  baseNative["LedgerEncryption.enableEncryption"] = async () => {
+    fileEncrypted = true;
+  };
+  baseNative["LedgerEncryption.unlockEncryption"] = async () => {
+    bootPhase = "ready";
+    return { relocated: false };
+  };
+  baseNative["LedgerReports.monthlySummary"] = async (year: number, from?: string, to?: string) => {
+    if (blockMonthly) {
+      await new Promise<void>((resolve) => {
+        monthlyResolvers.push(resolve);
+      });
+      return [
+        {
+          month: "2026-01",
+          income_cents: 2_100_000,
+          expense_cents: 500_000,
+          refund_cents: 0,
+        },
+      ];
+    }
+    return await origMonthly(year, from, to);
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-reports");
+  await app.waitUntil(() => app.texts("id:reports-monthly-totals").join(" ").includes("7,5000"));
+
+  blockMonthly = true;
+  await app.press("id:nav-item-settings");
+  await app.waitFor("id:settings-tab-encryption");
+  await app.press("id:settings-tab-encryption");
+  await app.waitFor("id:settings-encryption-passphrase");
+  await app.type("id:settings-encryption-passphrase", "Str0ng!Pass#2026");
+  await app.type("id:settings-encryption-confirm-passphrase", "Str0ng!Pass#2026");
+  await app.press("id:settings-encryption-enable-btn");
+  await app.waitFor("id:settings-encryption-enable-confirm-modal-confirm");
+  await app.press("id:settings-encryption-enable-confirm-modal-confirm");
+  await app.waitFor("id:unlock-screen");
+
+  await app.type("id:unlock-passphrase-input", "Str0ng!Pass#2026");
+  await app.press("id:unlock-submit-btn");
+  await app.waitFor("id:nav-item-reports");
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:monthly-card");
+  expect(app.texts("id:monthly-card").join(" ")).not.toContain("7,5000");
+
+  blockMonthly = false;
+  while (monthlyResolvers.length > 0) monthlyResolvers.shift()!();
+  await app.waitUntil(() => app.texts("id:reports-monthly-totals").join(" ").includes("2,1000"));
 });

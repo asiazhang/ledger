@@ -53,15 +53,15 @@ export function LedgerAppRoot() {
     });
   });
 
-  void (async () => {
+  const hydrateAndRestore = async () => {
     await hydrateStorage();
     hydrateAppStore();
     hydrateFeatureToggles();
     hydrateSidebarOrder();
     hydrateTransactionPrefs();
     restoreLastView();
-    await bootstrapAndProbe();
-  })();
+  };
+  void Promise.all([hydrateAndRestore(), bootstrapAndProbe()]);
 
   return (
     <View testID="app-root" class="flex-1 bg-background" style={safeAreaPaddingStyle()}>

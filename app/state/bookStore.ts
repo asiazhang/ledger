@@ -50,7 +50,8 @@ export function demoBook(): Book | null {
   return books().find((b) => b.kind === "demo") ?? null;
 }
 
-export async function refreshBooks(): Promise<void> {
+export async function refreshBooks(options?: { emitSwitchEvents?: boolean }): Promise<void> {
+  const emitSwitchEvents = options?.emitSwitchEvents ?? true;
   booksLoading.set(true);
   booksLoadFailed.set(false);
   booksError.set(null);
@@ -59,14 +60,14 @@ export async function refreshBooks(): Promise<void> {
     const prevBookId = activeBookId();
     const nextBookId = info.active_id ?? null;
     const bookChanged = prevBookId !== null && nextBookId !== null && prevBookId !== nextBookId;
-    if (bookChanged) {
+    if (bookChanged && emitSwitchEvents) {
       notifyBookReset();
     }
     books.set(info.books ?? []);
     activeBookId.set(nextBookId);
     booksMutable.set(info.mutable ?? true);
     booksFallbackReason.set(info.fallback_reason ?? null);
-    if (bookChanged && gatePhase() === "ready") {
+    if (bookChanged && emitSwitchEvents && gatePhase() === "ready") {
       notifyBookSwitched();
     }
   } catch (err) {
@@ -171,13 +172,11 @@ export async function switchBook(
   try {
     await LedgerBook.switchBook(book.id);
     toastSuccess(t("books.toasts.switching", { name: book.name }));
-    const previousBookId = activeBookId();
     notifyBookReset();
     await restartBackendAndProbe();
     if (gatePhase() === "ready") {
-      await refreshBooks();
-      await refreshReferenceData();
-      if (activeBookId() === previousBookId || previousBookId === null) {
+      await Promise.all([refreshBooks({ emitSwitchEvents: false }), refreshReferenceData()]);
+      if (gatePhase() === "ready") {
         notifyBookSwitched();
       }
     }

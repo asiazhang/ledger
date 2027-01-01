@@ -75,6 +75,21 @@ export function HoldingsOverview() {
     let nextRows: PortfolioRow[] | null = null;
     let nextTruncated: boolean | null = null;
     let nextCumulative: { cents: number; currencyCode: string } | null = null;
+    let nextMwr: MoneyWeightedReturnSummary | null = null;
+    const mwrPromise = (
+      LedgerInvestment.moneyWeightedReturnSummary(null) as Promise<MoneyWeightedReturnSummary>
+    )
+      .then((mwrRes) => {
+        if (!mounted || seq !== loadSeq || epoch !== currentInvestmentsCacheEpoch()) return;
+        nextMwr = mwrRes;
+        mwr.set(mwrRes);
+        writeInvestmentsCache(epoch, (cache) => {
+          if (cache.holdings !== null) {
+            cache.holdings.mwr = mwrRes;
+          }
+        });
+      })
+      .catch(() => {});
     try {
       const [holdingsRes, investedRes, cumRes] = await Promise.allSettled([
         LedgerInvestment.listHoldings() as Promise<Holding[]>,
@@ -118,25 +133,14 @@ export function HoldingsOverview() {
             rows: nextRows!,
             truncated: nextTruncated ?? false,
             cumulative: nextCumulative ?? cache.holdings?.cumulative ?? null,
-            mwr: cache.holdings?.mwr ?? null,
+            mwr: nextMwr ?? cache.holdings?.mwr ?? null,
           };
         });
       }
     } finally {
       if (mounted && seq === loadSeq) loading.set(false);
     }
-    if (!mounted || seq !== loadSeq) return;
-    void (LedgerInvestment.moneyWeightedReturnSummary(null) as Promise<MoneyWeightedReturnSummary>)
-      .then((mwrRes) => {
-        if (!mounted || seq !== loadSeq) return;
-        mwr.set(mwrRes);
-        writeInvestmentsCache(epoch, (cache) => {
-          if (cache.holdings !== null) {
-            cache.holdings.mwr = mwrRes;
-          }
-        });
-      })
-      .catch(() => {});
+    void mwrPromise;
   };
 
   void load();

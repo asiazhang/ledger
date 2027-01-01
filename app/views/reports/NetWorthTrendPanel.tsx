@@ -276,33 +276,31 @@ export function NetWorthTrendPanel(props: {
               style={{ stroke: chartPalette().expense, strokeWidth: 1.5, strokeDasharray: "4 4" }}
             />
             <If when={anchorPoint() !== null}>
-              {() => {
-                const pts = points();
-                const anchorIdx = pts.findIndex((p) => p.is_current_anchor);
-                const anchor = anchorPoint();
-                if (anchorIdx < 0 || !anchor) return null;
-                return (
-                  <PlotLabel
-                    texts={[
-                      {
-                        text: formatChartAmount(
-                          anchor.net_worth_cents,
-                          amountPrivacyEnabled(),
-                          symbol(),
-                        ),
-                        x: anchorIdx,
-                        y: anchor.net_worth_cents,
-                        align: "right",
-                        style: {
-                          fontSize: 10,
-                          color: chartPalette().primary,
-                          paddingBottom: 6,
-                        },
+              <PlotLabel
+                texts={(() => {
+                  const pts = points();
+                  const anchorIdx = pts.findIndex((p) => p.is_current_anchor);
+                  const anchor = anchorPoint();
+                  if (anchorIdx < 0 || !anchor) return [];
+                  return [
+                    {
+                      text: formatChartAmount(
+                        anchor.net_worth_cents,
+                        amountPrivacyEnabled(),
+                        symbol(),
+                      ),
+                      x: anchorIdx,
+                      y: anchor.net_worth_cents,
+                      align: "right" as const,
+                      style: {
+                        fontSize: 10,
+                        color: chartPalette().primary,
+                        paddingBottom: 6,
                       },
-                    ]}
-                  />
-                );
-              }}
+                    },
+                  ];
+                })()}
+              />
             </If>
             <PlotAxis
               placement="left"

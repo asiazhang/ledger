@@ -1,5 +1,7 @@
 import {
   Clipboard,
+  cleanup,
+  computed,
   effect,
   Scroll,
   signal,
@@ -420,20 +422,43 @@ export interface AiMessageStreamProps {
   onQuickPrompt: (prompt: string) => void;
 }
 
+const STREAM_SCROLL_COALESCE_MS = 48;
+
 export function AiMessageStream(props: AiMessageStreamProps) {
   let scroller: ScrollRef | null = null;
   let contentHeight = 0;
   let lastSessionId: string | null = null;
+  let pendingScrollTimer: number | undefined;
+
+  const clearPendingScroll = () => {
+    if (pendingScrollTimer !== undefined) {
+      clearTimeout(pendingScrollTimer);
+      pendingScrollTimer = undefined;
+    }
+  };
 
   const scrollToBottom = (animated = false) => {
+    clearPendingScroll();
     if (!scroller) return;
     scroller.scrollTo({ y: Math.max(0, contentHeight), animated });
     props.onNearBottomChange(true);
   };
 
+  const scheduleStreamingScroll = () => {
+    if (pendingScrollTimer !== undefined) return;
+    pendingScrollTimer = setTimeout(() => {
+      pendingScrollTimer = undefined;
+      if (props.nearBottom()) {
+        scrollToBottom(false);
+      }
+    }, STREAM_SCROLL_COALESCE_MS);
+  };
+
+  cleanup(clearPendingScroll);
+
   props.onRegisterScrollToBottom(() => scrollToBottom(true));
 
-  const displayBlocks = () => buildDisplayBlocks(currentTimeline());
+  const displayBlocks = computed(() => buildDisplayBlocks(currentTimeline()));
   const activeApprovals = () => {
     const id = activeSessionId();
     return id ? approvalsForSession(id) : [];
@@ -487,6 +512,7 @@ export function AiMessageStream(props: AiMessageStreamProps) {
     timelineSignature();
     if (sid !== lastSessionId) {
       lastSessionId = sid;
+      clearPendingScroll();
       queueMicrotask(() => {
         props.onNearBottomChange(true);
         scrollToBottom(false);
@@ -494,7 +520,7 @@ export function AiMessageStream(props: AiMessageStreamProps) {
       return;
     }
     if (props.nearBottom()) {
-      queueMicrotask(() => scrollToBottom(false));
+      scheduleStreamingScroll();
     }
   });
 
@@ -528,7 +554,7 @@ export function AiMessageStream(props: AiMessageStreamProps) {
           onLayout={(e) => {
             contentHeight = e.bounds.size.height;
             if (props.nearBottom()) {
-              queueMicrotask(() => scrollToBottom(false));
+              scheduleStreamingScroll();
             }
           }}
         >
