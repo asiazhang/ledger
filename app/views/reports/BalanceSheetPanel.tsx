@@ -183,129 +183,141 @@ export function BalanceSheetPanel(props: {
       </If>
 
       <If when={props.error() === null && props.report() !== null}>
-        {() => {
-          const r = props.report() as BalanceSheetReport;
-          return (
-            <View class="gap-3">
-              <View
-                testID="balance-sheet-summary"
-                class="flex-row flex-wrap items-center gap-4 rounded-[10px] border border-border bg-background/60 px-4 py-3"
+        <View class="gap-3">
+          <View
+            testID="balance-sheet-summary"
+            class="flex-row flex-wrap items-center gap-4 rounded-[10px] border border-border bg-background/60 px-4 py-3"
+          >
+            <View class="gap-0.5 min-w-[110px]">
+              <Text class="text-[11px] text-muted-foreground">
+                {t("reports.balanceSheet.totalAssets")}
+              </Text>
+              <Text
+                testID="balance-sheet-total-assets"
+                class="text-[18px] font-semibold text-foreground tabular-nums"
               >
-                <View class="gap-0.5 min-w-[110px]">
-                  <Text class="text-[11px] text-muted-foreground">
-                    {t("reports.balanceSheet.totalAssets")}
-                  </Text>
-                  <Text
-                    testID="balance-sheet-total-assets"
-                    class="text-[18px] font-semibold text-foreground tabular-nums"
-                  >
-                    {fmt(r.total_assets_cents, r.native_currency)}
-                  </Text>
-                </View>
-                <Text class="text-[18px] text-muted-foreground">−</Text>
-                <View class="gap-0.5 min-w-[110px]">
-                  <Text class="text-[11px] text-muted-foreground">
-                    {t("reports.balanceSheet.totalLiabilities")}
-                  </Text>
-                  <Text
-                    testID="balance-sheet-total-liabilities"
-                    class="text-[18px] font-semibold text-foreground tabular-nums"
-                  >
-                    {fmt(r.total_liabilities_cents, r.native_currency)}
-                  </Text>
-                </View>
-                <Text class="text-[18px] text-muted-foreground">=</Text>
-                <View class="gap-0.5 min-w-[110px]">
-                  <Text class="text-[11px] text-muted-foreground">
-                    {t("reports.balanceSheet.netWorth")}
-                  </Text>
-                  <Text
-                    testID="balance-sheet-net-worth"
-                    class="text-[18px] font-semibold text-primary tabular-nums"
-                  >
-                    {fmt(r.net_worth_cents, r.native_currency)}
-                  </Text>
-                </View>
-              </View>
-
-              <If when={r.hidden_holdings_native_cents !== 0}>
-                <View
-                  testID="balance-sheet-hidden-holding-note"
-                  class="rounded-[8px] border border-primary/30 bg-primary/10 px-3 py-2"
-                >
-                  <Text class="text-[12px] text-foreground">
-                    {t("reports.balanceSheet.hiddenHoldingNote", {
-                      amount: fmt(r.hidden_holdings_native_cents, r.native_currency),
-                    })}
-                  </Text>
-                </View>
-              </If>
-
-              <If when={r.unpriced_holding_count > 0}>
-                <View
-                  testID="balance-sheet-unpriced-notice"
-                  class="rounded-[8px] border border-warning/40 bg-warning/10 px-3 py-2"
-                >
-                  <Text class="text-[12px] text-warning">
-                    {t("reports.balanceSheet.unpricedNotice", { count: r.unpriced_holding_count })}
-                  </Text>
-                </View>
-              </If>
-
-              <View class="flex-row flex-wrap gap-3">
-                <View testID="balance-sheet-assets-side" class="flex-1 min-w-[280px] gap-2">
-                  <View class="flex-row items-center justify-between px-1">
-                    <Text class="text-[13px] font-semibold text-foreground">
-                      {t("reports.balanceSheet.assetsSide")}
-                    </Text>
-                    <Text class="text-[13px] font-semibold text-foreground tabular-nums">
-                      {fmt(r.total_assets_cents, r.native_currency)}
-                    </Text>
-                  </View>
-                  <If
-                    when={assetBuckets().length > 0}
-                    else={
-                      <View class="rounded-[10px] border border-border/60 py-6 items-center justify-center">
-                        <Text class="text-[12px] text-muted-foreground">
-                          {t("reports.balanceSheet.emptySide")}
-                        </Text>
-                      </View>
-                    }
-                  >
-                    <Each of={assetBuckets()} key={(b) => b.key}>
-                      {(b) => renderBucket(b(), r.native_currency)}
-                    </Each>
-                  </If>
-                </View>
-
-                <View testID="balance-sheet-liabilities-side" class="flex-1 min-w-[280px] gap-2">
-                  <View class="flex-row items-center justify-between px-1">
-                    <Text class="text-[13px] font-semibold text-foreground">
-                      {t("reports.balanceSheet.liabilitiesSide")}
-                    </Text>
-                    <Text class="text-[13px] font-semibold text-foreground tabular-nums">
-                      {fmt(-r.total_liabilities_cents, r.native_currency)}
-                    </Text>
-                  </View>
-                  <If
-                    when={liabilityBuckets().length > 0}
-                    else={
-                      <View class="rounded-[10px] border border-border/60 py-6 items-center justify-center">
-                        <Text class="text-[12px] text-muted-foreground">
-                          {t("reports.balanceSheet.emptySide")}
-                        </Text>
-                      </View>
-                    }
-                  >
-                    <Each of={liabilityBuckets()} key={(b) => b.key}>
-                      {(b) => renderBucket(b(), r.native_currency)}
-                    </Each>
-                  </If>
-                </View>
-              </View>
+                {fmt(
+                  props.report()?.total_assets_cents ?? 0,
+                  props.report()?.native_currency ?? "",
+                )}
+              </Text>
             </View>
-          );
-        }}
+            <Text class="text-[18px] text-muted-foreground">−</Text>
+            <View class="gap-0.5 min-w-[110px]">
+              <Text class="text-[11px] text-muted-foreground">
+                {t("reports.balanceSheet.totalLiabilities")}
+              </Text>
+              <Text
+                testID="balance-sheet-total-liabilities"
+                class="text-[18px] font-semibold text-foreground tabular-nums"
+              >
+                {fmt(
+                  props.report()?.total_liabilities_cents ?? 0,
+                  props.report()?.native_currency ?? "",
+                )}
+              </Text>
+            </View>
+            <Text class="text-[18px] text-muted-foreground">=</Text>
+            <View class="gap-0.5 min-w-[110px]">
+              <Text class="text-[11px] text-muted-foreground">
+                {t("reports.balanceSheet.netWorth")}
+              </Text>
+              <Text
+                testID="balance-sheet-net-worth"
+                class="text-[18px] font-semibold text-primary tabular-nums"
+              >
+                {fmt(props.report()?.net_worth_cents ?? 0, props.report()?.native_currency ?? "")}
+              </Text>
+            </View>
+          </View>
+
+          <If when={(props.report()?.hidden_holdings_native_cents ?? 0) !== 0}>
+            <View
+              testID="balance-sheet-hidden-holding-note"
+              class="rounded-[8px] border border-primary/30 bg-primary/10 px-3 py-2"
+            >
+              <Text class="text-[12px] text-foreground">
+                {t("reports.balanceSheet.hiddenHoldingNote", {
+                  amount: fmt(
+                    props.report()?.hidden_holdings_native_cents ?? 0,
+                    props.report()?.native_currency ?? "",
+                  ),
+                })}
+              </Text>
+            </View>
+          </If>
+
+          <If when={(props.report()?.unpriced_holding_count ?? 0) > 0}>
+            <View
+              testID="balance-sheet-unpriced-notice"
+              class="rounded-[8px] border border-warning/40 bg-warning/10 px-3 py-2"
+            >
+              <Text class="text-[12px] text-warning">
+                {t("reports.balanceSheet.unpricedNotice", {
+                  count: props.report()?.unpriced_holding_count ?? 0,
+                })}
+              </Text>
+            </View>
+          </If>
+
+          <View class="flex-row flex-wrap gap-3">
+            <View testID="balance-sheet-assets-side" class="flex-1 min-w-[280px] gap-2">
+              <View class="flex-row items-center justify-between px-1">
+                <Text class="text-[13px] font-semibold text-foreground">
+                  {t("reports.balanceSheet.assetsSide")}
+                </Text>
+                <Text class="text-[13px] font-semibold text-foreground tabular-nums">
+                  {fmt(
+                    props.report()?.total_assets_cents ?? 0,
+                    props.report()?.native_currency ?? "",
+                  )}
+                </Text>
+              </View>
+              <If
+                when={assetBuckets().length > 0}
+                else={
+                  <View class="rounded-[10px] border border-border/60 py-6 items-center justify-center">
+                    <Text class="text-[12px] text-muted-foreground">
+                      {t("reports.balanceSheet.emptySide")}
+                    </Text>
+                  </View>
+                }
+              >
+                <Each of={assetBuckets()} key={(b) => b.key}>
+                  {(b) => renderBucket(b(), props.report()?.native_currency ?? "")}
+                </Each>
+              </If>
+            </View>
+
+            <View testID="balance-sheet-liabilities-side" class="flex-1 min-w-[280px] gap-2">
+              <View class="flex-row items-center justify-between px-1">
+                <Text class="text-[13px] font-semibold text-foreground">
+                  {t("reports.balanceSheet.liabilitiesSide")}
+                </Text>
+                <Text class="text-[13px] font-semibold text-foreground tabular-nums">
+                  {fmt(
+                    -(props.report()?.total_liabilities_cents ?? 0),
+                    props.report()?.native_currency ?? "",
+                  )}
+                </Text>
+              </View>
+              <If
+                when={liabilityBuckets().length > 0}
+                else={
+                  <View class="rounded-[10px] border border-border/60 py-6 items-center justify-center">
+                    <Text class="text-[12px] text-muted-foreground">
+                      {t("reports.balanceSheet.emptySide")}
+                    </Text>
+                  </View>
+                }
+              >
+                <Each of={liabilityBuckets()} key={(b) => b.key}>
+                  {(b) => renderBucket(b(), props.report()?.native_currency ?? "")}
+                </Each>
+              </If>
+            </View>
+          </View>
+        </View>
       </If>
     </View>
   );

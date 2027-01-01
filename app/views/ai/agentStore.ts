@@ -160,6 +160,12 @@ function removeFromSetSignal(sig: typeof activeSessionIds, sessionId: string): v
   if (cur.includes(sessionId)) sig.set(cur.filter((id) => id !== sessionId));
 }
 
+function replaceTail(items: AiTimelineItem[], item: AiTimelineItem): AiTimelineItem[] {
+  const next = items.slice();
+  next[next.length - 1] = item;
+  return next;
+}
+
 function updateTimeline(
   sessionId: string,
   updater: (items: AiTimelineItem[]) => AiTimelineItem[],
@@ -232,7 +238,7 @@ export function handleAgentEvent(event: AgentEvent): void {
       const last = items[items.length - 1];
       if (event.channel === "thinking") {
         if (last && last.kind === "thinking" && last.streaming) {
-          return [...items.slice(0, -1), { ...last, text: last.text + event.text }];
+          return replaceTail(items, { ...last, text: last.text + event.text });
         }
         return [
           ...finishStreamingItems(items),
@@ -240,7 +246,7 @@ export function handleAgentEvent(event: AgentEvent): void {
         ];
       }
       if (last && last.kind === "assistant" && last.streaming) {
-        return [...items.slice(0, -1), { ...last, text: last.text + event.text }];
+        return replaceTail(items, { ...last, text: last.text + event.text });
       }
       return [
         ...finishStreamingItems(items),

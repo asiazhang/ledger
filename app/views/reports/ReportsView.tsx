@@ -2,6 +2,7 @@ import { cleanup, effect, Scroll, Text, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { LedgerReports } from "../../api";
 import { t } from "nsh/i18n";
+import { onBookReset, onBookSwitched } from "../../state/bookStore";
 import { subscribeLedgerChanged } from "../../state/referenceStore";
 import { showShortcutHints } from "../../state/responsive";
 import { currentRoute, groupMoreIdOf, navigate, replaceRoute } from "../../state/router";
@@ -50,12 +51,12 @@ import {
   showBarEndPercent,
   type ReportsTab,
 } from "./reportsSession";
+import { createReportsMapCache, type CategoryBundle, type MonthlyBundle } from "./reportsSnapshot";
 import {
   aggregateMonthlyByYear,
   monthBeforeRange,
   resolveMonthlyGranularity,
   shiftRangeByYears,
-  type MonthlyDataset,
 } from "./reportTrends";
 import { SavingsRatePanel } from "./SavingsRatePanel";
 import { SpendingRhythmPanel } from "./SpendingRhythmPanel";
@@ -78,16 +79,6 @@ import type {
   SpendingRhythmReport,
   TopExpenseRow,
 } from "../../types";
-
-interface MonthlyBundle {
-  monthlySummary: MonthlySummary[];
-  trendDatasets: MonthlyDataset[];
-}
-
-interface CategoryBundle {
-  shares: CategoryShare[];
-  priorShares: CategoryShare[];
-}
 
 const REPORT_QUERY_DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
@@ -192,6 +183,7 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
         ],
       };
     },
+    createReportsMapCache((s) => s.monthly),
   );
 
   const categorySlot = createReportSlot<CategoryBundle>(
@@ -219,6 +211,7 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
       ])) as [CategoryShare[], CategoryShare[]];
       return { shares, priorShares };
     },
+    createReportsMapCache((s) => s.category),
   );
 
   const merchantSlot = createReportSlot<MerchantSharesReport>(
@@ -233,6 +226,7 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
         merchantTopN(),
       )) as MerchantSharesReport;
     },
+    createReportsMapCache((s) => s.merchant),
   );
 
   const accountFlowSlot = createReportSlot<AccountFlowReport>(
@@ -242,6 +236,7 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
       const period = reportsPeriod();
       return (await LedgerReports.accountFlowSummary(period.from, period.to)) as AccountFlowReport;
     },
+    createReportsMapCache((s) => s.accountFlow),
   );
 
   const rhythmSlot = createReportSlot<SpendingRhythmReport>(
@@ -255,12 +250,18 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
         rhythmTopN(),
       )) as SpendingRhythmReport;
     },
+    createReportsMapCache((s) => s.rhythm),
   );
 
-  const sankeySlot = createReportSlot<CashFlowSankeyReport>(EMPTY_SANKEY, periodKey, async () => {
-    const period = reportsPeriod();
-    return (await LedgerReports.cashFlowSankey(period.from, period.to)) as CashFlowSankeyReport;
-  });
+  const sankeySlot = createReportSlot<CashFlowSankeyReport>(
+    EMPTY_SANKEY,
+    periodKey,
+    async () => {
+      const period = reportsPeriod();
+      return (await LedgerReports.cashFlowSankey(period.from, period.to)) as CashFlowSankeyReport;
+    },
+    createReportsMapCache((s) => s.sankey),
+  );
 
   const fixedVsVariableSlot = createReportSlot<FixedVsVariableReport>(
     EMPTY_FIXED_VS_VARIABLE,
@@ -269,7 +270,18 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
       const period = reportsPeriod();
       return (await LedgerReports.fixedVsVariable(period.from, period.to)) as FixedVsVariableReport;
     },
+    createReportsMapCache((s) => s.fixedVsVariable),
   );
+
+  const allSlots = [
+    monthlySlot,
+    categorySlot,
+    merchantSlot,
+    accountFlowSlot,
+    rhythmSlot,
+    sankeySlot,
+    fixedVsVariableSlot,
+  ];
 
   const dispatchActiveTabSlots = (mode: "ensure" | "retry") => {
     const tab = reportsActiveTab();
@@ -313,6 +325,14 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
     { scopes: ["transactions", "accounts", "categories", "merchants", "currencies", "settings"] },
   );
 
+  const offBookReset = onBookReset(() => {
+    for (const slot of allSlots) slot.reset();
+  });
+
+  const offBookSwitched = onBookSwitched(() => {
+    dispatchActiveTabSlots("retry");
+  });
+
   const offGranularity = onGranularityShortcut((g) => {
     if (currentRoute().name !== "reports") return;
     if (reportsActiveTab() === "balanceSheet") return;
@@ -340,6 +360,8 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
 
   cleanup(() => {
     ledgerSub.unsubscribe();
+    offBookReset();
+    offBookSwitched();
     offGranularity();
     offPeriodStep();
     offReportTab();
