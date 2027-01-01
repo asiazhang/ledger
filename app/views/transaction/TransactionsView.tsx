@@ -157,6 +157,12 @@ export function TransactionsView() {
   const routeDateFrom = signal<string | null>(null);
   const routeDateTo = signal<string | null>(null);
 
+  const resetAllFilters = () => {
+    routeDateFrom.set(null);
+    routeDateTo.set(null);
+    resetTxFilters();
+  };
+
   const totalPages = () => Math.max(1, Math.ceil(total() / txPageSize()));
 
   const buildFilter = (): TransactionListFilter => {
@@ -298,9 +304,7 @@ export function TransactionsView() {
     tableRef?.select(null);
     batchMode.set(false);
     selectedIds.set(new Set());
-    routeDateFrom.set(null);
-    routeDateTo.set(null);
-    resetTxFilters();
+    resetAllFilters();
   });
 
   const offCreateTx = onCreateTransactionShortcut(() => {
@@ -453,12 +457,6 @@ export function TransactionsView() {
     txPage.set(1);
   };
 
-  const resetAllFilters = () => {
-    routeDateFrom.set(null);
-    routeDateTo.set(null);
-    resetTxFilters();
-  };
-
   const tableRows = () => buildTransactionTableRows(rows(), selectedIds());
 
   const columns = () =>
@@ -477,7 +475,9 @@ export function TransactionsView() {
     txFilterMerchantId() !== null ||
     txFilterCategoryId() !== null ||
     (txFilterKinds()?.length ?? 0) > 0 ||
-    txFilterPeriod() !== null;
+    txFilterPeriod() !== null ||
+    routeDateFrom() !== null ||
+    routeDateTo() !== null;
 
   const activateRow = (tx: Transaction) => {
     if (supportsRowDetail(tx)) openDetail(tx);
@@ -583,9 +583,10 @@ export function TransactionsView() {
                           : t("transactions.list.empty")}
                       </Text>
                       <Button
+                        testID="tx-empty-action"
                         class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
                         onPress={() => {
-                          if (hasFilters()) resetTxFilters();
+                          if (hasFilters()) resetAllFilters();
                           else openCreate("expense");
                         }}
                       >
@@ -612,7 +613,7 @@ export function TransactionsView() {
             onMobileMenuOpenChange={handleMobileMenuOpenChange}
             onToggleSelectRow={toggleSelectRow}
             onActivateRow={activateRow}
-            onResetFilters={resetTxFilters}
+            onResetFilters={resetAllFilters}
             onOpenCreate={openCreate}
             rowActions={rowActions}
           />

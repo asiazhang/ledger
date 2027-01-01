@@ -48,6 +48,7 @@ export function TransactionsMobileList(props: TransactionsMobileListProps) {
                     : t("transactions.list.empty")}
                 </Text>
                 <Button
+                  testID="tx-mobile-empty-action"
                   class="h-12 px-5 rounded-[8px] bg-primary items-center justify-center"
                   onPress={() => {
                     if (props.hasFilters()) props.onResetFilters();
