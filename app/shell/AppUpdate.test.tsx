@@ -281,20 +281,24 @@ test("installAndRestart and installOnQuit require createPreUpdateBackup and abor
   await app.waitFor("id:update-check-version");
   await app.press("id:update-card-download-btn");
   await app.waitFor("id:update-install-btn");
+  expect(app.texts("id:update-install-backup-note")[0]).toContain("安装前将自动创建更新前备份");
 
   await app.press("id:update-install-btn");
   await app.waitFor("id:update-flow-error");
   expect(events).toEqual(["download", "backup:0.12.0"]);
   expect(app.texts("id:update-flow-error")[0]).toContain("更新前备份创建失败");
+  expect(app.texts("id:update-install-backup-note")[0]).toContain("安装前将自动创建更新前备份");
 
   await app.press("id:update-install-on-quit-btn");
   await app.waitUntil(() => events.length === 3);
   expect(events).toEqual(["download", "backup:0.12.0", "backup:0.12.0"]);
   expect(app.shows("id:update-install-on-quit-status")).toBe(false);
+  expect(app.texts("id:update-install-backup-note")[0]).toContain("安装前将自动创建更新前备份");
 
   failBackup = false;
   await app.press("id:update-install-on-quit-btn");
   await app.waitFor("id:update-install-on-quit-status");
+  expect(app.texts("id:update-install-backup-note")[0]).toContain("已自动创建更新前备份");
   expect(events).toEqual([
     "download",
     "backup:0.12.0",
