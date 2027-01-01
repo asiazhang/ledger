@@ -355,6 +355,7 @@ fn peek_latest_row_checkpoint_selects_newest_and_validates_manifest() {
         file: "cp-000001.enc".to_string(),
         size: 100,
         sha256: "abc".to_string(),
+        kdf_salt: None,
         created_at: "2026-06-01T00:00:00Z".to_string(),
     };
     let shard_b = RowCheckpointShard {
@@ -364,6 +365,7 @@ fn peek_latest_row_checkpoint_selects_newest_and_validates_manifest() {
         file: "cp-000002.enc".to_string(),
         size: 200,
         sha256: "def".to_string(),
+        kdf_salt: None,
         created_at: "2026-06-02T00:00:00Z".to_string(),
     };
     transport
@@ -1251,4 +1253,113 @@ fn multi_batch_round_merges_balance_refresh_and_handles_partial_failure() {
         8_800
     );
     assert_all_cached_match_computed(&conn_d, &["acc-p"]);
+}
+
+#[test]
+fn row_sync_reuses_per_device_kdf_salt_and_caches_kek_across_segments() {
+    let (_da, conn_a) = setup_enabled_db("salt-a", "dev-a");
+    let (_db, conn_b) = setup_enabled_db("salt-b", "dev-b");
+    let transport = MemTransport::new();
+    let layout = ChannelLayout::new("salt-space").unwrap();
+    let pass = "salt reuse strong pass";
+
+    seed_account_raw(&conn_a, "acc-1", "现金", 10_000);
+    let mut upload_cache = crate::envelope::EnvelopeKeyCache::new();
+    for i in 0..5 {
+        seed_tx_raw(&conn_a, &format!("tx-{i}"), "acc-1", 100, "dev-a", "n");
+        let rep = super::channel::run_row_sync_round_with_cache(
+            &conn_a,
+            &transport,
+            &layout,
+            pass,
+            &test_params(),
+            &mut upload_cache,
+        )
+        .unwrap();
+        assert_eq!(rep.uploaded_segments, 1);
+    }
+    assert_eq!(upload_cache.pbkdf2_call_count(), 1);
+
+    let own_stream_bytes = transport
+        .read_file(&layout.stream_manifest_path("dev-a"))
+        .unwrap()
+        .unwrap();
+    let own_stream: super::RowStreamShard = serde_json::from_slice(&own_stream_bytes).unwrap();
+    let stream_salt = own_stream.kdf_salt.clone().expect("stream shard kdf_salt");
+
+    let prepared = super::prepare_row_checkpoint_snapshot(&conn_a).unwrap();
+    let mut cp_cache = crate::envelope::EnvelopeKeyCache::new();
+    let cp_shard = super::channel::upload_prepared_row_checkpoint_with_cache(
+        prepared.dev_id(),
+        prepared.path(),
+        &transport,
+        &layout,
+        pass,
+        &test_params(),
+        &mut cp_cache,
+    )
+    .unwrap();
+    assert_eq!(cp_shard.kdf_salt.as_deref(), Some(stream_salt.as_str()));
+
+    let mut download_cache = crate::envelope::EnvelopeKeyCache::new();
+    let rep_b = super::channel::run_row_sync_round_with_cache(
+        &conn_b,
+        &transport,
+        &layout,
+        pass,
+        &test_params(),
+        &mut download_cache,
+    )
+    .unwrap();
+    assert_eq!(rep_b.downloaded_segments, 5);
+    assert_eq!(download_cache.pbkdf2_call_count(), 1);
+
+    let (_dc, conn_c) = setup_enabled_db("salt-c", "dev-c");
+    seed_account_raw(&conn_c, "acc-c", "储蓄", 5_000);
+    let prepared_c = super::prepare_row_checkpoint_snapshot(&conn_c).unwrap();
+    let cp_c = super::upload_prepared_row_checkpoint(
+        prepared_c.dev_id(),
+        prepared_c.path(),
+        &transport,
+        &layout,
+        pass,
+        &test_params(),
+    )
+    .unwrap();
+    let cp_c_salt = cp_c.kdf_salt.expect("checkpoint shard kdf_salt");
+    run_row_sync_round(&conn_c, &transport, &layout, pass, &test_params()).unwrap();
+    let stream_c_bytes = transport
+        .read_file(&layout.stream_manifest_path("dev-c"))
+        .unwrap()
+        .unwrap();
+    let stream_c: super::RowStreamShard = serde_json::from_slice(&stream_c_bytes).unwrap();
+    assert_eq!(stream_c.kdf_salt.as_deref(), Some(cp_c_salt.as_str()));
+}
+
+#[test]
+fn row_sync_rejects_corrupt_kdf_salt_in_manifest() {
+    let transport = MemTransport::new();
+    let layout = ChannelLayout::new("bad-salt-space").unwrap();
+    let bad_cp = RowCheckpointShard {
+        version: ROW_SYNC_MANIFEST_VERSION,
+        publisher_device_id: "dev-bad".to_string(),
+        generation: 1,
+        file: "cp-000001.enc".to_string(),
+        size: 100,
+        sha256: "abc".to_string(),
+        kdf_salt: Some("not-valid-hex".to_string()),
+        created_at: "2026-06-01T00:00:00Z".to_string(),
+    };
+    transport
+        .write_file(
+            &layout.checkpoint_manifest_path("dev-bad"),
+            serde_json::to_vec(&bad_cp).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        peek_latest_row_checkpoint(&transport, &layout)
+            .unwrap_err()
+            .code(),
+        Some("sync-channel.manifest-corrupt")
+    );
 }

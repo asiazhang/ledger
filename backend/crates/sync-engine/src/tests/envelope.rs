@@ -1,6 +1,8 @@
 use crate::envelope::{
-    DEFAULT_KDF_ITERATIONS, EnvelopeMode, EnvelopeParams, is_sealed, open, open_owned,
-    open_sealed_only_owned, seal, seal_encrypted, seal_encrypted_owned,
+    DEFAULT_KDF_ITERATIONS, EnvelopeKeyCache, EnvelopeMode, EnvelopeParams, SALT_LEN,
+    generate_device_salt, is_legacy_sealed, is_sealed, open, open_owned, open_owned_with_cache,
+    open_sealed_only, open_sealed_only_owned, open_sealed_only_owned_with_cache, seal,
+    seal_encrypted, seal_encrypted_owned, seal_encrypted_owned_with_cache,
 };
 
 fn fast_params() -> EnvelopeParams {
@@ -205,4 +207,114 @@ fn empty_payload_round_trips_and_one_byte_short_is_corrupt() {
         err.is_code("sync-channel.envelope-corrupt"),
         "实际: {err:?}"
     );
+}
+
+#[test]
+fn legacy_lse1_envelope_is_rejected_with_legacy_version_code() {
+    let mut legacy = b"LSE1".to_vec();
+    legacy.push(1);
+    legacy.extend_from_slice(&256_000u32.to_le_bytes());
+    legacy.extend_from_slice(&[0u8; 64]);
+    assert!(is_legacy_sealed(&legacy));
+    assert!(!is_sealed(&legacy));
+    let mut cache = EnvelopeKeyCache::new();
+    for err in [
+        open(&legacy, Some("口令")).unwrap_err(),
+        open_owned(legacy.clone(), Some("口令")).unwrap_err(),
+        open_sealed_only(&legacy, Some("口令")).unwrap_err(),
+        open_sealed_only_owned(legacy.clone(), Some("口令")).unwrap_err(),
+        open_sealed_only_owned_with_cache(legacy, Some("口令"), &mut cache).unwrap_err(),
+    ] {
+        assert!(
+            err.is_code("sync-channel.envelope-version-legacy"),
+            "实际: {err:?}"
+        );
+    }
+}
+
+#[test]
+fn tampered_lse2_header_fields_are_rejected_by_aad() {
+    let device_salt = generate_device_salt().unwrap();
+    let mut cache = EnvelopeKeyCache::new();
+    let sealed = seal_encrypted_owned_with_cache(
+        b"header-aad-payload".to_vec(),
+        "口令",
+        &device_salt,
+        &fast_params(),
+        &mut cache,
+    )
+    .unwrap();
+    for offset in [5usize, 9, 25, 41] {
+        let mut tampered = sealed.clone();
+        tampered[offset] ^= 0x01;
+        let err = open(&tampered, Some("口令")).unwrap_err();
+        assert!(
+            err.is_code("encryption.passphrase-incorrect"),
+            "offset={offset}, 实际: {err:?}"
+        );
+    }
+}
+
+#[test]
+fn envelope_key_cache_reuses_kek_within_device_salt_and_isolates_keys() {
+    let salt_a = [1u8; SALT_LEN];
+    let salt_b = [2u8; SALT_LEN];
+    let mut seal_cache = EnvelopeKeyCache::new();
+    let mut sealed_items = Vec::new();
+    for i in 0..5u8 {
+        sealed_items.push(
+            seal_encrypted_owned_with_cache(
+                vec![i; 32],
+                "pass-a",
+                &salt_a,
+                &fast_params(),
+                &mut seal_cache,
+            )
+            .unwrap(),
+        );
+    }
+    assert_eq!(seal_cache.pbkdf2_call_count(), 1);
+    assert_ne!(sealed_items[0], sealed_items[1]);
+
+    let mut open_cache = EnvelopeKeyCache::new();
+    for (i, item) in sealed_items.iter().enumerate() {
+        let opened = open_owned_with_cache(item.clone(), Some("pass-a"), &mut open_cache).unwrap();
+        assert_eq!(opened, vec![i as u8; 32]);
+    }
+    assert_eq!(open_cache.pbkdf2_call_count(), 1);
+
+    let sealed_b = seal_encrypted_owned_with_cache(
+        b"other-device".to_vec(),
+        "pass-a",
+        &salt_b,
+        &fast_params(),
+        &mut seal_cache,
+    )
+    .unwrap();
+    assert_eq!(seal_cache.pbkdf2_call_count(), 2);
+    assert_eq!(
+        open_owned_with_cache(sealed_b, Some("pass-a"), &mut open_cache).unwrap(),
+        b"other-device"
+    );
+    assert_eq!(open_cache.pbkdf2_call_count(), 2);
+
+    let sealed_other_pass = seal_encrypted_owned_with_cache(
+        b"other-pass".to_vec(),
+        "pass-b",
+        &salt_a,
+        &fast_params(),
+        &mut seal_cache,
+    )
+    .unwrap();
+    assert_eq!(seal_cache.pbkdf2_call_count(), 3);
+    assert_eq!(
+        open_owned_with_cache(sealed_other_pass, Some("pass-b"), &mut open_cache).unwrap(),
+        b"other-pass"
+    );
+    assert_eq!(open_cache.pbkdf2_call_count(), 3);
+
+    open_cache.clear();
+    let _ =
+        open_owned_with_cache(sealed_items[0].clone(), Some("pass-a"), &mut open_cache).unwrap();
+    assert_eq!(open_cache.pbkdf2_call_count(), 4);
 }

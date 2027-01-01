@@ -489,6 +489,7 @@
       "endpoint-insecure": "同步通道端点必须使用 https 地址",
       "envelope-corrupt": "同步信封损坏，无法解析：%{0}",
       "envelope-plaintext-rejected": "同步通道存在未加密数据，已拒绝读取",
+      "envelope-version-legacy": "同步信封为旧版 LSE1 格式，请在来源设备升级并重新发布检查点后再同步",
       "http-failed": "同步通道服务异常（HTTP %{0}）: %{1}",
       "manifest-corrupt": "同步清单损坏或无法解析: %{0}",
       "manifest-version-legacy": "同步通道使用旧版清单格式（版本 %{0}），请升级全部设备或重建同步通道",

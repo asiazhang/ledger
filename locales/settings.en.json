@@ -313,7 +313,7 @@
         "deviceIdCopyFailed": "Failed to copy device ID",
         "syncNow": "Sync now",
         "plaintextWarning": "Local encryption is off for this book. Sync still uses a separate sync passphrase for end-to-end encryption.",
-        "encryptedHint": "Local encryption is enabled. Cloud sync still uses a separate sync passphrase for single-layer LSE1 encryption, independent of the local master passphrase.",
+        "encryptedHint": "Local encryption is enabled. Cloud sync still uses a separate sync passphrase for single-layer LSE2 encryption, independent of the local master passphrase.",
         "passphraseLabel": "Sync passphrase",
         "passphrasePlaceholder": "Enter sync passphrase (8+ chars initially, 12+ recommended)",
         "passphraseSavedPlaceholder": "Saved — leave blank to keep the saved sync passphrase",

@@ -8,7 +8,7 @@
 
 | 边界 / 机制 | 主要概念与 crate 级归属 | 对应 ADR / 词汇表 |
 | --- | --- | --- |
-| 多端同步信封与口令解耦 | `LSE1` 同步信封、独立同步口令解耦、通道配对二维码、单库 `row_sync` v3 与按设备分片（`ledger-sync-engine` / `ledger-sync-protocol` / `ledger-native`） | [ADR-0091](0091-sync-dumb-channel-semantic-command-replay.md)、[ADR-0139](0139-sync-metadata-database-split-oplog-truncation.md)、[ADR-0151](0151-sync-lww-clock-decoupling-and-subject-stamps.md)、[ADR-0153](0153-sync-manifest-per-device-sharding.md)、[ADR-0165](0165-sync-passphrase-decoupling-and-pairing-qr.md) |
+| 多端同步信封与口令解耦 | `LSE2` 同步信封（per-device KDF salt + HKDF 子密钥）、独立同步口令解耦、通道配对二维码、单库 `row_sync` v3 与按设备分片（`ledger-sync-engine` / `ledger-sync-protocol` / `ledger-native`） | [ADR-0091](0091-sync-dumb-channel-semantic-command-replay.md)、[ADR-0139](0139-sync-metadata-database-split-oplog-truncation.md)、[ADR-0151](0151-sync-lww-clock-decoupling-and-subject-stamps.md)、[ADR-0153](0153-sync-manifest-per-device-sharding.md)、[ADR-0165](0165-sync-passphrase-decoupling-and-pairing-qr.md) |
 | 数据库加密与形态不变式 | SQLCipher 整库加密、主口令派生密钥、明文库形态归一化与快照路径 `ATTACH` 显式 `KEY`（`ledger-infra` / `ledger-backup` / `ledger-app-core`） | [ADR-0075](0075-sqlite-encryption-mode.md)、[ADR-0127](0127-plaintext-form-invariant-attach-key.md)、[ADR-0166](0166-unlock-no-integrity-check.md) |
 | 交易写入接缝与金额口径 | 整数分金额模型、交易 `create`/`update` 写入协议、币种一致守卫与资金拆账（`ledger-transaction` 与前端金额接缝） | [ADR-0105](0105-transaction-write-protocol-local-replay.md)、[ADR-0134](0134-currency-consistency-write-guard.md)、[ADR-0138](0138-transaction-funding.md)、[CONTEXT-core](../contexts/CONTEXT-core.md) |
 | 余额 / 净资产缓存与自愈 | 持久化缓存、写路径事务内整体重算与读探针指纹自愈（`ledger-accounts` / `ledger-dashboard` / `ledger-infra`） | [ADR-0067](0067-balance-net-worth-cache.md) |
@@ -67,7 +67,7 @@
 - 0149 — 报表模块扩张与统一收口——核心现金流、自研桑基图与历史净资产实时回溯
 - 0152 — 贷款独立成域——银行口径还款（全额转账 + 负债计息）与事件驱动重算
 - 0159 — 分期计划支持锁定利息与扁平化「记账 · 更多」入口
-- 0165 — 同步口令彻底解耦、单层 `LSE1` 检查点与通道配对二维码（待落地）
+- 0165 — 同步口令彻底解耦、单层 `LSE1`/`LSE2` 检查点与通道配对二维码（已落地；#2845 演进至 `LSE2`）
 
 ### 工程基建、运行时与边界守门
 - 0006 — 日志基础设施（tracing）与连接级 SQL 耗时观测

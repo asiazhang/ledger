@@ -313,7 +313,7 @@
         "deviceIdCopyFailed": "复制设备 ID 失败",
         "syncNow": "立即同步",
         "plaintextWarning": "当前账本未开启本地加密，同步仍使用独立的「同步口令」进行端到端加密。",
-        "encryptedHint": "本账库已开启本地加密：同步仍使用独立的「同步口令」进行单层 LSE1 端到端加密，与本地「主口令」互不耦合。",
+        "encryptedHint": "本账库已开启本地加密：同步仍使用独立的「同步口令」进行单层 LSE2 端到端加密，与本地「主口令」互不耦合。",
         "passphraseLabel": "同步口令",
         "passphrasePlaceholder": "输入同步口令（首次至少 8 位，推荐 12 位以上短语）",
         "passphraseSavedPlaceholder": "已保存，留空则沿用已保存的同步口令",

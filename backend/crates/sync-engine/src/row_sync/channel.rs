@@ -11,12 +11,13 @@ use ledger_sync_protocol::dirty;
 use ledger_sync_protocol::position;
 
 use crate::channel::ChannelLayout;
-use crate::envelope::EnvelopeParams;
+use crate::envelope::{self, EnvelopeKeyCache, EnvelopeParams, SALT_LEN};
 use crate::transport::Transport;
 
 use super::apply::{apply_batch_deferred, refresh_affected_accounts};
 use super::codec::{
-    decode_batch, decode_snapshot, decode_snapshot_to_writer, encode_batch, encode_snapshot_file,
+    decode_batch_with_cache, decode_snapshot_to_writer_with_cache, decode_snapshot_with_cache,
+    encode_batch_with_cache, encode_snapshot_file_with_cache,
 };
 use super::export::export_pending_batches;
 use super::model::RowApplyReport;
@@ -36,6 +37,8 @@ pub struct RowStreamShard {
     pub version: u32,
     pub device_id: String,
     pub segments: Vec<RowSegmentEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kdf_salt: Option<String>,
     pub updated_at: String,
 }
 
@@ -47,6 +50,8 @@ pub struct RowCheckpointShard {
     pub file: String,
     pub size: u64,
     pub sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kdf_salt: Option<String>,
     pub created_at: String,
 }
 
@@ -71,6 +76,78 @@ fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
+fn encode_kdf_salt(salt: &[u8; SALT_LEN]) -> String {
+    let mut out = String::with_capacity(salt.len() * 2);
+    for b in salt {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+fn decode_kdf_salt(raw: &str) -> Result<[u8; SALT_LEN]> {
+    if raw.len() != SALT_LEN * 2 {
+        return Err(AppError::codedp(
+            "sync-channel.manifest-corrupt",
+            "同步清单 KDF 盐长度非法",
+            &[raw],
+        ));
+    }
+    let mut out = [0u8; SALT_LEN];
+    for (idx, pair) in raw.as_bytes().as_chunks::<2>().0.iter().enumerate() {
+        let s = std::str::from_utf8(pair).map_err(|_| {
+            AppError::codedp(
+                "sync-channel.manifest-corrupt",
+                "同步清单 KDF 盐编码非法",
+                &[raw],
+            )
+        })?;
+        out[idx] = u8::from_str_radix(s, 16).map_err(|_| {
+            AppError::codedp(
+                "sync-channel.manifest-corrupt",
+                "同步清单 KDF 盐格式非法",
+                &[raw],
+            )
+        })?;
+    }
+    Ok(out)
+}
+
+fn resolve_own_kdf_salt(
+    primary: Option<&str>,
+    fallback: Option<&str>,
+) -> Result<([u8; SALT_LEN], String)> {
+    if let Some(raw) = primary.or(fallback) {
+        let salt = decode_kdf_salt(raw)?;
+        return Ok((salt, encode_kdf_salt(&salt)));
+    }
+    let salt = envelope::generate_device_salt()?;
+    let encoded = encode_kdf_salt(&salt);
+    Ok((salt, encoded))
+}
+
+fn read_own_checkpoint_kdf_salt(
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    dev_id: &str,
+) -> Result<Option<String>> {
+    let path = layout.checkpoint_manifest_path(dev_id);
+    let Some(bytes) = transport.read_file(&path)? else {
+        return Ok(None);
+    };
+    let shard: RowCheckpointShard = serde_json::from_slice(&bytes).map_err(|e| {
+        AppError::codedp(
+            "sync-channel.manifest-corrupt",
+            format!("检查点清单损坏: {path}: {e}"),
+            &[&e.to_string()],
+        )
+    })?;
+    if let Some(ref salt) = shard.kdf_salt {
+        let _ = decode_kdf_salt(salt)?;
+    }
+    Ok(shard.kdf_salt)
+}
+
 fn read_own_shard(
     transport: &dyn Transport,
     layout: &ChannelLayout,
@@ -82,6 +159,7 @@ fn read_own_shard(
             version: ROW_SYNC_MANIFEST_VERSION,
             device_id: dev_id.to_string(),
             segments: Vec::new(),
+            kdf_salt: None,
             updated_at: now_iso(),
         });
     };
@@ -108,6 +186,9 @@ fn read_own_shard(
             format!("同步清单设备标识与文件名不符: {}", shard.device_id),
             &[&shard.device_id],
         ));
+    }
+    if let Some(ref salt) = shard.kdf_salt {
+        let _ = decode_kdf_salt(salt)?;
     }
     Ok(shard)
 }
@@ -153,6 +234,9 @@ fn list_peer_shards(
                 &[&shard.version.to_string()],
             ));
         }
+        if let Some(ref salt) = shard.kdf_salt {
+            let _ = decode_kdf_salt(salt)?;
+        }
         out.push(shard);
     }
     Ok(out)
@@ -164,6 +248,25 @@ pub fn run_row_sync_round_segmented<S: crate::channel::RoundConn>(
     layout: &ChannelLayout,
     passphrase: &str,
     params: &EnvelopeParams,
+) -> Result<RowSyncRoundReport> {
+    let mut key_cache = EnvelopeKeyCache::new();
+    run_row_sync_round_segmented_with_cache(
+        locks,
+        transport,
+        layout,
+        passphrase,
+        params,
+        &mut key_cache,
+    )
+}
+
+pub(crate) fn run_row_sync_round_segmented_with_cache<S: crate::channel::RoundConn>(
+    locks: &S,
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    passphrase: &str,
+    params: &EnvelopeParams,
+    key_cache: &mut EnvelopeKeyCache,
 ) -> Result<RowSyncRoundReport> {
     if passphrase.is_empty() {
         return Err(AppError::coded(
@@ -185,6 +288,14 @@ pub fn run_row_sync_round_segmented<S: crate::channel::RoundConn>(
     let mut uploaded_entries = Vec::new();
     if !exported.is_empty() {
         let mut shard = read_own_shard(transport, layout, &dev_id)?;
+        let cp_salt = if shard.kdf_salt.is_none() {
+            read_own_checkpoint_kdf_salt(transport, layout, &dev_id)?
+        } else {
+            None
+        };
+        let (device_salt, kdf_salt_hex) =
+            resolve_own_kdf_salt(shard.kdf_salt.as_deref(), cp_salt.as_deref())?;
+        shard.kdf_salt = Some(kdf_salt_hex);
         let mut by_seq: BTreeMap<i64, RowSegmentEntry> = shard
             .segments
             .into_iter()
@@ -192,7 +303,8 @@ pub fn run_row_sync_round_segmented<S: crate::channel::RoundConn>(
             .collect();
         for item in exported {
             let file_name = format!("seg-{:06}.enc", item.batch.seq);
-            let sealed = encode_batch(&item.batch, passphrase, params)?;
+            let sealed =
+                encode_batch_with_cache(&item.batch, passphrase, &device_salt, params, key_cache)?;
             let path = layout.stream_file_path(&dev_id, &file_name);
             let entry = RowSegmentEntry {
                 seq: item.batch.seq,
@@ -236,7 +348,7 @@ pub fn run_row_sync_round_segmented<S: crate::channel::RoundConn>(
                     &[&path],
                 ));
             }
-            let batch = decode_batch(&bytes, Some(passphrase))?;
+            let batch = decode_batch_with_cache(&bytes, Some(passphrase), key_cache)?;
             if batch.device_id != shard.device_id {
                 return Err(AppError::codedp(
                     "sync-channel.segment-corrupt",
@@ -383,6 +495,27 @@ pub fn upload_prepared_row_checkpoint(
     passphrase: &str,
     params: &EnvelopeParams,
 ) -> Result<RowCheckpointShard> {
+    let mut key_cache = EnvelopeKeyCache::new();
+    upload_prepared_row_checkpoint_with_cache(
+        dev_id,
+        snapshot_path,
+        transport,
+        layout,
+        passphrase,
+        params,
+        &mut key_cache,
+    )
+}
+
+pub(crate) fn upload_prepared_row_checkpoint_with_cache(
+    dev_id: &str,
+    snapshot_path: &std::path::Path,
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    passphrase: &str,
+    params: &EnvelopeParams,
+    key_cache: &mut EnvelopeKeyCache,
+) -> Result<RowCheckpointShard> {
     if passphrase.is_empty() {
         return Err(AppError::coded(
             "sync-channel.passphrase-required",
@@ -390,15 +523,31 @@ pub fn upload_prepared_row_checkpoint(
         ));
     }
     let shard_path = layout.checkpoint_manifest_path(dev_id);
-    let next_gen = transport
+    let existing_cp = transport
         .read_file(&shard_path)?
-        .and_then(|bytes| serde_json::from_slice::<RowCheckpointShard>(&bytes).ok())
+        .and_then(|bytes| serde_json::from_slice::<RowCheckpointShard>(&bytes).ok());
+    let next_gen = existing_cp
+        .as_ref()
         .map(|old| old.generation + 1)
         .unwrap_or(1);
+    let primary_salt = existing_cp.and_then(|old| old.kdf_salt);
+    let stream_salt = if primary_salt.is_none() {
+        read_own_shard(transport, layout, dev_id)?.kdf_salt
+    } else {
+        None
+    };
+    let (device_salt, kdf_salt_hex) =
+        resolve_own_kdf_salt(primary_salt.as_deref(), stream_salt.as_deref())?;
 
     let started = std::time::Instant::now();
     let raw_size = std::fs::metadata(snapshot_path)?.len();
-    let sealed = encode_snapshot_file(snapshot_path, passphrase, params)?;
+    let sealed = encode_snapshot_file_with_cache(
+        snapshot_path,
+        passphrase,
+        &device_salt,
+        params,
+        key_cache,
+    )?;
     let sealed_size = sealed.len() as u64;
     let sealed_sha256 = sha256_hex(&sealed);
     let file_name = format!("cp-{next_gen:06}.enc");
@@ -412,6 +561,7 @@ pub fn upload_prepared_row_checkpoint(
         file: file_name,
         size: sealed_size,
         sha256: sealed_sha256,
+        kdf_salt: Some(kdf_salt_hex),
         created_at: now_iso(),
     };
     let shard_bytes = serde_json::to_vec_pretty(&shard)
@@ -435,6 +585,18 @@ pub fn run_row_sync_round(
     passphrase: &str,
     params: &EnvelopeParams,
 ) -> Result<RowSyncRoundReport> {
+    let mut key_cache = EnvelopeKeyCache::new();
+    run_row_sync_round_with_cache(conn, transport, layout, passphrase, params, &mut key_cache)
+}
+
+pub(crate) fn run_row_sync_round_with_cache(
+    conn: &Connection,
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    passphrase: &str,
+    params: &EnvelopeParams,
+    key_cache: &mut EnvelopeKeyCache,
+) -> Result<RowSyncRoundReport> {
     if passphrase.is_empty() {
         return Err(AppError::coded(
             "sync-channel.passphrase-required",
@@ -447,6 +609,14 @@ pub fn run_row_sync_round(
     let exported = export_pending_batches(conn)?;
     if !exported.is_empty() {
         let mut shard = read_own_shard(transport, layout, &dev_id)?;
+        let cp_salt = if shard.kdf_salt.is_none() {
+            read_own_checkpoint_kdf_salt(transport, layout, &dev_id)?
+        } else {
+            None
+        };
+        let (device_salt, kdf_salt_hex) =
+            resolve_own_kdf_salt(shard.kdf_salt.as_deref(), cp_salt.as_deref())?;
+        shard.kdf_salt = Some(kdf_salt_hex);
         let mut by_seq: BTreeMap<i64, RowSegmentEntry> = shard
             .segments
             .into_iter()
@@ -455,7 +625,8 @@ pub fn run_row_sync_round(
         let mut uploaded_entries = Vec::new();
         for item in exported {
             let file_name = format!("seg-{:06}.enc", item.batch.seq);
-            let sealed = encode_batch(&item.batch, passphrase, params)?;
+            let sealed =
+                encode_batch_with_cache(&item.batch, passphrase, &device_salt, params, key_cache)?;
             let path = layout.stream_file_path(&dev_id, &file_name);
             let entry = RowSegmentEntry {
                 seq: item.batch.seq,
@@ -502,7 +673,7 @@ pub fn run_row_sync_round(
                         &[&path],
                     ));
                 }
-                let batch = decode_batch(&bytes, Some(passphrase))?;
+                let batch = decode_batch_with_cache(&bytes, Some(passphrase), key_cache)?;
                 if batch.device_id != shard.device_id {
                     return Err(AppError::codedp(
                         "sync-channel.segment-corrupt",
@@ -627,6 +798,9 @@ pub fn peek_latest_row_checkpoint(
                 &[&shard.publisher_device_id],
             ));
         }
+        if let Some(ref salt) = shard.kdf_salt {
+            let _ = decode_kdf_salt(salt)?;
+        }
         let replace = match &best {
             None => true,
             Some(cur) => {
@@ -688,7 +862,8 @@ pub fn download_latest_row_checkpoint(
     let started = std::time::Instant::now();
     let (shard, sealed) = fetch_latest_sealed_checkpoint(transport, layout, passphrase)?;
     let sealed_size = sealed.len() as u64;
-    let raw = decode_snapshot(sealed, Some(passphrase))?;
+    let mut key_cache = EnvelopeKeyCache::new();
+    let raw = decode_snapshot_with_cache(sealed, Some(passphrase), &mut key_cache)?;
     tracing::info!(
         device = %shard.publisher_device_id,
         generation = shard.generation,
@@ -710,7 +885,13 @@ pub fn download_latest_row_checkpoint_to_file(
     let (shard, sealed) = fetch_latest_sealed_checkpoint(transport, layout, passphrase)?;
     let sealed_size = sealed.len() as u64;
     let mut dest = std::fs::File::create(dest_path)?;
-    let raw_size = match decode_snapshot_to_writer(sealed, Some(passphrase), &mut dest) {
+    let mut key_cache = EnvelopeKeyCache::new();
+    let raw_size = match decode_snapshot_to_writer_with_cache(
+        sealed,
+        Some(passphrase),
+        &mut dest,
+        &mut key_cache,
+    ) {
         Ok(raw_size) => raw_size,
         Err(error) => {
             drop(dest);
