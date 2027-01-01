@@ -371,6 +371,12 @@ pub fn validate_currency_consistency(
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct InsertOptions<'a> {
+    pub dedup_hash: Option<&'a str>,
+    pub idempotency_key: Option<&'a str>,
+}
+
 pub fn insert_row(conn: &Connection, row: &NormalizedRow) -> Result<String> {
     let id = new_uuid();
     insert_row_with_id(conn, &id, row)?;
@@ -378,13 +384,23 @@ pub fn insert_row(conn: &Connection, row: &NormalizedRow) -> Result<String> {
 }
 
 pub fn insert_row_with_id(conn: &Connection, id: &str, row: &NormalizedRow) -> Result<()> {
+    insert_row_with_options(conn, id, row, InsertOptions::default(), None)
+}
+
+pub(crate) fn insert_row_with_options(
+    conn: &Connection,
+    id: &str,
+    row: &NormalizedRow,
+    options: InsertOptions<'_>,
+    deferred_accounts: Option<&mut balance::DeferredBalanceBatch>,
+) -> Result<()> {
     let now = now_iso();
     conn.execute(
         "INSERT INTO transactions \
          (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
          funding_account_id,category_id,merchant_id,policy_id,refund_of_transaction_id,note,source_order_no,date,created_at,updated_at,version,device_id,\
-         fx_rate_used,fx_rate_source,loan_id,is_deleted) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,0)",
+         fx_rate_used,fx_rate_source,loan_id,dedup_hash,idempotency_key,is_deleted) \
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,0)",
         params![
             id,
             row.kind.as_str(),
@@ -408,22 +424,28 @@ pub fn insert_row_with_id(conn: &Connection, id: &str, row: &NormalizedRow) -> R
             row.fx_rate_used,
             row.fx_rate_source.map(amount::FxRateSource::as_str),
             row.loan_id,
+            options.dedup_hash,
+            options.idempotency_key,
         ],
     )?;
     crate::write::funding_items::insert_rows(conn, id, &row.funding)?;
     crate::write::purchase_items::insert_rows(conn, id, &row.purchases)?;
-    let item_accounts = crate::write::funding_items::item_account_ids(conn, id)?;
-    let item_refs: Vec<&str> = item_accounts.iter().map(String::as_str).collect();
-    balance::refresh_affected_balances(
-        conn,
-        None,
-        Some(RowAccounts {
-            account_id: row.account_id.as_deref(),
-            to_account_id: row.to_account_id.as_deref(),
-            funding_account_id: row.funding_account_id.as_deref(),
-            funding_items: &item_refs,
-        }),
-    )?;
+    let item_refs: Vec<&str> = row
+        .funding
+        .iter()
+        .map(|item| item.account_id.as_str())
+        .collect();
+    let row_accounts = RowAccounts {
+        account_id: row.account_id.as_deref(),
+        to_account_id: row.to_account_id.as_deref(),
+        funding_account_id: row.funding_account_id.as_deref(),
+        funding_items: &item_refs,
+    };
+    if let Some(affected) = deferred_accounts {
+        affected.record(row_accounts);
+    } else {
+        balance::refresh_affected_balances(conn, None, Some(row_accounts))?;
+    }
     Ok(())
 }
 

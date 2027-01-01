@@ -5,10 +5,13 @@ use sha2::{Digest, Sha256};
 
 use crate::amount::TransactionKind;
 use crate::model::{CreateTransactionResult, TransactionInput};
-use crate::write::protocol::create as create_transaction_internal;
+use crate::seams::balance::DeferredBalanceBatch;
+use crate::write::protocol::create_deferred;
 use ledger_infra::db::tx_scope::{hold_rollback_transaction, hold_transaction};
 use ledger_infra::error::{AppError, ErrClass, Result};
 use ledger_infra::signals::WriteEvidence;
+
+const PRAGMA_OPTIMIZE_MIN_INSERTED: usize = 50;
 
 #[derive(Debug)]
 pub struct BatchOutcome {
@@ -50,7 +53,14 @@ impl TransactionBatch {
                 return Err(e);
             }
         };
-        if let Err(e) = conn.execute("PRAGMA optimize", []) {
+        let inserted = outcome
+            .results
+            .iter()
+            .filter(|r| r.success && !r.duplicate)
+            .count();
+        if inserted >= PRAGMA_OPTIMIZE_MIN_INSERTED
+            && let Err(e) = conn.execute("PRAGMA optimize", [])
+        {
             tracing::warn!(error = %e, "批量导入后 PRAGMA optimize 失败（忽略）");
         }
         log_batch_summary(started, total, failed, true);
@@ -96,6 +106,7 @@ impl TransactionBatch {
     {
         let mut results = Vec::with_capacity(inputs.len());
         let mut any_merchant_created = false;
+        let mut affected_accounts = DeferredBalanceBatch::default();
         for input in inputs {
             let idempotency_key = input.idempotency_key.clone();
             let dedup_hash = if dedup {
@@ -114,16 +125,15 @@ impl TransactionBatch {
             } else {
                 compute_dedup_hash(&input)
             };
-            match create_transaction_internal(conn, input) {
+            match create_deferred(
+                conn,
+                input,
+                &dedup_hash,
+                idempotency_key.as_deref(),
+                &mut affected_accounts,
+            ) {
                 Ok(write) => {
                     any_merchant_created |= write.evidence.merchant_created();
-                    if let Err(e) = conn.execute(
-                        "UPDATE transactions SET dedup_hash=?1, idempotency_key=?2 WHERE id=?3",
-                        rusqlite::params![dedup_hash, idempotency_key, write.id],
-                    ) {
-                        *failed += 1;
-                        return Err(e.into());
-                    }
                     results.push(CreateTransactionResult {
                         success: true,
                         duplicate: false,
@@ -160,6 +170,7 @@ impl TransactionBatch {
                 }
             }
         }
+        affected_accounts.flush(conn)?;
         Ok(BatchOutcome {
             results,
             evidence: WriteEvidence::MerchantCreated(any_merchant_created),
