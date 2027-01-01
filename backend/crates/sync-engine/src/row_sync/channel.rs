@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,7 @@ use crate::channel::ChannelLayout;
 use crate::envelope::EnvelopeParams;
 use crate::transport::Transport;
 
-use super::apply::apply_batch;
+use super::apply::{apply_batch_deferred, refresh_affected_accounts};
 use super::codec::{decode_batch, decode_snapshot, encode_batch, encode_snapshot};
 use super::export::export_pending_batches;
 use super::model::RowApplyReport;
@@ -252,12 +252,26 @@ pub fn run_row_sync_round_segmented<S: crate::channel::RoundConn>(
             if !uploaded_entries.is_empty() {
                 dirty::clear_entries_through(conn, &uploaded_entries)?;
             }
-            for batch in &downloaded_batches {
-                let apply_report: RowApplyReport = apply_batch(conn, batch)?;
-                report.applied += apply_report.applied;
-                report.deleted += apply_report.deleted;
-                report.skipped += apply_report.skipped;
-                report.needs_full_recompute |= apply_report.needs_full_recompute;
+            let mut cols_cache = HashMap::new();
+            let mut round_affected = BTreeSet::new();
+            let loop_result: Result<()> = (|| {
+                for batch in &downloaded_batches {
+                    let apply_report: RowApplyReport =
+                        apply_batch_deferred(conn, batch, &mut cols_cache)?;
+                    round_affected.extend(apply_report.affected_accounts);
+                    report.applied += apply_report.applied;
+                    report.deleted += apply_report.deleted;
+                    report.skipped += apply_report.skipped;
+                    report.needs_full_recompute |= apply_report.needs_full_recompute;
+                }
+                Ok(())
+            })();
+            if !round_affected.is_empty() {
+                let refresh_result = refresh_affected_accounts(conn, &round_affected);
+                loop_result?;
+                refresh_result?;
+            } else {
+                loop_result?;
             }
             Ok(())
         })?;
@@ -409,42 +423,56 @@ pub fn run_row_sync_round(
     }
 
     let peer_shards = list_peer_shards(transport, layout, &dev_id)?;
-    for shard in peer_shards {
-        let last_seen = position::position_of(conn, &shard.device_id)?.unwrap_or(0);
-        for seg in shard.segments {
-            if seg.seq <= last_seen {
-                continue;
+    let mut cols_cache = HashMap::new();
+    let mut round_affected = BTreeSet::new();
+    let loop_result: Result<()> = (|| {
+        for shard in peer_shards {
+            let last_seen = position::position_of(conn, &shard.device_id)?.unwrap_or(0);
+            for seg in shard.segments {
+                if seg.seq <= last_seen {
+                    continue;
+                }
+                let path = layout.stream_file_path(&shard.device_id, &seg.file);
+                let bytes = transport.read_file(&path)?.ok_or_else(|| {
+                    AppError::codedp(
+                        "sync-channel.segment-missing",
+                        format!("同步段文件缺失: {path}"),
+                        &[&path],
+                    )
+                })?;
+                if bytes.len() as u64 != seg.size || sha256_hex(&bytes) != seg.sha256 {
+                    return Err(AppError::codedp(
+                        "sync-channel.segment-corrupt",
+                        format!("同步段文件校验失败: {path}"),
+                        &[&path],
+                    ));
+                }
+                let batch = decode_batch(&bytes, Some(passphrase))?;
+                if batch.device_id != shard.device_id {
+                    return Err(AppError::codedp(
+                        "sync-channel.segment-corrupt",
+                        format!("同步段设备标识不匹配: {path}"),
+                        &[&path],
+                    ));
+                }
+                let apply_report: RowApplyReport =
+                    apply_batch_deferred(conn, &batch, &mut cols_cache)?;
+                round_affected.extend(apply_report.affected_accounts);
+                report.downloaded_segments += 1;
+                report.applied += apply_report.applied;
+                report.deleted += apply_report.deleted;
+                report.skipped += apply_report.skipped;
+                report.needs_full_recompute |= apply_report.needs_full_recompute;
             }
-            let path = layout.stream_file_path(&shard.device_id, &seg.file);
-            let bytes = transport.read_file(&path)?.ok_or_else(|| {
-                AppError::codedp(
-                    "sync-channel.segment-missing",
-                    format!("同步段文件缺失: {path}"),
-                    &[&path],
-                )
-            })?;
-            if bytes.len() as u64 != seg.size || sha256_hex(&bytes) != seg.sha256 {
-                return Err(AppError::codedp(
-                    "sync-channel.segment-corrupt",
-                    format!("同步段文件校验失败: {path}"),
-                    &[&path],
-                ));
-            }
-            let batch = decode_batch(&bytes, Some(passphrase))?;
-            if batch.device_id != shard.device_id {
-                return Err(AppError::codedp(
-                    "sync-channel.segment-corrupt",
-                    format!("同步段设备标识不匹配: {path}"),
-                    &[&path],
-                ));
-            }
-            let apply_report: RowApplyReport = apply_batch(conn, &batch)?;
-            report.downloaded_segments += 1;
-            report.applied += apply_report.applied;
-            report.deleted += apply_report.deleted;
-            report.skipped += apply_report.skipped;
-            report.needs_full_recompute |= apply_report.needs_full_recompute;
         }
+        Ok(())
+    })();
+    if !round_affected.is_empty() {
+        let refresh_result = refresh_affected_accounts(conn, &round_affected);
+        loop_result?;
+        refresh_result?;
+    } else {
+        loop_result?;
     }
 
     Ok(report)
