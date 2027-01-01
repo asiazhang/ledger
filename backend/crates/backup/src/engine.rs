@@ -596,7 +596,26 @@ pub(crate) fn vacuum_snapshot_into(conn: &Connection, tmp_db: &Path) -> Result<(
         "VACUUM INTO ?1",
         rusqlite::params![tmp_db.to_string_lossy()],
     )?;
-    Ok(())
+    verify_snapshot_integrity(conn, tmp_db)
+}
+
+pub(crate) fn verify_snapshot_integrity(conn: &Connection, tmp_db: &Path) -> Result<()> {
+    let escaped = tmp_db.to_string_lossy().replace('\'', "''");
+    conn.execute_batch(&format!("ATTACH DATABASE '{escaped}' AS backup_verify"))?;
+    let result = (|| -> Result<()> {
+        let row: String =
+            conn.query_row("PRAGMA backup_verify.integrity_check", [], |r| r.get(0))?;
+        if row != "ok" {
+            return Err(AppError::codedp(
+                "db.integrity-check-failed",
+                format!("数据库完整性检查失败: {row}"),
+                &[row.as_str()],
+            ));
+        }
+        Ok(())
+    })();
+    let _ = conn.execute_batch("DETACH DATABASE backup_verify");
+    result
 }
 
 pub(crate) fn package_backup(prepared: &PreparedBackup) -> Result<BackupResult> {

@@ -1520,3 +1520,36 @@ fn command_target_retargets_only_inside_backup_dir() {
     prefs.set_dir(None);
     assert_eq!(managed_command_target(&managed, &conn).unwrap(), managed);
 }
+
+#[test]
+fn vacuum_snapshot_into_produces_verifiable_snapshot() {
+    let conn = ledger_test_support::open_bare();
+    seed(&conn);
+    let tmp = temp_file("vacuum-healthy");
+
+    super::engine::vacuum_snapshot_into(&conn, tmp.path()).unwrap();
+    super::engine::verify_snapshot_integrity(&conn, tmp.path()).unwrap();
+}
+
+#[test]
+fn verify_snapshot_integrity_rejects_index_content_drift() {
+    let drifted = temp_file("vacuum-drifted");
+    {
+        let conn = open_connection(drifted.path()).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE t(a, b); \
+             CREATE INDEX i ON t(a); \
+             INSERT INTO t VALUES (1, 1), (2, 1); \
+             PRAGMA writable_schema=ON; \
+             UPDATE sqlite_master SET sql='CREATE UNIQUE INDEX i ON t(b)' WHERE name='i'; \
+             PRAGMA schema_version=99; \
+             PRAGMA writable_schema=OFF;",
+        )
+        .unwrap();
+    }
+
+    let conn = ledger_test_support::open_bare();
+    let err = super::engine::verify_snapshot_integrity(&conn, drifted.path()).unwrap_err();
+    let wire = serde_json::to_value(&err).unwrap();
+    assert_eq!(wire["code"], "db.integrity-check-failed");
+}
