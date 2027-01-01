@@ -411,6 +411,21 @@ pub fn find_demo_book(default_dir: &Path) -> Result<Option<Book>> {
     Ok(registry.demo_book().cloned())
 }
 
+pub fn resettable_demo_book(default_dir: &Path) -> Result<Book> {
+    let registry = read_for_mutation(default_dir)?;
+    let active_id = registry.active_id.clone();
+    let book = registry.demo_book().cloned().ok_or_else(|| {
+        crate::error::AppError::coded("book.demo-not-found", "演示账本不存在，请先创建演示账本")
+    })?;
+    if book.id == active_id {
+        return Err(crate::error::AppError::coded(
+            "book.demo-active",
+            "请先切换到其他账本，再重置演示账本",
+        ));
+    }
+    Ok(book)
+}
+
 pub fn register_existing_book_entry(default_dir: &Path, dir: &Path) -> Result<Book> {
     if dir.as_os_str().is_empty() {
         return Err(crate::error::AppError::coded(
