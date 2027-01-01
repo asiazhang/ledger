@@ -73,6 +73,93 @@ impl rusqlite::types::FromSql for ItemStatus {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemDisposalMethod {
+    Sold,
+    TradeIn,
+    Scrapped,
+    Gifted,
+    Lost,
+}
+
+impl ItemDisposalMethod {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ItemDisposalMethod::Sold => "sold",
+            ItemDisposalMethod::TradeIn => "trade_in",
+            ItemDisposalMethod::Scrapped => "scrapped",
+            ItemDisposalMethod::Gifted => "gifted",
+            ItemDisposalMethod::Lost => "lost",
+        }
+    }
+
+    pub const fn forces_zero_residual(self) -> bool {
+        matches!(
+            self,
+            ItemDisposalMethod::Scrapped | ItemDisposalMethod::Gifted | ItemDisposalMethod::Lost
+        )
+    }
+
+    pub fn parse(s: &str) -> Result<ItemDisposalMethod, String> {
+        match s {
+            "sold" => Ok(ItemDisposalMethod::Sold),
+            "trade_in" => Ok(ItemDisposalMethod::TradeIn),
+            "scrapped" => Ok(ItemDisposalMethod::Scrapped),
+            "gifted" => Ok(ItemDisposalMethod::Gifted),
+            "lost" => Ok(ItemDisposalMethod::Lost),
+            other => Err(format!(
+                "未知处置方式: {other}（合法值: sold/trade_in/scrapped/gifted/lost）"
+            )),
+        }
+    }
+}
+
+impl Serialize for ItemDisposalMethod {
+    fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for ItemDisposalMethod {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        ItemDisposalMethod::parse(&s).map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(feature = "openapi")]
+impl PartialSchema for ItemDisposalMethod {
+    fn schema() -> RefOr<Schema> {
+        RefOr::T(Schema::Object(
+            ObjectBuilder::new()
+                .schema_type(Type::String)
+                .enum_values(Some(
+                    ["sold", "trade_in", "scrapped", "gifted", "lost"].map(str::to_string),
+                ))
+                .description(Some(
+                    "物品处置方式（闭集：sold 出售 / trade_in 以旧换新 / scrapped 报废 / gifted 赠送 / lost 遗失）",
+                ))
+                .build(),
+        ))
+    }
+}
+
+#[cfg(feature = "openapi")]
+impl ToSchema for ItemDisposalMethod {}
+
+impl rusqlite::types::FromSql for ItemDisposalMethod {
+    fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
+        ItemDisposalMethod::parse(value.as_str()?)
+            .map_err(|e| rusqlite::types::FromSqlError::Other(e.into()))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct Item {
@@ -85,6 +172,8 @@ pub struct Item {
     pub status: ItemStatus,
     pub disposal_date: Option<String>,
     pub residual_value_cents: Option<i64>,
+    pub disposal_method: Option<ItemDisposalMethod>,
+    pub disposal_note: Option<String>,
     pub purchase_transaction_id: Option<String>,
     pub note: Option<String>,
     pub created_at: String,
@@ -106,6 +195,8 @@ impl FromRow for Item {
             status: row.get("status")?,
             disposal_date: row.get("disposal_date")?,
             residual_value_cents: row.get("residual_value_cents")?,
+            disposal_method: row.get("disposal_method")?,
+            disposal_note: row.get("disposal_note")?,
             purchase_transaction_id: row.get("purchase_transaction_id")?,
             note: row.get("note")?,
             created_at: row.get("created_at")?,
@@ -133,6 +224,10 @@ pub struct ItemInput {
 pub struct ItemDisposeInput {
     pub disposal_date: String,
     pub residual_value_cents: Option<i64>,
+    #[serde(default)]
+    pub disposal_method: Option<ItemDisposalMethod>,
+    #[serde(default)]
+    pub disposal_note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -36,9 +36,11 @@ pub fn signals_for(op: WriteOp, evidence: WriteEvidence) -> &'static [Signal] {
         | WriteOp::UpdateInsurer
         | WriteOp::DeleteInsurer => LEDGER_CHANGED_SET,
 
-        WriteOp::CreateItem | WriteOp::UpdateItem | WriteOp::DisposeItem | WriteOp::DeleteItem => {
-            LEDGER_CHANGED_SET
-        }
+        WriteOp::CreateItem
+        | WriteOp::UpdateItem
+        | WriteOp::DisposeItem
+        | WriteOp::RestoreItem
+        | WriteOp::DeleteItem => LEDGER_CHANGED_SET,
 
         WriteOp::CreatePolicy | WriteOp::UpdatePolicy | WriteOp::DeletePolicy => LEDGER_CHANGED_SET,
 

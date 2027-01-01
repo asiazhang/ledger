@@ -200,7 +200,7 @@ fn update_protocol(conn: &Connection, id: &str, source: UpdateForm<'_>) -> Resul
         let existing: ExistingRow = conn
             .query_row(
                 "SELECT kind, merchant_id, policy_id, amount_cents, currency_code, date, \
-                 amount_native_cents, fx_rate_used, fx_rate_source, loan_id \
+                 amount_native_cents, fx_rate_used, fx_rate_source, loan_id, note \
                  FROM transactions WHERE id=?1 AND is_deleted=0",
                 rusqlite::params![id],
                 |r| {
@@ -210,6 +210,7 @@ fn update_protocol(conn: &Connection, id: &str, source: UpdateForm<'_>) -> Resul
                         merchant_id: r.get(1)?,
                         policy_id: r.get(2)?,
                         loan_id: r.get(9)?,
+                        note: r.get(10)?,
                         fx_edit_baseline: FxEditBaseline {
                             amount_cents: r.get(3)?,
                             currency_code: r.get(4)?,
@@ -284,6 +285,19 @@ fn update_protocol(conn: &Connection, id: &str, source: UpdateForm<'_>) -> Resul
         writer::update_row(conn, id, &row)?;
         apply(conn, id, &plan)?;
         if let UpdateForm::Local(_) = &source {
+            crate::seams::source::sync_linked_item_on_tx_update(
+                conn,
+                &crate::seams::source::LinkedPurchaseSync {
+                    transaction_id: id.to_string(),
+                    kind: row.kind,
+                    date: row.date.clone(),
+                    amount_cents: row.amount_cents,
+                    currency_code: row.currency_code.clone(),
+                    amount_native_cents: row.amount_native_cents,
+                    old_note: existing.note.clone(),
+                    new_note: row.note.clone(),
+                },
+            )?;
             record_local(conn, update_command(id, &plan))?;
         }
         Ok(WriteEvidence::MerchantCreated(merchant_created))
@@ -420,6 +434,7 @@ struct ExistingRow {
     merchant_id: Option<String>,
     policy_id: Option<String>,
     loan_id: Option<String>,
+    note: Option<String>,
     fx_edit_baseline: FxEditBaseline,
 }
 

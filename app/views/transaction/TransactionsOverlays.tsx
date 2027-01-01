@@ -109,10 +109,21 @@ export function TransactionsDesktopContextMenu(props: TransactionsDesktopContext
                 <View
                   role="menuitem"
                   testID={item.testID}
-                  class="rounded-[6px] px-3 justify-center hover:bg-accent py-2"
-                  onPress={item.onSelect}
+                  accessibilityLabel={item.hintKey ? t(item.hintKey) : t(item.labelKey)}
+                  class={`rounded-[6px] px-3 justify-center py-2 ${
+                    item.disabled ? "opacity-55" : "hover:bg-accent"
+                  }`}
+                  onPress={() => {
+                    if (!item.disabled) item.onSelect();
+                  }}
                 >
-                  <Text class="text-[12px] text-foreground">{t(item.labelKey)}</Text>
+                  <Text
+                    class={`text-[12px] ${
+                      item.disabled ? "text-muted-foreground" : "text-foreground"
+                    }`}
+                  >
+                    {t(item.labelKey)}
+                  </Text>
                 </View>
               ))}
               <View class="h-[1px] bg-border/70 my-0.5" />

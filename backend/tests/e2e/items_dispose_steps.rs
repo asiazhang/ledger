@@ -101,6 +101,8 @@ fn assert_dispose_ok(world: &mut LedgerWorld, id: &str, date: String, residual: 
         ItemDisposeInput {
             disposal_date: date,
             residual_value_cents: residual,
+            disposal_method: Some(ledger_item::ItemDisposalMethod::Sold),
+            disposal_note: None,
         },
     ) {
         panic!("处置物品应成功但失败: {e}");
@@ -120,6 +122,8 @@ fn try_dispose_item(world: &mut LedgerWorld, date: String, residual: i64) {
         ItemDisposeInput {
             disposal_date: date,
             residual_value_cents: Some(residual),
+            disposal_method: Some(ledger_item::ItemDisposalMethod::Sold),
+            disposal_note: None,
         },
     ) {
         Err(e) => Some(e.to_string()),
@@ -135,6 +139,8 @@ fn try_dispose_missing_item(world: &mut LedgerWorld) {
         ItemDisposeInput {
             disposal_date: "2026-01-01".into(),
             residual_value_cents: None,
+            disposal_method: Some(ledger_item::ItemDisposalMethod::Sold),
+            disposal_note: None,
         },
     ) {
         Err(e) => Some(e.to_string()),

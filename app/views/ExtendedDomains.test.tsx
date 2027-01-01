@@ -2113,3 +2113,305 @@ test("PoliciesView mutation refreshes once despite echoed ledger:changed and ext
     listCalls: 3,
   });
 });
+
+test("ItemGuideModal opens from ItemsView, shows live item example, and closes with Escape", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("items") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:items-view");
+  await app.waitFor("text:MacBook Pro");
+  expect(app.shows("id:items-new-btn")).toBe(false);
+  expect(app.shows("text:详情")).toBe(false);
+  expect(app.shows("text:编辑")).toBe(false);
+  expect(app.shows("id:items-go-transactions-btn")).toBe(true);
+  await app.waitFor("id:items-guide-btn");
+  await app.press("id:items-guide-btn");
+  await app.waitFor("id:item-guide-modal");
+  await app.waitFor("id:item-guide-formula");
+  await app.waitFor("id:item-guide-lifecycle");
+  await app.waitFor("id:item-guide-entry");
+  await app.waitFor("id:item-guide-scope");
+
+  const formulaText = app.texts("id:item-guide-formula").join(" ");
+  expect(formulaText).toContain("你的当前物品");
+  expect(formulaText).toContain("MacBook Pro");
+  expect(formulaText).toContain("500");
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:item-guide-modal"));
+});
+
+test("ItemGuideModal falls back to sample when items list is empty and fits 360x780 touch", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  mock["ledger-native"]["LedgerItem.listItems"] = async () => [];
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("items") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:items-view");
+  expect(app.shows("id:items-new-btn")).toBe(false);
+  expect(app.shows("id:items-empty-go-transactions-btn")).toBe(true);
+  await app.waitFor("id:items-empty-guide-btn");
+  await app.press("id:items-empty-guide-btn");
+  await app.waitFor("id:item-guide-modal");
+
+  for (const id of [
+    "item-guide-formula",
+    "item-guide-lifecycle",
+    "item-guide-entry",
+    "item-guide-scope",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+
+  expect(app.texts("id:item-guide-formula").join(" ")).toContain("示例口径");
+  expect(app.texts("id:item-guide-entry").join(" ")).toContain("⋯");
+});
+
+test("ItemsView removes detail and edit buttons and jumps to linked source transaction", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const fetchedTxIds: string[] = [];
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  native["LedgerItem.listItems"] = async () => [
+    {
+      id: "it-linked",
+      name: "咖啡机",
+      purchase_date: "2026-02-01",
+      total_cost_cents: 120_000,
+      currency_code: "CNY",
+      cost_native_cents: 120_000,
+      status: "in_use",
+      disposal_date: null,
+      residual_value_cents: null,
+      used_days: 10,
+      numerator_cents: 120_000,
+      per_day_cents: 12_000,
+      note: null,
+      purchase_transaction_id: "tx-linked-1",
+    },
+  ];
+  native["LedgerTransactions.getTransaction"] = async (id: string) => {
+    fetchedTxIds.push(id);
+    return {
+      id,
+      kind: "expense",
+      date: "2026-02-01",
+      amount_cents: 120_000,
+      currency_code: "CNY",
+      amount_native_cents: 120_000,
+      fx_rate_used: null,
+      fx_rate_source: null,
+      account_id: "a1",
+      to_account_id: null,
+      funding_account_id: null,
+      category_id: "c1",
+      merchant_id: null,
+      policy_id: null,
+      loan_id: null,
+      source: null,
+      convert: null,
+      refund_of_transaction_id: null,
+      fundings: [],
+      purchases: [],
+      source_order_no: null,
+      note: "咖啡机",
+      created_at: "2026-02-01T00:00:00Z",
+      updated_at: "2026-02-01T00:00:00Z",
+      version: 1,
+      device_id: "d1",
+      is_deleted: false,
+    };
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("items") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:items-view");
+  await app.waitFor("text:咖啡机");
+  expect(app.shows("text:详情")).toBe(false);
+  expect(app.shows("text:编辑")).toBe(false);
+  await app.waitFor("id:item-view-tx-0");
+  await app.press("id:item-view-tx-0");
+  await app.waitFor("id:view-transactions");
+  await app.waitUntil(() => fetchedTxIds.includes("tx-linked-1"));
+});
+
+test("ItemsView renders colored status badges and filters items by period picker and shortcuts", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("items") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:items-view");
+  await app.waitFor("text:MacBook Pro");
+  expect(app.shows("text:旧手机")).toBe(true);
+  expect(app.shows("id:item-status-badge-0")).toBe(true);
+  expect(app.shows("id:item-status-badge-1")).toBe(true);
+  expect(app.shows("id:items-unit-month")).toBe(true);
+  expect(app.shows("id:items-unit-quarter")).toBe(true);
+  expect(app.shows("id:items-unit-year")).toBe(true);
+  expect(app.shows("id:items-period-input")).toBe(true);
+
+  await app.press("id:items-unit-year");
+  await app.waitFor("id:items-period-clear");
+  expect(app.shows("text:MacBook Pro")).toBe(false);
+  expect(app.shows("text:旧手机")).toBe(false);
+
+  await app.keyboard.press(",");
+  await app.waitUntil(() => app.shows("text:MacBook Pro") && !app.shows("text:旧手机"));
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.shows("text:MacBook Pro") && app.shows("text:旧手机"));
+  expect(app.shows("id:items-period-clear")).toBe(false);
+});
+
+test("ItemDisposeModal supports method selection, zero residual, live preview, validation, and restore", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const disposedCalls: Array<{ id: string; input: Record<string, unknown> }> = [];
+  const restoredIds: string[] = [];
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  native["LedgerItem.listItems"] = async () => [
+    {
+      id: "it-1",
+      name: "MacBook Pro",
+      purchase_date: "2026-01-01",
+      total_cost_cents: 1_500_000,
+      currency_code: "CNY",
+      cost_native_cents: 1_500_000,
+      status: "in_use",
+      disposal_date: null,
+      residual_value_cents: null,
+      disposal_method: null,
+      disposal_note: null,
+      used_days: 30,
+      numerator_cents: 1_500_000,
+      per_day_cents: 50_000,
+      note: null,
+      purchase_transaction_id: null,
+    },
+    {
+      id: "it-2",
+      name: "旧手机",
+      purchase_date: "2024-01-01",
+      total_cost_cents: 500_000,
+      currency_code: "CNY",
+      cost_native_cents: 500_000,
+      status: "disposed",
+      disposal_date: "2025-01-01",
+      residual_value_cents: 100_000,
+      disposal_method: null,
+      disposal_note: null,
+      used_days: 366,
+      numerator_cents: 400_000,
+      per_day_cents: 1_093,
+      note: null,
+      purchase_transaction_id: null,
+    },
+  ];
+  native["LedgerItem.disposeItem"] = async (id: string, input: Record<string, unknown>) => {
+    disposedCalls.push({ id, input });
+  };
+  native["LedgerItem.restoreItem"] = async (id: string) => {
+    restoredIds.push(id);
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("items") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:items-view");
+  await app.waitFor("id:item-dispose-0");
+  await app.press("id:item-dispose-0");
+  await app.waitFor("id:item-dispose-dialog");
+  await app.waitFor("id:item-dispose-summary");
+  await app.waitFor("id:item-dispose-preview");
+  expect(app.texts("id:item-dispose-summary").join(" ")).toContain("MacBook Pro");
+  expect(app.shows("id:item-dispose-method-error")).toBe(false);
+  expect(app.shows("id:item-dispose-zero-residual-hint")).toBe(false);
+  expect(app.shows("id:item-restore-btn")).toBe(false);
+
+  await app.press("id:item-dispose-method-scrapped");
+  await app.waitFor("id:item-dispose-zero-residual-hint");
+
+  await app.press("id:item-dispose-method-sold");
+  await app.waitUntil(() => !app.shows("id:item-dispose-zero-residual-hint"));
+  await app.press("id:item-dispose-method-sold");
+  expect(app.shows("id:item-dispose-method-error")).toBe(false);
+  await app.type("id:item-dispose-note-input", "二手平台");
+  await app.clear("id:item-dispose-date-input");
+  await app.type("id:item-dispose-date-input", "2099-01-01");
+  await app.waitFor("id:item-dispose-date-error");
+  expect(app.texts("id:item-dispose-date-error").join(" ")).toContain("不能晚于今天");
+  await app.clear("id:item-dispose-date-input");
+  await app.type("id:item-dispose-date-input", "2026-01-20");
+  await app.waitUntil(() => !app.shows("id:item-dispose-date-error"));
+  await app.press("id:item-dispose-submit-btn");
+  await app.waitUntil(() => !app.shows("id:item-dispose-dialog"));
+
+  expect(disposedCalls).toEqual([
+    {
+      id: "it-1",
+      input: {
+        disposal_date: "2026-01-20",
+        residual_value_cents: null,
+        disposal_method: "sold",
+        disposal_note: "二手平台",
+      },
+    },
+  ]);
+
+  await app.press("id:item-dispose-1");
+  await app.waitFor("id:item-dispose-dialog");
+  await app.waitFor("id:item-restore-btn");
+  await app.press("id:item-restore-btn");
+  await app.waitUntil(() => !app.shows("id:item-dispose-dialog"));
+  expect(restoredIds).toEqual(["it-2"]);
+});

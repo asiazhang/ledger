@@ -34,13 +34,15 @@
     "status": {
       "inUse": "在用",
       "disposed": "已处置",
-      "disposedOn": "已处置 %{date}"
+      "disposedOn": "已处置 %{date}",
+      "disposedWithMethod": "%{method} %{date}"
     },
     "rowActions": {
       "detail": "详情",
       "edit": "编辑",
       "dispose": "处置",
       "disposeInfo": "处置信息",
+      "viewTransaction": "查看交易",
       "delete": "删除",
       "cancel": "取消",
       "save": "保存"
@@ -76,8 +78,39 @@
       },
       "residualPlaceholder": "残值（元，可选）",
       "confirm": "确认处置",
+      "saveChanges": "保存修改",
+      "restoreButton": "恢复在用",
       "date": "处置日期",
-      "residual": "残值"
+      "residual": "残值",
+      "residualWithCurrency": "残值（%{code}）",
+      "today": "今天",
+      "yesterday": "昨天",
+      "noResidual": "无残值 (0)",
+      "methodLabel": "处置方式",
+      "method": {
+        "sold": "出售",
+        "trade_in": "以旧换新",
+        "scrapped": "报废",
+        "gifted": "赠送",
+        "lost": "遗失"
+      },
+      "noteLabel": "处置备注（可选）",
+      "notePlaceholder": "出售平台、回收折抵等补充说明",
+      "summaryMeta": "购买 %{date} · 当前已用 %{days} 天 · %{perDay}/天",
+      "dateRangeHint": "范围：%{min} 至 %{max}",
+      "zeroResidualHint": "该处置方式无残值回款，残值按 0 计算。",
+      "residualExceedsHint": "残值不小于总成本，扣除后净额为 0，每天成本将定格为 0。",
+      "previewTitle": "处置后定格预览",
+      "previewBefore": "当前",
+      "previewAfter": "处置后（定格）",
+      "previewAfterMeta": "%{days} 天 · 净额 %{net}",
+      "freezeHint": "处置后已用天数与每天成本将不再随时间变化，之后也可随时恢复在用。",
+      "validation": {
+        "methodRequired": "请选择处置方式",
+        "dateInvalid": "请输入有效日期（YYYY-MM-DD）",
+        "beforePurchase": "处置日期不能早于购买日期 %{date}",
+        "inFuture": "处置日期不能晚于今天 %{date}"
+      }
     },
     "detail": {
       "title": "物品详情",
@@ -125,6 +158,8 @@
       "disposed": "已处置",
       "disposeUpdated": "已更新处置信息",
       "disposeFailed": "处置失败: %{msg}",
+      "restored": "已恢复在用",
+      "restoreFailed": "恢复失败: %{msg}",
       "deleted": "已删除",
       "deleteFailed": "删除失败: %{msg}",
       "added": "已加入物品",
@@ -136,6 +171,48 @@
       "inUse": "在用",
       "disposed": "已处置"
     },
-    "newButton": "新建物品"
+    "newButton": "新建物品",
+    "guide": {
+      "button": "使用说明",
+      "title": "物品使用说明",
+      "formulaTitle": "每天成本怎么算",
+      "sourceLive": "你的当前物品",
+      "sourceSample": "示例口径",
+      "eqTotal": "总成本",
+      "eqResidual": "残值",
+      "eqDays": "已用天数",
+      "daysValue": "%{n} 天",
+      "liveResultLabel": "当前示例：%{name}",
+      "sampleResultLabel": "示例：总成本 5,000、残值 1,350、已用 1 年",
+      "netBreakdown": "净额 %{net} ÷ %{days} 天",
+      "perDayValue": "%{amount}/天",
+      "formulaNote": "已用天数包含购买当日（最少 1 天）；残值不小于总成本时，扣除残值后的净额下限为 0。",
+      "lifecycleTitle": "每天成本随时间变化",
+      "nodePurchase": "购买日",
+      "nodeInUse": "在用中（截止今天）",
+      "nodeDisposed": "处置日（锁定）",
+      "phaseInUse": "在用 · 持续摊薄",
+      "phaseInUseDesc": "已用天数随今天递增，每天成本不断下降；需改日期、金额或备注时点击「查看交易」前往修改。",
+      "phaseDisposed": "已处置 · 永久定格",
+      "phaseDisposedDesc": "填写处置日期与残值后，已用天数与每天成本固定，不再随时间变化。",
+      "entryTitle": "从记录到跟踪",
+      "step1Title": "1. 记下支出",
+      "step1Desc": "在交易页记录购买",
+      "step2Title": "2. 关联建档",
+      "step2Desc": "加入物品并溯源",
+      "step3Title": "3. 跟踪或处置",
+      "step3Desc": "改来源交易/录残值",
+      "entryRule": "规范入口：在「交易」页右键一笔支出交易，选择「加入物品」创建，每笔支出至多建一件物品。",
+      "entryRuleTouch": "规范入口：在「交易」页点击支出交易行末尾「⋯」菜单，选择「加入物品」创建，每笔支出至多建一件物品。",
+      "currencyRule": "联动口径：每天成本始终按物品自身原币计算，不随当期汇率波动；在交易页修改来源支出（日期、金额、币种或备注）会同步更新物品。",
+      "shortcutRule": "快捷键：按 a / u / d 快速切换全部、在用、已处置筛选。",
+      "scopeTitle": "边界与不做什么",
+      "scopeItems": {
+        "netWorth": "不计入净资产估值（需要跟踪市价估值的大件请用「实物资产」）",
+        "budget": "不重复计入预算与收支报表（购买交易本身已入账，这里仅作日成本观察）",
+        "noAggregate": "不做跨物品合计汇总（仅输出单件物品自身的每天使用成本）",
+        "singleSource": "不自动合并多笔维修/配件交易（每件物品保持单一来源交易，并随来源交易同步）"
+      }
+    }
   }
 }

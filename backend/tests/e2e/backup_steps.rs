@@ -749,6 +749,8 @@ fn dispose_last_item_today_via_entry(world: &mut LedgerWorld) {
     let input = ItemDisposeInput {
         disposal_date: cost::today().format("%Y-%m-%d").to_string(),
         residual_value_cents: None,
+        disposal_method: Some(ledger_item::ItemDisposalMethod::Sold),
+        disposal_note: None,
     };
     world_write!(world, |conn| dispose_item(conn, &id, input, &mut || {})).expect("处置物品失败");
 }

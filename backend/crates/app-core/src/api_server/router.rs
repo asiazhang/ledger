@@ -34,7 +34,7 @@ use super::handlers::insurance::{
 };
 use super::handlers::items::{
     calculate_item_cost_handler, create_item_handler, delete_item_handler, dispose_item_handler,
-    list_items_handler, update_item_handler,
+    list_items_handler, restore_item_handler, update_item_handler,
 };
 use super::handlers::knowledge::{
     knowledge_base_handler, knowledge_budget_handler, knowledge_credit_handler,
@@ -254,6 +254,7 @@ pub fn build_router(state: ApiState) -> Router {
             put(update_item_handler).delete(delete_item_handler),
         )
         .route("/api/v1/items/{id}/dispose", post(dispose_item_handler))
+        .route("/api/v1/items/{id}/restore", post(restore_item_handler))
         .route(
             "/api/v1/savings-goals",
             get(list_savings_goal_progress_handler).post(create_savings_goal_handler),

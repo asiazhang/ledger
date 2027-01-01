@@ -34,13 +34,15 @@
     "status": {
       "inUse": "In use",
       "disposed": "Disposed",
-      "disposedOn": "Disposed %{date}"
+      "disposedOn": "Disposed %{date}",
+      "disposedWithMethod": "%{method} %{date}"
     },
     "rowActions": {
       "detail": "Details",
       "edit": "Edit",
       "dispose": "Dispose",
       "disposeInfo": "Disposal Info",
+      "viewTransaction": "Source Tx",
       "delete": "Delete",
       "cancel": "Cancel",
       "save": "Save"
@@ -76,8 +78,39 @@
       },
       "residualPlaceholder": "Residual value (optional)",
       "confirm": "Confirm Disposal",
+      "saveChanges": "Save changes",
+      "restoreButton": "Restore to in use",
       "date": "Disposal Date",
-      "residual": "Residual Value"
+      "residual": "Residual Value",
+      "residualWithCurrency": "Residual Value (%{code})",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "noResidual": "No residual (0)",
+      "methodLabel": "Disposal method",
+      "method": {
+        "sold": "Sold",
+        "trade_in": "Trade-in",
+        "scrapped": "Scrapped",
+        "gifted": "Gifted",
+        "lost": "Lost"
+      },
+      "noteLabel": "Disposal note (optional)",
+      "notePlaceholder": "Platform, trade-in credit, or other notes",
+      "summaryMeta": "Bought %{date} · %{days} d used · %{perDay}/d",
+      "dateRangeHint": "Range: %{min} to %{max}",
+      "zeroResidualHint": "No recovery expected for this method; residual value is treated as 0.",
+      "residualExceedsHint": "Residual value covers total cost; net cost and daily cost will be frozen at 0.",
+      "previewTitle": "Freeze preview",
+      "previewBefore": "Current",
+      "previewAfter": "After disposal (frozen)",
+      "previewAfterMeta": "%{days} d · Net %{net}",
+      "freezeHint": "Days used and daily cost stop changing after disposal. You can restore it to in use anytime.",
+      "validation": {
+        "methodRequired": "Please select a disposal method",
+        "dateInvalid": "Enter a valid date (YYYY-MM-DD)",
+        "beforePurchase": "Disposal date cannot be earlier than purchase date %{date}",
+        "inFuture": "Disposal date cannot be later than today %{date}"
+      }
     },
     "detail": {
       "title": "Item Details",
@@ -125,6 +158,8 @@
       "disposed": "Disposed",
       "disposeUpdated": "Disposal info updated",
       "disposeFailed": "Disposal failed: %{msg}",
+      "restored": "Restored to in use",
+      "restoreFailed": "Restore failed: %{msg}",
       "deleted": "Deleted",
       "deleteFailed": "Delete failed: %{msg}",
       "added": "Added to items",
@@ -136,6 +171,48 @@
       "inUse": "In use",
       "disposed": "Disposed"
     },
-    "newButton": "New Item"
+    "newButton": "New Item",
+    "guide": {
+      "button": "How it works",
+      "title": "How Items Work",
+      "formulaTitle": "How cost per day is calculated",
+      "sourceLive": "Your current item",
+      "sourceSample": "Sample",
+      "eqTotal": "Total cost",
+      "eqResidual": "Residual",
+      "eqDays": "Days used",
+      "daysValue": "%{n} d",
+      "liveResultLabel": "Current example: %{name}",
+      "sampleResultLabel": "Sample: cost 5,000, residual 1,350, 1 year",
+      "netBreakdown": "Net %{net} ÷ %{days} d",
+      "perDayValue": "%{amount}/d",
+      "formulaNote": "Days used includes the purchase day (at least 1 day). If residual value exceeds total cost, the net amount is floored at 0.",
+      "lifecycleTitle": "Daily cost over time",
+      "nodePurchase": "Purchased",
+      "nodeInUse": "In use (to today)",
+      "nodeDisposed": "Disposed (locked)",
+      "phaseInUse": "In use · Drops daily",
+      "phaseInUseDesc": "Days used grows each day, lowering daily cost. Use \"Source Tx\" to edit the date, amount, or note on the transaction.",
+      "phaseDisposed": "Disposed · Frozen",
+      "phaseDisposedDesc": "Once a disposal date and residual value are recorded, days used and daily cost stop changing.",
+      "entryTitle": "From purchase to tracking",
+      "step1Title": "1. Log expense",
+      "step1Desc": "Record the purchase",
+      "step2Title": "2. Link item",
+      "step2Desc": "Add with source link",
+      "step3Title": "3. Track / dispose",
+      "step3Desc": "Edit tx / log residual",
+      "entryRule": "Canonical entry: right-click an expense on the Transactions page and choose \"Add to Items\". Each expense can create at most one item.",
+      "entryRuleTouch": "Canonical entry: tap the \"⋯\" menu on an expense row in Transactions and choose \"Add to Items\". Each expense can create at most one item.",
+      "currencyRule": "Sync & currency: daily cost is always calculated in the item's own currency without live FX conversion. Editing the linked expense updates the item automatically.",
+      "shortcutRule": "Shortcuts: press a / u / d to switch between All, In use, and Disposed.",
+      "scopeTitle": "Scope & what is excluded",
+      "scopeItems": {
+        "netWorth": "Excluded from net worth valuation (use Physical Assets to track market value)",
+        "budget": "Not double-counted in budgets or reports (the purchase transaction is already recorded)",
+        "noAggregate": "No cross-item totals (shows daily usage cost per individual item only)",
+        "singleSource": "Does not merge follow-up repair or accessory transactions automatically (stays synced to its single source transaction)"
+      }
+    }
   }
 }

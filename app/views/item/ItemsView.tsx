@@ -1,29 +1,37 @@
-import { cleanup, computed, effect, signal, Text, View } from "nsh";
+import { cleanup, computed, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerItem } from "../../api";
 import {
+  ActionIcon,
   AppDialog,
-  Field,
   ModalCard,
-  MoneyInput,
   ScrollableDataTable,
-  SingleSelect,
+  UnifiedPeriodPicker,
   matchLabel,
 } from "../../components";
+import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount, formatCount } from "../../money";
-import { todayIsoDate } from "../../state/coreDomain";
+import { currentPeriodValue, periodToDateRange, type PeriodUnit } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
+import { currencyByCode, subscribeLedgerChanged } from "../../state/referenceStore";
 import {
-  baseCurrency,
-  currencies,
-  currencyByCode,
-  subscribeLedgerChanged,
-} from "../../state/referenceStore";
-import { showShortcutHints, touchControlHeight } from "../../state/responsive";
-import { onItemStatusShortcut } from "../../state/shortcuts";
-import { toastSuccess, toastWarning } from "../../state/toast";
-import type { ItemDailyCost, ItemWithDailyCost } from "../../types";
+  isMobileTier,
+  isPhoneTier,
+  showShortcutHints,
+  touchControlHeight,
+} from "../../state/responsive";
+import { navigate } from "../../state/router";
+import {
+  onEscapeShortcut,
+  onGranularityShortcut,
+  onItemStatusShortcut,
+  onPeriodStepShortcut,
+} from "../../state/shortcuts";
+import { toastSuccess } from "../../state/toast";
+import type { ItemWithDailyCost } from "../../types";
+import { ItemDisposeModal } from "./ItemDisposeModal";
+import { ItemGuideModal } from "./ItemGuideModal";
 
 const inputCls =
   "h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground";
@@ -38,6 +46,17 @@ const STATUS_FILTER_SHORTCUT_HINT: Record<"all" | "in_use" | "disposed", string>
   all: "a",
   in_use: "u",
   disposed: "d",
+};
+
+const ITEM_STATUS_META: Record<"in_use" | "disposed", { badgeClass: string; textClass: string }> = {
+  in_use: {
+    badgeClass: "bg-success/12 border-success/30",
+    textClass: "text-success",
+  },
+  disposed: {
+    badgeClass: "bg-muted border-border",
+    textClass: "text-muted-foreground",
+  },
 };
 
 interface ItemRow {
@@ -57,24 +76,12 @@ export function ItemsView() {
   const loadError = signal<string | null>(null);
   const searchTerm = signal("");
   const statusFilter = signal<"all" | "in_use" | "disposed">("all");
-
-  const formOpen = signal(false);
-  const editing = signal<ItemWithDailyCost | null>(null);
-  const formName = signal("");
-  const formDate = signal(todayIsoDate());
-  const formCost = signal<number | null>(null);
-  const formCurrency = signal(baseCurrency());
-  const formNote = signal("");
-
-  const detailTarget = signal<ItemWithDailyCost | null>(null);
-  const detailRefDate = signal(todayIsoDate());
-  const detailCost = signal<ItemDailyCost | null>(null);
+  const periodUnit = signal<PeriodUnit>("month");
+  const periodValue = signal<string | null>(null);
 
   const disposeTarget = signal<ItemWithDailyCost | null>(null);
-  const disposeDate = signal(todayIsoDate());
-  const disposeResidual = signal<number | null>(null);
-
   const deleteTarget = signal<ItemWithDailyCost | null>(null);
+  const guideOpen = signal(false);
   const saving = signal(false);
 
   const load = async () => {
@@ -92,12 +99,11 @@ export function ItemsView() {
 
   void load();
 
-  let mounted = true;
   const ledgerSub = subscribeLedgerChanged(
     () => {
       void load();
     },
-    { scopes: ["items", "currencies"] },
+    { scopes: ["items", "transactions", "currencies"] },
   );
   const reloadAfterWrite = () => {
     ledgerSub.markRefreshed();
@@ -106,66 +112,35 @@ export function ItemsView() {
   const offStatusShortcut = onItemStatusShortcut((next) => {
     statusFilter.set(next);
   });
+  const offGranularity = onGranularityShortcut((g) => {
+    periodUnit.set(g);
+    periodValue.set(currentPeriodValue(g));
+  });
+  const offStep = onPeriodStepShortcut((dir) => {
+    const unit = periodUnit();
+    const cur = periodValue() ?? currentPeriodValue(unit);
+    periodValue.set(stepPeriodValue(unit, cur, dir === "next" ? 1 : -1));
+  });
+  const offEscape = onEscapeShortcut(() => {
+    if (periodValue() !== null) periodValue.set(null);
+  });
   cleanup(() => {
-    mounted = false;
     ledgerSub.unsubscribe();
     offStatusShortcut();
-  });
-
-  effect(() => {
-    if (!formOpen()) return;
-    const tItem = editing();
-    queueMicrotask(() => {
-      if (!mounted || !formOpen()) return;
-      if (tItem) {
-        formName.set(tItem.name);
-        formDate.set(tItem.purchase_date);
-        formCost.set(tItem.total_cost_cents);
-        formCurrency.set(tItem.currency_code);
-        formNote.set(tItem.note ?? "");
-      } else {
-        formName.set("");
-        formDate.set(todayIsoDate());
-        formCost.set(null);
-        formCurrency.set(baseCurrency());
-        formNote.set("");
-      }
-    });
-  });
-
-  effect(() => {
-    const tItem = detailTarget();
-    queueMicrotask(() => {
-      if (!mounted || detailTarget() !== tItem) return;
-      if (!tItem) {
-        detailCost.set(null);
-        return;
-      }
-      detailRefDate.set(tItem.disposal_date ?? todayIsoDate());
-      detailCost.set({
-        used_days: tItem.used_days,
-        numerator_cents: tItem.numerator_cents,
-        per_day_cents: tItem.per_day_cents,
-      });
-    });
-  });
-
-  effect(() => {
-    const tItem = disposeTarget();
-    if (!tItem) return;
-    queueMicrotask(() => {
-      if (!mounted || disposeTarget() !== tItem) return;
-      disposeDate.set(tItem.disposal_date ?? todayIsoDate());
-      disposeResidual.set(tItem.residual_value_cents);
-    });
+    offGranularity();
+    offStep();
+    offEscape();
   });
 
   const filteredItems = computed(() => {
     const term = searchTerm().trim();
     const filter = statusFilter();
+    const { from, to } = periodToDateRange(periodUnit(), periodValue());
     return items().filter((it) => {
       if (filter === "in_use" && it.status !== "in_use") return false;
       if (filter === "disposed" && it.status !== "disposed") return false;
+      if (from && it.purchase_date < from) return false;
+      if (to && it.purchase_date > to) return false;
       return !term || matchLabel(term, it.name);
     });
   });
@@ -180,84 +155,18 @@ export function ItemsView() {
         status:
           it.status === "in_use"
             ? t("items.status.inUse")
-            : t("items.status.disposedOn", { date: it.disposal_date ?? "" }),
+            : it.disposal_method
+              ? t("items.status.disposedWithMethod", {
+                  method: t(`items.dispose.method.${it.disposal_method}`),
+                  date: it.disposal_date ?? "",
+                })
+              : t("items.status.disposedOn", { date: it.disposal_date ?? "" }),
         total_cost: formatAmount(it.total_cost_cents, cur),
         used_days: formatCount(it.used_days),
         per_day: formatAmount(it.per_day_cents, cur),
         actions: "",
       };
     });
-
-  const saveForm = async () => {
-    if (saving()) return;
-    const cents = formCost();
-    if (!formName().trim()) {
-      toastWarning(t("items.msg.nameRequired"));
-      return;
-    }
-    if (cents === null || cents <= 0) {
-      toastWarning(t("items.msg.costInvalid"));
-      return;
-    }
-    saving.set(true);
-    try {
-      const target = editing();
-      const input = {
-        name: formName().trim(),
-        purchase_date: formDate().trim() || todayIsoDate(),
-        total_cost_cents: cents,
-        currency_code: formCurrency(),
-        note: formNote().trim() || null,
-        purchase_transaction_id: target?.purchase_transaction_id ?? null,
-      };
-      if (target) {
-        await LedgerItem.updateItem(target.id, input);
-        toastSuccess(t("items.msg.saved"));
-      } else {
-        await LedgerItem.createItem(input);
-        toastSuccess(t("items.msg.created"));
-      }
-      formOpen.set(false);
-      await reloadAfterWrite();
-    } catch (err) {
-      reportAppError(err);
-    } finally {
-      saving.set(false);
-    }
-  };
-
-  const recalcCost = async () => {
-    const target = detailTarget();
-    if (!target) return;
-    try {
-      const res = (await LedgerItem.calculateItemCost(
-        target.id,
-        detailRefDate().trim() || null,
-      )) as ItemDailyCost;
-      detailCost.set(res);
-    } catch (err) {
-      reportAppError(err);
-    }
-  };
-
-  const saveDispose = async () => {
-    const target = disposeTarget();
-    if (!target || saving()) return;
-    saving.set(true);
-    try {
-      await LedgerItem.disposeItem(target.id, {
-        disposal_date: disposeDate().trim() || todayIsoDate(),
-        residual_value_cents: disposeResidual(),
-      });
-      toastSuccess(t("items.msg.disposed"));
-      disposeTarget.set(null);
-      await reloadAfterWrite();
-    } catch (err) {
-      reportAppError(err);
-    } finally {
-      saving.set(false);
-    }
-  };
 
   const confirmDelete = async () => {
     const target = deleteTarget();
@@ -275,13 +184,30 @@ export function ItemsView() {
     }
   };
 
-  const currencyItems = () =>
-    currencies().map((c) => ({ title: `${c.code} · ${c.name}`, value: c.code }));
-
   const columns = (): DataTableColumn[] => [
     { key: "name", title: t("items.columns.name"), width: 180 },
     { key: "purchase_date", title: t("items.columns.purchaseDate"), width: 110 },
-    { key: "status", title: t("items.columns.status"), width: 130 },
+    {
+      key: "status",
+      title: t("items.columns.status"),
+      width: 184,
+      renderCell: (cell) => {
+        const raw = filteredItems()[cell.row];
+        const meta = raw ? ITEM_STATUS_META[raw.status] : ITEM_STATUS_META.disposed;
+        return (
+          <View class="flex-1 flex-row items-center justify-start">
+            <View
+              testID={`item-status-badge-${cell.row}`}
+              class={`rounded-full border px-2 h-5 flex-row items-center justify-center shrink-0 ${meta.badgeClass}`}
+            >
+              <Text class={`text-[11px] font-medium whitespace-nowrap ${meta.textClass}`}>
+                {cell.text}
+              </Text>
+            </View>
+          </View>
+        );
+      },
+    },
     { key: "total_cost", title: t("items.columns.totalCost"), width: 110, align: "end" },
     { key: "used_days", title: t("items.columns.usedDays"), width: 90, align: "end" },
     { key: "per_day", title: t("items.columns.perDayCost"), width: 110, align: "end" },
@@ -294,36 +220,40 @@ export function ItemsView() {
         if (!raw) return <View />;
         return (
           <View class="flex-1 flex-row items-center gap-1">
+            <If when={raw.purchase_transaction_id !== null}>
+              <Button
+                testID={`item-view-tx-${cell.row}`}
+                class="h-6 px-2 rounded-[5px] border border-border bg-card items-center justify-center"
+                onPress={() => {
+                  if (raw.purchase_transaction_id) {
+                    navigate("transactions", { focus: raw.purchase_transaction_id });
+                  }
+                }}
+              >
+                <Text class="text-[11px] text-foreground whitespace-nowrap">
+                  {t("items.rowActions.viewTransaction")}
+                </Text>
+              </Button>
+            </If>
             <Button
-              class="h-6 px-2 rounded-[5px] border border-border bg-card items-center justify-center"
-              onPress={() => detailTarget.set(raw)}
-            >
-              <Text class="text-[11px] text-foreground">{t("items.rowActions.detail")}</Text>
-            </Button>
-            <Button
-              class="h-6 px-2 rounded-[5px] border border-border bg-card items-center justify-center"
-              onPress={() => {
-                editing.set(raw);
-                formOpen.set(true);
-              }}
-            >
-              <Text class="text-[11px] text-foreground">{t("items.rowActions.edit")}</Text>
-            </Button>
-            <Button
+              testID={`item-dispose-${cell.row}`}
               class="h-6 px-2 rounded-[5px] border border-border bg-card items-center justify-center"
               onPress={() => disposeTarget.set(raw)}
             >
-              <Text class="text-[11px] text-foreground">
+              <Text class="text-[11px] text-foreground whitespace-nowrap">
                 {raw.status === "in_use"
                   ? t("items.rowActions.dispose")
                   : t("items.rowActions.disposeInfo")}
               </Text>
             </Button>
             <Button
+              testID={`item-delete-${cell.row}`}
               class="h-6 px-2 rounded-[5px] border border-destructive/40 bg-destructive/10 items-center justify-center"
               onPress={() => deleteTarget.set(raw)}
             >
-              <Text class="text-[11px] text-destructive">{t("items.rowActions.delete")}</Text>
+              <Text class="text-[11px] text-destructive whitespace-nowrap">
+                {t("items.rowActions.delete")}
+              </Text>
             </Button>
           </View>
         );
@@ -333,68 +263,203 @@ export function ItemsView() {
 
   return (
     <View testID="items-view" class="flex-1 min-h-0 gap-3 pb-4">
-      <View class="rounded-[12px] border border-border bg-card p-3 flex-row flex-wrap items-center justify-between gap-2">
-        <View class="flex-row flex-wrap items-center gap-2">
-          <View class="w-[220px]">
-            <Input
-              testID="items-search"
-              value={searchTerm()}
-              class={inputCls}
-              onChange={(e: { value?: string; text?: string }) =>
-                searchTerm.set(String(e.value ?? e.text ?? ""))
-              }
-              placeholder={t("items.searchPlaceholder")}
-            />
-          </View>
-          <View class="flex-row items-center gap-1">
-            <Each of={["all", "in_use", "disposed"] as const} key={(s) => s}>
-              {(s) => {
-                const active = () => statusFilter() === s();
-                const hintKey = () => STATUS_FILTER_SHORTCUT_HINT[s()];
-                return (
-                  <Button
-                    testID={`items-status-filter-${s()}`}
-                    class={`h-7 px-2.5 rounded-[5px] border flex-row items-center justify-center gap-1 ${
-                      active()
-                        ? "border-primary/50 bg-primary/15"
-                        : "border-border bg-background hover:bg-accent"
+      <View class="rounded-[12px] border border-border bg-card p-3 gap-2.5">
+        <View
+          class={
+            isMobileTier()
+              ? "w-full min-w-0 flex-row flex-wrap items-center gap-2"
+              : "flex-row flex-wrap items-center justify-between gap-2"
+          }
+        >
+          <View
+            class={
+              isMobileTier()
+                ? "w-full min-w-0 flex-row items-center gap-2"
+                : "flex-row flex-wrap items-center gap-2"
+            }
+          >
+            <View class="shrink-0 flex-row rounded-[6px] border border-border/80 bg-background p-0.5">
+              {(
+                [
+                  { id: "month", label: "月", shortcut: "m" },
+                  { id: "quarter", label: "季", shortcut: "q" },
+                  { id: "year", label: "年", shortcut: "y" },
+                ] as { id: PeriodUnit; label: string; shortcut: string }[]
+              ).map((u) => (
+                <Button
+                  testID={`items-unit-${u.id}`}
+                  class={`rounded-[4px] px-2.5 h-7 flex-row items-center justify-center gap-1 ${
+                    periodUnit() === u.id ? "bg-primary" : "hover:bg-accent"
+                  }`}
+                  onPress={() => {
+                    periodUnit.set(u.id);
+                    periodValue.set(currentPeriodValue(u.id));
+                  }}
+                >
+                  <Text
+                    class={`text-[12px] whitespace-nowrap ${
+                      periodUnit() === u.id
+                        ? "text-primary-foreground font-medium"
+                        : "text-foreground"
                     }`}
-                    onPress={() => statusFilter.set(s())}
                   >
+                    {u.label}
+                  </Text>
+                  <If when={showShortcutHints()}>
                     <Text
-                      class={`text-[11px] whitespace-nowrap ${
-                        active() ? "text-primary font-medium" : "text-foreground"
+                      class={`text-[10px] whitespace-nowrap ${
+                        periodUnit() === u.id
+                          ? "text-primary-foreground/75"
+                          : "text-muted-foreground"
                       }`}
                     >
-                      {t(STATUS_FILTER_LABEL_KEY[s()] as TranslationKey)}
+                      {u.shortcut}
                     </Text>
-                    <If when={showShortcutHints()}>
+                  </If>
+                </Button>
+              ))}
+            </View>
+
+            <View class={isMobileTier() ? "flex-1 min-w-0" : "w-[208px]"}>
+              <UnifiedPeriodPicker
+                mode={periodUnit()}
+                name="items-period"
+                value={periodValue}
+                onChange={(v) => periodValue.set(v)}
+                showStepper
+                stepShortcutHints={showShortcutHints() ? [",", "."] : undefined}
+                inputTestID="items-period-input"
+              />
+            </View>
+
+            <If when={!isMobileTier() && periodValue() !== null}>
+              <Button
+                testID="items-period-clear"
+                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1"
+                onPress={() => periodValue.set(null)}
+              >
+                <Text class="text-[12px] text-foreground whitespace-nowrap">
+                  {t("items.statusFilter.all")}
+                </Text>
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-muted-foreground">Esc</Text>
+                </If>
+              </Button>
+            </If>
+          </View>
+
+          <If when={isMobileTier() && periodValue() !== null}>
+            <Button
+              testID="items-period-clear"
+              class="h-7 px-2.5 rounded-[6px] border border-border bg-background active:bg-accent flex-row items-center justify-center"
+              onPress={() => periodValue.set(null)}
+            >
+              <Text class="text-[11px] text-foreground whitespace-nowrap">
+                {t("items.statusFilter.all")}
+              </Text>
+            </Button>
+          </If>
+
+          <If when={!isMobileTier()}>
+            <View class="flex-row items-center gap-2">
+              <Button
+                testID="items-guide-btn"
+                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+                onPress={() => guideOpen.set(true)}
+              >
+                <ActionIcon name="help" tone="muted" size={13} />
+                <Text class="text-[12px] text-foreground whitespace-nowrap">
+                  {t("items.guide.button")}
+                </Text>
+              </Button>
+              <Button
+                testID="items-go-transactions-btn"
+                class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
+                onPress={() => navigate("transactions")}
+              >
+                <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                  {t("items.goTransactions")}
+                </Text>
+              </Button>
+            </View>
+          </If>
+        </View>
+
+        <View class="flex-row flex-wrap items-center justify-between gap-2">
+          <View class="flex-row flex-wrap items-center gap-2">
+            <View class="w-[220px]">
+              <Input
+                testID="items-search"
+                value={searchTerm()}
+                class={inputCls}
+                onChange={(e: { value?: string; text?: string }) =>
+                  searchTerm.set(String(e.value ?? e.text ?? ""))
+                }
+                placeholder={t("items.searchPlaceholder")}
+              />
+            </View>
+            <View class="flex-row items-center gap-1">
+              <Each of={["all", "in_use", "disposed"] as const} key={(s) => s}>
+                {(s) => {
+                  const active = () => statusFilter() === s();
+                  const hintKey = () => STATUS_FILTER_SHORTCUT_HINT[s()];
+                  return (
+                    <Button
+                      testID={`items-status-filter-${s()}`}
+                      class={`h-7 px-2.5 rounded-[5px] border flex-row items-center justify-center gap-1 ${
+                        active()
+                          ? "border-primary/50 bg-primary/15"
+                          : "border-border bg-background hover:bg-accent"
+                      }`}
+                      onPress={() => statusFilter.set(s())}
+                    >
                       <Text
-                        class={`text-[10px] whitespace-nowrap ${
-                          active() ? "text-primary/75" : "text-muted-foreground"
+                        class={`text-[11px] whitespace-nowrap ${
+                          active() ? "text-primary font-medium" : "text-foreground"
                         }`}
                       >
-                        {hintKey()}
+                        {t(STATUS_FILTER_LABEL_KEY[s()] as TranslationKey)}
                       </Text>
-                    </If>
-                  </Button>
-                );
-              }}
-            </Each>
+                      <If when={showShortcutHints()}>
+                        <Text
+                          class={`text-[10px] whitespace-nowrap ${
+                            active() ? "text-primary/75" : "text-muted-foreground"
+                          }`}
+                        >
+                          {hintKey()}
+                        </Text>
+                      </If>
+                    </Button>
+                  );
+                }}
+              </Each>
+            </View>
           </View>
+
+          <If when={isMobileTier()}>
+            <View class="flex-row items-center gap-2">
+              <Button
+                testID="items-guide-btn"
+                class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent flex-row items-center justify-center gap-1.5"
+                onPress={() => guideOpen.set(true)}
+              >
+                <ActionIcon name="help" tone="muted" size={13} />
+                <Text class="text-[12px] text-foreground whitespace-nowrap">
+                  {t("items.guide.button")}
+                </Text>
+              </Button>
+              <Button
+                testID="items-go-transactions-btn"
+                class="h-8 px-3.5 rounded-[6px] bg-primary active:bg-primary/90 items-center justify-center"
+                onPress={() => navigate("transactions")}
+              >
+                <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                  {t("items.goTransactions")}
+                </Text>
+              </Button>
+            </View>
+          </If>
         </View>
-        <Button
-          testID="items-new-btn"
-          class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
-          onPress={() => {
-            editing.set(null);
-            formOpen.set(true);
-          }}
-        >
-          <Text class="text-[12px] font-medium text-primary-foreground">
-            {t("items.newButton")}
-          </Text>
-        </Button>
       </View>
 
       <If when={loadError() !== null}>
@@ -421,199 +486,45 @@ export function ItemsView() {
             cell: "text-[12px] text-foreground px-2.5",
           }}
           empty={
-            <View class="py-10 items-center justify-center">
-              <Text class="text-[13px] text-muted-foreground">{t("items.emptyGuide")}</Text>
+            <View class="py-10 px-4 items-center justify-center gap-3">
+              <Text class="text-[13px] text-muted-foreground text-center">
+                {items().length > 0
+                  ? t("items.emptyFilterGuide")
+                  : isPhoneTier()
+                    ? t("items.emptyGuideTouch")
+                    : t("items.emptyGuide")}
+              </Text>
+              <If when={items().length === 0}>
+                <View class="flex-row flex-wrap items-center justify-center gap-2">
+                  <Button
+                    testID="items-empty-go-transactions-btn"
+                    class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
+                    onPress={() => navigate("transactions")}
+                  >
+                    <Text class="text-[12px] font-medium text-primary-foreground">
+                      {t("items.goTransactions")}
+                    </Text>
+                  </Button>
+                  <Button
+                    testID="items-empty-guide-btn"
+                    class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+                    onPress={() => guideOpen.set(true)}
+                  >
+                    <ActionIcon name="help" tone="muted" size={13} />
+                    <Text class="text-[12px] text-foreground">{t("items.guide.button")}</Text>
+                  </Button>
+                </View>
+              </If>
             </View>
           }
         />
       </View>
 
-      <AppDialog
-        name="item-form"
-        testID="item-form-modal"
-        open={formOpen}
-        onOpenChange={(next) => formOpen.set(next)}
-      >
-        <ModalCard testID="item-form-modal-card" width={460} contentClass="p-5 gap-3">
-          <Text class="text-[15px] font-semibold text-card-foreground">
-            {editing() ? t("items.rowActions.edit") : t("items.newButton")}
-          </Text>
-          <Field label={t("items.columns.name")}>
-            <Input
-              testID="item-name-input"
-              value={formName()}
-              class={inputCls}
-              onChange={(e: { value?: string; text?: string }) =>
-                formName.set(String(e.value ?? e.text ?? ""))
-              }
-            />
-          </Field>
-          <View class="flex-row gap-3">
-            <View class="flex-1">
-              <Field label={t("items.columns.purchaseDate")}>
-                <Input
-                  value={formDate()}
-                  class={inputCls}
-                  onChange={(e: { value?: string; text?: string }) =>
-                    formDate.set(String(e.value ?? e.text ?? ""))
-                  }
-                />
-              </Field>
-            </View>
-            <View class="w-[140px]">
-              <Field label={t("scheduled.form.currency")}>
-                <SingleSelect
-                  name="item-currency"
-                  value={formCurrency}
-                  items={currencyItems()}
-                  onChange={(v) => formCurrency.set(v)}
-                />
-              </Field>
-            </View>
-          </View>
-          <Field label={t("items.columns.totalCost")}>
-            <MoneyInput cents={formCost} onCentsChange={(v) => formCost.set(v)} />
-          </Field>
-          <Field label={t("scheduled.form.note")}>
-            <Input
-              value={formNote()}
-              class={inputCls}
-              onChange={(e: { value?: string; text?: string }) =>
-                formNote.set(String(e.value ?? e.text ?? ""))
-              }
-            />
-          </Field>
-          <View class="flex-row justify-end gap-2 pt-1">
-            <Button
-              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card items-center justify-center`}
-              onPress={() => formOpen.set(false)}
-            >
-              <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
-            </Button>
-            <Button
-              testID="item-save-btn"
-              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary items-center justify-center`}
-              disabled={saving()}
-              onPress={() => {
-                void saveForm();
-              }}
-            >
-              <Text class="text-[12px] text-primary-foreground">{t("common.save")}</Text>
-            </Button>
-          </View>
-        </ModalCard>
-      </AppDialog>
-
-      <AppDialog
-        name="item-detail"
-        open={() => detailTarget() !== null}
-        onOpenChange={(next) => {
-          if (!next) detailTarget.set(null);
-        }}
-      >
-        <ModalCard testID="item-detail-dialog-card" width={460} contentClass="p-5 gap-3">
-          <Text class="text-[15px] font-semibold text-card-foreground">
-            {detailTarget()?.name ?? t("items.rowActions.detail")}
-          </Text>
-          <If when={detailTarget() !== null}>
-            <View class="gap-3">
-              <View class="flex-row items-end gap-2">
-                <View class="flex-1">
-                  <Field label={t("items.detail.referenceDate")}>
-                    <Input
-                      value={detailRefDate()}
-                      class={inputCls}
-                      onChange={(e: { value?: string; text?: string }) =>
-                        detailRefDate.set(String(e.value ?? e.text ?? ""))
-                      }
-                    />
-                  </Field>
-                </View>
-                <Button
-                  class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
-                  onPress={() => {
-                    void recalcCost();
-                  }}
-                >
-                  <Text class="text-[12px] text-foreground">{t("items.detail.recalculate")}</Text>
-                </Button>
-              </View>
-              <If when={detailCost() !== null}>
-                <View class="rounded-[8px] bg-muted/40 p-3 gap-1.5">
-                  <Text class="text-[12px] text-foreground tabular-nums">
-                    {t("items.columns.usedDays")}: {formatCount(detailCost()!.used_days)}
-                  </Text>
-                  <Text class="text-[12px] text-foreground tabular-nums">
-                    {t("items.detail.numerator")}:{" "}
-                    {formatAmount(
-                      detailCost()!.numerator_cents,
-                      currencyByCode(detailTarget()!.currency_code),
-                    )}
-                  </Text>
-                  <Text class="text-[13px] font-semibold text-foreground tabular-nums">
-                    {t("items.columns.perDayCost")}:{" "}
-                    {formatAmount(
-                      detailCost()!.per_day_cents,
-                      currencyByCode(detailTarget()!.currency_code),
-                    )}
-                  </Text>
-                </View>
-              </If>
-            </View>
-          </If>
-          <View class="flex-row justify-end pt-1">
-            <Button
-              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card items-center justify-center`}
-              onPress={() => detailTarget.set(null)}
-            >
-              <Text class="text-[12px] text-foreground">{t("common.close")}</Text>
-            </Button>
-          </View>
-        </ModalCard>
-      </AppDialog>
-
-      <AppDialog
-        name="item-dispose"
-        open={() => disposeTarget() !== null}
-        onOpenChange={(next) => {
-          if (!next) disposeTarget.set(null);
-        }}
-      >
-        <ModalCard testID="item-dispose-dialog-card" width={400} contentClass="p-5 gap-3">
-          <Text class="text-[15px] font-semibold text-card-foreground">
-            {t("items.rowActions.dispose")}
-          </Text>
-          <Field label={t("items.dispose.date")}>
-            <Input
-              value={disposeDate()}
-              class={inputCls}
-              onChange={(e: { value?: string; text?: string }) =>
-                disposeDate.set(String(e.value ?? e.text ?? ""))
-              }
-            />
-          </Field>
-          <Field label={t("items.dispose.residual")}>
-            <MoneyInput cents={disposeResidual} onCentsChange={(v) => disposeResidual.set(v)} />
-          </Field>
-          <View class="flex-row justify-end gap-2 pt-1">
-            <Button
-              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card items-center justify-center`}
-              onPress={() => disposeTarget.set(null)}
-            >
-              <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
-            </Button>
-            <Button
-              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary items-center justify-center`}
-              disabled={saving()}
-              onPress={() => {
-                void saveDispose();
-              }}
-            >
-              <Text class="text-[12px] text-primary-foreground">{t("common.save")}</Text>
-            </Button>
-          </View>
-        </ModalCard>
-      </AppDialog>
+      <ItemDisposeModal
+        target={disposeTarget}
+        onClose={() => disposeTarget.set(null)}
+        onSaved={reloadAfterWrite}
+      />
 
       <AppDialog
         name="item-delete"
@@ -644,6 +555,8 @@ export function ItemsView() {
           </View>
         </ModalCard>
       </AppDialog>
+
+      <ItemGuideModal open={guideOpen} onClose={() => guideOpen.set(false)} items={items} />
     </View>
   );
 }

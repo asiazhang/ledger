@@ -7,6 +7,8 @@ use ledger_infra::error::Result;
 use ledger_sync_protocol::command::SyncCommand;
 use ledger_sync_protocol::op::record_local as record_op;
 
+use super::model::ItemDisposalMethod;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ItemCommandRow {
     pub name: String,
@@ -33,6 +35,13 @@ pub enum ItemCommand {
         id: String,
         disposal_date: String,
         residual_value_cents: Option<i64>,
+        #[serde(default)]
+        disposal_method: Option<ItemDisposalMethod>,
+        #[serde(default)]
+        disposal_note: Option<String>,
+    },
+    Restore {
+        id: String,
     },
     Delete {
         id: String,
@@ -45,6 +54,7 @@ impl ItemCommand {
             ItemCommand::Create { id, .. }
             | ItemCommand::Update { id, .. }
             | ItemCommand::Dispose { id, .. }
+            | ItemCommand::Restore { id }
             | ItemCommand::Delete { id } => id,
         }
     }
@@ -71,14 +81,19 @@ pub fn replay_command(conn: &Connection, command: &ItemCommand) -> Result<()> {
             id,
             disposal_date,
             residual_value_cents,
+            disposal_method,
+            disposal_note,
         } => super::domain::replay_dispose(
             conn,
             id,
             &super::model::ItemDisposeInput {
                 disposal_date: disposal_date.clone(),
                 residual_value_cents: *residual_value_cents,
+                disposal_method: *disposal_method,
+                disposal_note: disposal_note.clone(),
             },
         ),
+        ItemCommand::Restore { id } => super::domain::replay_restore(conn, id),
         ItemCommand::Delete { id } => super::domain::replay_delete(conn, id),
     }
 }

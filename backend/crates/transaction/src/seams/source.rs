@@ -41,8 +41,22 @@ pub type PolicySourceResolver =
 pub type ItemSourceResolver =
     fn(&Connection, &[String]) -> Result<HashMap<String, TransactionSource>>;
 
+pub struct LinkedPurchaseSync {
+    pub transaction_id: String,
+    pub kind: crate::amount::TransactionKind,
+    pub date: String,
+    pub amount_cents: i64,
+    pub currency_code: String,
+    pub amount_native_cents: i64,
+    pub old_note: Option<String>,
+    pub new_note: Option<String>,
+}
+
+pub type ItemSyncHook = fn(&Connection, &LinkedPurchaseSync) -> Result<()>;
+
 static POLICY_SOURCE_RESOLVER: OnceLock<PolicySourceResolver> = OnceLock::new();
 static ITEM_SOURCE_RESOLVER: OnceLock<ItemSourceResolver> = OnceLock::new();
+static ITEM_SYNC_HOOK: OnceLock<ItemSyncHook> = OnceLock::new();
 
 pub fn register_policy_source_resolver(resolver: PolicySourceResolver) {
     let _ = POLICY_SOURCE_RESOLVER.set(resolver);
@@ -50,6 +64,20 @@ pub fn register_policy_source_resolver(resolver: PolicySourceResolver) {
 
 pub fn register_item_source_resolver(resolver: ItemSourceResolver) {
     let _ = ITEM_SOURCE_RESOLVER.set(resolver);
+}
+
+pub fn register_item_sync_hook(hook: ItemSyncHook) {
+    let _ = ITEM_SYNC_HOOK.set(hook);
+}
+
+pub(crate) fn sync_linked_item_on_tx_update(
+    conn: &Connection,
+    sync: &LinkedPurchaseSync,
+) -> Result<()> {
+    let Some(hook) = ITEM_SYNC_HOOK.get() else {
+        return Ok(());
+    };
+    hook(conn, sync)
 }
 
 pub(crate) fn resolve_policy_sources(

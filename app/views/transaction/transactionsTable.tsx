@@ -10,6 +10,7 @@ import {
   txFilterAccountId,
   txFilterMerchantId,
 } from "../../state/coreDomain";
+import { isFeatureClosed } from "../../state/featureToggles";
 import {
   accountById,
   categoryPath,
@@ -88,12 +89,15 @@ export interface TransactionRowActions {
   onOpenEdit: (tx: Transaction) => void;
   onOpenDuplicate: (tx: Transaction) => void;
   onOpenRefund: (tx: Transaction) => void;
+  onOpenAddItem: (tx: Transaction) => void;
   onRequestDelete: (tx: Transaction) => void;
 }
 
 export interface TransactionRowMenuItem {
   testID: string;
   labelKey: TranslationKey;
+  hintKey?: TranslationKey;
+  disabled?: boolean;
   destructive?: boolean;
   onSelect: () => void;
 }
@@ -128,6 +132,18 @@ export function buildTransactionRowMenuItems(
       testID: "tx-menu-refund",
       labelKey: "transactions.menu.refund",
       onSelect: () => actions.onOpenRefund(tx),
+    });
+  }
+  if (tx.kind === "expense" && !isFeatureClosed("items")) {
+    const alreadyItem = tx.source?.kind === "item";
+    primary.push({
+      testID: "tx-menu-add-item",
+      labelKey: alreadyItem ? "transactions.menu.addItemAdded" : "transactions.menu.addItem",
+      hintKey: alreadyItem ? "transactions.menu.addItemTakenHint" : undefined,
+      disabled: alreadyItem,
+      onSelect: () => {
+        if (!alreadyItem) actions.onOpenAddItem(tx);
+      },
     });
   }
   return {

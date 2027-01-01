@@ -137,7 +137,7 @@ pub async fn update_item_handler(
     path = "/api/v1/items/{id}/dispose",
     tag = "item",
     summary = "处置物品",
-    description = "将物品置为 `disposed`，记录 `disposal_date`（`YYYY-MM-DD`，不得早于购买日或晚于今天）与可选非负残值 `residual_value_cents`。不存在返回 404，成功返回 204。",
+    description = "将物品置为 `disposed`，记录 `disposal_date`（`YYYY-MM-DD`，不得早于购买日或晚于今天）、必填处置方式 `disposal_method`（`scrapped`/`gifted`/`lost` 强制残值归空）、可选非负残值 `residual_value_cents` 与可选处置备注 `disposal_note`。缺失处置方式返回 `item.disposal-method-required`（400），不存在返回 404，成功返回 204。",
     request_body = ItemDisposeInput,
     params(
         ("id" = String, Path, description = "物品 ID")
@@ -161,6 +161,37 @@ pub async fn dispose_item_handler(
         emitter.as_deref(),
         WriteOp::DisposeItem,
         move |conn| ledger_item::dispose_item(conn, &id, input, &mut || {}).map(Outcome::Silent),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/items/{id}/restore",
+    tag = "item",
+    summary = "恢复物品为在用状态",
+    description = "撤销处置状态，将物品置回 `in_use` 并清空处置日期、残值、处置方式与处置备注。不存在返回 404，成功返回 204。",
+    params(
+        ("id" = String, Path, description = "物品 ID")
+    ),
+    responses(
+        (status = 204, description = "恢复成功（无响应体）"),
+        (status = 404, description = "物品不存在", body = ErrorResponse),
+        (status = 500, description = "数据库错误", body = ErrorResponse)
+    )
+)]
+pub async fn restore_item_handler(
+    State(conn): State<DbWriteHandle>,
+    State(emitter): State<EmitterSlot>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    write_entry(
+        "POST /api/v1/items/{id}/restore",
+        conn,
+        emitter.as_deref(),
+        WriteOp::RestoreItem,
+        move |conn| ledger_item::restore_item(conn, &id, &mut || {}).map(Outcome::Silent),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)

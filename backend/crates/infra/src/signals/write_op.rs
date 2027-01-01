@@ -54,6 +54,7 @@ pub enum WriteOp {
     CreateItem,
     UpdateItem,
     DisposeItem,
+    RestoreItem,
     DeleteItem,
 
     CreatePolicy,

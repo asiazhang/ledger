@@ -186,10 +186,21 @@ export function TransactionsMobileList(props: TransactionsMobileListProps) {
                               {(item) => (
                                 <MenuItem
                                   testID={item().testID}
-                                  class="h-12 rounded-[8px] px-3 justify-center hover:bg-accent focus:bg-accent active:bg-accent"
-                                  onSelect={() => item().onSelect()}
+                                  disabled={Boolean(item().disabled)}
+                                  class={`h-12 rounded-[8px] px-3 justify-center ${
+                                    item().disabled
+                                      ? "opacity-55"
+                                      : "hover:bg-accent focus:bg-accent active:bg-accent"
+                                  }`}
+                                  onSelect={() => {
+                                    if (!item().disabled) item().onSelect();
+                                  }}
                                 >
-                                  <Text class="text-[14px] text-foreground">
+                                  <Text
+                                    class={`text-[14px] ${
+                                      item().disabled ? "text-muted-foreground" : "text-foreground"
+                                    }`}
+                                  >
                                     {t(item().labelKey)}
                                   </Text>
                                 </MenuItem>

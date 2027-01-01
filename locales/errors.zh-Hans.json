@@ -100,6 +100,7 @@
       "disposal-before-purchase": "处置日期 %{0} 早于购买日期 %{1}，无法处置",
       "disposal-in-future": "处置日期 %{0} 不能晚于今天",
       "residual-negative": "残值不能为负",
+      "disposal-method-required": "请选择处置方式",
       "purchase-link-taken": "该购买交易已创建过物品，不能重复创建（溯源唯一）: %{0}",
       "purchase-tx-not-found": "关联的购买交易不存在: %{0}",
       "purchase-tx-not-expense": "关联的交易必须是支出类型（实际: %{0}）",

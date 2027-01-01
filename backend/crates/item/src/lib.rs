@@ -19,8 +19,8 @@ mod model;
 pub use command::{ItemCommand, ItemCommandRow};
 pub use domain::*;
 pub use model::{
-    Item, ItemDailyCost, ItemDisposeInput, ItemInput, ItemSourceDisplay, ItemStatus,
-    ItemWithDailyCost,
+    Item, ItemDailyCost, ItemDisposalMethod, ItemDisposeInput, ItemInput, ItemSourceDisplay,
+    ItemStatus, ItemWithDailyCost,
 };
 
 pub use command::replay_command;

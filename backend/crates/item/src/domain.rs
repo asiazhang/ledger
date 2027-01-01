@@ -21,9 +21,19 @@ fn get_item_by_id(conn: &Connection, id: &str) -> Result<Option<Item>> {
     query_one(
         conn,
         "SELECT id,name,purchase_date,total_cost_cents,currency_code,cost_native_cents,status, \
-         disposal_date,residual_value_cents,purchase_transaction_id,note,created_at,updated_at,version,device_id,is_deleted \
+         disposal_date,residual_value_cents,disposal_method,disposal_note,purchase_transaction_id,note,created_at,updated_at,version,device_id,is_deleted \
          FROM items WHERE id=?1 AND is_deleted=0",
         [id],
+    )
+}
+
+fn get_item_by_purchase_tx(conn: &Connection, tx_id: &str) -> Result<Option<Item>> {
+    query_one(
+        conn,
+        "SELECT id,name,purchase_date,total_cost_cents,currency_code,cost_native_cents,status, \
+         disposal_date,residual_value_cents,disposal_method,disposal_note,purchase_transaction_id,note,created_at,updated_at,version,device_id,is_deleted \
+         FROM items WHERE purchase_transaction_id=?1 AND is_deleted=0",
+        [tx_id],
     )
 }
 
@@ -31,7 +41,7 @@ pub fn list_items(conn: &Connection) -> Result<Vec<ItemWithDailyCost>> {
     let items: Vec<Item> = query_all(
         conn,
         "SELECT id,name,purchase_date,total_cost_cents,currency_code,cost_native_cents,status, \
-         disposal_date,residual_value_cents,purchase_transaction_id,note,created_at,updated_at,version,device_id,is_deleted \
+         disposal_date,residual_value_cents,disposal_method,disposal_note,purchase_transaction_id,note,created_at,updated_at,version,device_id,is_deleted \
          FROM items WHERE is_deleted=0 ORDER BY created_at, id",
         [],
     )?;
@@ -317,14 +327,22 @@ pub fn dispose_item(
     input: ItemDisposeInput,
     notify: &mut dyn FnMut(),
 ) -> Result<()> {
+    if input.disposal_method.is_none() {
+        return Err(AppError::coded(
+            "item.disposal-method-required",
+            "请选择处置方式",
+        ));
+    }
     ensure_transaction(conn, || {
-        let date = write_dispose(conn, id, &input)?;
+        let (date, residual, method, note) = write_dispose(conn, id, &input)?;
         record_local(
             conn,
             ItemCommand::Dispose {
                 id: id.to_string(),
                 disposal_date: date,
-                residual_value_cents: input.residual_value_cents,
+                residual_value_cents: residual,
+                disposal_method: method,
+                disposal_note: note,
             },
         )
     })?;
@@ -332,7 +350,18 @@ pub fn dispose_item(
     Ok(())
 }
 
-fn write_dispose(conn: &Connection, id: &str, input: &ItemDisposeInput) -> Result<String> {
+type NormalizedDispose = (
+    String,
+    Option<i64>,
+    Option<super::model::ItemDisposalMethod>,
+    Option<String>,
+);
+
+fn write_dispose(
+    conn: &Connection,
+    id: &str,
+    input: &ItemDisposeInput,
+) -> Result<NormalizedDispose> {
     let Some(existing) = get_item_by_id(conn, id)? else {
         return Err(AppError::coded_not_found(
             "item.not-found",
@@ -356,18 +385,38 @@ fn write_dispose(conn: &Connection, id: &str, input: &ItemDisposeInput) -> Resul
             &[&disposal_date.to_string()],
         ));
     }
-    if input.residual_value_cents.is_some_and(|v| v < 0) {
-        return Err(AppError::coded("item.residual-negative", "残值不能为负"));
-    }
+    let residual = if input
+        .disposal_method
+        .is_some_and(super::model::ItemDisposalMethod::forces_zero_residual)
+    {
+        None
+    } else {
+        if input.residual_value_cents.is_some_and(|v| v < 0) {
+            return Err(AppError::coded("item.residual-negative", "残值不能为负"));
+        }
+        input.residual_value_cents
+    };
+    let disposal_note = input
+        .disposal_note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let method_str = input
+        .disposal_method
+        .map(super::model::ItemDisposalMethod::as_str);
 
     let date = disposal_date.format("%Y-%m-%d").to_string();
     let updated = conn.execute(
         "UPDATE items SET status='disposed', disposal_date=?2, residual_value_cents=?3, \
-         updated_at=?4, version=version+1, device_id=?5 WHERE id=?1 AND is_deleted=0",
+         disposal_method=?4, disposal_note=?5, updated_at=?6, version=version+1, device_id=?7 \
+         WHERE id=?1 AND is_deleted=0",
         rusqlite::params![
             id,
             &date,
-            input.residual_value_cents,
+            residual,
+            method_str,
+            &disposal_note,
             now_iso(),
             device_id(conn)?,
         ],
@@ -376,7 +425,39 @@ fn write_dispose(conn: &Connection, id: &str, input: &ItemDisposeInput) -> Resul
         updated, 1,
         "前置存在性检查已排除 id 不存在/软删除，单连接下不可达"
     );
-    Ok(date)
+    Ok((date, residual, input.disposal_method, disposal_note))
+}
+
+pub fn restore_item(conn: &Connection, id: &str, notify: &mut dyn FnMut()) -> Result<()> {
+    ensure_transaction(conn, || {
+        write_restore(conn, id)?;
+        record_local(conn, ItemCommand::Restore { id: id.to_string() })
+    })?;
+    notify();
+    Ok(())
+}
+
+fn write_restore(conn: &Connection, id: &str) -> Result<()> {
+    let Some(existing) = get_item_by_id(conn, id)? else {
+        return Err(AppError::coded_not_found(
+            "item.not-found",
+            format!("物品不存在: {id}"),
+        ));
+    };
+    if existing.status == ItemStatus::InUse {
+        return Ok(());
+    }
+    let updated = conn.execute(
+        "UPDATE items SET status='in_use', disposal_date=NULL, residual_value_cents=NULL, \
+         disposal_method=NULL, disposal_note=NULL, updated_at=?2, version=version+1, device_id=?3 \
+         WHERE id=?1 AND is_deleted=0",
+        rusqlite::params![id, now_iso(), device_id(conn)?],
+    )?;
+    debug_assert_eq!(
+        updated, 1,
+        "前置存在性检查已排除 id 不存在/软删除，单连接下不可达"
+    );
+    Ok(())
 }
 
 pub fn delete_item(conn: &Connection, id: &str, notify: &mut dyn FnMut()) -> Result<()> {
@@ -462,6 +543,10 @@ pub(crate) fn replay_dispose(conn: &Connection, id: &str, input: &ItemDisposeInp
     Ok(())
 }
 
+pub(crate) fn replay_restore(conn: &Connection, id: &str) -> Result<()> {
+    write_restore(conn, id)
+}
+
 pub(crate) fn replay_delete(conn: &Connection, id: &str) -> Result<()> {
     write_delete(conn, id)
 }
@@ -489,6 +574,61 @@ fn item_source_resolver(
         .collect())
 }
 
+fn sync_linked_item_from_purchase(
+    conn: &Connection,
+    sync: &ledger_transaction::seams::source::LinkedPurchaseSync,
+) -> Result<()> {
+    let Some(existing) = get_item_by_purchase_tx(conn, &sync.transaction_id)? else {
+        return Ok(());
+    };
+    if sync.kind != ledger_transaction::amount::TransactionKind::Expense {
+        return Err(AppError::codedp(
+            "item.purchase-tx-not-expense",
+            format!("关联的交易必须是支出类型（实际: {}）", sync.kind.as_str()),
+            &[sync.kind.as_str()],
+        ));
+    }
+    if let Some(disposal_date) = &existing.disposal_date {
+        ensure_purchase_not_after_disposal(&sync.date, disposal_date)?;
+    }
+    let next_name = if sync.old_note != sync.new_note {
+        sync.new_note
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| existing.name.clone())
+    } else {
+        existing.name.clone()
+    };
+    if next_name == existing.name
+        && sync.date == existing.purchase_date
+        && sync.amount_cents == existing.total_cost_cents
+        && sync.currency_code == existing.currency_code
+        && sync.amount_native_cents == existing.cost_native_cents
+    {
+        return Ok(());
+    }
+    let row = ItemCommandRow {
+        name: next_name,
+        purchase_date: sync.date.clone(),
+        total_cost_cents: sync.amount_cents,
+        currency_code: sync.currency_code.clone(),
+        cost_native_cents: sync.amount_native_cents,
+        purchase_transaction_id: existing.purchase_transaction_id,
+        note: existing.note,
+    };
+    write_update_row(conn, &existing.id, &row)?;
+    record_local(
+        conn,
+        ItemCommand::Update {
+            id: existing.id,
+            row,
+        },
+    )
+}
+
 pub fn install_source_hook() {
     ledger_transaction::seams::source::register_item_source_resolver(item_source_resolver);
+    ledger_transaction::seams::source::register_item_sync_hook(sync_linked_item_from_purchase);
 }

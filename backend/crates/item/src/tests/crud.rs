@@ -1,7 +1,9 @@
 use rusqlite::Connection;
 
-use crate::domain::{create_item, delete_item, dispose_item, list_items, update_item};
-use crate::model::{ItemDisposeInput, ItemInput, ItemStatus};
+use crate::domain::{
+    create_item, delete_item, dispose_item, list_items, restore_item, update_item,
+};
+use crate::model::{ItemDisposalMethod, ItemDisposeInput, ItemInput, ItemStatus};
 use ledger_transaction::TransactionInput;
 use ledger_transaction::amount::TransactionKind;
 use ledger_transaction::create_transaction_internal;
@@ -275,6 +277,8 @@ fn dispose_input(date: &str, residual: Option<i64>) -> ItemDisposeInput {
     ItemDisposeInput {
         disposal_date: date.into(),
         residual_value_cents: residual,
+        disposal_method: Some(ItemDisposalMethod::Sold),
+        disposal_note: None,
     }
 }
 
@@ -313,4 +317,76 @@ fn dispose_item_validates_date_and_residual() {
     let item = &list_items(&conn).unwrap()[0].item;
     assert_eq!(item.status, ItemStatus::InUse);
     assert_eq!(item.version, 1);
+}
+
+#[test]
+fn dispose_item_requires_disposal_method() {
+    let conn = conn();
+    let id = seed(&conn, "平板", "2026-01-01", 300_000);
+    let mut fired = 0;
+    let err = dispose_item(
+        &conn,
+        &id,
+        ItemDisposeInput {
+            disposal_date: "2026-01-10".into(),
+            residual_value_cents: None,
+            disposal_method: None,
+            disposal_note: None,
+        },
+        &mut || fired += 1,
+    )
+    .unwrap_err();
+    assert_eq!(err.code(), Some("item.disposal-method-required"));
+    assert_eq!(fired, 0);
+}
+
+#[test]
+fn dispose_method_note_zero_residual_and_restore() {
+    let conn = conn();
+    let id = seed(&conn, "相机", "2026-01-01", 500_000);
+
+    dispose_item(
+        &conn,
+        &id,
+        ItemDisposeInput {
+            disposal_date: "2026-01-10".into(),
+            residual_value_cents: Some(200_000),
+            disposal_method: Some(ItemDisposalMethod::Sold),
+            disposal_note: Some("  闲鱼出  ".into()),
+        },
+        &mut || {},
+    )
+    .unwrap();
+    let item = &list_items(&conn).unwrap()[0].item;
+    assert_eq!(item.status, ItemStatus::Disposed);
+    assert_eq!(item.disposal_method, Some(ItemDisposalMethod::Sold));
+    assert_eq!(item.residual_value_cents, Some(200_000));
+    assert_eq!(item.disposal_note.as_deref(), Some("闲鱼出"));
+
+    dispose_item(
+        &conn,
+        &id,
+        ItemDisposeInput {
+            disposal_date: "2026-01-11".into(),
+            residual_value_cents: Some(99_999),
+            disposal_method: Some(ItemDisposalMethod::Scrapped),
+            disposal_note: Some("  ".into()),
+        },
+        &mut || {},
+    )
+    .unwrap();
+    let item = &list_items(&conn).unwrap()[0].item;
+    assert_eq!(item.disposal_method, Some(ItemDisposalMethod::Scrapped));
+    assert_eq!(item.residual_value_cents, None);
+    assert_eq!(item.disposal_note, None);
+
+    let mut fired = 0;
+    restore_item(&conn, &id, &mut || fired += 1).unwrap();
+    assert_eq!(fired, 1);
+    let item = &list_items(&conn).unwrap()[0].item;
+    assert_eq!(item.status, ItemStatus::InUse);
+    assert_eq!(item.disposal_date, None);
+    assert_eq!(item.residual_value_cents, None);
+    assert_eq!(item.disposal_method, None);
+    assert_eq!(item.disposal_note, None);
 }

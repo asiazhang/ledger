@@ -120,6 +120,7 @@ use super::handlers::stocks::StockLookup;
         handlers::items::create_item_handler,
         handlers::items::update_item_handler,
         handlers::items::dispose_item_handler,
+        handlers::items::restore_item_handler,
         handlers::items::delete_item_handler,
         handlers::transactions::list_transactions_handler,
         handlers::transactions::search_transactions_handler,

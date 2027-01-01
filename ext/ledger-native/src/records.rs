@@ -149,6 +149,14 @@ impl LedgerItem {
         .await
     }
 
+    #[doc = "将已处置物品恢复为在用状态。"]
+    pub async fn restore_item(id: String) -> Result<(), JsError> {
+        gated_write_unit("restore_item", WriteOp::RestoreItem, move |conn| {
+            item_domain::restore_item(conn, &id, &mut || {}).map(Outcome::Silent)
+        })
+        .await
+    }
+
     #[doc = "删除指定物品记录。"]
     pub async fn delete_item(id: String) -> Result<(), JsError> {
         gated_write_unit("delete_item", WriteOp::DeleteItem, move |conn| {

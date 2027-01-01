@@ -1270,3 +1270,72 @@ test("route date range empty state reset clears route dates across desktop, mobi
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
   await app.waitFor("id:tx-mobile-card-0");
 });
+
+test("TransactionsView adds an expense transaction to items via row menu and prevents duplicates", async () => {
+  resetAllState();
+  const mock = createCoreBackendMock();
+  const createdInputs: Array<Record<string, unknown>> = [];
+  const expenseTx = mock.txs.find((t) => t.kind === "expense")!;
+  const incomeTx = mock.txs.find((t) => t.kind === "income")!;
+  expenseTx.note = "咖啡机";
+  const native = mock.modules["ledger-native"] as Record<string, unknown>;
+  native["LedgerItem.createItem"] = async (input: Record<string, unknown>) => {
+    createdInputs.push(input);
+    expenseTx.source = {
+      kind: "item",
+      entity_id: "item-1",
+      display_name: String(input.name ?? ""),
+      status: null,
+    };
+    return "item-1";
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("transactions") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.waitFor("id:view-transactions");
+  await app.waitFor("text:咖啡机");
+
+  const expenseIdx = mock.txs.findIndex((t) => t.id === expenseTx.id);
+  const incomeIdx = mock.txs.findIndex((t) => t.id === incomeTx.id);
+
+  await app.press(`id:tx-row-more-${incomeIdx}`);
+  await app.waitFor("id:tx-context-menu");
+  expect(app.shows("id:tx-menu-add-item")).toBe(false);
+  await app.press("id:tx-context-menu-backdrop");
+  await app.waitUntil(() => !app.shows("id:tx-context-menu"));
+
+  await app.press(`id:tx-row-more-${expenseIdx}`);
+  await app.waitFor("id:tx-context-menu");
+  await app.waitFor("id:tx-menu-add-item");
+  expect(app.texts("id:tx-menu-add-item")[0]).toBe("加入物品");
+  await app.press("id:tx-menu-add-item");
+  await app.waitFor("id:add-item-modal");
+  expect(app.value("id:add-item-name-input")).toBe("咖啡机");
+
+  await app.press("id:add-item-submit-btn");
+  await app.waitUntil(() => !app.shows("id:add-item-modal"));
+  expect(createdInputs).toHaveLength(1);
+  expect(createdInputs[0]).toMatchObject({
+    name: "咖啡机",
+    purchase_date: expenseTx.date,
+    total_cost_cents: expenseTx.amount_cents,
+    currency_code: expenseTx.currency_code,
+    purchase_transaction_id: expenseTx.id,
+  });
+
+  await app.press(`id:tx-row-more-${expenseIdx}`);
+  await app.waitFor("id:tx-context-menu");
+  expect(app.texts("id:tx-menu-add-item")[0]).toBe("已加入物品");
+  await app.press("id:tx-menu-add-item");
+  expect(app.shows("id:add-item-modal")).toBe(false);
+});

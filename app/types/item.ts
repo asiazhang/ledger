@@ -2,6 +2,8 @@ import type { Syncable } from "./common";
 
 export type ItemStatus = "in_use" | "disposed";
 
+export type ItemDisposalMethod = "sold" | "trade_in" | "scrapped" | "gifted" | "lost";
+
 export interface Item extends Syncable {
   id: string;
   name: string;
@@ -12,6 +14,8 @@ export interface Item extends Syncable {
   status: ItemStatus;
   disposal_date: string | null;
   residual_value_cents: number | null;
+  disposal_method?: ItemDisposalMethod | null;
+  disposal_note?: string | null;
   purchase_transaction_id: string | null;
   note: string | null;
   created_at: string;
@@ -29,6 +33,8 @@ export interface ItemInput {
 export interface ItemDisposeInput {
   disposal_date: string;
   residual_value_cents?: number | null;
+  disposal_method?: ItemDisposalMethod | null;
+  disposal_note?: string | null;
 }
 
 export interface ItemWithDailyCost extends Item {

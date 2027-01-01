@@ -165,7 +165,7 @@ async fn item_crud_cost_dispose_and_delete_flow() {
     let (status, _) = dispose_item(
         &app,
         &item_id,
-        r#"{"disposal_date":"2026-01-10","residual_value_cents":20000}"#,
+        r#"{"disposal_date":"2026-01-10","residual_value_cents":20000,"disposal_method":"sold"}"#,
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
@@ -296,7 +296,7 @@ async fn item_missing_id_returns_404() {
     let (status, bytes) = dispose_item(
         &app,
         "missing-item",
-        r#"{"disposal_date":"2026-01-02","residual_value_cents":0}"#,
+        r#"{"disposal_date":"2026-01-02","residual_value_cents":0,"disposal_method":"sold"}"#,
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -377,4 +377,159 @@ async fn item_contract_flattens_item_with_daily_cost_schema() {
         assert!(obj.contains_key(field), "缺少展平字段 {field}: {obj:?}");
     }
     assert!(obj.contains_key("purchase_transaction_id?"));
+}
+
+async fn update_tx(app: &Router, id: &str, body: &str) -> (StatusCode, Vec<u8>) {
+    let response = app
+        .clone()
+        .oneshot(
+            authed_builder()
+                .method("PUT")
+                .uri(format!("/api/v1/transactions/{id}"))
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_owned()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = body_to_bytes(response.into_body()).await;
+    (status, bytes)
+}
+
+#[tokio::test]
+async fn updating_linked_transaction_syncs_item_and_enforces_invariants() {
+    let (app, _) = setup_app();
+    let acct = create_account_via_api(&app, "item-sync-acct").await;
+    let cat = create_category_via_api(&app, r#"{"name":"数码","kind":"expense"}"#).await;
+    let inc_cat = create_category_via_api(&app, r#"{"name":"收入","kind":"income"}"#).await;
+    let tx_json = format!(
+        r#"{{"kind":"expense","date":"2026-01-10","amount_cents":100000,"currency_code":"CNY","account_id":"{acct}","category_id":"{cat}","note":"原备注"}}"#
+    );
+    let results = post_batch(&app, batch_body(&[tx_json.as_str()], None)).await;
+    let tx_id = results[0]["id"].as_str().unwrap().to_string();
+
+    let (status, bytes) = create_item(
+        &app,
+        &format!(
+            r#"{{"name":"自定义物品名","purchase_date":"2026-01-10","total_cost_cents":100000,"currency_code":"CNY","purchase_transaction_id":"{tx_id}"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let item_id: String = serde_json::from_slice(&bytes).unwrap();
+
+    let (status, _) = update_tx(
+        &app,
+        &tx_id,
+        &format!(
+            r#"{{"kind":"expense","date":"2026-01-12","amount_cents":120000,"currency_code":"CNY","account_id":"{acct}","category_id":"{cat}","note":"原备注"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (_, list) = get_json(&app, "/api/v1/items").await;
+    let item = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == item_id)
+        .unwrap();
+    assert_eq!(item["name"], "自定义物品名");
+    assert_eq!(item["purchase_date"], "2026-01-12");
+    assert_eq!(item["total_cost_cents"], 120000);
+    assert_eq!(item["cost_native_cents"], 120000);
+
+    let (status, _) = update_tx(
+        &app,
+        &tx_id,
+        &format!(
+            r#"{{"kind":"expense","date":"2026-01-12","amount_cents":120000,"currency_code":"CNY","account_id":"{acct}","category_id":"{cat}","note":"新咖啡机"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, list) = get_json(&app, "/api/v1/items").await;
+    let item = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == item_id)
+        .unwrap();
+    assert_eq!(item["name"], "新咖啡机");
+
+    let (status, bytes) = update_tx(
+        &app,
+        &tx_id,
+        &format!(
+            r#"{{"kind":"income","date":"2026-01-12","amount_cents":120000,"currency_code":"CNY","account_id":"{acct}","category_id":"{inc_cat}","note":"新咖啡机"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error_code(&bytes), "item.purchase-tx-not-expense");
+
+    let (status, _) = dispose_item(
+        &app,
+        &item_id,
+        r#"{"disposal_date":"2026-01-20","residual_value_cents":10000,"disposal_method":"sold","disposal_note":"二手平台"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, list) = get_json(&app, "/api/v1/items").await;
+    let item = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == item_id)
+        .unwrap();
+    assert_eq!(item["disposal_method"], "sold");
+    assert_eq!(item["disposal_note"], "二手平台");
+
+    let (status, bytes) = update_tx(
+        &app,
+        &tx_id,
+        &format!(
+            r#"{{"kind":"expense","date":"2026-01-25","amount_cents":120000,"currency_code":"CNY","account_id":"{acct}","category_id":"{cat}","note":"新咖啡机"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error_code(&bytes), "item.purchase-after-disposal");
+
+    let (_, list) = get_json(&app, "/api/v1/items").await;
+    let item = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == item_id)
+        .unwrap();
+    assert_eq!(item["purchase_date"], "2026-01-12");
+
+    let res = app
+        .clone()
+        .oneshot(
+            authed_builder()
+                .method("POST")
+                .uri(format!("/api/v1/items/{item_id}/restore"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+
+    let (_, list) = get_json(&app, "/api/v1/items").await;
+    let item = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["id"] == item_id)
+        .unwrap();
+    assert_eq!(item["status"], "in_use");
+    assert!(item["disposal_date"].is_null());
+    assert!(item["residual_value_cents"].is_null());
+    assert!(item["disposal_method"].is_null());
+    assert!(item["disposal_note"].is_null());
 }

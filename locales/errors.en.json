@@ -100,6 +100,7 @@
       "disposal-before-purchase": "disposal date %{0} is before purchase date %{1}, cannot dispose",
       "disposal-in-future": "disposal date %{0} cannot be later than today",
       "residual-negative": "residual value cannot be negative",
+      "disposal-method-required": "disposal method is required",
       "purchase-link-taken": "an item already exists for this purchase transaction (provenance is unique): %{0}",
       "purchase-tx-not-found": "linked purchase transaction not found: %{0}",
       "purchase-tx-not-expense": "linked transaction must be an expense (got %{0})",

@@ -48,6 +48,7 @@ import {
 } from "../../state/shortcuts";
 import { toastError, toastSuccess } from "../../state/toast";
 import { CategoryManagerDialog } from "../categories/CategoryManager";
+import { AddItemModal } from "./AddItemModal";
 import { RefundModal } from "./RefundModal";
 import { TransactionDetailModal } from "./TransactionDetailModal";
 import { TransactionModal, type EditableKind } from "./TransactionModal";
@@ -81,6 +82,7 @@ export function TransactionsView() {
   const formInitKind = signal<EditableKind>("expense");
 
   const refundTarget = signal<Transaction | null>(null);
+  const addItemTarget = signal<Transaction | null>(null);
   const detailTarget = signal<Transaction | null>(null);
   const deleteTarget = signal<Transaction | null>(null);
   const deleting = signal(false);
@@ -117,7 +119,7 @@ export function TransactionsView() {
   const openRowMenu = (tx: Transaction, rawX: number, rawY: number) => {
     const size = windowSize();
     const menuWidth = 176;
-    const menuHeight = 240;
+    const menuHeight = 276;
     const x = Math.max(8, Math.min(Math.max(8, size.width - menuWidth - 8), rawX));
     const y = Math.max(8, Math.min(Math.max(8, size.height - menuHeight - 8), rawY));
     mobileMenuRowId.set(null);
@@ -275,7 +277,7 @@ export function TransactionsView() {
     () => {
       bumpTxRefresh();
     },
-    { scopes: ["transactions", "accounts", "categories", "merchants", "currencies"] },
+    { scopes: ["transactions", "accounts", "categories", "merchants", "currencies", "items"] },
   );
   const triggerManualRefresh = () => {
     ledgerSub.markRefreshed();
@@ -369,6 +371,12 @@ export function TransactionsView() {
     refundTarget.set(tx);
   };
 
+  const openAddItem = (tx: Transaction) => {
+    closeMenu();
+    detailTarget.set(null);
+    addItemTarget.set(tx);
+  };
+
   const openDetail = (tx: Transaction) => {
     closeMenu();
     detailTarget.set(tx);
@@ -385,6 +393,7 @@ export function TransactionsView() {
     onOpenEdit: openEdit,
     onOpenDuplicate: openDuplicate,
     onOpenRefund: openRefund,
+    onOpenAddItem: openAddItem,
     onRequestDelete: requestDelete,
   };
 
@@ -669,6 +678,18 @@ export function TransactionsView() {
         }}
         onCreated={() => {
           refundTarget.set(null);
+          triggerManualRefresh();
+        }}
+      />
+
+      <AddItemModal
+        open={() => addItemTarget() !== null}
+        target={addItemTarget}
+        onClose={() => {
+          addItemTarget.set(null);
+        }}
+        onCreated={() => {
+          addItemTarget.set(null);
           triggerManualRefresh();
         }}
       />
