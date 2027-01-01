@@ -669,6 +669,7 @@ const EXPECTED_FLAGS: &[(&str, &[&str])] = &[
             "--iterations",
             "--search",
             "--purchase-search",
+            "--high-freq-search",
             "--max-p95-ms",
         ],
     ),
