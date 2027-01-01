@@ -11,25 +11,21 @@ fn 未注册即码化错误_错误码可判读() {
 }
 
 #[test]
-fn 钩子在场即委派_新旧引用集原样透传() {
-    fn stub(
-        _conn: &Connection,
-        old: Option<RowAccounts<'_>>,
-        new: Option<RowAccounts<'_>>,
-    ) -> Result<()> {
-        assert_eq!(old, None, "创建形态 old=None 原样透传");
-        let new = new.expect("new 应在场");
-        assert_eq!(new.account_id, Some("acc"));
-        assert_eq!(new.to_account_id, Some("to"));
-        assert_eq!(new.funding_account_id, None);
-        assert_eq!(new.funding_items, &["f1", "f2"] as &[&str]);
+fn 钩子在场即委派_新旧引用集去重后透传() {
+    fn stub(_conn: &Connection, account_ids: &[&str]) -> Result<()> {
+        assert_eq!(account_ids, &["acc", "f1", "to", "f2"]);
         Ok(())
     }
     let conn = crate::tests::common::open_wired();
     dispatch_balance_refresh(
         Some(stub),
         &conn,
-        None,
+        Some(RowAccounts {
+            account_id: Some("acc"),
+            to_account_id: None,
+            funding_account_id: None,
+            funding_items: &["f1"],
+        }),
         Some(RowAccounts {
             account_id: Some("acc"),
             to_account_id: Some("to"),

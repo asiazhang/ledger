@@ -971,3 +971,94 @@ fn v048_price_history_covering_indexes_eliminate_table_lookup() {
         "net_worth_trend 应走 V048 覆盖索引免回表: {net_worth_plan}"
     );
 }
+
+#[test]
+fn v049_account_flow_covering_indexes_eliminate_table_lookup() {
+    let conn = v025_world();
+    conn.execute_batch(
+        "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<100)\
+         INSERT INTO transaction_fundings (transaction_id, sort, account_id, amount_cents) \
+         SELECT printf('tx-%04d', i), 0, CASE WHEN i%10=0 THEN 'acc-01' ELSE 'acc-02' END, 50 \
+         FROM seq; \
+         ANALYZE;",
+    )
+    .unwrap();
+
+    let out_plan = v016_plan(
+        &conn,
+        "SELECT COALESCE(SUM(CASE WHEN t.kind IN ('buy','sell') \
+         AND t.funding_account_id IS NOT NULL THEN 0 ELSE \
+         (CASE WHEN t.kind IN ('income','refund','dividend','sell') THEN t.amount_cents \
+         WHEN t.kind IN ('expense','buy','transfer') THEN -t.amount_cents ELSE 0 END) END),0) \
+         FROM transactions t WHERE t.is_deleted=0 AND t.account_id='acc-01'",
+        [],
+    );
+    assert!(
+        out_plan.contains("COVERING INDEX idx_transactions_account_flow_covering"),
+        "转出侧 AccountFlow 应走 V049 覆盖索引免回表: {out_plan}"
+    );
+
+    let in_plan = v016_plan(
+        &conn,
+        "SELECT COALESCE(SUM(CASE WHEN t.kind IN ('income','refund','dividend','sell','transfer') \
+         THEN t.amount_cents WHEN t.kind IN ('expense','buy') THEN -t.amount_cents ELSE 0 END),0) \
+         FROM transactions t WHERE t.is_deleted=0 AND t.to_account_id='acc-01'",
+        [],
+    );
+    assert!(
+        in_plan.contains("COVERING INDEX idx_transactions_to_account_flow_covering"),
+        "转入侧 AccountFlow 应走 V049 覆盖索引免回表: {in_plan}"
+    );
+
+    let funding_plan = v016_plan(
+        &conn,
+        "SELECT COALESCE(SUM(CASE WHEN t.kind IN ('sell') THEN t.amount_cents \
+         WHEN t.kind IN ('buy') THEN -t.amount_cents ELSE 0 END),0) \
+         FROM transactions t WHERE t.is_deleted=0 AND t.funding_account_id='acc-01'",
+        [],
+    );
+    assert!(
+        funding_plan.contains("COVERING INDEX idx_transactions_funding_flow_covering"),
+        "出资账户侧 AccountFlow 应走 V049 覆盖索引免回表: {funding_plan}"
+    );
+
+    let funding_items_plan = v016_plan(
+        &conn,
+        "SELECT COALESCE(SUM(CASE WHEN t.kind IN ('income','refund','dividend','sell') \
+         THEN f.amount_cents WHEN t.kind IN ('expense','buy','transfer') THEN -f.amount_cents \
+         ELSE 0 END),0) FROM transaction_fundings f \
+         JOIN transactions t ON t.id = f.transaction_id \
+         WHERE t.is_deleted=0 AND f.account_id='acc-01'",
+        [],
+    );
+    assert!(
+        funding_items_plan.contains("COVERING INDEX idx_transaction_fundings_account_covering"),
+        "出资项子表侧 AccountFlow 应走 V049 覆盖索引免回表: {funding_items_plan}"
+    );
+
+    let upsert_plan = v016_plan(
+        &conn,
+        "INSERT INTO account_balance_cache (account_id, balance_cents, updated_at) \
+         SELECT a.id, \
+                a.initial_balance_cents \
+                + COALESCE((SELECT COALESCE(SUM(CASE WHEN t.kind IN ('buy','sell') AND t.funding_account_id IS NOT NULL THEN 0 ELSE (CASE WHEN t.kind IN ('income','refund','sell','dividend') THEN t.amount_cents WHEN t.kind IN ('expense','transfer','buy') THEN -t.amount_cents ELSE 0 END) END),0) FROM transactions t WHERE t.is_deleted=0 AND t.account_id=a.id), 0) \
+                + COALESCE((SELECT COALESCE(SUM(CASE WHEN t.kind IN ('income','transfer','refund','sell','dividend') THEN t.amount_cents WHEN t.kind IN ('expense','buy') THEN -t.amount_cents ELSE 0 END),0) FROM transactions t WHERE t.is_deleted=0 AND t.to_account_id=a.id), 0) \
+                + COALESCE((SELECT COALESCE(SUM(CASE WHEN t.kind IN ('sell') THEN t.amount_cents WHEN t.kind IN ('buy') THEN -t.amount_cents ELSE 0 END),0) FROM transactions t WHERE t.is_deleted=0 AND t.funding_account_id=a.id), 0) \
+                + COALESCE((SELECT COALESCE(SUM(CASE WHEN t.kind IN ('income','refund','sell','dividend') THEN f.amount_cents WHEN t.kind IN ('expense','transfer','buy') THEN -f.amount_cents ELSE 0 END),0) FROM transaction_fundings f JOIN transactions t ON t.id = f.transaction_id WHERE t.is_deleted=0 AND f.account_id=a.id), 0), \
+                '2026-03-01T00:00:00.000Z' \
+         FROM accounts a WHERE a.id IN ('acc-01', 'acc-02') \
+         ON CONFLICT(account_id) DO UPDATE SET balance_cents = excluded.balance_cents, updated_at = excluded.updated_at",
+        [],
+    );
+    for idx in [
+        "COVERING INDEX idx_transactions_account_flow_covering",
+        "COVERING INDEX idx_transactions_to_account_flow_covering",
+        "COVERING INDEX idx_transactions_funding_flow_covering",
+        "COVERING INDEX idx_transaction_fundings_account_covering",
+    ] {
+        assert!(
+            upsert_plan.contains(idx),
+            "refresh_upsert_sql 相关子查询应走 {idx}: {upsert_plan}"
+        );
+    }
+}

@@ -100,11 +100,41 @@ pub struct TransactionWrite {
 }
 
 pub fn create(conn: &Connection, input: TransactionInput) -> Result<TransactionWrite> {
-    create_protocol(conn, CreateForm::Local(&input))
+    create_protocol(
+        conn,
+        CreateForm::Local(&input),
+        writer::InsertOptions::default(),
+        None,
+    )
 }
 
-fn create_protocol(conn: &Connection, source: CreateForm<'_>) -> Result<TransactionWrite> {
-    ensure_transaction(conn, || {
+pub(crate) fn create_deferred(
+    conn: &Connection,
+    input: TransactionInput,
+    dedup_hash: &str,
+    idempotency_key: Option<&str>,
+    affected_accounts: &mut crate::seams::balance::DeferredBalanceBatch,
+) -> Result<TransactionWrite> {
+    create_protocol(
+        conn,
+        CreateForm::Local(&input),
+        writer::InsertOptions {
+            dedup_hash: Some(dedup_hash),
+            idempotency_key,
+        },
+        Some(affected_accounts),
+    )
+}
+
+fn create_protocol(
+    conn: &Connection,
+    source: CreateForm<'_>,
+    insert_options: writer::InsertOptions<'_>,
+    deferred_accounts: Option<&mut crate::seams::balance::DeferredBalanceBatch>,
+) -> Result<TransactionWrite> {
+    let mut staged = crate::seams::balance::DeferredBalanceBatch::default();
+    let defer = deferred_accounts.is_some();
+    let write = ensure_transaction(conn, || {
         if let CreateForm::Local(input) = &source {
             guard_reference_admission(input)?;
         }
@@ -134,10 +164,15 @@ fn create_protocol(conn: &Connection, source: CreateForm<'_>) -> Result<Transact
             ),
         };
         let row = plan.normalized_row()?;
+        let row_target = if defer { Some(&mut staged) } else { None };
         let id = match &source {
-            CreateForm::Local(_) => writer::insert_row(conn, &row)?,
+            CreateForm::Local(_) => {
+                let id = ledger_infra::db::new_uuid();
+                writer::insert_row_with_options(conn, &id, &row, insert_options, row_target)?;
+                id
+            }
             CreateForm::Replay { id, .. } => {
-                writer::insert_row_with_id(conn, id, &row)?;
+                writer::insert_row_with_options(conn, id, &row, insert_options, row_target)?;
                 id.to_string()
             }
         };
@@ -149,7 +184,11 @@ fn create_protocol(conn: &Connection, source: CreateForm<'_>) -> Result<Transact
             id,
             evidence: WriteEvidence::MerchantCreated(merchant_created),
         })
-    })
+    })?;
+    if let Some(target) = deferred_accounts {
+        target.extend_from(staged);
+    }
+    Ok(write)
 }
 
 pub fn update(conn: &Connection, id: &str, input: TransactionInput) -> Result<WriteEvidence> {
@@ -260,7 +299,7 @@ pub fn delete_with_cascades(
     id: &str,
 ) -> Result<crate::model::DeleteTransactionResult> {
     ensure_transaction(conn, || {
-        delete_within_transaction(conn, id, WriteForm::Local)
+        delete_within_transaction(conn, id, WriteForm::Local, None)
     })
 }
 
@@ -280,16 +319,23 @@ pub fn delete_transactions(conn: &Connection, ids: &[String]) -> Result<usize> {
             ));
         }
         let mut deleted: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut affected_accounts = crate::seams::balance::DeferredBalanceBatch::default();
         for id in &unique {
             if deleted.contains(*id) {
                 continue;
             }
-            let res = delete_within_transaction(conn, id, WriteForm::Local)?;
+            let res = delete_within_transaction(
+                conn,
+                id,
+                WriteForm::Local,
+                Some(&mut affected_accounts),
+            )?;
             for done in res.cascaded_sell_ids {
                 deleted.insert(done);
             }
             deleted.insert(res.deleted_id);
         }
+        affected_accounts.flush(conn)?;
         Ok(unique.len())
     })
 }
@@ -298,6 +344,7 @@ fn delete_within_transaction(
     conn: &Connection,
     id: &str,
     form: WriteForm,
+    mut deferred_accounts: Option<&mut crate::seams::balance::DeferredBalanceBatch>,
 ) -> Result<crate::model::DeleteTransactionResult> {
     let (kind,): (TransactionKind,) = conn
         .query_row(
@@ -319,16 +366,21 @@ fn delete_within_transaction(
         _ => Vec::new(),
     };
     for sell_id in &cascaded_sell_ids {
-        soft_delete_transaction_row(conn, sell_id, form)?;
+        soft_delete_transaction_row(conn, sell_id, form, deferred_accounts.as_deref_mut())?;
     }
-    soft_delete_transaction_row(conn, id, form)?;
+    soft_delete_transaction_row(conn, id, form, deferred_accounts)?;
     Ok(crate::model::DeleteTransactionResult {
         deleted_id: id.to_string(),
         cascaded_sell_ids,
     })
 }
 
-fn soft_delete_transaction_row(conn: &Connection, id: &str, form: WriteForm) -> Result<()> {
+fn soft_delete_transaction_row(
+    conn: &Connection,
+    id: &str,
+    form: WriteForm,
+    deferred_accounts: Option<&mut crate::seams::balance::DeferredBalanceBatch>,
+) -> Result<()> {
     let (account_id, to_account_id, funding_account_id): (Option<String>, Option<String>, Option<String>) = conn
         .query_row(
             "SELECT account_id, to_account_id, funding_account_id FROM transactions WHERE id=?1 AND is_deleted=0",
@@ -345,16 +397,17 @@ fn soft_delete_transaction_row(conn: &Connection, id: &str, form: WriteForm) -> 
         rusqlite::params![id, now_iso(), device_id(conn)?],
     )?;
     let item_refs: Vec<&str> = item_accounts.iter().map(String::as_str).collect();
-    crate::seams::balance::refresh_affected_balances(
-        conn,
-        Some(crate::seams::balance::RowAccounts {
-            account_id: account_id.as_deref(),
-            to_account_id: to_account_id.as_deref(),
-            funding_account_id: funding_account_id.as_deref(),
-            funding_items: &item_refs,
-        }),
-        None,
-    )?;
+    let row_accounts = crate::seams::balance::RowAccounts {
+        account_id: account_id.as_deref(),
+        to_account_id: to_account_id.as_deref(),
+        funding_account_id: funding_account_id.as_deref(),
+        funding_items: &item_refs,
+    };
+    if let Some(affected) = deferred_accounts {
+        affected.record(row_accounts);
+    } else {
+        crate::seams::balance::refresh_affected_balances(conn, Some(row_accounts), None)?;
+    }
     if form == WriteForm::Local {
         record_local(conn, TransactionCommand::Delete { id: id.to_string() })?;
     }
@@ -604,6 +657,8 @@ pub fn replay_command(conn: &Connection, command: &TransactionCommand) -> Result
                     convert: convert.as_ref(),
                     split: split.as_ref(),
                 },
+                writer::InsertOptions::default(),
+                None,
             )?;
             Ok(())
         }
@@ -627,7 +682,7 @@ pub fn replay_command(conn: &Connection, command: &TransactionCommand) -> Result
             Ok(())
         }
         TransactionCommand::Delete { id } => {
-            delete_within_transaction(conn, id, WriteForm::Replay).map(|_| ())
+            delete_within_transaction(conn, id, WriteForm::Replay, None).map(|_| ())
         }
     }
 }
