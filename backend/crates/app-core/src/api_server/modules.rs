@@ -439,6 +439,10 @@ const ITEM_ENDPOINTS: &[EndpointRef] = &[
         path: "/api/v1/items/{id}/dispose",
     },
     EndpointRef {
+        method: "POST",
+        path: "/api/v1/items/{id}/restore",
+    },
+    EndpointRef {
         method: "DELETE",
         path: "/api/v1/items/{id}",
     },
@@ -451,6 +455,7 @@ const ITEM_ENDPOINTS: &[EndpointRef] = &[
 const ITEM_SCHEMAS: &[&str] = &[
     "Item",
     "ItemDailyCost",
+    "ItemDisposalMethod",
     "ItemDisposeInput",
     "ItemInput",
     "ItemStatus",
