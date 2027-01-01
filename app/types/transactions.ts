@@ -153,6 +153,7 @@ export interface TransactionListFilter {
   account_id?: string | null;
   involving_account_id?: string | null;
   merchant_id?: string | null;
+  policy_id?: string | null;
   category_id?: string | null;
   uncategorized_only?: boolean | null;
   instrument_id?: string | null;

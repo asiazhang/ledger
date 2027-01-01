@@ -32,7 +32,7 @@ export const ARRANGEABLE_VIEWS = SIDEBAR_GROUPS.flatMap((g) => [...g.views]);
 
 export const GROUP_CONTAINMENT_SEEDS = {
   bookkeeping: ["subscriptions", "installments", "transfers", "loans", "merchants"],
-  assets: ["items", "policies", "physicalAssets", "insurers"],
+  assets: ["items", "policies", "physicalAssets"],
   insights: [],
 } as const satisfies Record<SidebarGroupId, readonly string[]>;
 

@@ -980,3 +980,73 @@ fn list_transactions_filter_by_refund_of_transaction_id() {
     .unwrap();
     assert_eq!(none_match.total, 0);
 }
+
+#[test]
+fn list_transactions_filter_by_policy_id_returns_matching_active_rows() {
+    let conn = crate::tests::common::open_wired();
+    test_support::seed_account(&conn, "acc-p", "Bank", "bank", "CNY", 0);
+    let insurer_id: String = conn
+        .query_row(
+            "SELECT id FROM insurers WHERE is_deleted=0 LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    for (pid, pno) in [("pol-a", "PA-001"), ("pol-b", "PB-001")] {
+        conn.execute(
+            "INSERT INTO policies (id, insurer_id, policy_number, product_name, start_date, created_at, updated_at, version, device_id, is_deleted) \
+             VALUES (?1, ?2, ?3, ?1, '2026-01-01', ?4, ?4, 1, 'd1', 0)",
+            params![pid, insurer_id, pno, test_support::FIXED_NOW],
+        )
+        .unwrap();
+    }
+
+    let mut prem_a = make_input("acc-p", TransactionKind::Expense, 12000, "2026-01-10");
+    prem_a.policy_id = Some("pol-a".into());
+    let prem_a_id = create_transaction_internal(&conn, prem_a).unwrap().id;
+
+    let mut inflow_a = make_input("acc-p", TransactionKind::Income, 5000, "2026-02-10");
+    inflow_a.policy_id = Some("pol-a".into());
+    let inflow_a_id = create_transaction_internal(&conn, inflow_a).unwrap().id;
+
+    let mut deleted_a = make_input("acc-p", TransactionKind::Expense, 9000, "2026-01-15");
+    deleted_a.policy_id = Some("pol-a".into());
+    let deleted_a_id = create_transaction_internal(&conn, deleted_a).unwrap().id;
+    conn.execute(
+        "UPDATE transactions SET is_deleted=1 WHERE id=?1",
+        params![deleted_a_id],
+    )
+    .unwrap();
+
+    let mut prem_b = make_input("acc-p", TransactionKind::Expense, 8000, "2026-01-12");
+    prem_b.policy_id = Some("pol-b".into());
+    create_transaction_internal(&conn, prem_b).unwrap();
+
+    create_transaction_internal(
+        &conn,
+        make_input("acc-p", TransactionKind::Expense, 3000, "2026-01-20"),
+    )
+    .unwrap();
+
+    let res = list_transactions_internal(
+        &conn,
+        &TransactionListFilter {
+            policy_id: Some("pol-a".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(res.total, 2);
+    let ids: Vec<&str> = res.items.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, vec![inflow_a_id.as_str(), prem_a_id.as_str()]);
+
+    let empty = list_transactions_internal(
+        &conn,
+        &TransactionListFilter {
+            policy_id: Some("pol-missing".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(empty.total, 0);
+}

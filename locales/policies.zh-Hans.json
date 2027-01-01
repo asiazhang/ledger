@@ -33,8 +33,24 @@
       "expiringToday": "今天到期"
     },
     "rowActions": {
+      "detail": "明细",
       "edit": "编辑",
       "delete": "删除"
+    },
+    "tabs": {
+      "policies": "保单",
+      "insurers": "保险公司"
+    },
+    "detail": {
+      "nextChargeDate": "下次扣费日",
+      "transactionsTitle": "关联交易明细",
+      "transactionsCount": "共 %{count} 笔",
+      "loading": "正在加载关联交易…",
+      "emptyTransactions": "暂无关联交易流水：新建或编辑支出（保费）/ 收入（理赔、退保、满期返还）交易时可关联本保单。",
+      "kindPremium": "保费支出",
+      "kindInflow": "理赔/流入",
+      "linkLabel": "关联保单",
+      "linkPlaceholder": "可选：关联保单（将自动清空商户）"
     },
     "deleteConfirm": "删除后不再显示在列表，历史记录保留。确认删除该保单？",
     "agreement": {
@@ -212,7 +228,7 @@
       "step2Desc": "录入保障核心要素",
       "step3Title": "3. 筛选与维护",
       "step3Desc": "查状态/改档案/留痕",
-      "insurerRule": "保司字典：点击「管理保险公司」维护独立字典，与消费商户严格分家，保费流水不挂商户。",
+      "insurerRule": "保司字典：切换至「保险公司」标签维护独立字典，与消费商户严格分家，保费流水不挂商户。",
       "statsRule": "统计口径：累计已缴（支出）与累计流入（收入）仅统计直挂本保单的有效流水，并按当前本位币折算；支持按险种、保单号或保司名称/拼音搜索。",
       "deleteRule": "删除与留痕：删除保单仅从列表隐藏（软删），历史流水上的保单引用会保留以便对账。",
       "scopeTitle": "边界与不做什么",

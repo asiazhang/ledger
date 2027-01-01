@@ -503,7 +503,7 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   await app.waitFor("id:more-tab-policies");
   await app.press("id:more-tab-policies");
   await app.waitFor("id:policies-view");
-  await app.press("id:policy-manage-insurers");
+  await app.press("id:policies-tab-insurers");
   await app.waitFor("id:insurers-view");
 
   await app.press("id:group-more-assets");
@@ -1543,7 +1543,7 @@ test("PoliciesView stays contained and scrolls horizontally at 360x780 and 600x9
   expect(phoneTable.width).toBeGreaterThan(phoneScroll.width);
 
   await app.drag("id:policies-data-table-scroll", { x: -300, y: 0 });
-  await app.scroll("id:policies-data-table-scroll", 600);
+  await app.scroll("id:policies-data-table-scroll", 900);
   await app.waitUntil(() => {
     const op = app.layout("id:policies-data-table >> text:操作");
     return Boolean(op && !op.clipped && op.x + op.width <= 360.5);
@@ -1560,8 +1560,9 @@ test("PoliciesView stays contained and scrolls horizontally at 360x780 and 600x9
   const tabletTable = app.layout("id:policies-data-table")!;
   expect(tabletTable.width).toBeGreaterThan(tabletScroll.width);
 
-  await app.scroll("id:policies-data-table-scroll", -600);
+  await app.scroll("id:policies-data-table-scroll", -800);
   await app.drag("id:policies-data-table-scroll", { x: -550, y: 0 });
+  await app.scroll("id:policies-data-table-scroll", 800);
   await app.waitUntil(() => {
     const op = app.layout("id:policies-data-table >> text:操作");
     return Boolean(op && !op.clipped && op.x + op.width <= 600.5);
@@ -2516,4 +2517,177 @@ test("PolicyGuideModal falls back to sample when policies list is empty and fits
   }
 
   expect(app.texts("id:policy-guide-overview").join(" ")).toContain("示例口径");
+});
+
+test("PoliciesView shows linked transaction details, fixed-term progress bar, and merged insurers tab", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const nativeMock = mock["ledger-native"] as Record<string, unknown>;
+  const capturedFilters: Record<string, unknown>[] = [];
+  nativeMock["LedgerPolicy.listPolicies"] = async () => [
+    {
+      id: "pol-term",
+      insurer_id: "ins-1",
+      policy_number: "PN-TERM-1",
+      product_name: "年度百万医疗",
+      start_date: "2026-01-01",
+      end_date: "2026-12-31",
+      coverage_amount_cents: 200_000_000,
+      coverage_currency_code: "CNY",
+      note: "自动续保",
+      is_deleted: false,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+    },
+    {
+      id: "pol-life",
+      insurer_id: "ins-1",
+      policy_number: "PN-LIFE-1",
+      product_name: "终身重疾险",
+      start_date: "2024-01-01",
+      end_date: null,
+      coverage_amount_cents: 50_000_000,
+      coverage_currency_code: "CNY",
+      note: null,
+      is_deleted: false,
+      created_at: "2024-01-01T00:00:00Z",
+      updated_at: "2024-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+    },
+  ];
+  nativeMock["LedgerPolicy.listPolicyStats"] = async () => [
+    {
+      policy_id: "pol-term",
+      native_currency: "CNY",
+      total_paid_native_cents: 120_000,
+      total_inflow_native_cents: 30_000,
+      next_charge_date: "2027-01-01",
+      is_expired: false,
+    },
+    {
+      policy_id: "pol-life",
+      native_currency: "CNY",
+      total_paid_native_cents: 500_000,
+      total_inflow_native_cents: 0,
+      next_charge_date: null,
+      is_expired: false,
+    },
+  ];
+  nativeMock["LedgerTransactions.listTransactions"] = async (filter: Record<string, unknown>) => {
+    capturedFilters.push(filter);
+    if (filter.policy_id === "pol-term") {
+      return {
+        total: 2,
+        items: [
+          {
+            id: "tx-inflow-1",
+            kind: "income",
+            amount_cents: 30_000,
+            currency_code: "CNY",
+            amount_native_cents: 30_000,
+            fx_rate_used: null,
+            fx_rate_source: null,
+            account_id: "acc-1",
+            to_account_id: null,
+            funding_account_id: null,
+            category_id: null,
+            merchant_id: null,
+            policy_id: "pol-term",
+            loan_id: null,
+            source: {
+              kind: "policy",
+              entity_id: "pol-term",
+              display_name: "年度百万医疗",
+              status: null,
+            },
+            convert: null,
+            refund_of_transaction_id: null,
+            fundings: [],
+            purchases: [],
+            source_order_no: null,
+            note: "门诊理赔",
+            date: "2026-06-15",
+            created_at: "2026-06-15T00:00:00Z",
+            updated_at: "2026-06-15T00:00:00Z",
+            version: 1,
+            device_id: "dev1",
+            is_deleted: false,
+          },
+          {
+            id: "tx-prem-1",
+            kind: "expense",
+            amount_cents: 120_000,
+            currency_code: "CNY",
+            amount_native_cents: 120_000,
+            fx_rate_used: null,
+            fx_rate_source: null,
+            account_id: "acc-1",
+            to_account_id: null,
+            funding_account_id: null,
+            category_id: null,
+            merchant_id: null,
+            policy_id: "pol-term",
+            loan_id: null,
+            source: {
+              kind: "policy",
+              entity_id: "pol-term",
+              display_name: "年度百万医疗",
+              status: null,
+            },
+            convert: null,
+            refund_of_transaction_id: null,
+            fundings: [],
+            purchases: [],
+            source_order_no: null,
+            note: "首年保费",
+            date: "2026-01-01",
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+            version: 1,
+            device_id: "dev1",
+            is_deleted: false,
+          },
+        ],
+      };
+    }
+    return { total: 0, items: [] };
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:group-more-assets");
+  await app.waitFor("id:more-tab-policies");
+  await app.press("id:more-tab-policies");
+  await app.waitFor("id:policies-view");
+  await app.waitFor("id:policy-period-progress-pol-term");
+  expect(app.shows("id:policy-period-progress-pol-life")).toBe(false);
+
+  await app.press("id:policy-detail-btn-pol-term");
+  await app.waitFor("id:policy-detail-modal");
+  await app.waitFor("id:policy-detail-tx-row-tx-inflow-1");
+  await app.waitFor("id:policy-detail-tx-row-tx-prem-1");
+  expect(app.shows("id:policy-detail-period-progress")).toBe(true);
+  expect(capturedFilters.some((f) => f.policy_id === "pol-term")).toBe(true);
+  const modalText = app.texts("id:policy-detail-modal").join(" ");
+  expect(modalText).toContain("门诊理赔");
+  expect(modalText).toContain("首年保费");
+  expect(modalText).toContain("共 2 笔");
+  await app.press("id:policy-detail-close-btn");
+  await app.waitUntil(() => !app.shows("id:policy-detail-modal"));
+
+  await app.press("id:policies-tab-insurers");
+  await app.waitFor("id:insurers-view");
+  await app.press("id:policies-tab-policies");
+  await app.waitFor("id:policies-data-table");
 });

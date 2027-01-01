@@ -12,7 +12,6 @@ export const CLOSABLE_FEATURES = [
   "items",
   "policies",
   "physicalAssets",
-  "insurers",
   "pension",
   "savingsGoals",
   "loans",

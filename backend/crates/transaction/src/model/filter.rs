@@ -9,6 +9,7 @@ pub struct TransactionListFilter {
     pub account_id: Option<String>,
     pub involving_account_id: Option<String>,
     pub merchant_id: Option<String>,
+    pub policy_id: Option<String>,
     pub category_id: Option<String>,
     pub uncategorized_only: Option<bool>,
     pub instrument_id: Option<String>,

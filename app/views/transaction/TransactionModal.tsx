@@ -1,7 +1,7 @@
 import { cleanup, effect, keymap, platform, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, Input } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
-import { LedgerTransactions } from "../../api";
+import { LedgerPolicy, LedgerTransactions } from "../../api";
 import {
   AppDialog,
   Field,
@@ -13,6 +13,7 @@ import {
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type {
+  Policy,
   Transaction,
   TransactionFundingInput,
   TransactionInput,
@@ -89,6 +90,8 @@ export function TransactionModal(props: TransactionModalProps) {
   const toAccountId = signal<string>("");
   const categoryId = signal<string | null>(null);
   const merchantId = signal<string | null>(null);
+  const policyId = signal<string | null>(null);
+  const policyList = signal<Policy[]>([]);
   const date = signal<string | null>(defaultDate);
   const note = signal("");
   const fundingEnabled = signal(false);
@@ -121,6 +124,7 @@ export function TransactionModal(props: TransactionModalProps) {
     if (kind() === k) return;
     kind.set(k);
     if (k !== "expense") fundingEnabled.set(false);
+    if (k === "transfer") policyId.set(null);
     categoryId.set(null);
     dirty.set(true);
   };
@@ -204,6 +208,25 @@ export function TransactionModal(props: TransactionModalProps) {
         title: m.name,
       }));
 
+  const policyOptions = () => {
+    const items = [...policyList()]
+      .filter((p) => !p.is_deleted)
+      .sort((a, b) => a.product_name.localeCompare(b.product_name, "zh"))
+      .map((p) => ({
+        value: p.id,
+        title: p.policy_number ? `${p.product_name} (${p.policy_number})` : p.product_name,
+      }));
+    const currentId = props.editing()?.policy_id ?? policyId();
+    if (currentId && !items.some((item) => item.value === currentId)) {
+      const label =
+        props.editing()?.policy_id === currentId
+          ? (props.editing()?.source?.display_name ?? currentId)
+          : currentId;
+      items.unshift({ value: currentId, title: label });
+    }
+    return items;
+  };
+
   const fundingSumCents = () => fundingRows().reduce((sum, row) => sum + (row.amountCents ?? 0), 0);
 
   const fundingDeltaCents = () => {
@@ -240,6 +263,7 @@ export function TransactionModal(props: TransactionModalProps) {
       toAccountId.set(editTx.to_account_id ?? "");
       categoryId.set(editTx.category_id);
       merchantId.set(editTx.merchant_id);
+      policyId.set(editTx.policy_id);
       date.set(editTx.date);
       note.set(editTx.note ?? "");
       if (editTx.fundings.length > 0) {
@@ -262,6 +286,7 @@ export function TransactionModal(props: TransactionModalProps) {
       toAccountId.set(dupTx.to_account_id ?? "");
       categoryId.set(dupTx.category_id);
       merchantId.set(dupTx.merchant_id);
+      policyId.set(dupTx.policy_id);
       date.set(defaultDate);
       note.set(dupTx.note ?? "");
       fundingEnabled.set(false);
@@ -278,6 +303,7 @@ export function TransactionModal(props: TransactionModalProps) {
     toAccountId.set(presetTo ?? "");
     categoryId.set(null);
     merchantId.set(null);
+    policyId.set(null);
     date.set(defaultDate);
     note.set("");
     fundingEnabled.set(false);
@@ -294,6 +320,15 @@ export function TransactionModal(props: TransactionModalProps) {
       queueMicrotask(() => {
         if (!mounted || !props.open()) return;
         hydrate({ editTx, dupTx, initKind, presetAcc, presetTo });
+        void (LedgerPolicy.listPolicies() as Promise<Policy[]>)
+          .then((list) => {
+            if (mounted && props.open() && Array.isArray(list)) {
+              policyList.set(list);
+            }
+          })
+          .catch(() => {
+            if (mounted && props.open()) policyList.set([]);
+          });
         if (!unregisterConsumer) {
           unregisterConsumer = registerFormConsumer();
         }
@@ -433,8 +468,8 @@ export function TransactionModal(props: TransactionModalProps) {
       funding_account_id: null,
       funding: fundingPayload,
       category_id: k === "transfer" ? null : categoryId(),
-      merchant_id: merchantId(),
-      policy_id: props.editing()?.policy_id ?? null,
+      merchant_id: k === "transfer" ? null : merchantId(),
+      policy_id: k === "transfer" ? null : policyId(),
       loan_id: props.editing()?.loan_id ?? null,
       refund_of_transaction_id: props.editing()?.refund_of_transaction_id ?? null,
       source_order_no: props.editing()?.source_order_no ?? null,
@@ -670,12 +705,30 @@ export function TransactionModal(props: TransactionModalProps) {
                       placeholder="输入商户名或拼音首字母"
                       onChange={(v) => {
                         merchantId.set(v);
+                        if (v) policyId.set(null);
                         dirty.set(true);
                       }}
                     />
                   </Field>
                 </View>
               </View>
+            </If>
+
+            <If when={kind() !== "transfer" && policyOptions().length > 0}>
+              <Field label={t("policies.detail.linkLabel")}>
+                <PinyinCombobox
+                  name="tx-form-policy"
+                  inputTestID="tx-form-policy"
+                  items={policyOptions()}
+                  value={policyId}
+                  placeholder={t("policies.detail.linkPlaceholder")}
+                  onChange={(v) => {
+                    policyId.set(v);
+                    if (v) merchantId.set(null);
+                    dirty.set(true);
+                  }}
+                />
+              </Field>
             </If>
 
             <If when={showFundingSection()}>

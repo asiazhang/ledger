@@ -32,7 +32,6 @@ export type RouteName =
   | "loans"
   | "loanDetail"
   | "physicalAssets"
-  | "insurers"
   | "bookkeeping-more"
   | "assets-more"
   | "insights-more"
@@ -72,7 +71,6 @@ const ROUTE_META: Record<RouteName, RouteMeta> = {
   loans: { feature: "loans", containmentGroup: "bookkeeping" },
   loanDetail: { feature: "loans", navKey: "loans" },
   physicalAssets: { feature: "physicalAssets" },
-  insurers: { feature: "insurers", containmentGroup: "assets" },
   "bookkeeping-more": {},
   "assets-more": {},
   "insights-more": {},
@@ -134,6 +132,12 @@ function resolveTarget(target: RouteLocation): RouteLocation {
   if (rawName === "scheduled") {
     return resolveTarget(resolveScheduledRedirect(target.query));
   }
+  if (rawName === "insurers") {
+    return resolveTarget({
+      name: "policies",
+      query: { ...target.query, policyTab: "insurers" },
+    });
+  }
   if (rawName === "more") {
     return resolveTarget({
       name: target.query?.tab === "policies" ? "assets-more" : "bookkeeping-more",
@@ -158,6 +162,11 @@ function resolveTarget(target: RouteLocation): RouteLocation {
           delete nextQuery.scheduledTab;
         }
         return resolveTarget(resolveScheduledRedirect(nextQuery));
+      }
+      if (tab === "insurers") {
+        const nextQuery: Record<string, string> = { ...target.query, policyTab: "insurers" };
+        delete nextQuery.tab;
+        return resolveTarget({ name: "policies", query: nextQuery });
       }
       const feature = featureOfView(tab);
       if (feature && isFeatureClosed(feature)) {
@@ -292,6 +301,9 @@ export function pageTitle(): string {
 export function resolveRestoredViewName(saved: string | null): RouteName | null {
   if (saved === "scheduled") {
     return resolveRestoredViewName("subscriptions");
+  }
+  if (saved === "insurers") {
+    return resolveRestoredViewName("policies");
   }
   if (!isRouteName(saved)) return null;
   const feature = ROUTE_META[saved].feature;

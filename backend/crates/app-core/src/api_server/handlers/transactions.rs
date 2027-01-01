@@ -71,7 +71,7 @@ fn enforce_http_page_bounds(
     tag = "transactions",
     summary = "列出交易（可按日期/账户/类型过滤 + 服务端分页）",
     description = "读回/列表唯一入口：返回 `{items, total}`，过滤参数（from/to、account_id、\
-                  involving_account_id、merchant_id、category_id、instrument_id、refund_of_transaction_id、kinds、\
+                  involving_account_id、merchant_id、policy_id、category_id、instrument_id、refund_of_transaction_id、kinds、\
                   uncategorized_only、hide_investment_related、limit、page/page_size）全部可选；默认按日期倒序稳定排序。\
                   HTTP 单请求行数上限 100：缺省不再返回全部（等价 page_size=100），\
                   读全部须按 total 翻页取齐；超限或负值报 400 码化错误。\
@@ -83,6 +83,7 @@ fn enforce_http_page_bounds(
         ("account_id" = Option<String>, Query, description = "按转出账户过滤"),
         ("involving_account_id" = Option<String>, Query, description = "涉及账户过滤（account_id、to_account_id 或出资账户 funding_account_id 任一命中即算：含转账两侧与带出资账户买卖的出资端）"),
         ("merchant_id" = Option<String>, Query, description = "按商户过滤（含软删商户的历史交易）"),
+        ("policy_id" = Option<String>, Query, description = "按保单 ID 过滤（命中 transactions.policy_id，含软删保单的历史交易）；与其余维度 AND 组合"),
         ("category_id" = Option<String>, Query, description = "按分类精确过滤（不含子分类，含软删分类的历史交易）"),
         ("uncategorized_only" = Option<bool>, Query, description = "true 时仅返回无分类交易；与 category_id 同携按 AND 组合"),
         ("hide_investment_related" = Option<bool>, Query, description = "true 时隐藏投资相关流水：转出 / 转入 / 出资三端任一端为投资类型账户的行被排除（按账户不按分类，ADR-0136）；与其余维度 AND 组合，缺省或 false 行为不变"),

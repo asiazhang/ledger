@@ -14,7 +14,6 @@ import { MerchantManager } from "../views/merchants/MerchantManager";
 import { PensionSetupView } from "../views/pension/PensionSetupView";
 import { PensionView } from "../views/pension/PensionView";
 import { PhysicalAssetsView } from "../views/physical-asset/PhysicalAssetsView";
-import { InsurerManager } from "../views/policy/InsurerManager";
 import { PoliciesView } from "../views/policy/PoliciesView";
 import { ScheduledView } from "../views/scheduled/ScheduledView";
 import { SearchView } from "../views/search/SearchView";
@@ -49,7 +48,6 @@ export function RouteContent(props: { routeName: () => RouteName; embedded?: boo
         if (name === "loans") return <LoansView />;
         if (name === "loanDetail") return <LoanDetailView />;
         if (name === "policies") return <PoliciesView />;
-        if (name === "insurers") return <InsurerManager />;
         if (name === "physicalAssets") return <PhysicalAssetsView />;
         if (name === "items") return <ItemsView />;
         if (name === "pension") return <PensionView />;

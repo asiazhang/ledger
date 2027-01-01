@@ -48,6 +48,10 @@ pub fn list_transactions_internal(
             where_clause.push_str(" AND merchant_id = ?");
             params.push(merchant_id.to_string());
         }
+        if let Some(policy_id) = filter.policy_id.as_deref() {
+            where_clause.push_str(" AND policy_id = ?");
+            params.push(policy_id.to_string());
+        }
         if let Some(category_id) = filter.category_id.as_deref() {
             where_clause.push_str(" AND category_id = ?");
             params.push(category_id.to_string());
