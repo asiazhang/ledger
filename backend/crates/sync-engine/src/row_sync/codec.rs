@@ -7,7 +7,7 @@ use flate2::write::GzEncoder;
 
 use ledger_infra::error::{AppError, Result};
 
-use crate::envelope::{self, EnvelopeParams};
+use crate::envelope::{self, EnvelopeKeyCache, EnvelopeParams, SALT_LEN};
 
 use super::model::{ChangeBatch, ROW_SYNC_BATCH_VERSION};
 
@@ -16,14 +16,35 @@ pub fn encode_batch(
     passphrase: &str,
     params: &EnvelopeParams,
 ) -> Result<Vec<u8>> {
+    let device_salt = envelope::generate_device_salt()?;
+    let mut cache = EnvelopeKeyCache::new();
+    encode_batch_with_cache(batch, passphrase, &device_salt, params, &mut cache)
+}
+
+pub(crate) fn encode_batch_with_cache(
+    batch: &ChangeBatch,
+    passphrase: &str,
+    device_salt: &[u8; SALT_LEN],
+    params: &EnvelopeParams,
+    cache: &mut EnvelopeKeyCache,
+) -> Result<Vec<u8>> {
     let raw = serde_json::to_vec(batch)
         .map_err(|e| AppError::Invalid(format!("行变更批次序列化失败: {e}")))?;
     let compressed = gzip_compress(&raw)?;
-    envelope::seal_encrypted_owned(compressed, passphrase, params)
+    envelope::seal_encrypted_owned_with_cache(compressed, passphrase, device_salt, params, cache)
 }
 
 pub fn decode_batch(sealed: &[u8], passphrase: Option<&str>) -> Result<ChangeBatch> {
-    let compressed = envelope::open_sealed_only(sealed, passphrase)?;
+    let mut cache = EnvelopeKeyCache::new();
+    decode_batch_with_cache(sealed, passphrase, &mut cache)
+}
+
+pub(crate) fn decode_batch_with_cache(
+    sealed: &[u8],
+    passphrase: Option<&str>,
+    cache: &mut EnvelopeKeyCache,
+) -> Result<ChangeBatch> {
+    let compressed = envelope::open_sealed_only_with_cache(sealed, passphrase, cache)?;
     let raw = gzip_decompress(&compressed)?;
     let batch: ChangeBatch = serde_json::from_slice(&raw).map_err(|e| {
         AppError::codedp(
@@ -49,12 +70,33 @@ pub fn encode_snapshot_file(
     passphrase: &str,
     params: &EnvelopeParams,
 ) -> Result<Vec<u8>> {
+    let device_salt = envelope::generate_device_salt()?;
+    let mut cache = EnvelopeKeyCache::new();
+    encode_snapshot_file_with_cache(snapshot_path, passphrase, &device_salt, params, &mut cache)
+}
+
+pub(crate) fn encode_snapshot_file_with_cache(
+    snapshot_path: &Path,
+    passphrase: &str,
+    device_salt: &[u8; SALT_LEN],
+    params: &EnvelopeParams,
+    cache: &mut EnvelopeKeyCache,
+) -> Result<Vec<u8>> {
     let compressed = gzip_compress_file(snapshot_path)?;
-    envelope::seal_encrypted_owned(compressed, passphrase, params)
+    envelope::seal_encrypted_owned_with_cache(compressed, passphrase, device_salt, params, cache)
 }
 
 pub fn decode_snapshot(sealed: Vec<u8>, passphrase: Option<&str>) -> Result<Vec<u8>> {
-    let compressed = envelope::open_sealed_only_owned(sealed, passphrase)?;
+    let mut cache = EnvelopeKeyCache::new();
+    decode_snapshot_with_cache(sealed, passphrase, &mut cache)
+}
+
+pub(crate) fn decode_snapshot_with_cache(
+    sealed: Vec<u8>,
+    passphrase: Option<&str>,
+    cache: &mut EnvelopeKeyCache,
+) -> Result<Vec<u8>> {
+    let compressed = envelope::open_sealed_only_owned_with_cache(sealed, passphrase, cache)?;
     gzip_decompress(&compressed)
 }
 
@@ -63,7 +105,17 @@ pub fn decode_snapshot_to_writer(
     passphrase: Option<&str>,
     writer: &mut dyn Write,
 ) -> Result<u64> {
-    let compressed = envelope::open_sealed_only_owned(sealed, passphrase)?;
+    let mut cache = EnvelopeKeyCache::new();
+    decode_snapshot_to_writer_with_cache(sealed, passphrase, writer, &mut cache)
+}
+
+pub(crate) fn decode_snapshot_to_writer_with_cache(
+    sealed: Vec<u8>,
+    passphrase: Option<&str>,
+    writer: &mut dyn Write,
+    cache: &mut EnvelopeKeyCache,
+) -> Result<u64> {
+    let compressed = envelope::open_sealed_only_owned_with_cache(sealed, passphrase, cache)?;
     let mut decoder = GzDecoder::new(&compressed[..]);
     let mut buffer = vec![0u8; 64 * 1024];
     let mut written: u64 = 0;

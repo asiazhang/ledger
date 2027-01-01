@@ -490,6 +490,7 @@
       "endpoint-insecure": "The sync channel endpoint must use https.",
       "envelope-corrupt": "Sync envelope is corrupt and cannot be parsed: %{0}",
       "envelope-plaintext-rejected": "Unencrypted data was detected on the sync channel and rejected.",
+      "envelope-version-legacy": "Sync envelope uses the legacy LSE1 format; upgrade the source device and publish a new checkpoint before syncing.",
       "http-failed": "Sync channel service error (HTTP %{0}): %{1}",
       "manifest-corrupt": "Sync manifest is corrupt or unreadable: %{0}",
       "manifest-version-legacy": "This sync channel uses a legacy manifest format (version %{0}); upgrade all devices or recreate the sync channel.",
