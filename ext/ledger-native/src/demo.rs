@@ -4,7 +4,7 @@ use std::path::Path;
 use flate2::read::GzDecoder;
 use ledger_app_core::ledger_infra::db::data_location::DB_FILE_NAME;
 use ledger_app_core::ledger_infra::db::migrate::MIGRATION_COUNT;
-use ledger_app_core::ledger_infra::db::schema_version;
+use ledger_app_core::ledger_infra::db::{init_db, schema_version};
 use ledger_app_core::ledger_infra::error::{AppError, Result};
 use ledger_app_core::ledger_infra::fs_util::{
     cleanup, remove_sqlite_sidecars, replace_file, temp_sibling,
@@ -29,6 +29,10 @@ pub fn install_demo_snapshot(dir: &Path) -> Result<()> {
             format!("演示账本快照解压失败：{e}"),
         )
     })?;
+    install_snapshot_bytes(&raw, dir)
+}
+
+fn install_snapshot_bytes(raw: &[u8], dir: &Path) -> Result<()> {
     if !raw.starts_with(SQLITE_MAGIC) {
         return Err(demo_error(
             "book.demo-snapshot-corrupt",
@@ -39,14 +43,31 @@ pub fn install_demo_snapshot(dir: &Path) -> Result<()> {
     let db_path = dir.join(DB_FILE_NAME);
     let tmp = temp_sibling(&db_path, "demo");
     let outcome = (|| -> Result<()> {
-        std::fs::write(&tmp, &raw)?;
-        let conn = Connection::open_with_flags(&tmp, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        let version = schema_version(&conn)?;
-        if version != MIGRATION_COUNT as i64 {
+        std::fs::write(&tmp, raw)?;
+        let current = MIGRATION_COUNT as i64;
+        let version = {
+            let conn = Connection::open_with_flags(&tmp, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            schema_version(&conn)?
+        };
+        if version > current {
             return Err(demo_error(
                 "book.demo-snapshot-version",
-                format!("演示账本快照版本 {version} 与当前应用 {MIGRATION_COUNT} 不一致"),
+                format!("演示账本快照版本 {version} 超前于当前应用 {current}，无法打开"),
             ));
+        }
+        if version < current {
+            let mut conn = Connection::open(&tmp)?;
+            init_db(&mut conn)?;
+            let migrated = schema_version(&conn)?;
+            drop(conn);
+            if migrated != current {
+                return Err(demo_error(
+                    "book.demo-snapshot-version",
+                    format!(
+                        "演示账本快照版本 {version} 迁移后版本 {migrated} 与当前应用 {current} 不一致"
+                    ),
+                ));
+            }
         }
         Ok(())
     })();
@@ -161,5 +182,68 @@ mod tests {
         drop(conn);
         drop(db);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn temp_dir(prefix: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "{}-{}",
+            prefix,
+            ledger_app_core::ledger_infra::db::new_uuid()
+        ))
+    }
+
+    fn outdated_snapshot_bytes() -> Vec<u8> {
+        let dir = temp_dir("ledger-demo-old");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.db");
+        let mut conn = Connection::open(&path).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = OFF; ATTACH DATABASE ':memory:' AS sync;")
+            .unwrap();
+        ledger_app_core::ledger_infra::db::migrations()
+            .to_version(&mut conn, MIGRATION_COUNT - 1)
+            .unwrap();
+        conn.execute_batch("DETACH DATABASE sync; PRAGMA foreign_keys = ON;")
+            .unwrap();
+        drop(conn);
+        let bytes = std::fs::read(&path).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn outdated_snapshot_is_migrated_on_install() {
+        let dir = temp_dir("ledger-demo-migrate");
+        install_snapshot_bytes(&outdated_snapshot_bytes(), &dir).unwrap();
+        let ro = ledger_app_core::ledger_infra::db::open_connection_readonly_in(&dir).unwrap();
+        assert_eq!(schema_version(&ro).unwrap(), MIGRATION_COUNT as i64);
+        drop(ro);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn newer_snapshot_is_rejected_without_installing() {
+        use std::io::Read as _;
+
+        let dir = temp_dir("ledger-demo-newer-src");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("newer.db");
+        let mut raw = Vec::new();
+        GzDecoder::new(DEMO_SNAPSHOT_GZ)
+            .read_to_end(&mut raw)
+            .unwrap();
+        std::fs::write(&path, &raw).unwrap();
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.pragma_update(None, "user_version", MIGRATION_COUNT as i64 + 1)
+                .unwrap();
+        }
+        let bytes = std::fs::read(&path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        let target = temp_dir("ledger-demo-newer");
+        let err = install_snapshot_bytes(&bytes, &target).unwrap_err();
+        assert_eq!(err.code(), Some("book.demo-snapshot-version"));
+        assert!(!target.join(DB_FILE_NAME).exists());
+        std::fs::remove_dir_all(&target).unwrap();
     }
 }
