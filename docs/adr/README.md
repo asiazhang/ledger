@@ -2,6 +2,20 @@
 
 本目录采用 **Living ADR** 规范沉淀仓库的核心架构与业务口径决策：正文只陈述现行有效的决策与边界，已否决或演进退场的方案收口至「备选与否决」。与「做什么」（`docs/contexts/` 领域词汇与关系）互补，这里记录**为什么这样做，而不那样做**。
 
+## 关键边界速查（概念 / crate 级模块 → 对应 ADR）
+
+代码保持零容忍注释模式（见 [ADR-0145](0145-comment-ban-ratchet.md)），不通过行内注释挂接 ADR 指针；阅读安全、协议或金融口径边界时，按概念与 crate 级归属查本表：
+
+| 边界 / 机制 | 主要概念与 crate 级归属 | 对应 ADR / 词汇表 |
+| --- | --- | --- |
+| 多端同步信封与口令解耦 | `LSE1` 同步信封、独立同步口令解耦、通道配对二维码、单库 `row_sync` v3 与按设备分片（`ledger-sync-engine` / `ledger-sync-protocol` / `ledger-native`） | [ADR-0091](0091-sync-dumb-channel-semantic-command-replay.md)、[ADR-0139](0139-sync-metadata-database-split-oplog-truncation.md)、[ADR-0151](0151-sync-lww-clock-decoupling-and-subject-stamps.md)、[ADR-0153](0153-sync-manifest-per-device-sharding.md)、[ADR-0165](0165-sync-passphrase-decoupling-and-pairing-qr.md) |
+| 数据库加密与形态不变式 | SQLCipher 整库加密、主口令派生密钥、明文库形态归一化与快照路径 `ATTACH` 显式 `KEY`（`ledger-infra` / `ledger-backup` / `ledger-app-core`） | [ADR-0075](0075-sqlite-encryption-mode.md)、[ADR-0127](0127-plaintext-form-invariant-attach-key.md) |
+| 交易写入接缝与金额口径 | 整数分金额模型、交易 `create`/`update` 写入协议、币种一致守卫与资金拆账（`ledger-transaction` 与前端金额接缝） | [ADR-0105](0105-transaction-write-protocol-local-replay.md)、[ADR-0134](0134-currency-consistency-write-guard.md)、[ADR-0138](0138-transaction-funding.md)、[CONTEXT-core](../contexts/CONTEXT-core.md) |
+| 余额 / 净资产缓存与自愈 | 持久化缓存、写路径事务内整体重算与读探针指纹自愈（`ledger-accounts` / `ledger-dashboard` / `ledger-infra`） | [ADR-0067](0067-balance-net-worth-cache.md) |
+| 投资收益与公司行动 | 资金加权收益率（XIRR）、FIFO 匹配与已实现盈亏、出资账户、删除回补/级联、基金转换、份额调整与现金分红（`ledger-investment`） | [ADR-0096](0096-trade-funding-account.md)、[ADR-0097](0097-investment-delete-cascade-and-revert.md)、[ADR-0099](0099-fund-conversion-transaction-kind.md)、[ADR-0106](0106-share-adjustment-split-kind.md)、[ADR-0107](0107-pnl-detail-retirement-instrument-drilldown.md)、[ADR-0109](0109-cash-dividend-kind-and-cumulative-pnl-third-leg.md)、[ADR-0115](0115-money-weighted-return-rate.md) |
+| 本地 AI API 与会话鉴权 | 本机 HTTP API 威胁模型、应用内会话临时令牌、CLI Agent 工作台与服务端写入门控（`ledger-app-core` / `ledger-native`） | [ADR-0147](0147-local-http-api-threat-model.md)、[ADR-0158](0158-in-app-ai-agent-chat.md) |
+| 运行时壳层、边界与守门基建 | NSH 唯一发布轨与进程内后端、后端 workspace crate 拆分、注释禁令、守门脚本与测试三层权威（`ledger-native` / `ledger-app-core` / 后端 workspace / 守门与测试基建） | [ADR-0112](0112-backend-workspace-crate-split.md)、[ADR-0145](0145-comment-ban-ratchet.md)、[ADR-0157](0157-retire-tauri-full-migration.md)、[ADR-0083](0083-gate-scripts-typescript-bun-runtime.md)、[ADR-0087](0087-test-three-layer-authority.md) |
+
 ## 索引
 
 ### 数据模型与业务规则
