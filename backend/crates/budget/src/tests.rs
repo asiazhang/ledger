@@ -960,38 +960,18 @@ fn budget_queries_avoid_correlated_subqueries_and_substr_date_filters() {
     insert_budget(&conn, "b-plan-1", &cat_id, "monthly", 1000, "2026-01-01");
     conn.execute_batch("ANALYZE;").unwrap();
 
-    let kinds = ledger_transaction::amount::contributing_kinds_sql(Measure::ExpenseNet);
-    let expr = ledger_transaction::amount::expense_net_expr("t");
-    let progress_sql = format!(
-        "EXPLAIN QUERY PLAN \
-         WITH cat_spend AS ( \
-             SELECT t.category_id AS category_id, \
-                    SUM({expr}) AS year_spent, \
-                    SUM(CASE WHEN t.date >= '2026-07-01' AND t.date <= '2026-07-31' THEN {expr} ELSE 0 END) AS month_spent \
-             FROM transactions t \
-             WHERE t.kind IN ({kinds}) AND t.is_deleted = 0 \
-               AND t.date >= '2026-01-01' AND t.date <= '2026-12-31' \
-               AND t.category_id IS NOT NULL \
-             GROUP BY t.category_id \
-         ), \
-         cat_totals AS ( \
-             SELECT tc.id AS cat_id, cs.year_spent, cs.month_spent \
-             FROM cat_spend cs JOIN categories tc ON tc.id = cs.category_id \
-             UNION ALL \
-             SELECT tc.parent_id AS cat_id, cs.year_spent, cs.month_spent \
-             FROM cat_spend cs JOIN categories tc ON tc.id = cs.category_id \
-             WHERE tc.parent_id IS NOT NULL AND tc.parent_id != tc.id \
-         ), \
-         rolled AS ( \
-             SELECT cat_id, SUM(year_spent) AS year_spent, SUM(month_spent) AS month_spent \
-             FROM cat_totals GROUP BY cat_id \
-         ) \
-         SELECT b.id, COALESCE(CASE WHEN 0 = 1 OR b.period = 'yearly' THEN r.year_spent ELSE r.month_spent END, 0) \
-         FROM budgets b LEFT JOIN rolled r ON r.cat_id = b.category_id WHERE b.is_deleted = 0"
+    let progress_raw = super::progress::budget_progress_sql();
+    assert!(
+        !progress_raw.contains("substr("),
+        "budget_progress SQL 不应使用 substr 日期过滤: {progress_raw}"
     );
+    let progress_sql = format!("EXPLAIN QUERY PLAN {progress_raw}");
     let mut stmt = conn.prepare(&progress_sql).unwrap();
     let progress_plan = stmt
-        .query_map([], |r| r.get::<_, String>(3))
+        .query_map(
+            rusqlite::params!["2026-07-01", "2026-07-31", "2026-01-01", "2026-12-31", 0i64],
+            |r| r.get::<_, String>(3),
+        )
         .unwrap()
         .collect::<Result<Vec<_>, _>>()
         .unwrap()
@@ -1001,21 +981,17 @@ fn budget_queries_avoid_correlated_subqueries_and_substr_date_filters() {
         "budget_progress 不应含逐预算相关子查询: {progress_plan}"
     );
 
-    let annual_sql = format!(
-        "EXPLAIN QUERY PLAN \
-         WITH covered_cats AS ( \
-             SELECT tc.id AS id FROM categories tc JOIN budgets b ON b.category_id = tc.id AND b.is_deleted = 0 \
-             UNION \
-             SELECT tc.id AS id FROM categories tc JOIN budgets bp ON bp.category_id = tc.parent_id AND bp.is_deleted = 0 \
-         ) \
-         SELECT COALESCE(SUM({expr}), 0) \
-         FROM transactions t JOIN covered_cats cc ON cc.id = t.category_id \
-         WHERE t.kind IN ({kinds}) AND t.is_deleted = 0 \
-           AND t.date >= '2026-01-01' AND t.date <= '2026-12-31'"
+    let annual_raw = super::annual_summary::annual_summary_spent_sql();
+    assert!(
+        !annual_raw.contains("substr("),
+        "budget_annual_summary SQL 不应使用 substr 日期过滤: {annual_raw}"
     );
+    let annual_sql = format!("EXPLAIN QUERY PLAN {annual_raw}");
     let mut stmt2 = conn.prepare(&annual_sql).unwrap();
     let annual_plan = stmt2
-        .query_map([], |r| r.get::<_, String>(3))
+        .query_map(rusqlite::params!["2026-01-01", "2026-12-31"], |r| {
+            r.get::<_, String>(3)
+        })
         .unwrap()
         .collect::<Result<Vec<_>, _>>()
         .unwrap()

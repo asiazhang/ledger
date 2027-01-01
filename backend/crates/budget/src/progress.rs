@@ -10,19 +10,9 @@ pub fn budget_progress_rows(conn: &Connection, today: NaiveDate) -> Result<Vec<B
     budget_progress_rows_for_year(conn, today, None)
 }
 
-pub fn budget_progress_rows_for_year(
-    conn: &Connection,
-    today: NaiveDate,
-    year: Option<i32>,
-) -> Result<Vec<BudgetProgress>> {
-    let review_year = resolve_review_year(today, year)?;
-    let is_past_year = i64::from(review_year < today.year());
+pub(crate) fn budget_progress_sql() -> String {
     let kinds = contributing_kinds_sql(Measure::ExpenseNet);
-    let month_start = format!("{:04}-{:02}-01", today.year(), today.month());
-    let month_end = format!("{:04}-{:02}-31", today.year(), today.month());
-    let year_start = format!("{:04}-01-01", review_year);
-    let year_end = format!("{:04}-12-31", review_year);
-    let sql = format!(
+    format!(
         "WITH cat_spend AS ( \
              SELECT t.category_id AS category_id, \
                     SUM({expense_net}) AS year_spent, \
@@ -57,7 +47,21 @@ pub fn budget_progress_rows_for_year(
          WHERE b.is_deleted = 0 \
          ORDER BY b.created_at",
         expense_net = expense_net_expr("t"),
-    );
+    )
+}
+
+pub fn budget_progress_rows_for_year(
+    conn: &Connection,
+    today: NaiveDate,
+    year: Option<i32>,
+) -> Result<Vec<BudgetProgress>> {
+    let review_year = resolve_review_year(today, year)?;
+    let is_past_year = i64::from(review_year < today.year());
+    let month_start = format!("{:04}-{:02}-01", today.year(), today.month());
+    let month_end = format!("{:04}-{:02}-31", today.year(), today.month());
+    let year_start = format!("{:04}-01-01", review_year);
+    let year_end = format!("{:04}-12-31", review_year);
+    let sql = budget_progress_sql();
     query_all(
         conn,
         &sql,
