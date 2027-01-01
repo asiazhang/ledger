@@ -3,7 +3,12 @@ import { Button, Progress } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
 import { hasOpenOverlay } from "../overlayRegistry";
 import { registerBeforeExitHook } from "../state/desktop";
-import { keyboardBottomOffset, modalCardClass, modalCardStyle } from "../state/responsive";
+import {
+  keyboardBottomOffset,
+  modalCardClass,
+  modalCardStyle,
+  touchControlHeight,
+} from "../state/responsive";
 import { gatePhase } from "../state/encryptionGate";
 import { visibleToasts } from "../state/toast";
 import {
@@ -135,7 +140,7 @@ export function UpdateReminderHost() {
             <View class="flex-row justify-end gap-2">
               <Button
                 testID="update-ready-later-btn"
-                class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                class={`${touchControlHeight("h-8")} px-3 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
                 onPress={() => dismissUpdateFlow()}
               >
                 <Text class="text-[12px] text-secondary-foreground">
@@ -145,7 +150,7 @@ export function UpdateReminderHost() {
               <Button
                 testID="update-ready-install-btn"
                 disabled={updateInstalling()}
-                class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+                class={`${touchControlHeight("h-8")} px-3 rounded-[8px] bg-primary items-center justify-center`}
                 onPress={() => {
                   void confirmInstallAndRestart();
                 }}
@@ -197,7 +202,7 @@ export function UpdateReminderHost() {
               <View class="flex-row justify-end gap-2">
                 <Button
                   testID="update-later-btn"
-                  class="h-8 px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                  class={`${touchControlHeight("h-8")} px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
                   onPress={() => dismissUpdateFlow()}
                 >
                   <Text class="text-[13px] text-secondary-foreground">
@@ -209,7 +214,7 @@ export function UpdateReminderHost() {
                   else={
                     <Button
                       testID="update-open-release-btn"
-                      class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+                      class={`${touchControlHeight("h-8")} px-3.5 rounded-[8px] bg-primary items-center justify-center`}
                       onPress={() => {
                         void openUpdateReleasePage(updateUrl());
                       }}
@@ -222,7 +227,7 @@ export function UpdateReminderHost() {
                 >
                   <Button
                     testID="update-download-btn"
-                    class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+                    class={`${touchControlHeight("h-8")} px-3.5 rounded-[8px] bg-primary items-center justify-center`}
                     onPress={() => {
                       void startUpdateDownload();
                     }}
@@ -272,7 +277,7 @@ export function UpdateReminderHost() {
               <View class="flex-row justify-end gap-2">
                 <Button
                   testID="update-hide-btn"
-                  class="h-8 px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                  class={`${touchControlHeight("h-8")} px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
                   onPress={() => dismissUpdateFlow()}
                 >
                   <Text class="text-[13px] text-secondary-foreground">
@@ -312,7 +317,7 @@ export function UpdateReminderHost() {
               <View class="flex-row flex-wrap justify-end gap-2">
                 <Button
                   testID="update-later-btn"
-                  class="h-8 px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                  class={`${touchControlHeight("h-8")} px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
                   onPress={() => dismissUpdateFlow()}
                 >
                   <Text class="text-[13px] text-secondary-foreground">
@@ -323,7 +328,7 @@ export function UpdateReminderHost() {
                   <Button
                     testID="update-install-on-quit-btn"
                     disabled={updateInstalling()}
-                    class="h-8 px-3.5 rounded-[8px] border border-border bg-card items-center justify-center hover:bg-accent"
+                    class={`${touchControlHeight("h-8")} px-3.5 rounded-[8px] border border-border bg-card items-center justify-center hover:bg-accent`}
                     onPress={() => {
                       void confirmInstallOnQuit();
                     }}
@@ -336,7 +341,7 @@ export function UpdateReminderHost() {
                 <Button
                   testID="update-install-btn"
                   disabled={updateInstalling()}
-                  class="h-8 px-3.5 rounded-[8px] bg-warning items-center justify-center"
+                  class={`${touchControlHeight("h-8")} px-3.5 rounded-[8px] bg-warning items-center justify-center`}
                   onPress={() => {
                     void confirmInstallAndRestart();
                   }}
@@ -381,7 +386,7 @@ export function UpdateReminderHost() {
             <If when={notePoints().length === 0}>
               <Button
                 testID="updated-open-release-page"
-                class="h-8 px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                class={`${touchControlHeight("h-8")} px-3.5 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
                 onPress={() => {
                   void openUpdateReleasePage();
                 }}
@@ -393,7 +398,7 @@ export function UpdateReminderHost() {
             </If>
             <Button
               testID="updated-confirm-btn"
-              class="h-8 px-3.5 rounded-[8px] bg-primary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[8px] bg-primary items-center justify-center`}
               onPress={() => dismissUpdatedModal()}
             >
               <Text class="text-[13px] font-medium text-primary-foreground">

@@ -17,7 +17,7 @@ import {
   unlockLedger,
   unlockWithRemembered,
 } from "../state/encryptionGate";
-import { modalCardClass, modalCardStyle } from "../state/responsive";
+import { modalCardClass, modalCardStyle, touchControlHeight } from "../state/responsive";
 import { toastSuccess, toastWarning } from "../state/toast";
 import { RestoreConfirmModal } from "./RestoreConfirmModal";
 
@@ -197,7 +197,7 @@ export function UnlockScreen() {
             <Button
               testID="unlock-submit-btn"
               disabled={submitting() || passphrase().length === 0}
-              class="h-9 w-full rounded-[8px] bg-primary items-center justify-center disabled:opacity-45"
+              class={`${touchControlHeight("h-9")} w-full rounded-[8px] bg-primary items-center justify-center disabled:opacity-45`}
               onPress={() => {
                 void submit();
               }}
@@ -267,7 +267,7 @@ export function UnlockScreen() {
           <Text class="text-[14px] text-foreground">{t("unlock.autoUnlocking")}</Text>
           <Button
             testID="unlock-auto-escape"
-            class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[8px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
             onPress={() => {
               escapeAutoUnlockWait();
             }}
@@ -320,7 +320,7 @@ export function UnlockScreen() {
             <Button
               testID="unlock-reset-cancel"
               disabled={resetting()}
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[8px] border border-border bg-secondary items-center justify-center`}
               onPress={closeResetModal}
             >
               <Text class="text-[13px] text-secondary-foreground">{t("unlock.resetCancel")}</Text>
@@ -328,7 +328,7 @@ export function UnlockScreen() {
             <Button
               testID="unlock-reset-confirm"
               disabled={resetting() || !resetConfirmMatches()}
-              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center disabled:opacity-45"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[8px] bg-destructive items-center justify-center disabled:opacity-45`}
               onPress={() => {
                 void confirmReset();
               }}

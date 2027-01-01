@@ -1,7 +1,7 @@
 import { Text, View } from "nsh";
 import { Button, Input } from "nsh/base";
 import { AppDialog } from "../components/AppDialog";
-import { modalCardClass, modalCardStyle } from "../state/responsive";
+import { modalCardClass, modalCardStyle, touchControlHeight } from "../state/responsive";
 import { t, type TranslationKey } from "nsh/i18n";
 import {
   formatByteSize,
@@ -203,7 +203,7 @@ export function RestoreConfirmModal(props: RestoreConfirmModalProps) {
           <Button
             testID={tid("cancel")}
             disabled={props.submitting()}
-            class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[8px] border border-border bg-secondary items-center justify-center`}
             onPress={props.onCancel}
           >
             <Text class="text-[13px] text-secondary-foreground">{props.cancelLabel()}</Text>
@@ -211,7 +211,7 @@ export function RestoreConfirmModal(props: RestoreConfirmModalProps) {
           <Button
             testID={tid("confirm")}
             disabled={confirmDisabled()}
-            class={`h-8 px-3 rounded-[8px] items-center justify-center disabled:opacity-45 ${
+            class={`${touchControlHeight("h-8")} px-3 rounded-[8px] items-center justify-center disabled:opacity-45 ${
               props.preview !== undefined ? "bg-destructive" : "bg-primary"
             }`}
             onPress={props.onConfirm}

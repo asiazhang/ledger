@@ -6,6 +6,7 @@ import type { EncryptionStatus } from "../../types";
 import { AppDialog, Field, ModalCard } from "../../components";
 import { rememberPassphrase, setRememberPassphrase } from "../../state/appStore";
 import { reportAppError } from "../../state/desktop";
+import { touchControlHeight } from "../../state/responsive";
 import {
   clearRememberCache,
   loadRememberSupport,
@@ -179,7 +180,7 @@ function EncryptionConfirmDialog(props: {
           <Button
             testID={`${props.testID}-cancel`}
             disabled={props.submitting()}
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
             onPress={props.onCancel}
           >
             <Text class="text-[13px] text-secondary-foreground">{props.cancelLabel}</Text>
@@ -187,7 +188,7 @@ function EncryptionConfirmDialog(props: {
           <Button
             testID={`${props.testID}-confirm`}
             disabled={props.submitting()}
-            class={`h-8 px-3 rounded-[6px] items-center justify-center disabled:opacity-45 ${
+            class={`${touchControlHeight("h-8")} px-3 rounded-[6px] items-center justify-center disabled:opacity-45 ${
               props.dangerLevel === "error" ? "bg-destructive" : "bg-warning"
             }`}
             onPress={props.onConfirm}
@@ -797,7 +798,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-change-cancel"
               disabled={encBusy()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={closeChangeModal}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -807,7 +808,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-change-btn"
               disabled={!changeReady()}
-              class="h-8 px-3 rounded-[6px] bg-destructive items-center justify-center disabled:opacity-45"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-destructive items-center justify-center disabled:opacity-45`}
               onPress={() => {
                 void confirmChange();
               }}
@@ -879,7 +880,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-disable-cancel"
               disabled={encBusy()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={closeDisableModal}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -889,7 +890,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-disable-btn"
               disabled={!disableReady()}
-              class="h-8 px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45`}
               onPress={() => {
                 void confirmDisable();
               }}
@@ -948,7 +949,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-auto-unlock-cancel"
               disabled={autoUnlockBusy()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => autoUnlockModalOpen.set(false)}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -958,7 +959,7 @@ export function SettingsEncryptionTab() {
             <Button
               testID="settings-encryption-auto-unlock-confirm"
               disabled={autoUnlockBusy() || !autoUnlockPass()}
-              class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center disabled:opacity-45"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-primary items-center justify-center disabled:opacity-45`}
               onPress={() => {
                 void confirmAutoUnlock();
               }}

@@ -4,6 +4,7 @@ import { LedgerInsurer } from "../../api";
 import { AppDialog, Field, ModalCard, ScrollableDataTable, matchLabel } from "../../components";
 import { t } from "nsh/i18n";
 import { reportAppError } from "../../state/desktop";
+import { touchControlHeight } from "../../state/responsive";
 import { insurers, refreshReferenceKinds } from "../../state/referenceStore";
 import { toastSuccess, toastWarning } from "../../state/toast";
 import type { Insurer } from "../../types";
@@ -189,14 +190,14 @@ export function InsurerManager() {
           </Field>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card items-center justify-center`}
               onPress={() => dialogOpen.set(false)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="insurer-save-btn"
-              class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary items-center justify-center`}
               disabled={saving()}
               onPress={() => {
                 void save();
@@ -220,13 +221,13 @@ export function InsurerManager() {
           <Text class="text-[13px] text-foreground">{t("insurers.deleteConfirm")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card items-center justify-center`}
               onPress={() => deleting.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3 rounded-[6px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-destructive items-center justify-center`}
               disabled={saving()}
               onPress={() => {
                 void remove();
