@@ -28,7 +28,7 @@ import type {
 } from "../../types";
 import { activeBookId, onBookReset, onBookSwitched } from "../../state/bookStore";
 import { onGateLeaveReady } from "../../state/encryptionGate";
-import { onLedgerEvent } from "../../state/referenceStore";
+import { subscribeLedgerChanged } from "../../state/referenceStore";
 import {
   computeSavingsGoalAggregate,
   monthRangeOffset,
@@ -70,6 +70,7 @@ interface DashboardSnapshot extends DashboardSlotMap {
   bookId: string | null;
   emptyLedgerResolved: boolean;
   emptyLedgerIsEmpty: boolean;
+  emptyLedgerConfirmedNonEmpty: boolean;
   portfolio: PortfolioSnapshot;
 }
 
@@ -78,6 +79,7 @@ function createEmptySnapshot(bookId: string | null): DashboardSnapshot {
     bookId,
     emptyLedgerResolved: false,
     emptyLedgerIsEmpty: false,
+    emptyLedgerConfirmedNonEmpty: false,
     overview: null,
     sheet: null,
     trend: null,
@@ -442,12 +444,14 @@ export function createDashboardController(): DashboardController {
 
   const emptyLedgerResolved = signal(initial?.emptyLedgerResolved ?? false);
   const emptyLedgerIsEmpty = signal(initial?.emptyLedgerIsEmpty ?? false);
+  let emptyLedgerConfirmedNonEmpty = initial?.emptyLedgerConfirmedNonEmpty ?? false;
   const emptyLatest = createLatestWins();
 
   function resetAllSlots(): void {
     emptyLatest.cancel();
     emptyLedgerResolved.set(false);
     emptyLedgerIsEmpty.set(false);
+    emptyLedgerConfirmedNonEmpty = false;
     overview.reset();
     sheet.reset();
     trend.reset();
@@ -471,22 +475,26 @@ export function createDashboardController(): DashboardController {
         return (accounts?.length ?? 0) === 0 && range?.min_date == null;
       });
       if (outcome.stale || epoch !== snapshotEpoch) return;
+      emptyLedgerConfirmedNonEmpty = !outcome.value;
       emptyLedgerIsEmpty.set(outcome.value);
       emptyLedgerResolved.set(true);
       writeSnapshot(epoch, {
         emptyLedgerResolved: true,
         emptyLedgerIsEmpty: outcome.value,
+        emptyLedgerConfirmedNonEmpty: !outcome.value,
       });
     } catch {
       if (epoch !== snapshotEpoch) return;
+      emptyLedgerConfirmedNonEmpty = false;
       emptyLedgerIsEmpty.set(false);
       emptyLedgerResolved.set(true);
     }
   }
 
-  async function refreshAll(): Promise<void> {
+  async function refreshAll(options?: { forceEmptyCheck?: boolean }): Promise<void> {
+    const shouldCheckEmpty = options?.forceEmptyCheck === true || !emptyLedgerConfirmedNonEmpty;
     await Promise.all([
-      refreshEmptyLedger(),
+      shouldCheckEmpty ? refreshEmptyLedger() : Promise.resolve(),
       refreshNetWorthSnapshot(),
       monthly.refresh(),
       prevMonth.refresh(),
@@ -500,19 +508,37 @@ export function createDashboardController(): DashboardController {
 
   function start(): () => void {
     void refreshAll();
-    const unsubEvents = onLedgerEvent((event) => {
-      if (event.event === "ledger:changed") {
+    const unsubEvents = subscribeLedgerChanged(
+      () => {
         void refreshAll();
-      }
-    });
+      },
+      {
+        scopes: [
+          "accounts",
+          "transactions",
+          "budgets",
+          "scheduled",
+          "savings_goals",
+          "holdings",
+          "instruments",
+          "physical_assets",
+          "loans",
+          "prices",
+          "currencies",
+          "settings",
+        ],
+      },
+    );
     const unsubReset = onBookReset(() => {
+      unsubEvents.cancel();
       resetAllSlots();
     });
     const unsubSwitched = onBookSwitched(() => {
-      void refreshAll();
+      unsubEvents.cancel();
+      void refreshAll({ forceEmptyCheck: true });
     });
     return () => {
-      unsubEvents();
+      unsubEvents.unsubscribe();
       unsubReset();
       unsubSwitched();
     };

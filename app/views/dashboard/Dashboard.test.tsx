@@ -1277,3 +1277,109 @@ test("leaving ready gatePhase clears dashboard snapshot on same book before unlo
   await app.waitFor("id:net-worth-value");
   expect(app.texts("id:net-worth-value")).toEqual(["¥9900"]);
 });
+
+test("dashboard coalesces ledger:changed bursts, skips unrelated scopes, and stops empty probe after non-empty", async () => {
+  resetAllState();
+  let eventSeq = 0;
+  let emitEvents:
+    | ((batch: {
+        seq: number;
+        events: Array<{ seq: number; event: string; payload?: unknown }>;
+      }) => void)
+    | null = null;
+  let snapshotCalls = 0;
+  let emptyProbeAccountCalls = 0;
+  let emptyProbeRangeCalls = 0;
+  let activeBook = "b1";
+  let bookBEmpty = true;
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 900,
+    colorScheme: "dark",
+    modules: createDashboardModules({
+      "LedgerRuntime.latestEventSeq": () => eventSeq,
+      "LedgerRuntime.waitEvents": () =>
+        new Promise((resolve) => {
+          emitEvents = resolve as typeof emitEvents;
+        }),
+      "LedgerBook.listBooks": async () => ({
+        books: [
+          { id: "b1", name: "账本A", dir: "/tmp/b1" },
+          { id: "b2", name: "账本B", dir: "/tmp/b2" },
+        ],
+        active_id: activeBook,
+        mutable: true,
+        fallback_reason: null,
+      }),
+      "LedgerBook.switchBook": async (id: string) => {
+        activeBook = id;
+      },
+      "LedgerAccounts.listAccounts": async (includeHidden?: boolean) => {
+        if (!includeHidden) emptyProbeAccountCalls += 1;
+        if (activeBook === "b2" && bookBEmpty) return [];
+        return [
+          { id: "a1", name: "招商储蓄", type: "bank", currency_code: "CNY", is_archived: false },
+        ];
+      },
+      "LedgerReports.reportDateRange": async () => {
+        emptyProbeRangeCalls += 1;
+        if (activeBook === "b2" && bookBEmpty) return { min_date: null, max_date: null };
+        return { min_date: "2026-01-01", max_date: "2026-12-27" };
+      },
+      "LedgerReports.dashboardNetWorthSnapshot": async () => {
+        snapshotCalls += 1;
+        return makeSnapshot(52000000);
+      },
+    }),
+  });
+
+  await app.waitFor("id:net-worth-value");
+  await app.waitUntil(() => emitEvents !== null);
+  const snapshotAfterMount = snapshotCalls;
+  const accountProbeAfterMount = emptyProbeAccountCalls;
+  const rangeProbeAfterMount = emptyProbeRangeCalls;
+  expect(accountProbeAfterMount).toBe(1);
+  expect(rangeProbeAfterMount).toBe(1);
+
+  const emit = async (events: Array<{ event: string; payload?: unknown }>) => {
+    await app.waitUntil(() => emitEvents !== null);
+    const resolve = emitEvents!;
+    emitEvents = null;
+    const normalized = events.map((ev) => ({
+      seq: ++eventSeq,
+      event: ev.event,
+      payload: ev.payload,
+    }));
+    resolve({ seq: eventSeq, events: normalized });
+  };
+
+  await emit([{ event: "ledger:changed", payload: { kinds: ["policies"] } }]);
+  await new Promise((r) => setTimeout(r, 420));
+  expect(snapshotCalls).toBe(snapshotAfterMount);
+  expect(emptyProbeAccountCalls).toBe(accountProbeAfterMount);
+  expect(emptyProbeRangeCalls).toBe(rangeProbeAfterMount);
+
+  await emit([
+    { event: "ledger:changed", payload: { kinds: ["accounts"] } },
+    { event: "ledger:changed", payload: { kinds: ["transactions"] } },
+    { event: "ledger:changed" },
+  ]);
+  await app.waitUntil(() => snapshotCalls === snapshotAfterMount + 1);
+  await new Promise((r) => setTimeout(r, 420));
+  expect(snapshotCalls).toBe(snapshotAfterMount + 1);
+  expect(emptyProbeAccountCalls).toBe(accountProbeAfterMount);
+  expect(emptyProbeRangeCalls).toBe(rangeProbeAfterMount);
+
+  await app.press("id:book-entry");
+  await app.waitFor("id:book-row-b2");
+  await app.press("text:账本B");
+  await app.waitFor("id:book-switch-confirm");
+  await app.press("id:book-switch-confirm");
+  await app.waitFor("id:empty-ledger-guide");
+  expect(emptyProbeAccountCalls).toBeGreaterThan(accountProbeAfterMount);
+  expect(emptyProbeRangeCalls).toBeGreaterThan(rangeProbeAfterMount);
+});

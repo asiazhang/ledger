@@ -5,7 +5,7 @@ import { ActionIcon } from "../../components";
 import { t } from "nsh/i18n";
 import { reportAppError } from "../../state/desktop";
 import { isFeatureClosed } from "../../state/featureToggles";
-import { onLedgerEvent } from "../../state/referenceStore";
+import { subscribeLedgerChanged } from "../../state/referenceStore";
 import { isPhoneTier } from "../../state/responsive";
 import { navigate } from "../../state/router";
 import type { PensionEstimate, PensionProfile, PensionProfileSnapshot } from "../../types";
@@ -45,11 +45,14 @@ export function PensionView() {
 
   void load();
 
-  const off = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") void load();
-  });
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
+      void load();
+    },
+    { scopes: ["pension", "currencies", "settings"] },
+  );
   cleanup(() => {
-    off();
+    ledgerSub.unsubscribe();
   });
 
   const goToSetup = (step?: 1 | 2 | 3 | 4) => {

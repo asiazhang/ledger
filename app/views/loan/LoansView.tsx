@@ -5,7 +5,7 @@ import { ActionIcon } from "../../components";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
-import { onLedgerEvent } from "../../state/referenceStore";
+import { subscribeLedgerChanged } from "../../state/referenceStore";
 import { currentRoute, navigate, replaceRoute } from "../../state/router";
 import type { LoanSummary } from "../../types";
 import { AutoExecStatusIcon } from "../scheduled/AutoExecStatusIcon";
@@ -44,13 +44,14 @@ export function LoansView() {
 
   void load();
 
-  const off = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void load();
-    }
-  });
+    },
+    { scopes: ["loans", "accounts", "transactions", "scheduled", "currencies"] },
+  );
   cleanup(() => {
-    off();
+    ledgerSub.unsubscribe();
   });
 
   const activeLoans = () => loans().filter((r) => r.loan.status === "active");

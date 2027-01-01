@@ -1977,3 +1977,139 @@ test("ScheduledView installments support m/q/y, ,/., and Esc period filter short
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:installment-period-clear"));
 });
+
+test("PoliciesView mutation refreshes once despite echoed ledger:changed and external events still refresh", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const nativeMock = mock["ledger-native"] as Record<string, unknown>;
+  let eventSeq = 0;
+  let listCalls = 0;
+  let emitEvents:
+    | ((batch: {
+        seq: number;
+        events: Array<{ seq: number; event: string; payload?: unknown }>;
+      }) => void)
+    | null = null;
+  const rows: Policy[] = [];
+
+  nativeMock["LedgerRuntime.latestEventSeq"] = () => eventSeq;
+  nativeMock["LedgerRuntime.waitEvents"] = () =>
+    new Promise((resolve) => {
+      emitEvents = resolve as typeof emitEvents;
+    });
+  nativeMock["LedgerInsurer.listInsurers"] = async () => [
+    {
+      id: "ins-1",
+      name: "平安人寿",
+      phone: null,
+      note: null,
+      is_deleted: false,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+    },
+  ];
+  nativeMock["LedgerPolicy.listPolicies"] = async () => {
+    listCalls += 1;
+    return [...rows];
+  };
+  nativeMock["LedgerPolicy.createPolicy"] = async (input: {
+    insurer_id: string;
+    policy_number: string;
+    product_name: string;
+    start_date: string;
+    end_date: string | null;
+    coverage_amount_cents: number | null;
+    coverage_currency_code: string | null;
+    note: string | null;
+  }) => {
+    const created: Policy = {
+      id: `pol-${rows.length + 1}`,
+      insurer_id: input.insurer_id,
+      policy_number: input.policy_number,
+      product_name: input.product_name,
+      start_date: input.start_date,
+      end_date: input.end_date,
+      coverage_amount_cents: input.coverage_amount_cents,
+      coverage_currency_code: input.coverage_currency_code,
+      note: input.note,
+      is_deleted: false,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+    };
+    rows.push(created);
+    eventSeq += 1;
+    return created;
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:group-more-assets");
+  await app.waitFor("id:more-tab-policies");
+  await app.press("id:more-tab-policies");
+  await app.waitFor("id:policies-view");
+  await app.waitUntil(() => emitEvents !== null);
+  const callsAfterMount = listCalls;
+
+  await app.press("id:policy-new");
+  await app.waitFor("id:policy-product-input");
+  await app.type("id:policy-product-input", "重疾险");
+  await app.type("id:policy-number-input", "PN-SINGLE-1");
+  await app.press("id:policy-save-btn");
+  await app.waitFor("text:PN-SINGLE-1");
+  const echoSeq = eventSeq;
+  expect(listCalls).toBe(callsAfterMount + 1);
+
+  const resolveEcho = emitEvents!;
+  emitEvents = null;
+  resolveEcho({
+    seq: echoSeq,
+    events: [{ seq: echoSeq, event: "ledger:changed", payload: { kinds: ["policies"] } }],
+  });
+  await new Promise((r) => setTimeout(r, 420));
+  expect(listCalls).toBe(callsAfterMount + 1);
+
+  await app.waitUntil(() => emitEvents !== null);
+  const callsBeforeExt = listCalls;
+  rows.push({
+    id: "pol-ext",
+    insurer_id: "ins-1",
+    policy_number: "PN-EXTERNAL-2",
+    product_name: "医疗险",
+    start_date: "2026-01-01",
+    end_date: null,
+    coverage_amount_cents: null,
+    coverage_currency_code: null,
+    note: null,
+    is_deleted: false,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    version: 1,
+    device_id: "dev1",
+  });
+  eventSeq += 1;
+  const resolveExt = emitEvents!;
+  emitEvents = null;
+  resolveExt({
+    seq: eventSeq,
+    events: [{ seq: eventSeq, event: "ledger:changed", payload: { kinds: ["policies"] } }],
+  });
+  await app.waitFor("text:PN-EXTERNAL-2");
+  expect({ callsAfterMount, callsBeforeExt, listCalls }).toEqual({
+    callsAfterMount: 1,
+    callsBeforeExt: 2,
+    listCalls: 3,
+  });
+});

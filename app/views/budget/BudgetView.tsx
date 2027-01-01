@@ -28,7 +28,7 @@ import {
   categories,
   categoryById,
   currencyByCode,
-  onLedgerEvent,
+  subscribeLedgerChanged,
 } from "../../state/referenceStore";
 import { currentRoute, navigate, replaceRoute } from "../../state/router";
 import { isMobileTier, showShortcutHints, touchControlHeight } from "../../state/responsive";
@@ -138,12 +138,19 @@ export function BudgetView() {
     });
   });
 
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") void refresh();
-  });
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
+      void refresh();
+    },
+    { scopes: ["budgets", "transactions", "categories", "currencies", "settings"] },
+  );
+  const refreshAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return refresh();
+  };
   cleanup(() => {
     mounted = false;
-    offLedger();
+    ledgerSub.unsubscribe();
   });
 
   const categoryOptions = () =>
@@ -232,7 +239,7 @@ export function BudgetView() {
       createAmountCents.set(null);
       createPeriod.set("monthly");
       createDialogOpen.set(false);
-      await refresh();
+      await refreshAfterWrite();
     } catch (err) {
       toastError(t("budget.message.createFailed", { message: reportAppError(err) }));
     } finally {
@@ -262,7 +269,7 @@ export function BudgetView() {
       });
       toastSuccess(t("budget.message.updated"));
       editTarget.set(null);
-      await refresh();
+      await refreshAfterWrite();
     } catch (err) {
       toastError(t("budget.message.updateFailed", { message: reportAppError(err) }));
     } finally {
@@ -278,7 +285,7 @@ export function BudgetView() {
       await LedgerBudget.deleteBudget(target.budget.id);
       deleteTarget.set(null);
       toastSuccess(t("budget.message.deleted"));
-      await refresh();
+      await refreshAfterWrite();
     } catch (err) {
       toastError(t("budget.message.deleteFailed", { message: reportAppError(err) }));
     } finally {

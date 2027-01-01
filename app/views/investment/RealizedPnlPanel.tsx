@@ -16,7 +16,12 @@ import type {
 import { PinyinCombobox, ScrollableDataTable, SingleSelect } from "../../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
-import { accounts, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import {
+  INVESTMENT_LEDGER_SCOPES,
+  accounts,
+  currencyByCode,
+  subscribeLedgerChanged,
+} from "../../state/referenceStore";
 import { isMobileTier, isPhoneTier } from "../../state/responsive";
 import {
   PNL_PAGE_SIZE,
@@ -134,15 +139,19 @@ export function RealizedPnlPanel() {
   void loadPnl();
   void loadMwr();
 
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed" || ev.event === "ledger:prices-changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void loadPnl();
       void loadMwr();
-    }
-  });
+    },
+    {
+      scopes: INVESTMENT_LEDGER_SCOPES,
+      includePricesChanged: true,
+    },
+  );
   cleanup(() => {
     mounted = false;
-    offLedger();
+    ledgerSub.unsubscribe();
   });
 
   const accountOptions = () => [

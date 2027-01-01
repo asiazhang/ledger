@@ -5,6 +5,7 @@ import {
   LedgerCurrencies,
   LedgerInsurer,
   LedgerMerchants,
+  LedgerRuntime,
   LedgerSettings,
   createLatestWins,
   subscribeLedgerEvents,
@@ -30,6 +31,31 @@ export type ReferenceKind =
   | "merchants"
   | "insurers"
   | "settings";
+
+export type LedgerEntityScope =
+  | ReferenceKind
+  | "transactions"
+  | "budgets"
+  | "scheduled"
+  | "savings_goals"
+  | "policies"
+  | "items"
+  | "physical_assets"
+  | "loans"
+  | "pension"
+  | "instruments"
+  | "holdings"
+  | "prices";
+
+export const INVESTMENT_LEDGER_SCOPES: readonly LedgerEntityScope[] = [
+  "holdings",
+  "instruments",
+  "accounts",
+  "transactions",
+  "prices",
+  "currencies",
+  "settings",
+];
 
 const REFERENCE_KINDS: ReferenceKind[] = [
   "currencies",
@@ -61,7 +87,7 @@ function splitDeleted<T extends Syncable & { id: string }>(
   };
 }
 
-function parseReferenceKinds(payload: unknown): Set<ReferenceKind> | null {
+function parseEventScopes(payload: unknown): Set<string> | null {
   let candidates: unknown[] = [];
   if (Array.isArray(payload)) candidates = payload;
   else if (typeof payload === "string") candidates = [payload];
@@ -70,10 +96,42 @@ function parseReferenceKinds(payload: unknown): Set<ReferenceKind> | null {
     const found = [record.kinds, record.entities, record.tables].find(Array.isArray);
     candidates = found ?? [];
   }
-  const kinds = candidates.filter(
-    (k): k is ReferenceKind => typeof k === "string" && (REFERENCE_KINDS as string[]).includes(k),
-  );
-  return kinds.length > 0 ? new Set(kinds) : null;
+  const scopes = candidates
+    .filter((k): k is string => typeof k === "string")
+    .map((k) => k.trim())
+    .filter((k) => k.length > 0);
+  if (scopes.length === 0 || scopes.includes("*")) return null;
+  return new Set(scopes);
+}
+
+export function matchesLedgerChangedScope(
+  payload: unknown,
+  scopes?: readonly LedgerEntityScope[],
+): boolean {
+  if (!scopes || scopes.length === 0) return true;
+  const eventScopes = parseEventScopes(payload);
+  if (!eventScopes) return true;
+  return scopes.some((scope) => eventScopes.has(scope));
+}
+
+function applyLatestEventSeq(onSeq: (seq: number) => void): void {
+  try {
+    const value = LedgerRuntime.latestEventSeq() as unknown;
+    if (typeof value === "number") {
+      if (Number.isFinite(value) && value > 0) onSeq(value);
+      return;
+    }
+    if (value && typeof (value as PromiseLike<unknown>).then === "function") {
+      void Promise.resolve(value).then(
+        (resolved) => {
+          if (typeof resolved === "number" && Number.isFinite(resolved) && resolved > 0) {
+            onSeq(resolved);
+          }
+        },
+        () => {},
+      );
+    }
+  } catch {}
 }
 
 export const currencies = signal<Currency[]>([]);
@@ -238,7 +296,14 @@ function scheduleDeferred(): void {
 }
 
 export function handleLedgerChanged(payload: unknown): void {
-  const kinds = parseReferenceKinds(payload);
+  const scopes = parseEventScopes(payload);
+  const kinds =
+    scopes === null
+      ? null
+      : new Set(
+          [...scopes].filter((k): k is ReferenceKind => (REFERENCE_KINDS as string[]).includes(k)),
+        );
+  if (kinds !== null && kinds.size === 0) return;
   if (formConsumerCount > 0) {
     if (kinds) void refreshReferenceKinds(kinds);
     else void rawRefresh();
@@ -258,11 +323,82 @@ export function registerFormConsumer(): () => void {
 
 const eventListeners = new Set<(event: NativeEvent) => void>();
 
+export interface LedgerChangeSubscriptionOptions {
+  scopes?: readonly LedgerEntityScope[];
+  debounceMs?: number;
+  includePricesChanged?: boolean;
+  includeScheduledCatchUp?: boolean;
+}
+
+export interface LedgerChangeSubscription {
+  unsubscribe: () => void;
+  cancel: () => void;
+  markRefreshed: () => void;
+}
+
 export function onLedgerEvent(handler: (event: NativeEvent) => void): () => void {
   eventListeners.add(handler);
   return () => {
     eventListeners.delete(handler);
   };
+}
+
+export function subscribeLedgerChanged(
+  handler: () => void,
+  options: LedgerChangeSubscriptionOptions = {},
+): LedgerChangeSubscription {
+  const debounceMs = options.debounceMs ?? REFERENCE_DEFERRED_REFRESH_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let seenSeq = 0;
+  let active = true;
+
+  const cancel = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+
+  const markRefreshed = () => {
+    cancel();
+    applyLatestEventSeq((latest) => {
+      if (latest > seenSeq) seenSeq = latest;
+    });
+  };
+
+  const schedule = () => {
+    if (!active) return;
+    if (debounceMs <= 0) {
+      handler();
+      return;
+    }
+    cancel();
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (active) handler();
+    }, debounceMs);
+  };
+
+  const off = onLedgerEvent((ev) => {
+    if (!active) return;
+    const isLedgerChanged = ev.event === "ledger:changed";
+    const isPricesChanged =
+      options.includePricesChanged === true && ev.event === "ledger:prices-changed";
+    const isScheduledCatchUp =
+      options.includeScheduledCatchUp === true && ev.event === "ledger:scheduled-catch-up";
+    if (!isLedgerChanged && !isPricesChanged && !isScheduledCatchUp) return;
+    if (isLedgerChanged && !matchesLedgerChangedScope(ev.payload, options.scopes)) return;
+    if (typeof ev.seq === "number" && ev.seq > 0 && ev.seq <= seenSeq) return;
+    schedule();
+  });
+
+  const unsubscribe = () => {
+    active = false;
+    cancel();
+    off();
+  };
+
+  return { unsubscribe, cancel, markRefreshed };
 }
 
 export function startReferencePushSync(): () => void {

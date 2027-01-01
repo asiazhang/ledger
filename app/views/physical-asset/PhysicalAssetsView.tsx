@@ -19,7 +19,7 @@ import {
   baseCurrency,
   currencies,
   currencyByCode,
-  onLedgerEvent,
+  subscribeLedgerChanged,
 } from "../../state/referenceStore";
 import { toastSuccess, toastWarning } from "../../state/toast";
 import type { PhysicalAsset, PhysicalAssetList } from "../../types";
@@ -86,12 +86,19 @@ export function PhysicalAssetsView() {
   void load();
 
   let mounted = true;
-  const off = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") void load();
-  });
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
+      void load();
+    },
+    { scopes: ["physical_assets", "currencies", "settings"] },
+  );
+  const reloadAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return load();
+  };
   cleanup(() => {
     mounted = false;
-    off();
+    ledgerSub.unsubscribe();
   });
 
   effect(() => {
@@ -204,7 +211,7 @@ export function PhysicalAssetsView() {
         toastSuccess(t("physicalAssets.msg.created"));
       }
       formOpen.set(false);
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       reportAppError(err);
     } finally {
@@ -224,7 +231,7 @@ export function PhysicalAssetsView() {
       });
       toastSuccess(t("physicalAssets.msg.valuationUpdated"));
       valTarget.set(null);
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       reportAppError(err);
     } finally {
@@ -244,7 +251,7 @@ export function PhysicalAssetsView() {
       });
       toastSuccess(t("physicalAssets.msg.disposed"));
       disposeTarget.set(null);
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       reportAppError(err);
     } finally {
@@ -260,7 +267,7 @@ export function PhysicalAssetsView() {
       await LedgerPhysicalAsset.deletePhysicalAsset(target.id);
       toastSuccess(t("physicalAssets.msg.deleted"));
       deleteTarget.set(null);
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       reportAppError(err);
     } finally {

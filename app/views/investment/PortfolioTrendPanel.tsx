@@ -17,7 +17,7 @@ import {
 import { InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { signedLinearDomain } from "../dashboard/dashboardHelpers";
 import { reportAppError } from "../../state/desktop";
-import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import { currencyByCode, subscribeLedgerChanged } from "../../state/referenceStore";
 import { isPhoneTier } from "../../state/responsive";
 import {
   TREND_RANGE_PRESETS,
@@ -81,14 +81,18 @@ export function PortfolioTrendPanel() {
     });
   });
 
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:prices-changed" || ev.event === "ledger:changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void load(true);
-    }
-  });
+    },
+    {
+      scopes: ["holdings", "instruments", "transactions", "prices", "currencies", "settings"],
+      includePricesChanged: true,
+    },
+  );
   cleanup(() => {
     mounted = false;
-    offLedger();
+    ledgerSub.unsubscribe();
   });
 
   const chartPoints = () => toTrendChartPoints(trendData()?.points ?? []);

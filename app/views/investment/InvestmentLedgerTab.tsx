@@ -27,7 +27,12 @@ import {
   type PeriodUnit,
 } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
-import { accountById, accounts, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import {
+  accountById,
+  accounts,
+  currencyByCode,
+  subscribeLedgerChanged,
+} from "../../state/referenceStore";
 import {
   isMobileTier,
   isPhoneTier,
@@ -126,9 +131,16 @@ export function InvestmentLedgerTab() {
     });
   });
 
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") void load();
-  });
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
+      void load();
+    },
+    { scopes: ["transactions", "instruments", "accounts", "holdings", "currencies"] },
+  );
+  const reloadAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return load();
+  };
 
   const offGranularity = onGranularityShortcut((g) => {
     if (investmentsActiveTab() !== "ledger") return;
@@ -161,7 +173,7 @@ export function InvestmentLedgerTab() {
 
   cleanup(() => {
     mounted = false;
-    offLedger();
+    ledgerSub.unsubscribe();
     offGranularity();
     offStep();
     offPage();
@@ -204,7 +216,7 @@ export function InvestmentLedgerTab() {
       await LedgerTransactions.deleteTransaction(target.id);
       deleteTarget.set(null);
       toastSuccess(t("transactions.list.deleted"));
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       toastError(reportAppError(err));
     } finally {
@@ -990,6 +1002,7 @@ export function InvestmentLedgerTab() {
           }
         }}
         onSaved={() => {
+          ledgerSub.markRefreshed();
           if (!editingTrade() && ledgerPage() !== 1) ledgerPage.set(1);
           else void load();
         }}

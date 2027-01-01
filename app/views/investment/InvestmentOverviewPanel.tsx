@@ -6,7 +6,11 @@ import { activeTheme, pnlSemanticColor } from "../../theme";
 import type { InvestmentOverview } from "../../types";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
-import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import {
+  INVESTMENT_LEDGER_SCOPES,
+  currencyByCode,
+  subscribeLedgerChanged,
+} from "../../state/referenceStore";
 import { sharePercentClamped } from "./investmentHelpers";
 import {
   currentInvestmentsCacheEpoch,
@@ -43,14 +47,18 @@ export function InvestmentOverviewPanel() {
   };
 
   void load();
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed" || ev.event === "ledger:prices-changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void load();
-    }
-  });
+    },
+    {
+      scopes: INVESTMENT_LEDGER_SCOPES,
+      includePricesChanged: true,
+    },
+  );
   cleanup(() => {
     mounted = false;
-    offLedger();
+    ledgerSub.unsubscribe();
   });
 
   const currency = () => currencyByCode(data()?.native_currency ?? "");

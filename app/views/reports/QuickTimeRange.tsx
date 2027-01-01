@@ -4,7 +4,7 @@ import { LedgerReports } from "../../api";
 import { t } from "nsh/i18n";
 import type { ReportDateRange } from "../../types";
 import { UnifiedPeriodPicker } from "../../components/UnifiedPeriodPicker";
-import { onLedgerEvent } from "../../state/referenceStore";
+import { subscribeLedgerChanged } from "../../state/referenceStore";
 import {
   DATED_TIME_PERIOD_PRESETS,
   canStepPeriod,
@@ -50,15 +50,16 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
     });
   });
 
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void loadRange();
-    }
-  });
+    },
+    { scopes: ["transactions"] },
+  );
 
   cleanup(() => {
     mounted = false;
-    offLedger();
+    ledgerSub.unsubscribe();
   });
 
   const activePreset = () => {

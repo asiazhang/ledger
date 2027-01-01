@@ -2,7 +2,7 @@ import { cleanup, effect, Scroll, Text, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { LedgerReports } from "../../api";
 import { t } from "nsh/i18n";
-import { onLedgerEvent } from "../../state/referenceStore";
+import { subscribeLedgerChanged } from "../../state/referenceStore";
 import { showShortcutHints } from "../../state/responsive";
 import { currentRoute, groupMoreIdOf, navigate, replaceRoute } from "../../state/router";
 import {
@@ -306,10 +306,12 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
     });
   });
 
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event !== "ledger:changed") return;
-    dispatchActiveTabSlots("retry");
-  });
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
+      dispatchActiveTabSlots("retry");
+    },
+    { scopes: ["transactions", "accounts", "categories", "merchants", "currencies", "settings"] },
+  );
 
   const offGranularity = onGranularityShortcut((g) => {
     if (currentRoute().name !== "reports") return;
@@ -337,7 +339,7 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
   });
 
   cleanup(() => {
-    offLedger();
+    ledgerSub.unsubscribe();
     offGranularity();
     offPeriodStep();
     offReportTab();

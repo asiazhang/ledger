@@ -3,7 +3,7 @@ import { Button, Tab, Tabs } from "nsh/base";
 import { LedgerInvestment } from "../../api";
 import { t, type TranslationKey } from "nsh/i18n";
 import type { PriceStaleness } from "../../types";
-import { onLedgerEvent } from "../../state/referenceStore";
+import { onLedgerEvent, subscribeLedgerChanged } from "../../state/referenceStore";
 import { isPhoneTier, showShortcutHints } from "../../state/responsive";
 import { currentRoute, groupMoreIdOf, navigate } from "../../state/router";
 import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
@@ -55,13 +55,20 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
   };
 
   void loadStaleness();
-  const offLedger = onLedgerEvent((ev) => {
+  const offProgress = onLedgerEvent((ev) => {
     if (ev.event === "ledger:history-backfill-progress") {
       updateHistoryBackfillFromPayload(ev.payload);
-    } else if (ev.event === "ledger:prices-changed" || ev.event === "ledger:changed") {
-      void loadStaleness();
     }
   });
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
+      void loadStaleness();
+    },
+    {
+      scopes: ["instruments", "holdings", "prices", "transactions"],
+      includePricesChanged: true,
+    },
+  );
   const offTabShortcut = onTabShortcut(tabLevel, (index) => {
     if (props.embedded) {
       if (groupMoreIdOf(currentRoute().name) === null) return;
@@ -73,7 +80,8 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
   });
   cleanup(() => {
     mounted = false;
-    offLedger();
+    offProgress();
+    ledgerSub.unsubscribe();
     offTabShortcut();
   });
 

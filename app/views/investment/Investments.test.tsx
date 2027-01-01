@@ -1217,3 +1217,109 @@ test("HoldingsOverview fills desktop viewport height and aligns pagination with 
   await app.press("id:holdings-page-size-50");
   expect(app.texts("id:holdings-page-indicator")[0]).toContain("第 1 / 1 页");
 });
+
+test("InstrumentBrowser debounces search and keeps latest response on out-of-order resolution", async () => {
+  resetAllState();
+  const baseMock = createInvestmentMock();
+  const calls: Array<{ search: string | null; resolve: (value: unknown) => void }> = [];
+
+  const modules = {
+    ...baseMock.modules,
+    "ledger-native": {
+      ...(baseMock.modules as Record<string, Record<string, unknown>>)["ledger-native"],
+      "LedgerInvestment.listInstruments": (filter: { search?: string | null }) =>
+        new Promise((resolve) => {
+          const search = filter?.search ?? null;
+          calls.push({ search, resolve });
+          if (search === null) {
+            resolve({ items: [], total: 0 });
+          }
+        }),
+    },
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.waitFor("id:view-investments");
+  await app.press("id:investments-tab-instruments");
+  await app.waitFor("id:instruments-search");
+  const initialCalls = calls.length;
+
+  await app.type("id:instruments-search", "6");
+  await app.type("id:instruments-search", "0");
+  await app.type("id:instruments-search", "0");
+  expect(calls.length).toBe(initialCalls);
+
+  await app.waitUntil(() => calls.length === initialCalls + 1);
+  const firstSearch = calls[initialCalls];
+  expect(firstSearch.search).toBe("600");
+
+  await app.type("id:instruments-search", "5");
+  await app.type("id:instruments-search", "1");
+  await app.type("id:instruments-search", "9");
+  await app.waitUntil(() => calls.length === initialCalls + 2);
+  const secondSearch = calls[initialCalls + 1];
+  expect(secondSearch.search).toBe("600519");
+
+  secondSearch.resolve({
+    items: [
+      {
+        id: "new-1",
+        symbol: "600519",
+        type: "stock",
+        name: "贵州茅台",
+        currency_code: "CNY",
+        market: "sh",
+        created_at: "2026-01-01T00:00:00Z",
+        source: "eastmoney",
+        price_cents: 15000000,
+        invested: true,
+        price_channel: "quote",
+        version: 1,
+        device_id: "dev1",
+        updated_at: "2026-01-01T00:00:00Z",
+        is_deleted: false,
+      },
+    ],
+    total: 1,
+  });
+  await app.waitUntil(() =>
+    app.texts("id:instruments-data-table").some((t) => t.includes("600519")),
+  );
+
+  firstSearch.resolve({
+    items: [
+      {
+        id: "stale-1",
+        symbol: "000001",
+        type: "stock",
+        name: "平安银行",
+        currency_code: "CNY",
+        market: "sz",
+        created_at: "2026-01-01T00:00:00Z",
+        source: "eastmoney",
+        price_cents: 100000,
+        invested: false,
+        price_channel: "quote",
+        version: 1,
+        device_id: "dev1",
+        updated_at: "2026-01-01T00:00:00Z",
+        is_deleted: false,
+      },
+    ],
+    total: 1,
+  });
+  await new Promise((r) => setTimeout(r, 80));
+  const tableTexts = app.texts("id:instruments-data-table").join(" ");
+  expect(tableTexts).toContain("600519");
+  expect(tableTexts).not.toContain("000001");
+});
