@@ -4,7 +4,7 @@ import { isAvailable as isDesktopAvailable, Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../money";
 import { sidebarCollapsed, toggleAmountPrivacy, toggleSidebarCollapsed } from "../state/appStore";
-import { updateSidebarBadgeVisible } from "../state/appUpdate";
+import { updateBadgeVisible } from "../state/appUpdate";
 import { closedFeatures, isFeatureClosed } from "../state/featureToggles";
 import { isDesktopOnlyRoute, showShortcutHints } from "../state/responsive";
 import {
@@ -97,7 +97,7 @@ function NavRow(props: {
 }) {
   const isActive = () => activeNavKey() === props.name;
   const key = () => props.shortcutMap().get(props.name) ?? null;
-  const showUpdateDot = () => props.name === "settings" && updateSidebarBadgeVisible();
+  const showUpdateDot = () => props.name === "settings" && updateBadgeVisible();
 
   return (
     <Tab

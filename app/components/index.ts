@@ -1,6 +1,7 @@
 export { ActionIcon, type ActionIconName, type ActionIconTone } from "./ActionIcon";
 export { AppIcon } from "./AppIcon";
 export { AppDialog, type AppDialogProps } from "./AppDialog";
+export { UpdateNotesMarkdown, type UpdateNotesMarkdownProps } from "./UpdateNotesMarkdown";
 export { ModalCard, type ModalCardProps } from "./ModalCard";
 export {
   DEFAULT_DATA_TABLE_COLUMN_WIDTH,
