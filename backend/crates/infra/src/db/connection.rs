@@ -84,7 +84,6 @@ pub fn reset_db_file(db_dir: &Path) -> Result<Connection> {
     tracing::info!(bak = %bak_path.display(), "已备份原数据库并重置");
     let mut conn = open_connection(&db_path)?;
     init_db(&mut conn)?;
-    check_integrity(&conn)?;
     Ok(conn)
 }
 

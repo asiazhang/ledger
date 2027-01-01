@@ -650,3 +650,74 @@ fn unlock_with_wrong_passphrase_leaves_no_sync_db_artifact() {
     conn.query_row::<i64, _, _>("SELECT count(*) FROM pair_probe", [], |r| r.get(0))
         .expect("解锁后数据应完整");
 }
+
+#[test]
+fn unlock_ignores_index_content_drift_but_full_check_still_detects_it() {
+    let dir = temp_dir("unlock-index-drift");
+    let db = dir.join("ledger.db");
+    {
+        let mut conn = open_connection_with_passphrase(&db, "主口令-正确").unwrap();
+        crate::test_utils::init_test_db(&mut conn);
+        conn.execute_batch(
+            "CREATE TABLE drift_probe(a, b); \
+             CREATE INDEX drift_idx ON drift_probe(a); \
+             INSERT INTO drift_probe VALUES (1, 1), (2, 1); \
+             PRAGMA writable_schema=ON; \
+             UPDATE sqlite_master SET sql='CREATE UNIQUE INDEX drift_idx ON drift_probe(b)' WHERE name='drift_idx'; \
+             PRAGMA schema_version=99; \
+             PRAGMA writable_schema=OFF;",
+        )
+        .unwrap();
+    }
+
+    let probe = open_connection_with_passphrase(&db, "主口令-正确").unwrap();
+    assert!(
+        check_integrity(&probe).is_err(),
+        "夹具前置：索引内容漂移必须能被整库检查检出，否则本测试无判别力"
+    );
+    drop(probe);
+
+    let conn = unlock_db_file(&db, "主口令-正确").unwrap();
+    let rows: i64 = conn
+        .query_row("SELECT count(*) FROM drift_probe", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 2, "解锁放行后表数据应可读");
+}
+
+#[test]
+fn unlock_does_not_block_on_data_page_corruption() {
+    let dir = temp_dir("unlock-struct-corrupt");
+    let db = dir.join("ledger.db");
+    {
+        let mut conn = open_connection_with_passphrase(&db, "主口令-正确").unwrap();
+        crate::test_utils::init_test_db(&mut conn);
+        conn.execute_batch(
+            "CREATE TABLE struct_probe(a, b); \
+             WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n<5000) \
+             INSERT INTO struct_probe SELECT n, printf('payload-%d-%s', n, hex(zeroblob(100))) FROM c;",
+        )
+        .unwrap();
+    }
+    {
+        use std::io::{Read, Seek, SeekFrom, Write};
+        let mut file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&db)
+            .unwrap();
+        let len = file.metadata().unwrap().len();
+        file.seek(SeekFrom::Start(len - 100)).unwrap();
+        let mut byte = [0u8; 1];
+        file.read_exact(&mut byte).unwrap();
+        file.seek(SeekFrom::Start(len - 100)).unwrap();
+        file.write_all(&[byte[0] ^ 0xFF]).unwrap();
+    }
+
+    let conn = unlock_db_file(&db, "主口令-正确").unwrap();
+    let read: Result<i64, _> =
+        conn.query_row("SELECT count(*) FROM struct_probe", [], |r| r.get(0));
+    assert!(
+        read.is_err(),
+        "夹具前置：尾页字节损坏必须在读取该表时报错，否则本测试无判别力"
+    );
+}
