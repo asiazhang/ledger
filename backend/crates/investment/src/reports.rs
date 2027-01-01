@@ -17,39 +17,36 @@ use ledger_infra::db::query::query_all;
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::{AppError, Result};
 
-const CUMULATIVE_PNL_LEGS: &str = "SELECT a.currency_code AS currency_code, v.unrealized_pnl_cents AS amount_cents \
+const UNREALIZED_PNL_LEG: &str = "SELECT a.currency_code AS currency_code, v.unrealized_pnl_cents AS amount_cents \
      FROM v_holdings v \
      JOIN accounts a ON a.id = v.account_id \
-     WHERE v.unrealized_pnl_cents IS NOT NULL \
-     UNION ALL \
-     SELECT sls.currency_code AS currency_code, sls.realized_pnl_cents AS amount_cents \
+     WHERE v.unrealized_pnl_cents IS NOT NULL";
+
+const REALIZED_PNL_LEG: &str = "SELECT sls.currency_code AS currency_code, sls.realized_pnl_cents AS amount_cents \
      FROM security_lot_sales sls \
      JOIN transactions t ON t.id = sls.sell_transaction_id \
      JOIN accounts a ON a.id = t.account_id AND a.is_deleted = 0 \
-     WHERE t.is_deleted = 0 \
-     UNION ALL \
-     SELECT t.currency_code AS currency_code, t.amount_cents AS amount_cents \
+     WHERE t.is_deleted = 0";
+
+const DIVIDEND_LEG: &str = "SELECT t.currency_code AS currency_code, t.amount_cents AS amount_cents \
      FROM transactions t \
      JOIN security_transactions st ON st.transaction_id = t.id AND st.action='dividend' \
      JOIN accounts a ON a.id = t.account_id AND a.is_deleted = 0 \
      WHERE t.is_deleted = 0 AND t.kind='dividend'";
 
-const REALIZED_DIVIDEND_LEGS: &str = "SELECT sls.currency_code AS currency_code, sls.realized_pnl_cents AS amount_cents \
-     FROM security_lot_sales sls \
-     JOIN transactions t ON t.id = sls.sell_transaction_id \
-     JOIN accounts a ON a.id = t.account_id AND a.is_deleted = 0 \
-     WHERE t.is_deleted = 0 \
-     UNION ALL \
-     SELECT t.currency_code AS currency_code, t.amount_cents AS amount_cents \
-     FROM transactions t \
-     JOIN security_transactions st ON st.transaction_id = t.id AND st.action='dividend' \
-     JOIN accounts a ON a.id = t.account_id AND a.is_deleted = 0 \
-     WHERE t.is_deleted = 0 AND t.kind='dividend'";
+fn cumulative_pnl_legs_sql() -> String {
+    format!("{UNREALIZED_PNL_LEG} UNION ALL {REALIZED_PNL_LEG} UNION ALL {DIVIDEND_LEG}")
+}
+
+fn realized_dividend_legs_sql() -> String {
+    format!("{REALIZED_PNL_LEG} UNION ALL {DIVIDEND_LEG}")
+}
 
 pub fn query_cumulative_pnl_summary(conn: &Connection) -> Result<Vec<CurrencyCumulativePnl>> {
     let sql = format!(
-        "SELECT currency_code, SUM(amount_cents) FROM ({CUMULATIVE_PNL_LEGS}) \
-         GROUP BY currency_code ORDER BY currency_code"
+        "SELECT currency_code, SUM(amount_cents) FROM ({}) \
+         GROUP BY currency_code ORDER BY currency_code",
+        cumulative_pnl_legs_sql()
     );
     query_all(conn, &sql, [])
 }
@@ -145,8 +142,9 @@ pub fn query_book_investment_figures(conn: &Connection) -> Result<BookInvestment
         .collect();
 
     let realized_dividend_sql = format!(
-        "SELECT currency_code, SUM(amount_cents) FROM ({REALIZED_DIVIDEND_LEGS}) \
-         GROUP BY currency_code ORDER BY currency_code"
+        "SELECT currency_code, SUM(amount_cents) FROM ({}) \
+         GROUP BY currency_code ORDER BY currency_code",
+        realized_dividend_legs_sql()
     );
     let mut leg_stmt = conn.prepare(&realized_dividend_sql)?;
     let leg_rows = leg_stmt.query_map([], |r| {

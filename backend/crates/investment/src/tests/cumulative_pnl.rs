@@ -503,6 +503,25 @@ fn book_investment_figures_match_legacy_component_queries() {
     .unwrap();
     seed_market_price(&conn, "inst-fig-usd", 1_100_000, "USD");
     seed_market_price(&conn, "inst-fig-cny", 600_000, "CNY");
+    seed_account(&conn, "acc-fig-hidden", "隐藏账户", "investment", "CNY", 0);
+    conn.execute(
+        "UPDATE accounts SET is_hidden=1 WHERE id='acc-fig-hidden'",
+        [],
+    )
+    .unwrap();
+    seed_instrument(
+        &conn,
+        "inst-fig-hidden",
+        "HIDX",
+        "Hidden Corp",
+        "CNY",
+        "unknown",
+    );
+    create_transaction_internal(
+        &conn,
+        make_buy_input("acc-fig-hidden", "inst-fig-hidden", 2.0, 400_000, 0),
+    )
+    .unwrap();
 
     let figures = query_book_investment_figures(&conn).unwrap();
     let holding_tuples = |groups: &[CurrencyHoldingTotals]| {

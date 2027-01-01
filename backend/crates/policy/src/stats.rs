@@ -85,6 +85,9 @@ fn policy_stats_within_tx(conn: &Connection, today: NaiveDate) -> Result<Vec<Pol
         "SELECT id, end_date FROM policies WHERE is_deleted=0 ORDER BY created_at, id",
         [],
     )?;
+    if periods.is_empty() {
+        return Ok(Vec::new());
+    }
 
     let paid = sum_by_policy(
         conn,

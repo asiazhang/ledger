@@ -647,10 +647,7 @@ fn apply_boundaries(
                     let qty = qty_as_of_from_legs(legs, &t0_str);
                     t0_qty_cache.insert(key.clone(), qty);
                     if qty > QTY_GUARD_EPSILON && !constant_map.contains_key(key.1.as_str()) {
-                        let request = (key.1.clone(), t0);
-                        if !t0_requests.contains(&request) {
-                            t0_requests.push(request);
-                        }
+                        t0_requests.push((key.1.clone(), t0));
                     }
                 }
                 continue;

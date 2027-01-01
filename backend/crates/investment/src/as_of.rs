@@ -101,9 +101,10 @@ pub(crate) fn load_latest_prices_for_requests(
     requests: &[(String, NaiveDate)],
 ) -> Result<HashMap<(String, NaiveDate), AsOfPriceEntry>> {
     let mut out: HashMap<(String, NaiveDate), AsOfPriceEntry> = HashMap::new();
+    let mut seen: std::collections::HashSet<(String, NaiveDate)> = std::collections::HashSet::new();
     let mut unique: Vec<(String, NaiveDate)> = Vec::new();
     for request in requests {
-        if !unique.contains(request) {
+        if seen.insert(request.clone()) {
             unique.push(request.clone());
         }
     }
@@ -114,15 +115,13 @@ pub(crate) fn load_latest_prices_for_requests(
             .collect::<Vec<_>>()
             .join(",");
         let sql = format!(
-            "WITH req(idx, instrument_id, as_of) AS (VALUES {values}), \
-             ranked AS ( \
-               SELECT req.idx AS idx, ph.trade_date AS trade_date, ph.week_start AS week_start, \
-                      ph.price_cents AS price_cents, ph.currency_code AS currency_code, \
-                      ROW_NUMBER() OVER (PARTITION BY req.idx ORDER BY ph.trade_date DESC) AS rn \
-               FROM req \
-               JOIN price_history ph ON ph.instrument_id = req.instrument_id AND ph.trade_date <= req.as_of \
-             ) \
-             SELECT idx, trade_date, week_start, price_cents, currency_code FROM ranked WHERE rn = 1"
+            "WITH req(idx, instrument_id, as_of) AS (VALUES {values}) \
+             SELECT req.idx, ph.trade_date, ph.week_start, ph.price_cents, ph.currency_code \
+             FROM req \
+             LEFT JOIN price_history ph ON ph.rowid = ( \
+               SELECT ph2.rowid FROM price_history ph2 \
+               WHERE ph2.instrument_id = req.instrument_id AND ph2.trade_date <= req.as_of \
+               ORDER BY ph2.trade_date DESC LIMIT 1)"
         );
         let mut params: Vec<&dyn rusqlite::ToSql> = Vec::with_capacity(chunk.len() * 3);
         let owned: Vec<(i64, String, String)> = chunk
@@ -142,17 +141,23 @@ pub(crate) fn load_latest_prices_for_requests(
             Ok((
                 r.get::<_, i64>(0)?,
                 (
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, i64>(3)?,
-                    r.get::<_, String>(4)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<i64>>(3)?,
+                    r.get::<_, Option<String>>(4)?,
                 ),
             ))
         })?;
         for row in rows {
-            let (idx, entry) = row?;
-            if let Some(request) = chunk.get(idx as usize) {
-                out.insert(request.clone(), entry);
+            let (idx, (trade_date, week_start, price_cents, currency_code)) = row?;
+            if let (Some(trade_date), Some(week_start), Some(price_cents), Some(currency_code)) =
+                (trade_date, week_start, price_cents, currency_code)
+                && let Some(request) = chunk.get(idx as usize)
+            {
+                out.insert(
+                    request.clone(),
+                    (trade_date, week_start, price_cents, currency_code),
+                );
             }
         }
     }

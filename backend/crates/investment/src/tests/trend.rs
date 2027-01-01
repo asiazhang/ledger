@@ -230,6 +230,51 @@ fn portfolio_trend_returns_empty_state_without_history() {
     assert!(trend.points.is_empty());
 }
 #[test]
+fn portfolio_trend_ignores_prices_of_never_traded_and_dividend_only_instruments() {
+    let conn = super::common::open();
+    seed_account(&conn, "acc-nt", "证券户", "investment", "CNY", 0);
+    seed_instrument(
+        &conn,
+        "inst-never",
+        "000003",
+        "未成交标的",
+        "CNY",
+        "unknown",
+    );
+    seed_price_history(&conn, "ph-nt-1", "inst-never", "2026-02-02", 100_000, "CNY");
+    seed_price_history(&conn, "ph-nt-2", "inst-never", "2026-02-09", 200_000, "CNY");
+    seed_instrument(
+        &conn,
+        "inst-divonly",
+        "000004",
+        "仅分红标的",
+        "CNY",
+        "unknown",
+    );
+    seed_price_history(
+        &conn,
+        "ph-dv-1",
+        "inst-divonly",
+        "2026-02-16",
+        300_000,
+        "CNY",
+    );
+    create_transaction_internal(
+        &conn,
+        make_dividend_input("acc-nt", "inst-divonly", 5000, "CNY"),
+    )
+    .unwrap();
+
+    let trend = trend::query_portfolio_value_trend(&conn, &TrendRange::default()).unwrap();
+    assert!(
+        trend.points.is_empty(),
+        "从未以买/卖/转换/拆股成交的标的不应撑出零值点: {:?}",
+        trend.points
+    );
+    assert_eq!(trend.backfill, None);
+}
+
+#[test]
 fn portfolio_trend_excludes_soft_deleted_account_flow_including_history() {
     let conn = super::common::open();
     seed_account(&conn, "acc-sd", "待删户", "investment", "CNY", 0);
