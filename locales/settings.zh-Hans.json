@@ -580,7 +580,7 @@
       "newVersion": "发现新版本 %{version}",
       "download": "下载更新",
       "autoCheckLabel": "自动更新",
-      "autoCheckDesc": "启动后及运行期间自动检查并在后台静默下载更新（桌面端退出时自动安装，下载完成也会通知一键升级）；关闭后停止后续自动检查与下载，仍可随时手动操作。",
+      "autoCheckDesc": "启动后及运行期间自动检查并在后台静默下载更新（桌面端退出时自动安装，就绪后仅在设置入口显示弱提示）；关闭后停止后续自动检查与下载，仍可随时手动操作。",
       "releasePageOnly": "当前安装渠道不支持应用内更新，新版本请前往发布页下载。",
       "openReleasePage": "打开发布页",
       "cardDownloading": "正在下载更新…",
@@ -599,14 +599,11 @@
       "installBackupNote": "已自动创建更新前备份（不占备份保留上限），升级后如遇异常可从备份恢复。",
       "installNow": "安装并重启",
       "updatedTitle": "已更新到 %{version}",
-      "updatedTitleFallback": "已更新",
       "updatedConfirm": "知道了",
       "updatedNoNotes": "本版本暂无发布说明，可前往发布页查看详情。",
       "installOnQuit": "退出时安装",
       "installOnQuitPending": "已安排在退出应用时自动安装更新（需正常退出应用）。",
       "installOnQuitStillPending": "自动更新已关闭，但已就绪的 %{version} 仍将在正常退出应用时安装（也可立即升级）。",
-      "readyCardTitle": "更新已就绪",
-      "readyCardBody": "新版本 %{version} 已下载完成，退出应用时会自动安装，也可点击下方按钮立即升级。",
       "upgradeNow": "一键升级"
     },
     "ai": {

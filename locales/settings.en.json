@@ -580,7 +580,7 @@
       "newVersion": "New version %{version} available",
       "download": "Download update",
       "autoCheckLabel": "Automatic updates",
-      "autoCheckDesc": "Check and download updates silently in the background on desktop (installs on quit or via one-click upgrade); manual checks remain available when turned off.",
+      "autoCheckDesc": "Check and download updates silently in the background on desktop (installs on quit and shows a subtle badge on Settings when ready); manual checks remain available when turned off.",
       "releasePageOnly": "In-app updates are not available for this installation channel. Please download new versions from the releases page.",
       "openReleasePage": "Open releases page",
       "cardDownloading": "Downloading update…",
@@ -599,14 +599,11 @@
       "installBackupNote": "A pre-update backup was created automatically (it doesn't count against your backup limit) — restore from it if anything goes wrong.",
       "installNow": "Install and restart",
       "updatedTitle": "Updated to %{version}",
-      "updatedTitleFallback": "Updated",
       "updatedConfirm": "Got it",
       "updatedNoNotes": "No release notes for this version. Visit the releases page for details.",
       "installOnQuit": "Install on quit",
       "installOnQuitPending": "Update is staged to install when you quit the app normally.",
       "installOnQuitStillPending": "Automatic updates are off, but staged version %{version} will still install on normal quit (or upgrade now).",
-      "readyCardTitle": "Update ready",
-      "readyCardBody": "Version %{version} is downloaded. It will install when you quit, or click below to upgrade now.",
       "upgradeNow": "Upgrade now"
     },
     "ai": {

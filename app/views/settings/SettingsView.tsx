@@ -1,9 +1,9 @@
-import { cleanup, createMotion, Easing, motions, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, createMotion, Easing, motions, Scroll, signal, Text, View } from "nsh";
 import { Button, Tab, Tabs } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { LedgerRuntime, LedgerSettings, LedgerSync } from "../../api";
-import { ActionIcon, Field, SingleSelect } from "../../components";
+import { ActionIcon, Field, SingleSelect, UpdateNotesMarkdown } from "../../components";
 import { errorMessage } from "../../errors";
 import { amountPrivacyEnabled } from "../../money";
 import {
@@ -23,12 +23,16 @@ import {
   textScaleSetting,
 } from "../../state/appStore";
 import {
+  availableUpdateInfo,
   checkUpdatesManually,
   confirmInstallAndRestart,
+  dismissUpdatedNotice,
+  dismissUpdateFlow,
   initAppUpdate,
   openUpdateReleasePage,
   reopenUpdateFlow,
   startUpdateDownload,
+  updateBadgeVisible,
   updateDownloadPercent,
   updateFlowError,
   updateInstalling,
@@ -37,6 +41,7 @@ import {
   updateModalOpen,
   updateStage,
   updateSurface,
+  updatedInfo,
   updateVersion,
 } from "../../state/appUpdate";
 import {
@@ -219,6 +224,7 @@ export function SettingsView() {
   };
 
   const showAutoExecRow = () => !(isFeatureClosed("scheduled") && isFeatureClosed("loans"));
+  const availableUpdate = computed(() => availableUpdateInfo());
 
   const featureCardWidth = () => {
     const w = featureGridWidth();
@@ -663,6 +669,59 @@ export function SettingsView() {
                     }`}
                   </Text>
 
+                  <If when={updatedInfo() !== null}>
+                    <View
+                      testID="updated-notice-card"
+                      class="rounded-[8px] border border-primary/40 bg-primary/5 p-3 gap-2"
+                    >
+                      <Text class="text-[13px] font-medium text-foreground">
+                        {t("settings.update.updatedTitle", {
+                          version: updatedInfo()?.version ?? "",
+                        })}
+                      </Text>
+                      <If
+                        when={Boolean(updatedInfo()?.notes?.trim())}
+                        else={
+                          <Text
+                            testID="updated-version-only"
+                            class="text-[12px] text-muted-foreground"
+                          >
+                            {t("settings.update.updatedNoNotes")}
+                          </Text>
+                        }
+                      >
+                        <UpdateNotesMarkdown
+                          testID="updated-notes"
+                          notes={() => updatedInfo()?.notes ?? ""}
+                        />
+                      </If>
+                      <View class="flex-row flex-wrap items-center gap-2">
+                        <If when={!updatedInfo()?.notes?.trim()}>
+                          <Button
+                            testID="updated-open-release-page"
+                            class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
+                            onPress={() => {
+                              void openUpdateReleasePage();
+                            }}
+                          >
+                            <Text class="text-[12px] text-foreground">
+                              {t("settings.update.openReleasePage")}
+                            </Text>
+                          </Button>
+                        </If>
+                        <Button
+                          testID="updated-confirm-btn"
+                          class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
+                          onPress={() => dismissUpdatedNotice()}
+                        >
+                          <Text class="text-[12px] font-medium text-primary-foreground">
+                            {t("settings.update.updatedConfirm")}
+                          </Text>
+                        </Button>
+                      </View>
+                    </View>
+                  </If>
+
                   <If when={updateSurface() === "release-page"}>
                     <View class="gap-2 pt-2 border-t border-border/60">
                       <Text class="text-[12px] text-muted-foreground">
@@ -726,47 +785,42 @@ export function SettingsView() {
                         </If>
                       </View>
 
-                      <If when={updateManualCheck().kind === "available"}>
-                        <View class="rounded-[8px] border border-border/80 bg-background p-3 gap-2">
+                      <If when={availableUpdate() !== null}>
+                        <View
+                          testID="update-available-card"
+                          class="rounded-[8px] border border-border/80 bg-background p-3 gap-2"
+                        >
                           <Text
                             testID="update-check-version"
                             class="text-[13px] font-medium text-foreground"
                           >
-                            {(() => {
-                              const state = updateManualCheck();
-                              return state.kind === "available"
-                                ? t("settings.update.newVersion", { version: state.version })
-                                : "";
-                            })()}
+                            {t("settings.update.newVersion", {
+                              version: availableUpdate()?.version ?? "",
+                            })}
                           </Text>
-                          <If
-                            when={(() => {
-                              const state = updateManualCheck();
-                              return state.kind === "available" && Boolean(state.notes);
-                            })()}
-                          >
-                            <Text class="text-[12px] text-muted-foreground">
-                              {(() => {
-                                const state = updateManualCheck();
-                                return state.kind === "available" ? (state.notes ?? "") : "";
-                              })()}
+                          <If when={Boolean(availableUpdate()?.notes?.trim())}>
+                            <UpdateNotesMarkdown
+                              testID="update-check-notes"
+                              notes={() => availableUpdate()?.notes ?? ""}
+                            />
+                          </If>
+                          <If when={updateStage() === "remind" && updateFlowError() !== null}>
+                            <Text
+                              testID="update-card-flow-error"
+                              class="text-[12px] text-destructive"
+                            >
+                              {updateFlowError() ?? ""}
                             </Text>
                           </If>
-                          <View class="flex-row items-center gap-2">
+                          <View class="flex-row flex-wrap items-center gap-2">
                             <If
-                              when={(() => {
-                                const state = updateManualCheck();
-                                return state.kind === "available" && state.canInstall;
-                              })()}
+                              when={availableUpdate()?.canInstall === true}
                               else={
                                 <Button
                                   testID="update-card-open-release-btn"
                                   class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center"
                                   onPress={() => {
-                                    const state = updateManualCheck();
-                                    void openUpdateReleasePage(
-                                      state.kind === "available" ? state.url : undefined,
-                                    );
+                                    void openUpdateReleasePage(availableUpdate()?.url);
                                   }}
                                 >
                                   <Text class="text-[12px] text-primary-foreground">
@@ -784,6 +838,17 @@ export function SettingsView() {
                               >
                                 <Text class="text-[12px] text-primary-foreground">
                                   {t("settings.update.download")}
+                                </Text>
+                              </Button>
+                            </If>
+                            <If when={availableUpdate()?.canDismiss === true}>
+                              <Button
+                                testID="update-card-dismiss-btn"
+                                class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
+                                onPress={() => dismissUpdateFlow()}
+                              >
+                                <Text class="text-[12px] text-foreground">
+                                  {t("settings.update.later")}
                                 </Text>
                               </Button>
                             </If>
@@ -978,15 +1043,23 @@ export function SettingsView() {
                                   }`}
                                   onPress={() => setTab(tab())}
                                 >
-                                  <Text
-                                    class={`text-[13px] truncate ${
-                                      selected()
-                                        ? "font-semibold text-foreground"
-                                        : "text-secondary-foreground"
-                                    }`}
-                                  >
-                                    {t(`settings.tabs.${tab()}`)}
-                                  </Text>
+                                  <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
+                                    <Text
+                                      class={`text-[13px] truncate ${
+                                        selected()
+                                          ? "font-semibold text-foreground"
+                                          : "text-secondary-foreground"
+                                      }`}
+                                    >
+                                      {t(`settings.tabs.${tab()}`)}
+                                    </Text>
+                                    <If when={tab() === "about" && updateBadgeVisible()}>
+                                      <View
+                                        testID="settings-tab-about-update-dot"
+                                        class="w-2 h-2 rounded-full bg-primary shrink-0"
+                                      />
+                                    </If>
+                                  </View>
                                   <If when={showShortcutHints() && hint() !== null}>
                                     <Text class="text-[11px] text-muted-foreground/70 whitespace-nowrap shrink-0">
                                       {hint()}
@@ -1027,9 +1100,17 @@ export function SettingsView() {
                               class="min-h-12 py-1 w-full px-3 rounded-[10px] border border-border bg-card hover:bg-accent flex-row items-center justify-between gap-2"
                               onPress={() => setTab(tab())}
                             >
-                              <Text class="text-[13px] font-medium text-foreground truncate">
-                                {t(`settings.tabs.${tab()}`)}
-                              </Text>
+                              <View class="flex-row items-center gap-2 min-w-0 flex-1">
+                                <Text class="text-[13px] font-medium text-foreground truncate">
+                                  {t(`settings.tabs.${tab()}`)}
+                                </Text>
+                                <If when={tab() === "about" && updateBadgeVisible()}>
+                                  <View
+                                    testID="settings-tab-about-update-dot"
+                                    class="w-2 h-2 rounded-full bg-primary shrink-0"
+                                  />
+                                </If>
+                              </View>
                               <Text class="text-[14px] text-muted-foreground shrink-0">›</Text>
                             </Button>
                           )}
