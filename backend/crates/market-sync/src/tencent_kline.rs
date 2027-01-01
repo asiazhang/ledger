@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 
+use chrono::NaiveDate;
 use serde::Deserialize;
 
 use ledger_infra::error::Result;
 use ledger_investment::QuoteMarket;
 
 use super::channels::QuoteQuery;
-use super::http::{KlineBar, Pacer, RetryConfig, request_json_from_hosts};
+use super::http::{KlineBar, PacerRegistry, RetryConfig, request_json_from_hosts};
 
 pub(super) const TENCENT_KLINE_HOSTS: &[&str] = &["https://web.ifzq.gtimg.cn"];
 
@@ -16,7 +17,16 @@ const PERIOD_WEEK: &str = "week";
 
 pub(super) const KLINE_COUNT: u32 = 1200;
 
-pub(super) const KLINE_BEG: &str = "2000-01-01";
+pub(super) fn kline_count_for_window(beg: &str, end: &str) -> u32 {
+    let (Ok(from), Ok(to)) = (
+        NaiveDate::parse_from_str(beg.trim(), "%Y-%m-%d"),
+        NaiveDate::parse_from_str(end.trim(), "%Y-%m-%d"),
+    ) else {
+        return KLINE_COUNT;
+    };
+    let weeks = (to - from).num_days().max(0) / 7 + 4;
+    (weeks as u32).clamp(4, KLINE_COUNT)
+}
 
 pub(super) fn kline_symbol(query: &QuoteQuery) -> String {
     match query.market {
@@ -77,7 +87,7 @@ fn value_as_f64(value: &serde_json::Value) -> Option<f64> {
 
 pub(super) async fn fetch_tencent_week_kline(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     hosts: &[&str],
     symbol: &str,
     beg: &str,
@@ -93,7 +103,7 @@ pub(super) async fn fetch_tencent_week_kline(
         TENCENT_KLINE_PATH,
         hosts,
         RetryConfig::production(),
-        pacer,
+        pacers,
         &format!("fetch_tencent_week_kline:{symbol}"),
         None,
     )

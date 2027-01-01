@@ -3,7 +3,7 @@ use std::time::Duration;
 use ledger_investment::{InstrumentType, Market, QuoteMarket, StockRoute};
 
 use crate::channels::QuoteQuery;
-use crate::http::Pacer;
+use crate::http::PacerRegistry;
 use crate::tencent::{
     TENCENT_QUOTE_BATCH_SIZE, TENCENT_QUOTE_HOSTS, TENCENT_QUOTE_PATH_PREFIX, fetch_tencent_quotes,
     parse_tencent_quotes, price_cents_from_decimal, price_date_from_timestamp, tencent_query_key,
@@ -246,7 +246,7 @@ fn batch_response_parses_all_statements_and_projects_to_payload() {
 #[test]
 fn fetch_pins_request_shape_and_batch_capacity() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let gbk = encoding_rs::GBK.encode(SH_STOCK).0.into_owned();
 
     let (url, requests) = spawn_header_capture_server(gbk.clone());
@@ -270,7 +270,7 @@ fn fetch_pins_request_shape_and_batch_capacity() {
     ];
     let quotes = ledger_test_support::block_on(fetch_tencent_quotes(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         &queries,
     ))
@@ -297,7 +297,7 @@ fn fetch_pins_request_shape_and_batch_capacity() {
     let (url, requests) = spawn_header_capture_server(gbk);
     let quotes = ledger_test_support::block_on(fetch_tencent_quotes(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         &many,
     ))
@@ -320,7 +320,7 @@ fn fetch_pins_request_shape_and_batch_capacity() {
 #[test]
 fn fetch_decodes_gbk_and_fails_closed_on_intercepted_response() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let queries = vec![QuoteQuery {
         market: QuoteMarket::Sh,
         code: "600000".into(),
@@ -330,7 +330,7 @@ fn fetch_decodes_gbk_and_fails_closed_on_intercepted_response() {
     let (url, _) = spawn_header_capture_server(gbk);
     let quotes = ledger_test_support::block_on(fetch_tencent_quotes(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         &queries,
     ))
@@ -344,7 +344,7 @@ fn fetch_decodes_gbk_and_fails_closed_on_intercepted_response() {
         let (url, _) = spawn_header_capture_server(body);
         let error = ledger_test_support::block_on(fetch_tencent_quotes(
             &client,
-            &mut pacer,
+            &pacers,
             &[url.as_str()],
             &queries,
         ))

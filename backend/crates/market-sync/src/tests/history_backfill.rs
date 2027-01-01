@@ -245,8 +245,11 @@ fn run_round(
 ) -> (Result<HistoryBackfillStats>, Vec<SyncProgress>, bool) {
     let progress_log: Mutex<Vec<SyncProgress>> = Mutex::new(vec![]);
     let mut witness = WriteWitness::default();
-    let mut fetch_kline = |query: &QuoteQuery| super::ready(harness.fetch_kline(query));
-    let mut fetch_nav_history = |code: &str| super::ready(harness.fetch_nav_history(code));
+    let mut fetch_kline =
+        |query: &QuoteQuery, _: &str, _: &str| super::ready(harness.fetch_kline(query));
+    let mut fetch_nav_history = |code: &str, _: Option<&str>, _: Option<&str>| {
+        super::ready(harness.fetch_nav_history(code))
+    };
     let mut progress = |p: SyncProgress| progress_log.lock().unwrap().push(p);
     let result = ledger_test_support::block_on(run_history_backfill_round(
         conn,
@@ -771,7 +774,7 @@ fn swapping_kline_channel_keeps_history_landing_without_source_key_in_orchestrat
     let conn = super::open();
     insert_holding(&conn, "acc-1", "inst-held", "600519", "stock", "CNY", "sh");
 
-    let mut fetch_kline = |query: &QuoteQuery| {
+    let mut fetch_kline = |query: &QuoteQuery, _: &str, _: &str| {
         let bars = if query.market == QuoteMarket::Sh && query.code == "600519" {
             vec![bar(&date_offset(1), 13.0)]
         } else {
@@ -779,7 +782,8 @@ fn swapping_kline_channel_keeps_history_landing_without_source_key_in_orchestrat
         };
         super::ready(Ok(bars))
     };
-    let mut fetch_nav_history = |_: &str| super::ready(Ok(vec![]));
+    let mut fetch_nav_history =
+        |_: &str, _: Option<&str>, _: Option<&str>| super::ready(Ok(vec![]));
     let mut progress = |_: SyncProgress| {};
     let mut witness = WriteWitness::default();
     let stats = ledger_test_support::block_on(run_history_backfill_round(
@@ -826,7 +830,7 @@ fn production_backfill_channel_lands_history_via_tencent_kline() {
     );
     let (url, heads) = super::spawn_header_capture_server(body);
 
-    let channels = SyncFetchChannels::production_lane_on_pacer(
+    let channels = SyncFetchChannels::production_lane_on_pacers(
         Lane::Backfill,
         SyncFetchHosts {
             quote: vec![],
@@ -839,7 +843,8 @@ fn production_backfill_channel_lands_history_via_tencent_kline() {
     )
     .expect("生产后台车道束应可构造");
     let mut fetch_kline = channels.fetch_kline;
-    let mut fetch_nav_history = |_: &str| super::ready(Ok(vec![]));
+    let mut fetch_nav_history =
+        |_: &str, _: Option<&str>, _: Option<&str>| super::ready(Ok(vec![]));
     let mut confirm = no_confirm;
     let mut progress = |_: SyncProgress| {};
     let mut witness = WriteWitness::default();
@@ -871,15 +876,15 @@ fn production_backfill_channel_lands_history_via_tencent_kline() {
     assert_eq!(source, TENCENT_PRICE_SOURCE, "历史补全来源标记为新来源值");
 
     let today = beijing_today();
-    let beg = crate::tencent_kline::KLINE_BEG;
-    let end = today.format("%Y-%m-%d").to_string();
+    let (beg, end) = crate::fund_nav::deep_backfill_window(None, today);
+    let count = crate::tencent_kline::kline_count_for_window(&beg, &end);
     let heads = heads.lock().unwrap().clone();
     for symbol in ["sh600519", "sz000001", "hk00700", "usAAPL.OQ"] {
         let expected =
-            format!("/appstock/app/fqkline/get?param={symbol}%2Cweek%2C{beg}%2C{end}%2C1200%2C");
+            format!("/appstock/app/fqkline/get?param={symbol}%2Cweek%2C{beg}%2C{end}%2C{count}%2C");
         assert!(
             heads.iter().any(|head| head.contains(&expected)),
-            "周 K 请求须为腾讯 fqkline/get 且带腾讯查询键与整段周线区间，缺 {expected}，实际：{heads:?}"
+            "周 K 请求须为腾讯 fqkline/get 且带腾讯查询键与按需周线区间，缺 {expected}，实际：{heads:?}"
         );
     }
 }
@@ -900,7 +905,7 @@ fn production_backfill_channel_lands_fund_history_via_sina() {
     );
     let (url, heads) = super::spawn_header_capture_server(body);
 
-    let channels = SyncFetchChannels::production_lane_on_pacer(
+    let channels = SyncFetchChannels::production_lane_on_pacers(
         Lane::Backfill,
         SyncFetchHosts {
             quote: vec![],
@@ -912,7 +917,7 @@ fn production_backfill_channel_lands_fund_history_via_sina() {
         super::zero_pacer(),
     )
     .expect("生产后台车道束应可构造");
-    let mut fetch_kline = |_: &QuoteQuery| super::ready(Ok(vec![]));
+    let mut fetch_kline = |_: &QuoteQuery, _: &str, _: &str| super::ready(Ok(vec![]));
     let mut fetch_nav_history = channels.fetch_nav_history;
     let mut confirm = no_confirm;
     let mut progress = |_: SyncProgress| {};
@@ -1007,12 +1012,185 @@ fn background_lane_yields_while_foreground_in_flight() {
 }
 
 #[test]
-fn shared_pacer_is_process_wide_singleton() {
+fn shared_pacers_isolate_distinct_origins_and_share_same_origin() {
     use std::sync::Arc;
+    let reg = crate::http::shared_pacers();
+    assert!(Arc::ptr_eq(&reg, &crate::http::shared_pacers()));
     assert!(Arc::ptr_eq(
-        &crate::http::shared_pacer(),
-        &crate::http::shared_pacer(),
+        &reg.for_url("https://hq.sinajs.cn/list=f_000001"),
+        &reg.for_url("https://HQ.SINAJS.CN:443/list=f_110022"),
     ));
+    assert!(!Arc::ptr_eq(
+        &reg.for_url("https://hq.sinajs.cn/list=f_000001"),
+        &reg.for_url("https://qt.gtimg.cn/q=sh600519"),
+    ));
+    assert!(!Arc::ptr_eq(
+        &reg.for_url("https://qt.gtimg.cn/q=sh600519"),
+        &reg.for_url("http://eid.csrc.gov.cn/fund/disclose/getPublicFundJZInfoMore.do"),
+    ));
+    assert!(!Arc::ptr_eq(
+        &reg.for_url("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"),
+        &reg.for_url("https://hq.sinajs.cn/list=f_000001"),
+    ));
+    assert!(!Arc::ptr_eq(
+        &reg.for_url("http://127.0.0.1:40001/x"),
+        &reg.for_url("http://127.0.0.1:40002/x"),
+    ));
+}
+
+#[test]
+fn bulk_weekly_persistence_queries_device_id_once_per_batch() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut conn = super::open();
+    insert_plain_instrument(&conn, "inst-batch", "600519", "stock", "CNY", "sh");
+    let price_points = vec![
+        (NaiveDate::from_ymd_opt(2026, 8, 7).unwrap(), 10.0),
+        (NaiveDate::from_ymd_opt(2026, 8, 14).unwrap(), 11.0),
+        (NaiveDate::from_ymd_opt(2026, 8, 21).unwrap(), 12.0),
+        (NaiveDate::from_ymd_opt(2026, 8, 28).unwrap(), 13.0),
+    ];
+    let sync_state_hits = std::sync::Arc::new(AtomicUsize::new(0));
+    let counter = sync_state_hits.clone();
+    conn.trace_v2(
+        rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
+        Some(move |event: rusqlite::trace::TraceEvent<'_>| {
+            if let rusqlite::trace::TraceEvent::Stmt(_, sql) = event
+                && sql.contains("SELECT device_id FROM sync_state")
+            {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }
+        }),
+    )
+    .unwrap();
+
+    crate::weekly::commit_price_history_weekly(
+        &conn,
+        "inst-batch",
+        "CNY",
+        "tencent",
+        &price_points,
+    )
+    .unwrap();
+    assert_eq!(
+        sync_state_hits.load(Ordering::SeqCst),
+        1,
+        "4 周价格批量写入应仅查询一次 device_id"
+    );
+
+    sync_state_hits.store(0, Ordering::SeqCst);
+    crate::weekly::commit_fx_rate_history_weekly(&conn, "USD", "CNY", "ecb", &price_points)
+        .unwrap();
+    assert_eq!(
+        sync_state_hits.load(Ordering::SeqCst),
+        1,
+        "4 周汇率批量写入应仅查询一次 device_id"
+    );
+}
+
+#[test]
+fn backfill_round_reuses_first_position_date_and_bounds_non_deep_windows() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut conn = super::open();
+    insert_holding(&conn, "acc-1", "inst-stock", "600519", "stock", "CNY", "sh");
+    insert_holding(
+        &conn,
+        "acc-2",
+        "inst-fund",
+        "110022",
+        "fund",
+        "CNY",
+        "unknown",
+    );
+
+    let old_date = "2022-01-10";
+    let today = beijing_today();
+    let stale_date = (today - chrono::Duration::days(21))
+        .format("%Y-%m-%d")
+        .to_string();
+    upsert_price_history(&conn, "inst-stock", old_date, 100_000, "CNY", "tencent").unwrap();
+    upsert_price_history(&conn, "inst-stock", &stale_date, 110_000, "CNY", "tencent").unwrap();
+    upsert_price_history(&conn, "inst-fund", old_date, 10_000, "CNY", "sina").unwrap();
+    upsert_price_history(&conn, "inst-fund", &stale_date, 11_000, "CNY", "sina").unwrap();
+    upsert_market_price(
+        &conn,
+        &MarketPriceWrite {
+            instrument_id: "inst-fund",
+            price_cents: 11_000,
+            currency_code: "CNY",
+            priced_at: &stale_date,
+            nav_date: Some(&stale_date),
+            source: Some(SINA_PRICE_SOURCE),
+        },
+    )
+    .unwrap();
+
+    let first_pos_queries = std::sync::Arc::new(AtomicUsize::new(0));
+    let counter = first_pos_queries.clone();
+    conn.trace_v2(
+        rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
+        Some(move |event: rusqlite::trace::TraceEvent<'_>| {
+            if let rusqlite::trace::TraceEvent::Stmt(_, sql) = event
+                && sql.contains("idx_security_transactions_instrument")
+            {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }
+        }),
+    )
+    .unwrap();
+
+    let kline_windows: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+    let nav_windows: Mutex<Vec<(Option<String>, Option<String>)>> = Mutex::new(Vec::new());
+    let day = date_offset(1);
+    let mut fetch_kline = |_query: &QuoteQuery, beg: &str, end: &str| {
+        kline_windows
+            .lock()
+            .unwrap()
+            .push((beg.to_string(), end.to_string()));
+        super::ready(Ok(vec![bar(&day, 12.0)]))
+    };
+    let mut fetch_nav = |_code: &str, from: Option<&str>, to: Option<&str>| {
+        nav_windows
+            .lock()
+            .unwrap()
+            .push((from.map(str::to_string), to.map(str::to_string)));
+        super::ready(Ok(vec![NavPoint {
+            date: day.clone(),
+            nav: 1.2,
+        }]))
+    };
+    let mut progress = |_: SyncProgress| {};
+    let mut witness = WriteWitness::default();
+
+    let stats = ledger_test_support::block_on(run_history_backfill_round(
+        &conn,
+        &mut fetch_kline,
+        &mut fetch_nav,
+        &mut no_confirm,
+        &mut progress,
+        &mut witness,
+    ))
+    .unwrap();
+
+    assert_eq!((stats.queued, stats.failed), (2, 0));
+    assert_eq!(
+        first_pos_queries.load(Ordering::SeqCst),
+        1,
+        "整轮回填仅在 collect_backfill_queue 查询一次 first_position_date（不得逐标的重复查询）"
+    );
+    let kline_windows = kline_windows.lock().unwrap().clone();
+    assert_eq!(kline_windows.len(), 1);
+    assert!(
+        kline_windows[0].0.as_str() > old_date,
+        "非深回填股票周 K 应按最新历史收窄窗口，实际：{kline_windows:?}"
+    );
+    let nav_windows = nav_windows.lock().unwrap().clone();
+    assert_eq!(nav_windows.len(), 1);
+    assert!(
+        nav_windows[0].0.is_some() && nav_windows[0].1.is_some(),
+        "非深回填基金净值应传递有界 (datefrom, dateto)，实际：{nav_windows:?}"
+    );
 }
 
 fn fund_instrument(id: &str, code: &str) -> SyncInstrument {
@@ -1034,12 +1212,13 @@ async fn run_fund_backfill<H, C>(
     confirm_money_fund: &mut C,
 ) -> Result<BackfillOutcome>
 where
-    H: FnMut(&str) -> FetchFuture<Vec<NavPoint>> + Send,
+    H: FnMut(&str, Option<&str>, Option<&str>) -> FetchFuture<Vec<NavPoint>> + Send,
     C: FnMut(&str) -> FetchFuture<bool> + Send,
 {
     backfill_one_fund_history(
         conn,
         &FundIdentity::from_instrument(fund),
+        None,
         fetch_nav_history,
         confirm_money_fund,
     )
@@ -1049,8 +1228,8 @@ where
 fn mock_nav_history<'a>(
     history_by_code: &'a [(&'a str, Vec<NavPoint>)],
     requested: &'a Mutex<Vec<String>>,
-) -> impl FnMut(&str) -> FetchFuture<Vec<NavPoint>> + Send + 'a {
-    move |code: &str| {
+) -> impl FnMut(&str, Option<&str>, Option<&str>) -> FetchFuture<Vec<NavPoint>> + Send + 'a {
+    move |code: &str, _datefrom: Option<&str>, _dateto: Option<&str>| {
         requested.lock().unwrap().push(code.to_string());
         let mut points = history_by_code
             .iter()
@@ -1360,8 +1539,9 @@ fn fund_history_fetch_failure_propagates_without_writing() {
     let watermark = date_offset(7);
     seed_fund_price(&conn, "inst-fund", 30000, &watermark, true);
 
-    let mut nav =
-        |_: &str| super::ready(Err(AppError::Parse("新浪基金历史净值响应不可解析".into())));
+    let mut nav = |_: &str, _: Option<&str>, _: Option<&str>| {
+        super::ready(Err(AppError::Parse("新浪基金历史净值响应不可解析".into())))
+    };
     let err =
         ledger_test_support::block_on(run_fund_backfill(&conn, &fund, &mut nav, &mut no_confirm))
             .expect_err("不可信响应应上抛，不按「无净值」计成功");
@@ -1713,8 +1893,8 @@ fn confirm_true_counting(calls: &Mutex<usize>) -> impl FnMut(&str) -> FetchFutur
 
 fn empty_nav_history_counting(
     calls: &Mutex<usize>,
-) -> impl FnMut(&str) -> FetchFuture<Vec<NavPoint>> + '_ {
-    move |_: &str| {
+) -> impl FnMut(&str, Option<&str>, Option<&str>) -> FetchFuture<Vec<NavPoint>> + '_ {
+    move |_: &str, _: Option<&str>, _: Option<&str>| {
         *calls.lock().unwrap() += 1;
         super::ready(Ok(vec![]))
     }
@@ -1722,8 +1902,8 @@ fn empty_nav_history_counting(
 
 fn income_value_nav_history(
     calls: &Mutex<usize>,
-) -> impl FnMut(&str) -> FetchFuture<Vec<NavPoint>> + '_ {
-    move |_: &str| {
+) -> impl FnMut(&str, Option<&str>, Option<&str>) -> FetchFuture<Vec<NavPoint>> + '_ {
+    move |_: &str, _: Option<&str>, _: Option<&str>| {
         *calls.lock().unwrap() += 1;
         super::ready(Ok(vec![NavPoint {
             date: "2026-09-17".into(),

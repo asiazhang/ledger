@@ -1,8 +1,7 @@
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 use std::time::{Duration, Instant};
-
-use tokio::sync::{Mutex as AsyncMutex, MutexGuard as AsyncMutexGuard};
 
 use ledger_infra::error::{AppError, Result};
 
@@ -37,67 +36,135 @@ impl RetryConfig {
     }
 }
 
-pub(super) struct Pacer {
-    last: Option<Instant>,
+struct PacerState {
+    next_allowed: Option<Instant>,
     interval: Duration,
     baseline: Duration,
 }
 
+pub(super) struct Pacer {
+    state: StdMutex<PacerState>,
+}
+
 impl Pacer {
-    #[cfg(test)]
     pub(super) fn new(interval: Duration) -> Self {
         Self {
-            last: None,
-            interval,
-            baseline: interval,
+            state: StdMutex::new(PacerState {
+                next_allowed: None,
+                interval,
+                baseline: interval,
+            }),
         }
     }
 
-    pub(super) async fn wait(&mut self) {
-        if let Some(last) = self.last {
-            let elapsed = last.elapsed();
-            if elapsed < self.interval {
-                sleep(self.interval - elapsed).await;
-            }
+    fn lock_state(&self) -> std::sync::MutexGuard<'_, PacerState> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(super) fn reserve_slot(&self) -> Duration {
+        let mut state = self.lock_state();
+        let now = Instant::now();
+        if state.interval.is_zero() {
+            state.next_allowed = Some(now);
+            return Duration::ZERO;
         }
-        self.last = Some(Instant::now());
+        let scheduled = match state.next_allowed {
+            Some(next) if next > now => next,
+            _ => now,
+        };
+        state.next_allowed = Some(scheduled + state.interval);
+        scheduled.saturating_duration_since(now)
     }
 
     pub(super) fn interval(&self) -> Duration {
-        self.interval
+        self.lock_state().interval
     }
 
-    pub(super) fn record_success(&mut self) {
-        if self.interval > self.baseline {
-            let step = self.interval / PACER_RECOVERY_STEPS;
-            let next = self
+    pub(super) fn record_success(&self) {
+        let mut state = self.lock_state();
+        if state.interval > state.baseline {
+            let step = state.interval / PACER_RECOVERY_STEPS;
+            let next = state
                 .interval
                 .saturating_sub(step.max(Duration::from_millis(1)));
-            self.interval = next.max(self.baseline);
+            state.interval = next.max(state.baseline);
         }
     }
 
-    pub(super) fn record_throttled(&mut self) {
-        let next = self.interval.saturating_mul(PACER_SLOWDOWN_FACTOR);
-        self.interval = next.min(PACER_MAX_INTERVAL.max(self.interval));
+    pub(super) fn record_throttled(&self) {
+        let mut state = self.lock_state();
+        let next = state.interval.saturating_mul(PACER_SLOWDOWN_FACTOR);
+        state.interval = next.min(PACER_MAX_INTERVAL.max(state.interval));
+        if !state.interval.is_zero() {
+            let delayed = Instant::now() + state.interval;
+            state.next_allowed = Some(match state.next_allowed {
+                Some(existing) if existing > delayed => existing,
+                _ => delayed,
+            });
+        }
     }
 }
 
-pub(super) async fn lock_pacer(pacer: &AsyncMutex<Pacer>) -> AsyncMutexGuard<'_, Pacer> {
-    pacer.lock().await
+pub(super) fn pacer_key_for_url(url: &str) -> String {
+    match url::Url::parse(url) {
+        Ok(parsed) => {
+            let origin = parsed.origin();
+            if origin.is_tuple() {
+                origin.ascii_serialization()
+            } else {
+                url.to_string()
+            }
+        }
+        Err(_) => url.to_string(),
+    }
 }
 
-pub(super) fn shared_pacer() -> Arc<AsyncMutex<Pacer>> {
-    static SHARED: OnceLock<Arc<AsyncMutex<Pacer>>> = OnceLock::new();
+pub(super) struct PacerRegistry {
+    baseline: Duration,
+    lanes: StdMutex<HashMap<String, Arc<Pacer>>>,
+}
+
+impl PacerRegistry {
+    pub(super) fn new(baseline: Duration) -> Self {
+        Self {
+            baseline,
+            lanes: StdMutex::new(HashMap::new()),
+        }
+    }
+
+    pub(super) fn for_url(&self, url: &str) -> Arc<Pacer> {
+        let key = pacer_key_for_url(url);
+        let mut lanes = self
+            .lanes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        lanes
+            .entry(key)
+            .or_insert_with(|| Arc::new(Pacer::new(self.baseline)))
+            .clone()
+    }
+}
+
+pub(super) fn shared_pacers() -> Arc<PacerRegistry> {
+    static SHARED: OnceLock<Arc<PacerRegistry>> = OnceLock::new();
     SHARED
-        .get_or_init(|| {
-            Arc::new(AsyncMutex::new(Pacer {
-                last: None,
-                interval: REQUEST_INTERVAL,
-                baseline: REQUEST_INTERVAL,
-            }))
-        })
+        .get_or_init(|| Arc::new(PacerRegistry::new(REQUEST_INTERVAL)))
         .clone()
+}
+
+pub(super) struct HostResponse<T> {
+    pub(super) body: T,
+    pub(super) pacer: Arc<Pacer>,
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for HostResponse<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostResponse")
+            .field("body", &self.body)
+            .finish_non_exhaustive()
+    }
 }
 
 static FOREGROUND_INFLIGHT: AtomicUsize = AtomicUsize::new(0);
@@ -177,7 +244,7 @@ pub(super) async fn request_json_from_hosts<T>(
     path: &str,
     hosts: &[&str],
     cfg: RetryConfig,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     ctx: &str,
     referer: Option<&str>,
 ) -> Result<T>
@@ -187,7 +254,8 @@ where
     let mut failures: Vec<(String, AppError)> = Vec::new();
     for host in hosts {
         let url = format!("{host}{path}");
-        match request_json_with_retry::<T>(client, &url, params, pacer, ctx, cfg, referer).await {
+        let pacer = pacers.for_url(&url);
+        match request_json_with_retry::<T>(client, &url, params, &pacer, ctx, cfg, referer).await {
             Ok(resp) => return Ok(resp),
             Err(e) => failures.push(((*host).to_string(), e)),
         }
@@ -202,15 +270,16 @@ pub(super) async fn request_text_from_hosts(
     path: &str,
     hosts: &[&str],
     cfg: RetryConfig,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     ctx: &str,
     referer: Option<&str>,
-) -> Result<String> {
+) -> Result<HostResponse<String>> {
     let mut failures: Vec<(String, AppError)> = Vec::new();
     for host in hosts {
         let url = format!("{host}{path}");
-        match request_text_with_retry(client, &url, params, pacer, ctx, cfg, referer).await {
-            Ok(resp) => return Ok(resp),
+        let pacer = pacers.for_url(&url);
+        match request_text_with_retry(client, &url, params, &pacer, ctx, cfg, referer).await {
+            Ok(body) => return Ok(HostResponse { body, pacer }),
             Err(e) => failures.push(((*host).to_string(), e)),
         }
     }
@@ -224,19 +293,21 @@ pub(super) async fn request_bytes_from_hosts(
     path: &str,
     hosts: &[&str],
     cfg: RetryConfig,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     ctx: &str,
     referer: Option<&str>,
-) -> Result<Vec<u8>> {
+) -> Result<HostResponse<Vec<u8>>> {
     let mut failures: Vec<(String, AppError)> = Vec::new();
     for host in hosts {
         let url = format!("{host}{path}");
-        let parsed = request_with_retry(client, &url, params, pacer, ctx, cfg, referer, &|bytes| {
-            Ok(bytes.to_vec())
-        })
-        .await;
+        let pacer = pacers.for_url(&url);
+        let parsed =
+            request_with_retry(client, &url, params, &pacer, ctx, cfg, referer, &|bytes| {
+                Ok(bytes.to_vec())
+            })
+            .await;
         match parsed {
-            Ok(resp) => return Ok(resp),
+            Ok(body) => return Ok(HostResponse { body, pacer }),
             Err(e) => failures.push(((*host).to_string(), e)),
         }
     }
@@ -255,7 +326,7 @@ pub(super) async fn request_json_with_retry<T>(
     client: &reqwest::Client,
     url: &str,
     params: &[(&str, &str)],
-    pacer: &mut Pacer,
+    pacer: &Pacer,
     ctx: &str,
     cfg: RetryConfig,
     referer: Option<&str>,
@@ -274,7 +345,7 @@ pub(super) async fn request_text_with_retry(
     client: &reqwest::Client,
     url: &str,
     params: &[(&str, &str)],
-    pacer: &mut Pacer,
+    pacer: &Pacer,
     ctx: &str,
     cfg: RetryConfig,
     referer: Option<&str>,
@@ -290,7 +361,7 @@ async fn request_with_retry<T, P>(
     client: &reqwest::Client,
     url: &str,
     params: &[(&str, &str)],
-    pacer: &mut Pacer,
+    pacer: &Pacer,
     ctx: &str,
     cfg: RetryConfig,
     referer: Option<&str>,
@@ -302,7 +373,10 @@ where
     let mut transport_attempts = 0u32;
     let mut throttle_attempts = 0u32;
     loop {
-        pacer.wait().await;
+        let wait = pacer.reserve_slot();
+        if !wait.is_zero() {
+            sleep(wait).await;
+        }
         let mut req = client.get(url).query(params).timeout(cfg.request_timeout);
         if let Some(referer) = referer {
             req = req.header(reqwest::header::REFERER, referer);

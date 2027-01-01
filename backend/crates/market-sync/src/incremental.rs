@@ -172,7 +172,7 @@ pub(super) async fn do_incremental_sync_with<Q, F, H, M, C, P>(
 where
     Q: ScopedSession,
     F: FnMut(&[QuoteQuery]) -> FetchFuture<Vec<QuoteItem>> + Send,
-    H: FnMut(&str) -> FetchFuture<Vec<NavPoint>> + Send,
+    H: FnMut(&str, Option<&str>, Option<&str>) -> FetchFuture<Vec<NavPoint>> + Send,
     M: FnMut(&str) -> FetchFuture<String> + Send,
     C: FnMut(&str) -> FetchFuture<bool> + Send,
     P: FnMut(SyncProgress) + Send,
@@ -240,17 +240,6 @@ where
                                 mark(&sink, StockMark::Renamed);
                             }
                             if let Some(price_cents) = price_cents {
-                                upsert_market_price(
-                                    conn,
-                                    &MarketPriceWrite {
-                                        instrument_id: &instrument_id,
-                                        price_cents,
-                                        currency_code: &currency,
-                                        priced_at: &ledger_infra::db::now_iso(),
-                                        nav_date: None,
-                                        source: Some(TENCENT_PRICE_SOURCE),
-                                    },
-                                )?;
                                 ensure_transaction(conn, || {
                                     upsert_market_price(
                                         conn,

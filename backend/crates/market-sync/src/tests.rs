@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use crate::http::Pacer;
+use crate::http::PacerRegistry;
 use ledger_infra::error::Result;
 use ledger_test_support::scan::{mask_non_code, matching_brace_end};
 use ledger_test_support::{seed_account, seed_instrument};
@@ -148,10 +148,8 @@ pub(super) fn spawn_header_capture_server(
     spawn_capture_server(move |_| (200, body.clone()))
 }
 
-pub(super) fn zero_pacer() -> Arc<tokio::sync::Mutex<Pacer>> {
-    Arc::new(tokio::sync::Mutex::new(Pacer::new(
-        std::time::Duration::ZERO,
-    )))
+pub(super) fn zero_pacer() -> Arc<PacerRegistry> {
+    Arc::new(PacerRegistry::new(std::time::Duration::ZERO))
 }
 
 fn blank_inline_test_modules(source: &str) -> String {
@@ -313,15 +311,31 @@ fn production_entries_join_foreground_lane_discipline() {
         let body = &src[open_bare..end];
         for (needle, what) in [
             ("ForegroundGuard::enter()", "前台在途守卫"),
-            ("shared_pacer()", "进程级共享限速器"),
+            ("shared_pacers()", "按域限速器注册表"),
         ] {
             assert!(
                 body.contains(needle),
                 "{name} 的生产拉取入口函数体应接线 {what}（{needle}）——手动查询须被\
-                 后台车道看见并入全局额度（issue #1674），删除该接线即红"
+                 后台车道看见并入按域限速器（issue #1674 / #2832），删除该接线即红"
             );
         }
     }
+}
+
+#[test]
+fn production_lane_builds_single_shared_http_client() {
+    let src = blank_inline_test_modules(&mask_non_code(include_str!("channels.rs")));
+    let anchor = src
+        .find("fn production_lane_on_pacers(")
+        .expect("production_lane_on_pacers 应在位");
+    let open_bare = anchor + src[anchor..].find('{').expect("函数体应存在");
+    let end = matching_brace_end(&src, open_bare).expect("函数体花括号应配对");
+    let body = &src[open_bare..end];
+    assert_eq!(
+        body.matches("build_client()").count(),
+        1,
+        "production_lane_on_pacers 内只应构建一次 reqwest::Client 并复用至各通道闭包"
+    );
 }
 
 #[test]

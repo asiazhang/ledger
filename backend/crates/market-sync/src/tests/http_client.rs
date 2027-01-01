@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use crate::http::{
-    KlineBar, Pacer, RetryConfig, request_json_from_hosts, request_json_with_retry,
+    KlineBar, Pacer, PacerRegistry, RetryConfig, request_json_from_hosts, request_json_with_retry,
     request_text_from_hosts,
 };
 
@@ -30,7 +30,7 @@ fn fast_cfg(max_retries: u32, max_throttle_retries: u32) -> RetryConfig {
 #[test]
 fn pacer_slows_down_on_throttle_and_recovers_gradually_to_the_baseline() {
     let baseline = Duration::from_secs(1);
-    let mut pacer = Pacer::new(baseline);
+    let pacer = Pacer::new(baseline);
     assert_eq!(pacer.interval(), baseline, "正常状态贴近数据源可承受量级");
 
     pacer.record_throttled();
@@ -54,7 +54,7 @@ fn pacer_slows_down_on_throttle_and_recovers_gradually_to_the_baseline() {
 
 #[test]
 fn pacer_zero_interval_stays_inert() {
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacer = Pacer::new(Duration::ZERO);
     pacer.record_throttled();
     pacer.record_success();
     assert_eq!(pacer.interval(), Duration::ZERO);
@@ -71,13 +71,13 @@ fn throttle_responses_slow_the_request_interval() {
     });
     let client = reqwest::Client::new();
     let baseline = Duration::from_millis(20);
-    let mut pacer = Pacer::new(baseline);
+    let pacer = Pacer::new(baseline);
     let params = [("fs", "test")];
     let _ = ledger_test_support::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
-        &mut pacer,
+        &pacer,
         "test",
         fast_cfg(3, 3),
         None,
@@ -96,12 +96,12 @@ fn throttle_responses_slow_the_request_interval() {
             (200, r#"{"data":{"diff":[]}}"#.into())
         }
     });
-    let mut pacer = Pacer::new(baseline);
+    let pacer = Pacer::new(baseline);
     let _ = ledger_test_support::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
-        &mut pacer,
+        &pacer,
         "test",
         fast_cfg(3, 3),
         None,
@@ -124,13 +124,13 @@ fn request_json_retries_429_then_succeeds() {
         }
     });
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacer = Pacer::new(Duration::ZERO);
     let params = [("fs", "test"), ("pn", "1")];
     let json = ledger_test_support::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
-        &mut pacer,
+        &pacer,
         "test",
         fast_cfg(3, 3),
         None,
@@ -153,13 +153,13 @@ fn request_json_retries_on_json_decode_failure() {
         }
     });
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacer = Pacer::new(Duration::ZERO);
     let params = [("fs", "test")];
     let json = ledger_test_support::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
-        &mut pacer,
+        &pacer,
         "test",
         fast_cfg(3, 3),
         None,
@@ -176,13 +176,13 @@ fn request_json_retries_on_json_decode_failure() {
 fn request_json_returns_error_after_429_exhausted() {
     let (url, _) = spawn_capture_server(|_| (429, "rate limited".into()));
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacer = Pacer::new(Duration::ZERO);
     let params = [("fs", "test")];
     let err = ledger_test_support::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
-        &mut pacer,
+        &pacer,
         "test",
         fast_cfg(2, 2),
         None,
@@ -195,13 +195,13 @@ fn request_json_returns_error_after_429_exhausted() {
 fn request_json_returns_error_when_connection_refused() {
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
     let url = "http://127.0.0.1:1/x".to_string();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacer = Pacer::new(Duration::ZERO);
     let params = [("fs", "test")];
     let err = ledger_test_support::block_on(request_json_with_retry::<TestJson>(
         &client,
         &url,
         &params,
-        &mut pacer,
+        &pacer,
         "test",
         fast_cfg(2, 0),
         None,
@@ -229,7 +229,7 @@ fn request_json_falls_back_to_next_host() {
 
     let hosts = [url1.as_str(), url2.as_str()];
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let params = [("fs", "test")];
     let resp = ledger_test_support::block_on(request_json_from_hosts::<TestJson>(
         &client,
@@ -237,7 +237,7 @@ fn request_json_falls_back_to_next_host() {
         "/x",
         &hosts,
         fast_cfg(0, 0),
-        &mut pacer,
+        &pacers,
         "test",
         None,
     ))
@@ -255,7 +255,7 @@ fn request_json_returns_error_when_all_hosts_fail() {
     let (url, _) = spawn_capture_server(|_| (500, "boom".into()));
     let hosts = [url.as_str()];
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let params = [("fs", "test")];
     let err = ledger_test_support::block_on(request_json_from_hosts::<TestJson>(
         &client,
@@ -263,7 +263,7 @@ fn request_json_returns_error_when_all_hosts_fail() {
         "/x",
         &hosts,
         fast_cfg(0, 0),
-        &mut pacer,
+        &pacers,
         "test",
         None,
     ))
@@ -297,14 +297,14 @@ fn body_read_failure_retries_are_capped_then_converge_to_coded_error() {
     let url = spawn_truncated_body_server(hits.clone());
     let hosts = [url.as_str()];
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let err = ledger_test_support::block_on(request_text_from_hosts(
         &client,
         &[],
         "/x",
         &hosts,
         fast_cfg(0, 2),
-        &mut pacer,
+        &pacers,
         "test",
         None,
     ))
@@ -330,9 +330,44 @@ fn ecb_full_history_request_timeout_is_sized_for_the_multi_mb_file() {
     );
 }
 
-fn spawn_inflight_tracking_server(
+fn spawn_delayed_gate_server(
+    delay: Duration,
+    entered: std::sync::mpsc::Sender<()>,
+    status: u16,
+    body: &'static str,
+) -> String {
+    use std::io::{Read, Write};
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let mut entered = Some(entered);
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let tx = entered.take();
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                if let Some(tx) = tx {
+                    let _ = tx.send(());
+                }
+                std::thread::sleep(delay);
+                let resp = format!(
+                    "HTTP/1.1 {status} OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes());
+            });
+        }
+    });
+    url
+}
+
+fn spawn_start_time_tracking_server(
+    delay: Duration,
     inflight: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     max_inflight: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    starts: std::sync::Arc<std::sync::Mutex<Vec<std::time::Instant>>>,
 ) -> String {
     use std::io::{Read, Write};
     use std::sync::atomic::Ordering;
@@ -344,12 +379,14 @@ fn spawn_inflight_tracking_server(
             let Ok(mut stream) = stream else { break };
             let inflight = inflight.clone();
             let max_inflight = max_inflight.clone();
+            let starts = starts.clone();
             std::thread::spawn(move || {
+                starts.lock().unwrap().push(std::time::Instant::now());
                 let current = inflight.fetch_add(1, Ordering::SeqCst) + 1;
                 max_inflight.fetch_max(current, Ordering::SeqCst);
                 let mut buf = [0u8; 2048];
                 let _ = stream.read(&mut buf);
-                std::thread::sleep(Duration::from_millis(120));
+                std::thread::sleep(delay);
                 inflight.fetch_sub(1, Ordering::SeqCst);
                 let body = r#"{"data":{"diff":[]}}"#;
                 let resp = format!(
@@ -364,30 +401,182 @@ fn spawn_inflight_tracking_server(
 }
 
 #[test]
-fn concurrent_requests_serialize_on_the_shared_pacer() {
+fn slow_provider_a_does_not_block_provider_b() {
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let url_a = spawn_delayed_gate_server(
+        Duration::from_millis(350),
+        entered_tx,
+        200,
+        r#"{"data":{"diff":[]}}"#,
+    );
+    let (url_b, _) = spawn_capture_server(|_| (200, r#"{"data":{"diff":[]}}"#.into()));
+    let pacers = Arc::new(PacerRegistry::new(Duration::ZERO));
+    let a_done = Arc::new(AtomicBool::new(false));
+
+    let pacers_a = pacers.clone();
+    let a_done_flag = a_done.clone();
+    let handle_a = std::thread::spawn(move || {
+        ledger_test_support::block_on(async move {
+            let client = reqwest::Client::new();
+            request_json_from_hosts::<TestJson>(
+                &client,
+                &[],
+                "/a",
+                &[url_a.as_str()],
+                fast_cfg(0, 0),
+                &pacers_a,
+                "provider-a",
+                None,
+            )
+            .await
+            .unwrap();
+        });
+        a_done_flag.store(true, Ordering::SeqCst);
+    });
+
+    entered_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("Provider A 应已进入服务端等待");
+
+    let start_b = std::time::Instant::now();
+    ledger_test_support::block_on(async move {
+        let client = reqwest::Client::new();
+        request_json_from_hosts::<TestJson>(
+            &client,
+            &[],
+            "/b",
+            &[url_b.as_str()],
+            fast_cfg(0, 0),
+            &pacers,
+            "provider-b",
+            None,
+        )
+        .await
+        .unwrap();
+    });
+    let elapsed_b = start_b.elapsed();
+
+    assert!(
+        !a_done.load(Ordering::SeqCst),
+        "Provider B 必须在 Provider A 仍在途时完成（持跨源锁即红）"
+    );
+    assert!(
+        elapsed_b < Duration::from_millis(200),
+        "Provider B 不应被 Provider A 慢响应阻塞，实际耗时 {elapsed_b:?}"
+    );
+    handle_a.join().expect("Provider A 线程不应 panic");
+}
+
+#[test]
+fn throttled_429_cooldown_on_provider_a_does_not_delay_provider_b() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let url_a =
+        spawn_delayed_gate_server(Duration::from_millis(20), entered_tx, 429, "rate limited");
+    let (url_b, _) = spawn_capture_server(|_| (200, r#"{"data":{"diff":[]}}"#.into()));
+    let pacers = Arc::new(PacerRegistry::new(Duration::from_millis(10)));
+    let a_done = Arc::new(AtomicBool::new(false));
+    let cooldown_cfg = RetryConfig {
+        max_retries: 0,
+        base_backoff: Duration::from_millis(1),
+        max_throttle_retries: 1,
+        throttle_cooldown: Duration::from_millis(400),
+        request_timeout: Duration::from_secs(5),
+    };
+
+    let pacers_a = pacers.clone();
+    let a_done_flag = a_done.clone();
+    let handle_a = std::thread::spawn(move || {
+        ledger_test_support::block_on(async move {
+            let client = reqwest::Client::new();
+            let err = request_json_from_hosts::<TestJson>(
+                &client,
+                &[],
+                "/a",
+                &[url_a.as_str()],
+                cooldown_cfg,
+                &pacers_a,
+                "provider-a",
+                None,
+            )
+            .await
+            .unwrap_err();
+            assert!(err.is_code("market.throttled"));
+        });
+        a_done_flag.store(true, Ordering::SeqCst);
+    });
+
+    entered_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("Provider A 应已进入 429 冷却流程");
+    std::thread::sleep(Duration::from_millis(50));
+
+    let start_b = std::time::Instant::now();
+    ledger_test_support::block_on(async move {
+        let client = reqwest::Client::new();
+        request_json_from_hosts::<TestJson>(
+            &client,
+            &[],
+            "/b",
+            &[url_b.as_str()],
+            fast_cfg(0, 0),
+            &pacers,
+            "provider-b",
+            None,
+        )
+        .await
+        .unwrap();
+    });
+    let elapsed_b = start_b.elapsed();
+
+    assert!(
+        !a_done.load(Ordering::SeqCst),
+        "Provider B 必须在 Provider A 429 冷却期间完成"
+    );
+    assert!(
+        elapsed_b < Duration::from_millis(200),
+        "Provider B 不应受 Provider A 429 冷却阻塞，实际耗时 {elapsed_b:?}"
+    );
+    handle_a.join().expect("Provider A 线程不应 panic");
+}
+
+#[test]
+fn same_provider_requests_honor_spacing_without_holding_lock_during_io() {
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
 
     let inflight = Arc::new(AtomicUsize::new(0));
     let max_inflight = Arc::new(AtomicUsize::new(0));
-    let url = spawn_inflight_tracking_server(inflight, max_inflight.clone());
-    let pacer = Arc::new(tokio::sync::Mutex::new(Pacer::new(Duration::ZERO)));
+    let starts = Arc::new(Mutex::new(Vec::new()));
+    let url = spawn_start_time_tracking_server(
+        Duration::from_millis(220),
+        inflight,
+        max_inflight.clone(),
+        starts.clone(),
+    );
+    let pacers = Arc::new(PacerRegistry::new(Duration::from_millis(80)));
 
     let mut handles = Vec::new();
     for _ in 0..2 {
-        let pacer = pacer.clone();
+        let pacers = pacers.clone();
         let url = url.clone();
         handles.push(std::thread::spawn(move || {
             ledger_test_support::block_on(async move {
                 let client = reqwest::Client::new();
-                let mut pacer = crate::http::lock_pacer(&pacer).await;
-                crate::http::request_json_from_hosts::<TestJson>(
+                request_json_from_hosts::<TestJson>(
                     &client,
                     &[("fs", "test")],
                     "/x",
                     &[url.as_str()],
                     fast_cfg(0, 0),
-                    &mut pacer,
+                    &pacers,
                     "test",
                     None,
                 )
@@ -399,10 +588,19 @@ fn concurrent_requests_serialize_on_the_shared_pacer() {
     for handle in handles {
         handle.join().expect("请求线程不应 panic");
     }
+
+    let mut recorded = starts.lock().unwrap().clone();
+    recorded.sort();
+    assert_eq!(recorded.len(), 2);
+    let gap = recorded[1].duration_since(recorded[0]);
+    assert!(
+        gap >= Duration::from_millis(60),
+        "同源请求须保持预留间隔，实际间隔 {gap:?}"
+    );
     assert_eq!(
         max_inflight.load(Ordering::SeqCst),
-        1,
-        "相邻请求必须严格串行，服务端侧不得出现重叠在途（绕过共享 pacer 锁即红）"
+        2,
+        "同源 HTTP 往返不得持有 pacer 锁，慢响应应可重叠在途"
     );
 }
 
@@ -422,10 +620,10 @@ fn fetch_ecb_full_history_and_90d_entries_parse_fake_responses() {
         move |_| (200, body.clone().into())
     });
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let days = ledger_test_support::block_on(crate::ecb::fetch_ecb_full_history(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         RetryConfig::production(),
     ))
@@ -434,7 +632,7 @@ fn fetch_ecb_full_history_and_90d_entries_parse_fake_responses() {
     assert_eq!(days[0].rates.get("HKD"), Some(&8.9903));
     let days = ledger_test_support::block_on(crate::ecb::fetch_ecb_90d_incremental(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         RetryConfig::production(),
     ))
@@ -446,20 +644,20 @@ fn fetch_ecb_full_history_and_90d_entries_parse_fake_responses() {
 fn fetch_ecb_entries_report_coded_error_on_unexpected_shapes() {
     let client = reqwest::Client::new();
     let (url, _) = spawn_capture_server(|_| (200, String::new().into()));
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let err = ledger_test_support::block_on(crate::ecb::fetch_ecb_full_history(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         RetryConfig::production(),
     ))
     .unwrap_err();
     assert!(err.is_code("fx.source-malformed"), "实际 {err:?}");
     let (url, _) = spawn_capture_server(|_| (200, "<html>waf blocked</html>".into()));
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let err = ledger_test_support::block_on(crate::ecb::fetch_ecb_90d_incremental(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         RetryConfig::production(),
     ))
@@ -486,10 +684,10 @@ const TENCENT_KLINE_BODY: &str = r#"{"code":0,"msg":"","data":{"sh600519":{"week
 fn fetch_tencent_week_kline_pins_request_shape() {
     let (url, heads) = spawn_header_capture_server(TENCENT_KLINE_BODY.to_string());
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let bars = ledger_test_support::block_on(crate::tencent_kline::fetch_tencent_week_kline(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         "sh600519",
         "2024-09-19",
@@ -518,10 +716,10 @@ fn fetch_tencent_week_kline_accepts_shorter_series_than_requested() {
     let body = r#"{"code":0,"msg":"","data":{"sh600519":{"week":[["2026-09-18","1262.990","1257.120","1265.880","1256.100","24891.000"]],"version":"16"}}}"#;
     let (url, heads) = spawn_header_capture_server(body.to_string());
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let bars = ledger_test_support::block_on(crate::tencent_kline::fetch_tencent_week_kline(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         "sh600519",
         "2024-09-19",
@@ -542,10 +740,10 @@ fn fetch_tencent_week_kline_returns_empty_for_invalid_code() {
     let body = r#"{"code":0,"msg":"","data":{"sh999999":{"week":[],"version":"16"}}}"#;
     let (url, _) = spawn_header_capture_server(body.to_string());
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let bars = ledger_test_support::block_on(crate::tencent_kline::fetch_tencent_week_kline(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         "sh999999",
         "2024-09-19",

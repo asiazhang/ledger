@@ -33,7 +33,7 @@ pub(super) async fn refresh_one_fund_price<Q, H, C>(
 ) -> Result<()>
 where
     Q: ScopedSession,
-    H: FnMut(&str) -> FetchFuture<Vec<NavPoint>> + Send,
+    H: FnMut(&str, Option<&str>, Option<&str>) -> FetchFuture<Vec<NavPoint>> + Send,
     C: FnMut(&str) -> FetchFuture<bool> + Send,
 {
     let today = super::incremental::beijing_today();
@@ -94,7 +94,7 @@ where
             today.format("%Y-%m-%d").to_string(),
         )
     };
-    let points: Vec<NavPoint> = fetch_nav_history(fund.code).await?;
+    let points: Vec<NavPoint> = fetch_nav_history(fund.code, Some(&start), Some(&end)).await?;
     let collected: Vec<NavPoint> = trim_to_window(points, &start, &end);
 
     if collected.is_empty() {

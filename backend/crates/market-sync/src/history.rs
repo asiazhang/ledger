@@ -12,7 +12,7 @@ use ledger_investment::{
 };
 
 use super::channels::{FetchFuture, QuoteQuery, SyncFetchChannels};
-use super::fund_backfill::{BackfillOutcome, backfill_one_fund_history};
+use super::fund_backfill::{BackfillOutcome, FundCoverage, backfill_one_fund_history};
 use super::fund_nav::{FundIdentity, NavPoint};
 use super::http::KlineBar;
 use super::incremental::{SyncInstrument, beijing_today, quote_code};
@@ -46,6 +46,8 @@ enum BackfillTarget {
 struct BackfillItem {
     instrument: SyncInstrument,
     target: BackfillTarget,
+    latest_history: Option<String>,
+    coverage: FundCoverage,
 }
 
 fn collect_backfill_queue(conn: &Connection) -> Result<Vec<BackfillItem>> {
@@ -139,6 +141,11 @@ fn collect_backfill_queue(conn: &Connection) -> Result<Vec<BackfillItem>> {
                 channel,
             },
             target,
+            latest_history,
+            coverage: FundCoverage {
+                earliest_history,
+                first_position_date,
+            },
         });
     }
     Ok(queue)
@@ -149,20 +156,32 @@ pub(super) async fn backfill_stock_history<Q, K>(
     fetch_kline: &mut K,
     query: &QuoteQuery,
     inst: &SyncInstrument,
+    latest_history: Option<&str>,
+    coverage: &FundCoverage,
 ) -> Result<bool>
 where
     Q: ScopedSession,
-    K: FnMut(&QuoteQuery) -> FetchFuture<Vec<KlineBar>> + Send,
+    K: FnMut(&QuoteQuery, &str, &str) -> FetchFuture<Vec<KlineBar>> + Send,
 {
-    let first_position: Option<String> = session
-        .with_connection({
-            let instrument_id = inst.instrument_id.clone();
-            move |conn| ledger_investment::holdings::first_position_date(conn, &instrument_id)
-        })
-        .await?;
-    let bars = fetch_kline(query).await?;
-    let (start, end) =
-        super::fund_nav::deep_backfill_window(first_position.as_deref(), beijing_today());
+    let today = beijing_today();
+    let deep = latest_history.is_none()
+        || super::fund_nav::coverage_short_of_first_position(
+            coverage.earliest_history.as_deref(),
+            coverage.first_position_date.as_deref(),
+        );
+    let (start, end) = if deep {
+        super::fund_nav::deep_backfill_window(coverage.first_position_date.as_deref(), today)
+    } else {
+        let start = latest_history
+            .and_then(|d| NaiveDate::parse_from_str(d.trim(), "%Y-%m-%d").ok())
+            .map(week_monday)
+            .unwrap_or_else(|| super::incremental::two_years_ago(today));
+        (
+            start.format("%Y-%m-%d").to_string(),
+            today.format("%Y-%m-%d").to_string(),
+        )
+    };
+    let bars = fetch_kline(query, &start, &end).await?;
     let weekly_points: Vec<(NaiveDate, f64)> = bars
         .iter()
         .filter(|bar| bar.date.as_str() >= start.as_str() && bar.date.as_str() <= end.as_str())
@@ -203,8 +222,8 @@ pub(super) async fn run_history_backfill_round<Q, K, H, C, P>(
 ) -> Result<HistoryBackfillStats>
 where
     Q: ScopedSession,
-    K: FnMut(&QuoteQuery) -> FetchFuture<Vec<KlineBar>> + Send,
-    H: FnMut(&str) -> FetchFuture<Vec<NavPoint>> + Send,
+    K: FnMut(&QuoteQuery, &str, &str) -> FetchFuture<Vec<KlineBar>> + Send,
+    H: FnMut(&str, Option<&str>, Option<&str>) -> FetchFuture<Vec<NavPoint>> + Send,
     C: FnMut(&str) -> FetchFuture<bool> + Send,
     P: FnMut(SyncProgress) + Send,
 {
@@ -223,14 +242,20 @@ where
 
     for item in &queue {
         let result: Result<(bool, bool)> = match &item.target {
-            BackfillTarget::Quote(query) => {
-                backfill_stock_history(session, fetch_kline, query, &item.instrument)
-                    .await
-                    .map(|written| (written, false))
-            }
+            BackfillTarget::Quote(query) => backfill_stock_history(
+                session,
+                fetch_kline,
+                query,
+                &item.instrument,
+                item.latest_history.as_deref(),
+                &item.coverage,
+            )
+            .await
+            .map(|written| (written, false)),
             BackfillTarget::FundNav => backfill_one_fund_history(
                 session,
                 &FundIdentity::from_instrument(&item.instrument),
+                Some(&item.coverage),
                 fetch_nav_history,
                 confirm_money_fund,
             )
