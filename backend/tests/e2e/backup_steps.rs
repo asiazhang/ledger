@@ -1,6 +1,5 @@
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 
 use cucumber::{given, then, when};
 
@@ -873,12 +872,13 @@ fn given_encrypted_file_lib(
     enable_encryption_for_file(&db_path, &passphrase).unwrap();
     world.boot.enc_dir = Some(dir);
     let conn = open_connection_with_passphrase(&db_path, &passphrase).unwrap();
-    let read_conn =
-        ledger_infra::db::open_connection_readonly_with_passphrase(&db_path, &passphrase).unwrap();
-    world.db = DbState {
-        conn: Arc::new(Mutex::new(conn)),
-        read_conn: Arc::new(Mutex::new(read_conn)),
-    };
+    let read_conns = ledger_infra::db::open_readonly_pool_with_passphrase(
+        &db_path,
+        &passphrase,
+        ledger_infra::db::READ_POOL_SIZE,
+    )
+    .unwrap();
+    world.db = DbState::from_parts(conn, read_conns).unwrap();
 }
 
 #[given(expr = "一份含 {int} 条交易的明文库备份")]

@@ -13,16 +13,20 @@ import {
 import { errorMessage } from "../../errors";
 import { amountPrivacyEnabled } from "../../money";
 import {
+  TEXT_SCALE_OPTIONS,
   autoExecutionEnabled,
   autoUpdateEnabled,
   defaultCurrency,
   localeSetting,
   type LocaleSetting,
+  type TextScaleSetting,
   setAmountPrivacy,
   setAutoExecutionEnabled,
   setAutoUpdateEnabled,
   setDefaultCurrency,
   setLocalePreference,
+  setTextScalePreference,
+  textScaleSetting,
 } from "../../state/appStore";
 import {
   checkUpdatesManually,
@@ -278,6 +282,12 @@ export function SettingsView() {
     { value: "system", title: t("common.language.followSystem") },
   ];
 
+  const textScaleItems = () =>
+    TEXT_SCALE_OPTIONS.map((item) => ({
+      value: item.id,
+      title: t(`settings.appearance.textScale.${item.id}`),
+    }));
+
   const logLevelItems = () => [
     { value: "error", title: t("settings.logs.error") },
     { value: "warn", title: t("settings.logs.warn") },
@@ -390,6 +400,40 @@ export function SettingsView() {
                     </View>
                   </View>
 
+                  <View class="p-4 border-t border-border/60 gap-3">
+                    <View class="flex-row flex-wrap items-center justify-between gap-3">
+                      <View class="flex-row items-center gap-2">
+                        <Text class="text-[13px] font-medium text-foreground">
+                          {t("settings.appearance.textScale.label")}
+                        </Text>
+                        <SettingScopeBadge scope="device" />
+                      </View>
+                      <View class="min-w-[180px]">
+                        <SingleSelect
+                          name="settings-text-scale"
+                          triggerTestID="settings-text-scale-select"
+                          value={textScaleSetting}
+                          items={textScaleItems()}
+                          onChange={(v) => setTextScalePreference(v as TextScaleSetting)}
+                        />
+                      </View>
+                    </View>
+                    <View
+                      testID="settings-text-scale-preview"
+                      class="rounded-[8px] border border-border/60 bg-background px-3 py-2 flex-row flex-wrap items-baseline gap-x-3 gap-y-1"
+                    >
+                      <Text class="text-[13px] text-foreground">
+                        {t("settings.appearance.textScale.previewBody")}
+                      </Text>
+                      <Text class="text-[15px] font-semibold tabular-nums text-foreground">
+                        {t("settings.appearance.textScale.previewAmount")}
+                      </Text>
+                      <Text class="text-[11px] text-muted-foreground">
+                        {t("settings.appearance.textScale.previewMuted")}
+                      </Text>
+                    </View>
+                  </View>
+
                   <View class="p-4 border-t border-border/60 flex-row items-center justify-between gap-3">
                     <View class="flex-row items-center gap-2 flex-1 min-w-0">
                       <Text class="text-[13px] font-medium text-foreground">
@@ -462,7 +506,7 @@ export function SettingsView() {
                   <View class="flex-row flex-wrap items-center gap-3">
                     <Button
                       testID="settings-sync-fx-btn"
-                      class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-70"
+                      class="min-h-8 py-1 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-70"
                       disabled={fxSyncing()}
                       onPress={() => {
                         void handleSyncFx();
@@ -943,7 +987,7 @@ export function SettingsView() {
                                   testID={`settings-tab-${tab()}`}
                                   accessibilityLabel={t(`settings.tabs.${tab()}`)}
                                   selected={selected()}
-                                  class={`h-8 w-full px-2.5 rounded-[6px] flex-row items-center justify-between gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
+                                  class={`min-h-8 py-1 w-full px-2.5 rounded-[6px] flex-row items-center justify-between gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
                                     selected() ? "bg-accent/60" : "hover:bg-accent/40"
                                   }`}
                                   onPress={() => setTab(tab())}
@@ -1020,7 +1064,7 @@ export function SettingsView() {
           <View class="flex-1 min-h-0 gap-2">
             <Button
               testID="settings-mobile-back"
-              class="h-8 px-2 rounded-[7px] self-start flex-row items-center justify-center gap-1 hover:bg-accent"
+              class="min-h-8 py-1 px-2 rounded-[7px] self-start flex-row items-center justify-center gap-1 hover:bg-accent"
               onPress={() => mobileDetailOpen.set(false)}
             >
               <Text class="text-[13px] text-primary">‹ {t("settings.mobile.back")}</Text>

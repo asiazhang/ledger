@@ -41,7 +41,7 @@ function DrawerNavItem(props: { name: RouteName; onSelect: (name: RouteName) => 
     <Button
       testID={`mobile-nav-item-${props.name}`}
       accessibilityLabel={viewLabel(props.name)}
-      class={`w-full h-12 px-3 rounded-[10px] flex-row items-center justify-start gap-3 ${
+      class={`w-full min-h-12 py-1 px-3 rounded-[10px] flex-row items-center justify-start gap-3 ${
         isActive() ? "bg-accent" : "active:bg-accent/70"
       }`}
       onPress={() => {
@@ -100,7 +100,7 @@ export function MobileShell() {
     <View testID="mobile-shell" class="flex-1 bg-background flex-col">
       <View
         testID="mobile-topbar"
-        class="h-14 px-2 bg-card border-b border-border flex-row items-center justify-between gap-1 shrink-0"
+        class="min-h-14 py-1 px-2 bg-card border-b border-border flex-row items-center justify-between gap-1 shrink-0"
       >
         <View class="flex-row items-center gap-0.5 min-w-0 flex-1">
           <Button

@@ -4,7 +4,7 @@
     "zh-Hans": "开源记账"
   },
   "id": "com.zhangheng.ledger",
-  "version": "0.20.0",
+  "version": "0.22.0",
   "build": 1,
   "icon": "assets/icon.svg",
   "entry": "app/App.tsx",

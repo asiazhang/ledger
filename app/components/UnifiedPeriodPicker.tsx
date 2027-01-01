@@ -424,7 +424,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
     <View
       role="button"
       focusable={props.focusable}
-      class={`flex-row items-center gap-1.5 rounded-[6px] px-2.5 h-8 focus-visible:outline-2 focus-visible:outline-ring/70 ${
+      class={`flex-row items-center gap-1.5 rounded-[6px] px-2.5 min-h-8 py-1 focus-visible:outline-2 focus-visible:outline-ring/70 ${
         open() ? "bg-accent" : "hover:bg-accent"
       }`}
       onPress={() => {
@@ -440,7 +440,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
   ) : (
     <View
       focusable={props.focusable}
-      class={`min-w-0 flex-row items-center rounded-[6px] border h-8 px-2.5 gap-1.5 ${shellClass()}`}
+      class={`min-w-0 flex-row items-center rounded-[6px] border min-h-8 py-0.5 px-2.5 gap-1.5 ${shellClass()}`}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
       onPress={() => openPicker()}
@@ -450,7 +450,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
         value={draft()}
         focusable={props.focusable}
         placeholder={props.placeholder ?? periodPlaceholder(props.mode)}
-        class="flex-1 min-w-0 h-6 text-[13px] text-foreground placeholder:text-muted-foreground bg-transparent"
+        class="flex-1 min-w-0 min-h-6 text-[13px] text-foreground placeholder:text-muted-foreground bg-transparent"
         onFocus={() => {
           focused.set(true);
           editing.set(true);
@@ -881,7 +881,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
           <View
             role="button"
             accessibilityLabel="上一个"
-            class={`${stepWidthClass(prevHint)} h-8 shrink-0 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
+            class={`${stepWidthClass(prevHint)} min-h-8 py-1 shrink-0 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
               canStep(-1) ? "hover:bg-accent" : "opacity-35"
             }`}
             onPress={() => handleStep(-1)}
@@ -895,7 +895,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
           <View
             role="button"
             accessibilityLabel="下一个"
-            class={`${stepWidthClass(nextHint)} h-8 shrink-0 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
+            class={`${stepWidthClass(nextHint)} min-h-8 py-1 shrink-0 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
               canStep(1) ? "hover:bg-accent" : "opacity-35"
             }`}
             onPress={() => handleStep(1)}

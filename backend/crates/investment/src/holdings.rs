@@ -107,59 +107,155 @@ pub fn holdings_as_of_in(
 
 pub type HoldingsLegStream = HashMap<String, Vec<(String, f64)>>;
 
+pub type AccountHoldingsLegStream = HashMap<(String, String), Vec<(String, f64)>>;
+
 pub fn holdings_legs_by_instrument(conn: &Connection) -> Result<HoldingsLegStream> {
-    let sql = "SELECT st.instrument_id, t.date, \
-                   CASE st.action WHEN 'buy' THEN st.quantity ELSE -st.quantity END \
-                   FROM security_transactions st \
-                   JOIN transactions t ON t.id = st.transaction_id \
-                   JOIN accounts a ON a.id = t.account_id \
-                   WHERE st.action IN ('buy','sell') \
-                     AND st.quantity IS NOT NULL \
-                     AND t.is_deleted = 0 \
-                     AND a.is_deleted = 0 \
-               UNION ALL \
-               SELECT st.instrument_id, t.date, -st.quantity \
-                   FROM security_transactions st \
-                   JOIN transactions t ON t.id = st.transaction_id \
-                   JOIN accounts a ON a.id = t.account_id \
-                   WHERE st.action = 'convert' \
-                     AND st.quantity IS NOT NULL \
-                     AND t.is_deleted = 0 \
-                     AND a.is_deleted = 0 \
-               UNION ALL \
-               SELECT st.to_instrument_id, t.date, st.to_quantity \
-                   FROM security_transactions st \
-                   JOIN transactions t ON t.id = st.transaction_id \
-                   JOIN accounts a ON a.id = t.account_id \
-                   WHERE st.action = 'convert' \
-                     AND st.to_quantity IS NOT NULL \
-                     AND t.is_deleted = 0 \
-                     AND a.is_deleted = 0 \
-               UNION ALL \
-               SELECT st.instrument_id, t.date, st.quantity \
-                   FROM security_transactions st \
-                   JOIN transactions t ON t.id = st.transaction_id \
-                   JOIN accounts a ON a.id = t.account_id \
-                   WHERE st.action = 'split' \
-                     AND st.quantity IS NOT NULL \
-                     AND t.is_deleted = 0 \
-                     AND a.is_deleted = 0 \
-               ORDER BY 1, 2";
+    let sql = "SELECT st.action, st.instrument_id, st.quantity, st.to_instrument_id, st.to_quantity, t.date \
+               FROM security_transactions st \
+               JOIN transactions t ON t.id = st.transaction_id \
+               JOIN accounts a ON a.id = t.account_id \
+               WHERE st.action IN ('buy','sell','convert','split') \
+                 AND t.is_deleted = 0 \
+                 AND a.is_deleted = 0";
     let mut stmt = conn.prepare(sql)?;
     let rows = stmt.query_map([], |r| {
         Ok((
             r.get::<_, String>(0)?,
             r.get::<_, String>(1)?,
-            r.get::<_, f64>(2)?,
+            r.get::<_, Option<f64>>(2)?,
+            r.get::<_, Option<String>>(3)?,
+            r.get::<_, Option<f64>>(4)?,
+            r.get::<_, String>(5)?,
         ))
     })?;
     let mut by_instrument: HoldingsLegStream = HashMap::new();
     for row in rows {
-        let (instrument_id, date, qty) = row?;
-        by_instrument
-            .entry(instrument_id)
-            .or_default()
-            .push((date, qty));
+        let (action, instrument_id, quantity, to_instrument_id, to_quantity, date) = row?;
+        match action.as_str() {
+            "buy" => {
+                if let Some(q) = quantity {
+                    by_instrument
+                        .entry(instrument_id)
+                        .or_default()
+                        .push((date, q));
+                }
+            }
+            "sell" => {
+                if let Some(q) = quantity {
+                    by_instrument
+                        .entry(instrument_id)
+                        .or_default()
+                        .push((date, -q));
+                }
+            }
+            "convert" => {
+                if let Some(q) = quantity {
+                    by_instrument
+                        .entry(instrument_id)
+                        .or_default()
+                        .push((date.clone(), -q));
+                }
+                if let (Some(to_inst), Some(to_q)) = (to_instrument_id, to_quantity) {
+                    by_instrument.entry(to_inst).or_default().push((date, to_q));
+                }
+            }
+            "split" => {
+                if let Some(q) = quantity {
+                    by_instrument
+                        .entry(instrument_id)
+                        .or_default()
+                        .push((date, q));
+                }
+            }
+            _ => {}
+        }
+    }
+    for legs in by_instrument.values_mut() {
+        legs.sort_by(|a, b| a.0.cmp(&b.0));
     }
     Ok(by_instrument)
+}
+
+pub fn holdings_legs_by_account_instrument(conn: &Connection) -> Result<AccountHoldingsLegStream> {
+    let sql = "SELECT t.account_id, st.action, st.instrument_id, st.quantity, st.to_instrument_id, st.to_quantity, t.date \
+               FROM security_transactions st \
+               JOIN transactions t ON t.id = st.transaction_id \
+               JOIN accounts a ON a.id = t.account_id \
+               WHERE st.action IN ('buy','sell','convert','split') \
+                 AND t.is_deleted = 0 \
+                 AND a.is_deleted = 0";
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, Option<f64>>(3)?,
+            r.get::<_, Option<String>>(4)?,
+            r.get::<_, Option<f64>>(5)?,
+            r.get::<_, String>(6)?,
+        ))
+    })?;
+    let mut by_pair: AccountHoldingsLegStream = HashMap::new();
+    for row in rows {
+        let (account_id, action, instrument_id, quantity, to_instrument_id, to_quantity, date) =
+            row?;
+        match action.as_str() {
+            "buy" => {
+                if let Some(q) = quantity {
+                    by_pair
+                        .entry((account_id, instrument_id))
+                        .or_default()
+                        .push((date, q));
+                }
+            }
+            "sell" => {
+                if let Some(q) = quantity {
+                    by_pair
+                        .entry((account_id, instrument_id))
+                        .or_default()
+                        .push((date, -q));
+                }
+            }
+            "convert" => {
+                if let Some(q) = quantity {
+                    by_pair
+                        .entry((account_id.clone(), instrument_id))
+                        .or_default()
+                        .push((date.clone(), -q));
+                }
+                if let (Some(to_inst), Some(to_q)) = (to_instrument_id, to_quantity) {
+                    by_pair
+                        .entry((account_id, to_inst))
+                        .or_default()
+                        .push((date, to_q));
+                }
+            }
+            "split" => {
+                if let Some(q) = quantity {
+                    by_pair
+                        .entry((account_id, instrument_id))
+                        .or_default()
+                        .push((date, q));
+                }
+            }
+            _ => {}
+        }
+    }
+    for legs in by_pair.values_mut() {
+        legs.sort_by(|a, b| a.0.cmp(&b.0));
+    }
+    Ok(by_pair)
+}
+
+pub fn qty_as_of_from_legs(legs: &[(String, f64)], as_of_date: &str) -> f64 {
+    let mut sum = 0.0f64;
+    for (date, qty) in legs {
+        if date.as_str() <= as_of_date {
+            sum += *qty;
+        } else {
+            break;
+        }
+    }
+    sum
 }

@@ -1,4 +1,4 @@
-import { signal, Text, View } from "nsh";
+import { computed, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerInsurer } from "../../api";
 import { AppDialog, Field, ModalCard, ScrollableDataTable, matchLabel } from "../../components";
@@ -22,11 +22,11 @@ export function InsurerManager() {
   const saving = signal(false);
   const deleting = signal<Insurer | null>(null);
 
-  const filtered = () => {
+  const filtered = computed(() => {
     const q = search().trim();
     if (!q) return insurers();
     return insurers().filter((item) => matchLabel(q, item.name));
-  };
+  });
 
   const rows = (): InsurerRow[] =>
     filtered().map((item) => ({

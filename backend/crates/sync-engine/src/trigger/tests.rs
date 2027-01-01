@@ -355,3 +355,43 @@ fn sync_now_returns_not_configured_when_config_cleared_inside_gate() {
         "持门内配置被清空应映射为未配置错误，实际 {error:?}"
     );
 }
+
+#[test]
+fn sync_passphrase_slot_and_store_are_isolated_from_session_envelope() {
+    use crate::trigger::{
+        clear_sync_passphrase, current_sync_passphrase, load_sync_passphrase, store_sync_passphrase,
+    };
+    use ledger_infra::db::sync_secret_store::{
+        MemoryBackend, SyncSecretBackend, scope_test_backend,
+    };
+    use std::sync::Arc;
+
+    let backend = Arc::new(MemoryBackend::new());
+    let _backend_scope = scope_test_backend(Arc::clone(&backend) as Arc<dyn SyncSecretBackend>);
+    let _state_scope = super::passphrase::scope_passphrase_state_for_test();
+
+    SessionEnvelope::remember(SessionEnvelope::Encrypted("db-master-pass".into()));
+    assert_eq!(current_sync_passphrase(), None);
+    assert_eq!(load_sync_passphrase(Some("book-1")), None);
+
+    assert!(store_sync_passphrase("cloud-sync-pass", Some("book-1")));
+    assert_eq!(
+        current_sync_passphrase(),
+        Some("cloud-sync-pass".to_string())
+    );
+    assert_eq!(
+        SessionEnvelope::current(),
+        SessionEnvelope::Encrypted("db-master-pass".into())
+    );
+
+    assert_eq!(load_sync_passphrase(Some("book-2")), None);
+    assert_eq!(
+        load_sync_passphrase(Some("book-1")),
+        Some("cloud-sync-pass".to_string())
+    );
+
+    clear_sync_passphrase(Some("book-1"));
+    assert_eq!(current_sync_passphrase(), None);
+    assert_eq!(load_sync_passphrase(Some("book-1")), None);
+    SessionEnvelope::forget();
+}

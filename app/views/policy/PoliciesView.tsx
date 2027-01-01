@@ -1,4 +1,4 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerPolicy } from "../../api";
 import {
@@ -135,7 +135,7 @@ export function PoliciesView() {
     }).length;
   };
 
-  const filteredPolicies = () => {
+  const filteredPolicies = computed(() => {
     const map = statsById();
     const term = searchTerm().trim();
     const filter = statusFilter();
@@ -151,7 +151,7 @@ export function PoliciesView() {
         p.policy_number.toLowerCase().includes(term.toLowerCase())
       );
     });
-  };
+  });
 
   const rows = (): PolicyRow[] => {
     const map = statsById();

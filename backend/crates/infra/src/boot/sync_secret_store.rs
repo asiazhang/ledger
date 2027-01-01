@@ -26,6 +26,19 @@ const ACCOUNT_PREFIX: &str = "s3-sync-secret";
     )),
     allow(dead_code)
 )]
+const PASSPHRASE_ACCOUNT_PREFIX: &str = "sync-passphrase";
+
+#[cfg_attr(
+    not(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "android",
+        test,
+        feature = "test-utils"
+    )),
+    allow(dead_code)
+)]
 pub(crate) fn account_for_sync(book: Option<&str>) -> String {
     match book {
         Some(id) => format!("{ACCOUNT_PREFIX}-{id}"),
@@ -33,10 +46,40 @@ pub(crate) fn account_for_sync(book: Option<&str>) -> String {
     }
 }
 
+#[cfg_attr(
+    not(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "android",
+        test,
+        feature = "test-utils"
+    )),
+    allow(dead_code)
+)]
+pub(crate) fn account_for_passphrase(book: Option<&str>) -> String {
+    match book {
+        Some(id) => format!("{PASSPHRASE_ACCOUNT_PREFIX}-{id}"),
+        None => PASSPHRASE_ACCOUNT_PREFIX.to_string(),
+    }
+}
+
 pub trait SyncSecretBackend: Send + Sync {
     fn store(&self, secret: &str, book: Option<&str>) -> Result<()>;
     fn load(&self, book: Option<&str>) -> Result<Option<String>>;
     fn delete(&self, book: Option<&str>) -> Result<()>;
+
+    fn store_account(&self, _account: &str, _secret: &str) -> Result<()> {
+        Err(unavailable("当前凭据存储后端不支持按账户名写入"))
+    }
+
+    fn load_account(&self, _account: &str) -> Result<Option<String>> {
+        Err(unavailable("当前凭据存储后端不支持按账户名读取"))
+    }
+
+    fn delete_account(&self, _account: &str) -> Result<()> {
+        Err(unavailable("当前凭据存储后端不支持按账户名删除"))
+    }
 }
 
 struct SystemBackend;
@@ -73,6 +116,18 @@ pub fn load(book: Option<&str>) -> Result<Option<String>> {
 
 pub fn delete(book: Option<&str>) -> Result<()> {
     backend().delete(book)
+}
+
+pub fn store_passphrase(passphrase: &str, book: Option<&str>) -> Result<()> {
+    backend().store_account(&account_for_passphrase(book), passphrase)
+}
+
+pub fn load_passphrase(book: Option<&str>) -> Result<Option<String>> {
+    backend().load_account(&account_for_passphrase(book))
+}
+
+pub fn delete_passphrase(book: Option<&str>) -> Result<()> {
+    backend().delete_account(&account_for_passphrase(book))
 }
 
 #[cfg(any(test, feature = "test-utils"))]
@@ -162,33 +217,62 @@ impl MemoryBackend {
             .ok()
             .and_then(|entries| entries.get(&account_for_sync(book)).cloned())
     }
+
+    pub fn passphrase_entry(&self, book: Option<&str>) -> Option<String> {
+        self.entries
+            .read()
+            .ok()
+            .and_then(|entries| entries.get(&account_for_passphrase(book)).cloned())
+    }
+
+    pub fn seed_passphrase(&self, passphrase: &str, book: Option<&str>) {
+        if let Ok(mut entries) = self.entries.write() {
+            entries.insert(account_for_passphrase(book), passphrase.to_string());
+        }
+    }
 }
 
 #[cfg(any(test, feature = "test-utils"))]
 impl SyncSecretBackend for MemoryBackend {
     fn store(&self, secret: &str, book: Option<&str>) -> Result<()> {
+        self.store_account(&account_for_sync(book), secret)
+    }
+
+    fn load(&self, book: Option<&str>) -> Result<Option<String>> {
+        self.load_account(&account_for_sync(book))
+    }
+
+    fn delete(&self, book: Option<&str>) -> Result<()> {
+        self.delete_account(&account_for_sync(book))
+    }
+
+    fn store_account(&self, account: &str, secret: &str) -> Result<()> {
         self.stores
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if self.fail_store.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(unavailable("测试凭据库拒绝写入"));
         }
         if let Ok(mut entries) = self.entries.write() {
-            entries.insert(account_for_sync(book), secret.to_string());
+            entries.insert(account.to_string(), secret.to_string());
         }
         Ok(())
     }
 
-    fn load(&self, book: Option<&str>) -> Result<Option<String>> {
+    fn load_account(&self, account: &str) -> Result<Option<String>> {
         self.loads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if self.fail_load.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(unavailable("测试凭据库拒绝读取"));
         }
-        Ok(self.entry(book))
+        Ok(self
+            .entries
+            .read()
+            .ok()
+            .and_then(|entries| entries.get(account).cloned()))
     }
 
-    fn delete(&self, book: Option<&str>) -> Result<()> {
+    fn delete_account(&self, account: &str) -> Result<()> {
         if let Ok(mut entries) = self.entries.write() {
-            entries.remove(&account_for_sync(book));
+            entries.remove(account);
         }
         Ok(())
     }
@@ -220,6 +304,18 @@ mod platform {
         fn delete(&self, _book: Option<&str>) -> Result<()> {
             Ok(())
         }
+
+        fn store_account(&self, _account: &str, _secret: &str) -> Result<()> {
+            Err(unavailable("当前平台没有可用的系统凭据存储"))
+        }
+
+        fn load_account(&self, _account: &str) -> Result<Option<String>> {
+            Ok(None)
+        }
+
+        fn delete_account(&self, _account: &str) -> Result<()> {
+            Ok(())
+        }
     }
 }
 
@@ -230,25 +326,37 @@ mod platform {
     use crate::boot::passphrase_cache::KEYCHAIN_SERVICE;
     use crate::error::Result;
 
-    fn storage_key(book: Option<&str>) -> String {
-        format!("{KEYCHAIN_SERVICE}:{}", account_for_sync(book))
+    fn storage_key(account: &str) -> String {
+        format!("{KEYCHAIN_SERVICE}:{account}")
     }
 
     impl SyncSecretBackend for super::SystemBackend {
         fn store(&self, secret: &str, book: Option<&str>) -> Result<()> {
-            android_keystore::store_secret(&storage_key(book), secret.as_bytes())
-                .map_err(|e| unavailable(&format!("无法把同步密钥存入 Android Keystore：{e}")))
+            self.store_account(&account_for_sync(book), secret)
         }
 
         fn load(&self, book: Option<&str>) -> Result<Option<String>> {
-            android_keystore::load_secret(&storage_key(book))
-                .map(|opt| opt.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
-                .map_err(|e| unavailable(&format!("无法读取 Android Keystore 中的同步密钥：{e}")))
+            self.load_account(&account_for_sync(book))
         }
 
         fn delete(&self, book: Option<&str>) -> Result<()> {
-            android_keystore::delete_secret(&storage_key(book))
-                .map_err(|e| unavailable(&format!("无法删除 Android Keystore 中的同步密钥：{e}")))
+            self.delete_account(&account_for_sync(book))
+        }
+
+        fn store_account(&self, account: &str, secret: &str) -> Result<()> {
+            android_keystore::store_secret(&storage_key(account), secret.as_bytes())
+                .map_err(|e| unavailable(&format!("无法把同步凭据存入 Android Keystore：{e}")))
+        }
+
+        fn load_account(&self, account: &str) -> Result<Option<String>> {
+            android_keystore::load_secret(&storage_key(account))
+                .map(|opt| opt.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+                .map_err(|e| unavailable(&format!("无法读取 Android Keystore 中的同步凭据：{e}")))
+        }
+
+        fn delete_account(&self, account: &str) -> Result<()> {
+            android_keystore::delete_secret(&storage_key(account))
+                .map_err(|e| unavailable(&format!("无法删除 Android Keystore 中的同步凭据：{e}")))
         }
     }
 }
@@ -267,8 +375,8 @@ mod platform {
 
     const ERR_SEC_MISSING_ENTITLEMENT: i32 = -34018;
 
-    fn entry_options(book: Option<&str>) -> PasswordOptions {
-        PasswordOptions::new_generic_password(KEYCHAIN_SERVICE, &account_for_sync(book))
+    fn entry_options(account: &str) -> PasswordOptions {
+        PasswordOptions::new_generic_password(KEYCHAIN_SERVICE, account)
     }
 
     fn entitlement_restricted() -> AppError {
@@ -280,18 +388,30 @@ mod platform {
 
     impl SyncSecretBackend for super::SystemBackend {
         fn store(&self, secret: &str, book: Option<&str>) -> Result<()> {
-            let _ = delete_generic_password_options(entry_options(book));
-            set_generic_password_options(secret.as_bytes(), entry_options(book)).map_err(|e| {
+            self.store_account(&account_for_sync(book), secret)
+        }
+
+        fn load(&self, book: Option<&str>) -> Result<Option<String>> {
+            self.load_account(&account_for_sync(book))
+        }
+
+        fn delete(&self, book: Option<&str>) -> Result<()> {
+            self.delete_account(&account_for_sync(book))
+        }
+
+        fn store_account(&self, account: &str, secret: &str) -> Result<()> {
+            let _ = delete_generic_password_options(entry_options(account));
+            set_generic_password_options(secret.as_bytes(), entry_options(account)).map_err(|e| {
                 if e.code() == ERR_SEC_MISSING_ENTITLEMENT {
                     entitlement_restricted()
                 } else {
-                    unavailable(&format!("无法把同步密钥存入系统钥匙串：{}", e.code()))
+                    unavailable(&format!("无法把同步凭据存入系统钥匙串：{}", e.code()))
                 }
             })
         }
 
-        fn load(&self, book: Option<&str>) -> Result<Option<String>> {
-            match generic_password(entry_options(book)) {
+        fn load_account(&self, account: &str) -> Result<Option<String>> {
+            match generic_password(entry_options(account)) {
                 Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
                 Err(e) if e.code() == errSecItemNotFound => Ok(None),
                 Err(e) if e.code() == ERR_SEC_MISSING_ENTITLEMENT => Err(entitlement_restricted()),
@@ -299,8 +419,8 @@ mod platform {
             }
         }
 
-        fn delete(&self, book: Option<&str>) -> Result<()> {
-            match delete_generic_password_options(entry_options(book)) {
+        fn delete_account(&self, account: &str) -> Result<()> {
+            match delete_generic_password_options(entry_options(account)) {
                 Ok(()) => Ok(()),
                 Err(e) if e.code() == errSecItemNotFound => Ok(()),
                 Err(e) => Err(unavailable(&format!("系统钥匙串删除失败：{}", e.code()))),
@@ -331,6 +451,18 @@ mod platform {
 
     impl SyncSecretBackend for super::SystemBackend {
         fn store(&self, secret: &str, book: Option<&str>) -> Result<()> {
+            self.store_account(&account_for_sync(book), secret)
+        }
+
+        fn load(&self, book: Option<&str>) -> Result<Option<String>> {
+            self.load_account(&account_for_sync(book))
+        }
+
+        fn delete(&self, book: Option<&str>) -> Result<()> {
+            self.delete_account(&account_for_sync(book))
+        }
+
+        fn store_account(&self, account: &str, secret: &str) -> Result<()> {
             let service = connect()?;
             let collection = service
                 .get_any_collection()
@@ -338,46 +470,43 @@ mod platform {
             collection
                 .ensure_unlocked()
                 .map_err(|e| unavailable(&format!("系统凭据存储集合已锁定：{e}")))?;
-            let account = account_for_sync(book);
             collection
                 .create_item(
-                    "ledger s3 sync secret",
-                    attributes(&account),
+                    "ledger sync credential",
+                    attributes(account),
                     secret.as_bytes(),
                     true,
                     "text/plain",
                 )
-                .map_err(|e| unavailable(&format!("无法把同步密钥写入凭据存储：{e}")))?;
+                .map_err(|e| unavailable(&format!("无法把同步凭据写入凭据存储：{e}")))?;
             Ok(())
         }
 
-        fn load(&self, book: Option<&str>) -> Result<Option<String>> {
+        fn load_account(&self, account: &str) -> Result<Option<String>> {
             let service = connect()?;
-            let account = account_for_sync(book);
             let found = service
-                .search_items(attributes(&account))
-                .map_err(|e| unavailable(&format!("无法在凭据存储中查找同步密钥：{e}")))?;
+                .search_items(attributes(account))
+                .map_err(|e| unavailable(&format!("无法在凭据存储中查找同步凭据：{e}")))?;
             if let Some(item) = found.unlocked.first() {
                 let secret = item
                     .get_secret()
-                    .map_err(|e| unavailable(&format!("无法读取凭据存储中的同步密钥：{e}")))?;
+                    .map_err(|e| unavailable(&format!("无法读取凭据存储中的同步凭据：{e}")))?;
                 return Ok(Some(String::from_utf8_lossy(&secret).into_owned()));
             }
             if !found.locked.is_empty() {
-                return Err(unavailable("系统凭据存储中的同步密钥条目已锁定"));
+                return Err(unavailable("系统凭据存储中的同步凭据条目已锁定"));
             }
             Ok(None)
         }
 
-        fn delete(&self, book: Option<&str>) -> Result<()> {
+        fn delete_account(&self, account: &str) -> Result<()> {
             let service = connect()?;
-            let account = account_for_sync(book);
             let found = service
-                .search_items(attributes(&account))
-                .map_err(|e| unavailable(&format!("无法在凭据存储中查找同步密钥：{e}")))?;
+                .search_items(attributes(account))
+                .map_err(|e| unavailable(&format!("无法在凭据存储中查找同步凭据：{e}")))?;
             for item in found.unlocked.iter().chain(found.locked.iter()) {
                 item.delete()
-                    .map_err(|e| unavailable(&format!("无法删除凭据存储中的同步密钥：{e}")))?;
+                    .map_err(|e| unavailable(&format!("无法删除凭据存储中的同步凭据：{e}")))?;
             }
             Ok(())
         }
@@ -400,8 +529,8 @@ mod platform {
 
     const ERROR_NOT_FOUND: u32 = 1168;
 
-    fn target_name(book: Option<&str>) -> String {
-        format!("{KEYCHAIN_SERVICE}:{}", account_for_sync(book))
+    fn target_name(account: &str) -> String {
+        format!("{KEYCHAIN_SERVICE}:{account}")
     }
 
     fn wide(value: &str) -> Vec<u16> {
@@ -414,7 +543,19 @@ mod platform {
 
     impl SyncSecretBackend for super::SystemBackend {
         fn store(&self, secret: &str, book: Option<&str>) -> Result<()> {
-            let target = target_name(book);
+            self.store_account(&account_for_sync(book), secret)
+        }
+
+        fn load(&self, book: Option<&str>) -> Result<Option<String>> {
+            self.load_account(&account_for_sync(book))
+        }
+
+        fn delete(&self, book: Option<&str>) -> Result<()> {
+            self.delete_account(&account_for_sync(book))
+        }
+
+        fn store_account(&self, account: &str, secret: &str) -> Result<()> {
+            let target = target_name(account);
             let mut target_wide = wide(&target);
             let mut secret_bytes = secret.as_bytes().to_vec();
             let credential = CREDENTIALW {
@@ -432,14 +573,14 @@ mod platform {
                 UserName: PWSTR::null(),
             };
             unsafe { CredWriteW(&credential, 0) }
-                .map_err(|e| unavailable(&format!("无法把同步密钥写入系统凭据库：{e}")))?;
+                .map_err(|e| unavailable(&format!("无法把同步凭据写入系统凭据库：{e}")))?;
             drop(target_wide);
             drop(secret_bytes);
             Ok(())
         }
 
-        fn load(&self, book: Option<&str>) -> Result<Option<String>> {
-            let target = target_name(book);
+        fn load_account(&self, account: &str) -> Result<Option<String>> {
+            let target = target_name(account);
             let target_wide = wide(&target);
             let mut credential: *mut CREDENTIALW = std::ptr::null_mut();
             let result = unsafe {
@@ -462,19 +603,19 @@ mod platform {
                     Ok(Some(secret))
                 }
                 Err(e) if is_not_found(&e) => Ok(None),
-                Err(e) => Err(unavailable(&format!("无法读取系统凭据库中的同步密钥：{e}"))),
+                Err(e) => Err(unavailable(&format!("无法读取系统凭据库中的同步凭据：{e}"))),
             }
         }
 
-        fn delete(&self, book: Option<&str>) -> Result<()> {
-            let target = target_name(book);
+        fn delete_account(&self, account: &str) -> Result<()> {
+            let target = target_name(account);
             let target_wide = wide(&target);
             let result =
                 unsafe { CredDeleteW(PCWSTR(target_wide.as_ptr()), CRED_TYPE_GENERIC, None) };
             match result {
                 Ok(()) => Ok(()),
                 Err(e) if is_not_found(&e) => Ok(()),
-                Err(e) => Err(unavailable(&format!("无法删除系统凭据库中的同步密钥：{e}"))),
+                Err(e) => Err(unavailable(&format!("无法删除系统凭据库中的同步凭据：{e}"))),
             }
         }
     }

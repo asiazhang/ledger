@@ -1,6 +1,6 @@
 [package]
 name = "ledger-pension"
-version = "0.20.0"
+version = "0.22.0"
 description = "Ledger 养老规划域 crate：城镇职工基本养老金推演与养老档案单例存储"
 edition = "2024"
 publish = false

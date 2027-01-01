@@ -1,7 +1,8 @@
 use std::any::Any;
+use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -20,7 +21,9 @@ use crate::error::{AppError, Result};
 
 const WRITE_THREAD_NAME: &str = "db-write";
 
-const READ_THREAD_NAME: &str = "db-read";
+const READ_THREAD_PREFIX: &str = "db-read-";
+
+const READ_POOL_LABEL: &str = "db-read";
 
 fn worker_gone_error(name: &str) -> AppError {
     AppError::Io(format!("数据库门面线程 {name} 已退出，作业结果丢失"))
@@ -241,23 +244,159 @@ where
     }
 }
 
+struct QueueState {
+    jobs: VecDeque<Job>,
+    closed: bool,
+}
+
+struct JobQueue {
+    state: Mutex<QueueState>,
+    available: Condvar,
+}
+
+impl JobQueue {
+    fn new() -> Self {
+        JobQueue {
+            state: Mutex::new(QueueState {
+                jobs: VecDeque::new(),
+                closed: false,
+            }),
+            available: Condvar::new(),
+        }
+    }
+
+    fn enqueue(&self, job: Job, label: &str) -> Result<()> {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if state.closed {
+            return Err(AppError::Io(format!("数据库门面线程 {label} 已关闭")));
+        }
+        state.jobs.push_back(job);
+        self.available.notify_one();
+        Ok(())
+    }
+
+    fn pop(&self) -> Option<Job> {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        loop {
+            if let Some(job) = state.jobs.pop_front() {
+                return Some(job);
+            }
+            if state.closed {
+                return None;
+            }
+            state = self
+                .available
+                .wait(state)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+
+    fn close(&self) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.closed = true;
+        self.available.notify_all();
+    }
+}
+
+struct DbReadPool {
+    queue: Arc<JobQueue>,
+    handles: Vec<JoinHandle<()>>,
+}
+
+impl DbReadPool {
+    fn spawn(watches: Vec<SlotWatch>) -> Result<DbReadPool> {
+        if watches.is_empty() {
+            return Err(AppError::Db("只读连接池不能为空".into()));
+        }
+        let mut pool = DbReadPool {
+            queue: Arc::new(JobQueue::new()),
+            handles: Vec::with_capacity(watches.len()),
+        };
+        for (idx, watch) in watches.into_iter().enumerate() {
+            let name = format!("{READ_THREAD_PREFIX}{idx}");
+            let queue = Arc::clone(&pool.queue);
+            let thread_name = name.clone();
+            let handle = thread::Builder::new()
+                .name(name)
+                .spawn(move || run_pool_worker(&thread_name, watch, &queue))
+                .map_err(|e| {
+                    AppError::Io(format!(
+                        "数据库门面线程 {READ_THREAD_PREFIX}{idx} 启动失败: {e}"
+                    ))
+                })?;
+            pool.handles.push(handle);
+        }
+        Ok(pool)
+    }
+
+    fn submit<T, F>(
+        &self,
+        command: &'static str,
+        execute: F,
+    ) -> Result<oneshot::Receiver<Result<T>>>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Connection) -> Result<T> + Send + 'static,
+    {
+        let (reply_tx, reply_rx) = oneshot::channel::<Result<T>>();
+        self.queue.enqueue(
+            job_of(command, JobGate::queued(), execute, move |result| {
+                let _ = reply_tx.send(result);
+            }),
+            READ_POOL_LABEL,
+        )?;
+        Ok(reply_rx)
+    }
+
+    fn shutdown(&mut self) {
+        self.queue.close();
+        for handle in std::mem::take(&mut self.handles) {
+            let _ = handle.join();
+        }
+    }
+
+    #[cfg(test)]
+    fn is_finished(&self) -> bool {
+        self.handles.iter().all(JoinHandle::is_finished)
+    }
+}
+
+impl Drop for DbReadPool {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
 pub struct DbFacade {
     write: DbWorker,
-    read: DbWorker,
+    read: DbReadPool,
 }
 
 impl DbFacade {
     pub fn start(state: &DbState) -> Result<DbFacade> {
-        Self::start_slots(&state.conn, &state.read_conn)
+        Self::start_slots(&state.conn, &state.read_conns)
     }
 
     pub(crate) fn start_slots(
         write: &Arc<Mutex<Connection>>,
-        read: &Arc<Mutex<Connection>>,
+        reads: &[Arc<Mutex<Connection>>],
     ) -> Result<DbFacade> {
+        if reads.is_empty() {
+            return Err(AppError::Db("只读连接池不能为空".into()));
+        }
+        let read_watches = reads.iter().map(SlotWatch::new).collect();
         Ok(DbFacade {
             write: DbWorker::spawn(WRITE_THREAD_NAME, SlotWatch::new(write))?,
-            read: DbWorker::spawn(READ_THREAD_NAME, SlotWatch::new(read))?,
+            read: DbReadPool::spawn(read_watches)?,
         })
     }
 
@@ -337,7 +476,7 @@ async fn await_reply<T>(receiver: oneshot::Receiver<Result<T>>) -> Result<T> {
         .map_err(|_| AppError::Io("数据库门面作业结果丢失（DB 线程已退出）".into()))?
 }
 
-fn run_worker(name: &'static str, watch: SlotWatch, receiver: &mpsc::Receiver<WorkerMsg>) {
+fn run_worker(name: &str, watch: SlotWatch, receiver: &mpsc::Receiver<WorkerMsg>) {
     let mut trust = ConnectionTrust::Trusted;
     while let Ok(message) = receiver.recv() {
         match message {
@@ -347,7 +486,14 @@ fn run_worker(name: &'static str, watch: SlotWatch, receiver: &mpsc::Receiver<Wo
     }
 }
 
-fn run_job(name: &'static str, watch: &SlotWatch, trust: &mut ConnectionTrust, job: Job) {
+fn run_pool_worker(name: &str, watch: SlotWatch, queue: &JobQueue) {
+    let mut trust = ConnectionTrust::Trusted;
+    while let Some(job) = queue.pop() {
+        run_job(name, &watch, &mut trust, job);
+    }
+}
+
+fn run_job(name: &str, watch: &SlotWatch, trust: &mut ConnectionTrust, job: Job) {
     let Job {
         command,
         gate,
@@ -407,7 +553,7 @@ fn run_job(name: &'static str, watch: &SlotWatch, trust: &mut ConnectionTrust, j
 }
 
 fn recover_from_panic(
-    name: &'static str,
+    name: &str,
     conn: &Connection,
     trust: &mut ConnectionTrust,
     panic: &Box<dyn Any + Send>,

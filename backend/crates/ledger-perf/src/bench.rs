@@ -287,6 +287,8 @@ pub(crate) fn run_benchmarks(
     let merchant_max = max_date.clone();
     let trend_min = min_date.clone();
     let trend_max = max_date.clone();
+    let net_worth_start = window_start.clone();
+    let net_worth_end = max_date.clone();
     let trend_range = TrendRange {
         start_date: Some(trend_min.clone()),
         end_date: Some(trend_max.clone()),
@@ -430,6 +432,26 @@ pub(crate) fn run_benchmarks(
                 dashboard_domain::query_dashboard_overview(conn)
                     .map_err(|e| e.to_string())
                     .map(|o| format!("净资产 {} 分（余额+持仓市值跨币种折算）", o.net_worth_cents))
+            }),
+        ),
+        (
+            "净值趋势",
+            Box::new(move |conn| {
+                reports_domain::net_worth_trend_report_on(
+                    conn,
+                    &net_worth_start,
+                    &net_worth_end,
+                    window_end,
+                )
+                .map_err(|e| e.to_string())
+                .map(|r| {
+                    format!(
+                        "{net_worth_start} → {net_worth_end}，{} 个采样点（缺价 {} / 缺汇 {}）",
+                        r.points.len(),
+                        r.missing_price_total,
+                        r.missing_fx_total
+                    )
+                })
             }),
         ),
         (

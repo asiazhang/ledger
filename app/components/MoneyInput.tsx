@@ -71,7 +71,7 @@ export function MoneyInput(props: MoneyInputProps) {
   return (
     <View testID={props.testID} class="gap-1">
       <View
-        class={`flex-row items-center rounded-[6px] border h-8 w-full px-2.5 gap-1.5 bg-card ${borderClass()}`}
+        class={`flex-row items-center rounded-[6px] border min-h-8 py-0.5 w-full px-2.5 gap-1.5 bg-card ${borderClass()}`}
       >
         <Text class="text-[13px] font-medium text-muted-foreground">{props.symbol ?? "¥"}</Text>
         <Input
@@ -79,7 +79,7 @@ export function MoneyInput(props: MoneyInputProps) {
           value={draft()}
           disabled={props.disabled}
           placeholder={props.placeholder ?? "0.00"}
-          class="flex-1 h-6 text-[13px] tabular-nums text-foreground placeholder:text-muted-foreground bg-transparent"
+          class="flex-1 min-h-6 text-[13px] tabular-nums text-foreground placeholder:text-muted-foreground bg-transparent"
           onFocus={() => focused.set(true)}
           onBlur={() => {
             focused.set(false);
@@ -140,14 +140,14 @@ export function CountNumberInput(props: {
       max={props.max ?? 999}
       step={props.step ?? 1}
       controlsRight
-      class={`flex-row items-center rounded-[6px] border bg-card h-8 ${widthClass} overflow-hidden ${borderClass()}`}
-      inputClass="flex-1 h-8 px-2.5 text-[13px] tabular-nums text-foreground placeholder:text-muted-foreground bg-transparent"
+      class={`flex-row items-center rounded-[6px] border bg-card min-h-8 ${widthClass} overflow-hidden ${borderClass()}`}
+      inputClass="flex-1 min-h-8 py-1 px-2.5 text-[13px] tabular-nums text-foreground placeholder:text-muted-foreground bg-transparent"
       suffix={
         props.suffix ? (
           <Text class="text-xs text-muted-foreground pr-2">{props.suffix}</Text>
         ) : undefined
       }
-      controlsClass="w-7 h-8 border-l border-border/70"
+      controlsClass="w-7 self-stretch min-h-8 border-l border-border/70"
       incrementButtonClass="flex-1 items-center justify-center hover:bg-accent"
       decrementButtonClass="flex-1 items-center justify-center border-t border-border/70 hover:bg-accent"
       incrementButton={<Text class="text-[10px] text-foreground">▲</Text>}

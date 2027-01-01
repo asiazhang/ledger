@@ -105,7 +105,7 @@ function NavRow(props: {
       testID={`nav-item-${props.name}`}
       accessibilityLabel={viewLabel(props.name)}
       selected={isActive()}
-      class={`h-8 rounded-[8px] flex-row items-center transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
+      class={`min-h-8 py-1 rounded-[8px] flex-row items-center transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
         props.collapsed() ? "w-full justify-center px-0" : "w-full justify-between px-2.5 gap-2"
       } ${isActive() ? "bg-accent/60" : "hover:bg-accent/40"}`}
       onPress={() => {

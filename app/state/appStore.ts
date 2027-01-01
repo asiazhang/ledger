@@ -1,4 +1,4 @@
-import { locale, setColorScheme, signal } from "nsh";
+import { fontScale, locale, setColorScheme, setFontScale, signal } from "nsh";
 import { setLocale as setI18nLocale } from "nsh/i18n";
 import { LedgerRuntime, LedgerScheduled } from "../api";
 import { amountPrivacyEnabled } from "../money";
@@ -22,8 +22,36 @@ export function normalizeLocaleSetting(value: unknown): LocaleSetting | null {
   return null;
 }
 
+export type TextScaleSetting = "system" | "100" | "115" | "130" | "150";
+
+export interface TextScaleOptionDef {
+  id: TextScaleSetting;
+  scale: number | null;
+}
+
+export const TEXT_SCALE_OPTIONS: readonly TextScaleOptionDef[] = [
+  { id: "system", scale: null },
+  { id: "100", scale: 1.0 },
+  { id: "115", scale: 1.15 },
+  { id: "130", scale: 1.3 },
+  { id: "150", scale: 1.5 },
+] as const;
+
+const TEXT_SCALE_SET = new Set<string>(TEXT_SCALE_OPTIONS.map((item) => item.id));
+const FIXED_TEXT_SCALE_STEPS = TEXT_SCALE_OPTIONS.filter(
+  (item): item is { id: TextScaleSetting; scale: number } => item.scale !== null,
+);
+
+export function normalizeTextScaleSetting(value: unknown): TextScaleSetting | null {
+  if (typeof value === "string" && TEXT_SCALE_SET.has(value)) {
+    return value as TextScaleSetting;
+  }
+  return null;
+}
+
 const APPEARANCE_KEY = "appearance";
 const LAST_DARK_THEME_KEY = "last_dark_theme";
+const TEXT_SCALE_KEY = "text_scale";
 const LOCALE_KEY = "locale_setting";
 const PRIVACY_KEY = "amount_privacy_enabled";
 const SIDEBAR_COLLAPSED_KEY = "sidebar_collapsed";
@@ -44,6 +72,7 @@ export interface UpdatePostInstallInfo {
 
 export const themePreference = signal<ThemePresetId>("system");
 export const lastDarkTheme = signal<DarkThemePresetId>("dark");
+export const textScaleSetting = signal<TextScaleSetting>("system");
 export const localeSetting = signal<LocaleSetting>("zh-Hans");
 export const sidebarCollapsed = signal(false);
 export const rememberPassphrase = signal(false);
@@ -70,6 +99,12 @@ function applyThemeSelection(next: ThemePresetId): void {
   setColorScheme(preset.colorScheme);
 }
 
+function applyTextScaleSelection(next: TextScaleSetting): void {
+  textScaleSetting.set(next);
+  const option = TEXT_SCALE_OPTIONS.find((item) => item.id === next);
+  setFontScale(option && option.scale !== null ? option.scale : "system");
+}
+
 export function hydrateAppStore(): void {
   const savedLastDark = loadLocal<unknown>(LAST_DARK_THEME_KEY, null);
   if (isDarkThemePresetId(savedLastDark)) {
@@ -84,6 +119,8 @@ export function hydrateAppStore(): void {
   } else {
     applyThemeSelection("system");
   }
+  const savedTextScale = normalizeTextScaleSetting(loadLocal<unknown>(TEXT_SCALE_KEY, null));
+  applyTextScaleSelection(savedTextScale ?? "system");
   const savedLocale = normalizeLocaleSetting(loadLocal<unknown>(LOCALE_KEY, null));
   if (savedLocale !== null) {
     localeSetting.set(savedLocale);
@@ -142,6 +179,35 @@ export function toggleTheme(): void {
     return;
   }
   setThemePreference("light");
+}
+
+export function setTextScalePreference(next: TextScaleSetting): void {
+  applyTextScaleSelection(next);
+  saveLocal(TEXT_SCALE_KEY, next);
+}
+
+export function resetTextScalePreference(): void {
+  setTextScalePreference("system");
+}
+
+export function stepTextScale(direction: "increase" | "decrease"): TextScaleSetting {
+  const current = textScaleSetting();
+  const currentOption = FIXED_TEXT_SCALE_STEPS.find((item) => item.id === current);
+  const effectiveScale = currentOption ? currentOption.scale : fontScale();
+  const eps = 1e-4;
+  let next: TextScaleSetting;
+  if (direction === "increase") {
+    const higher = FIXED_TEXT_SCALE_STEPS.find((item) => item.scale > effectiveScale + eps);
+    next = higher ? higher.id : FIXED_TEXT_SCALE_STEPS[FIXED_TEXT_SCALE_STEPS.length - 1].id;
+  } else {
+    let lower: { id: TextScaleSetting; scale: number } | null = null;
+    for (const item of FIXED_TEXT_SCALE_STEPS) {
+      if (item.scale < effectiveScale - eps) lower = item;
+    }
+    next = lower ? lower.id : FIXED_TEXT_SCALE_STEPS[0].id;
+  }
+  setTextScalePreference(next);
+  return next;
 }
 
 export function setLocalePreference(next: LocaleSetting): void {
@@ -228,6 +294,8 @@ export function setDefaultCurrency(code: string): void {
 export function resetAppStore(): void {
   themePreference.set("system");
   lastDarkTheme.set("dark");
+  textScaleSetting.set("system");
+  setFontScale("system");
   localeSetting.set("zh-Hans");
   setI18nLocale("zh-Hans");
   amountPrivacyEnabled.set(false);

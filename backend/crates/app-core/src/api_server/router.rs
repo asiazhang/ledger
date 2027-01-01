@@ -402,7 +402,7 @@ pub async fn serve_on_addr<F>(
 #[allow(clippy::too_many_arguments)]
 pub fn start_http_server_with<F>(
     state: Arc<Mutex<Connection>>,
-    read_state: Arc<Mutex<Connection>>,
+    read_state: Vec<Arc<Mutex<Connection>>>,
     lock_gate: EncryptionGate,
     boot_gate: ledger_infra::db::boot::BootFailureGate,
     session_tokens: SessionTokenRegistry,
@@ -428,7 +428,7 @@ pub fn start_http_server_with<F>(
             API_SERVER_BIND_ADDR,
             ApiState {
                 conn: state,
-                read_conn: read_state,
+                read_conns: read_state,
                 emitter: Some(emitter),
                 fund_fetch: None,
                 stock_fetch: None,

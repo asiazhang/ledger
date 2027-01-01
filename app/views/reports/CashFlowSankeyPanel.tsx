@@ -1,4 +1,4 @@
-import { signal, Text, View } from "nsh";
+import { computed, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Plot, Sankey, type SankeyLink } from "nsh/base/plot";
 import { t } from "nsh/i18n";
@@ -68,10 +68,13 @@ function nodeVisual(nodeType: SankeyNode["node_type"], side: SankeyNode["side"])
   }
 }
 
-function buildSankeyGraph(report: CashFlowSankeyReport): {
+interface SankeyGraph {
+  key: string;
   nodes: SankeyDatum[];
   links: SankeyLink[];
-} {
+}
+
+function buildSankeyGraph(report: CashFlowSankeyReport): SankeyGraph {
   const nodes: SankeyDatum[] = [];
   const links: SankeyLink[] = [];
 
@@ -79,7 +82,7 @@ function buildSankeyGraph(report: CashFlowSankeyReport): {
   const outflowNodes = report.outflows.filter((n) => n.amount_cents > 0);
 
   if (inflowNodes.length === 0 && outflowNodes.length === 0) {
-    return { nodes, links };
+    return { key: "0:", nodes, links };
   }
 
   for (const n of inflowNodes) {
@@ -123,7 +126,8 @@ function buildSankeyGraph(report: CashFlowSankeyReport): {
     links.push({ source: poolIndex, target: targetIndex, value: n.amount_cents });
   }
 
-  return { nodes, links };
+  const key = `${nodes.length}:${links.map((l) => `${l.source}>${l.target}`).join(",")}`;
+  return { key, nodes, links };
 }
 
 export function CashFlowSankeyPanel(props: {
@@ -139,7 +143,7 @@ export function CashFlowSankeyPanel(props: {
     return r.pool_total_cents <= 0 || (r.inflows.length === 0 && r.outflows.length === 0);
   };
 
-  const graph = () => buildSankeyGraph(props.report());
+  const graph = computed(() => buildSankeyGraph(props.report()));
 
   const formatSharePct = (amount: number, masked: boolean) => {
     if (masked) return AMOUNT_PRIVACY_MASK;
@@ -320,45 +324,49 @@ export function CashFlowSankeyPanel(props: {
                   }
                 }}
               >
-                <Plot
-                  testID="cash-flow-sankey-plot"
-                  data={graph().nodes}
-                  accessibilityLabel={plotA11yLabel(
-                    t("reports.sankey.title"),
-                    graph().nodes.length,
+                <Each of={graph().nodes.length > 0 ? [graph()] : []} key={(g) => g.key}>
+                  {(g) => (
+                    <Plot
+                      testID="cash-flow-sankey-plot"
+                      data={g().nodes}
+                      accessibilityLabel={plotA11yLabel(
+                        t("reports.sankey.title"),
+                        g().nodes.length,
+                      )}
+                      onHoverChange={(ev) => {
+                        hoveredIndex.set(ev.index);
+                      }}
+                      tooltipContent={renderTooltip()}
+                      tooltipPlacement="pointer"
+                      style={{
+                        height: chartHeight(),
+                        marginTop: SANKEY_TOP_MARGIN,
+                        marginLeft: sankeyHorizontalMargin(),
+                        marginRight: sankeyHorizontalMargin(),
+                      }}
+                    >
+                      <Sankey
+                        links={g().links}
+                        nodeWidth={16}
+                        nodePadding={NODE_PADDING}
+                        nodeAlign="justify"
+                        nodeCornerRadius={3}
+                        minLinkWidth={2}
+                        hoverDim={0.72}
+                        nodeClass={(d: SankeyDatum) => nodeVisual(d.nodeType, d.side).fillClass}
+                        linkClass="fill-foreground/15"
+                        nodeLabel={(d: SankeyDatum) =>
+                          formatNodeInlineLabel(d, amountPrivacyEnabled(), symbol())
+                        }
+                        nodeLabelStyle={{
+                          fontSize: 11,
+                          color: chartPalette().text,
+                          paddingHorizontal: 6,
+                        }}
+                      />
+                    </Plot>
                   )}
-                  onHoverChange={(ev) => {
-                    hoveredIndex.set(ev.index);
-                  }}
-                  tooltipContent={renderTooltip()}
-                  tooltipPlacement="pointer"
-                  style={{
-                    height: chartHeight(),
-                    marginTop: SANKEY_TOP_MARGIN,
-                    marginLeft: sankeyHorizontalMargin(),
-                    marginRight: sankeyHorizontalMargin(),
-                  }}
-                >
-                  <Sankey
-                    links={graph().links}
-                    nodeWidth={16}
-                    nodePadding={NODE_PADDING}
-                    nodeAlign="justify"
-                    nodeCornerRadius={3}
-                    minLinkWidth={2}
-                    hoverDim={0.72}
-                    nodeClass={(d: SankeyDatum) => nodeVisual(d.nodeType, d.side).fillClass}
-                    linkClass="fill-foreground/15"
-                    nodeLabel={(d: SankeyDatum) =>
-                      formatNodeInlineLabel(d, amountPrivacyEnabled(), symbol())
-                    }
-                    nodeLabelStyle={{
-                      fontSize: 11,
-                      color: chartPalette().text,
-                      paddingHorizontal: 6,
-                    }}
-                  />
-                </Plot>
+                </Each>
               </View>
 
               <View

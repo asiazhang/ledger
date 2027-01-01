@@ -7,9 +7,7 @@ use ledger_app_core::ledger_backup::LOCK_TIMEOUT as BACKUP_LOCK_TIMEOUT;
 use ledger_app_core::ledger_currencies::current_base_currency;
 use ledger_app_core::ledger_infra::db::book_registry;
 use ledger_app_core::ledger_infra::db::data_location::{self, DB_FILE_NAME};
-use ledger_app_core::ledger_infra::db::encryption::{
-    self, DbFileKind, probe_file_kind, verify_source_passphrase,
-};
+use ledger_app_core::ledger_infra::db::encryption::{self, DbFileKind, probe_file_kind};
 use ledger_app_core::ledger_infra::db::passphrase_cache::{self, CacheLoad};
 use ledger_app_core::ledger_infra::db::{self, LockOutcome, probe_lock_hold, run_db};
 use ledger_app_core::ledger_infra::error::{AppError, Result as AppResult};
@@ -19,8 +17,9 @@ use ledger_app_core::ledger_infra::signals::{WriteEvidence, WriteOp, emit_for};
 use ledger_app_core::ledger_sync_engine::channel::RoundConn;
 use ledger_app_core::ledger_sync_engine::trigger::{
     DEFAULT_SPACE_ID, SECRET_STORE_DEGRADED_WARNING, apply_persist_outcome,
-    apply_remembered_secret, book_unavailable_error, build_channel, configured_channel,
-    configured_channel_stored, current_secret_warning, not_configured_error, probe_channel,
+    apply_remembered_secret, book_unavailable_error, build_channel, clear_sync_passphrase,
+    configured_channel, configured_channel_stored, current_secret_warning, current_sync_passphrase,
+    not_configured_error, probe_channel, remember_sync_passphrase, store_sync_passphrase,
     store_sync_secret, sync_failure_alerting,
 };
 use ledger_app_core::ledger_sync_engine::{
@@ -59,18 +58,20 @@ struct RememberPassphraseSupport {
 async fn do_unlock(rt: &Arc<AppRuntime>, passphrase: &str) -> AppResult<UnlockOutcome> {
     let db_path = rt.active_db_path();
     let pass = passphrase.to_string();
-    let (conn, read_conn) = run_db("unlock_encryption_core", move || {
+    let (conn, read_conns) = run_db("unlock_encryption_core", move || {
         let conn = encryption::unlock_db_file(&db_path, &pass)?;
-        let read_conn = db::open_connection_readonly_with_passphrase(&db_path, &pass)?;
-        Ok((conn, read_conn))
+        let read_conns =
+            db::open_readonly_pool_with_passphrase(&db_path, &pass, db::READ_POOL_SIZE)?;
+        Ok((conn, read_conns))
     })
     .await?;
     let unlock_book = rt.active_book_id();
     ledger_app_core::ledger_sync_engine::load_sync_secret(&conn, unlock_book.as_deref());
+    let _ = ledger_app_core::ledger_sync_engine::load_sync_passphrase(unlock_book.as_deref());
     rt.resume_business_surface(
         SessionEnvelope::Encrypted(passphrase.to_string()),
         conn,
-        read_conn,
+        read_conns,
     )?;
     crate::agent::sync_active_book_fingerprint(rt).await;
 
@@ -263,10 +264,10 @@ impl LedgerEncryption {
         crate::agent::teardown_current_agent_sessions(&rt).await;
         let db_path = rt.active_db_path();
         let bak_path = db_path.with_extension("db.bak");
-        let (conn, read_conn) = run_db("reset_after_forgotten_passphrase", move || {
+        let (conn, read_conns) = run_db("reset_after_forgotten_passphrase", move || {
             let conn = encryption::reset_encrypted_db_file(&db_path)?;
-            let read_conn = db::open_connection_readonly(&db_path)?;
-            Ok((conn, read_conn))
+            let read_conns = db::open_readonly_pool(&db_path, db::READ_POOL_SIZE)?;
+            Ok((conn, read_conns))
         })
         .await
         .map_err(to_js_error)?;
@@ -278,10 +279,11 @@ impl LedgerEncryption {
         let reset_book = rt.active_book_id();
         let _ = run_db("clear_sync_secret_after_reset", move || {
             ledger_app_core::ledger_sync_engine::clear_sync_secret(reset_book.as_deref());
+            clear_sync_passphrase(reset_book.as_deref());
             Ok(())
         })
         .await;
-        rt.resume_business_surface(SessionEnvelope::Plaintext, conn, read_conn)
+        rt.resume_business_surface(SessionEnvelope::Plaintext, conn, read_conns)
             .map_err(to_js_error)?;
         crate::agent::sync_active_book_fingerprint(&rt).await;
         Ok(bak_path.to_string_lossy().into_owned())
@@ -557,7 +559,7 @@ impl LedgerBackup {
     ) -> Result<JsonValue, JsError> {
         let rt = check_gate("restore_backup").map_err(to_js_error)?;
         let conn = rt.try_db_state().map(|state| state.conn.clone());
-        let read_conn = rt.try_db_state().map(|state| state.read_conn.clone());
+        let read_conns = rt.try_db_state().map(|state| state.read_conns.clone());
         let db_dir = rt.effective_db_dir();
         let safety_dir = rt.default_data_dir().to_path_buf();
         finish_json(
@@ -576,8 +578,8 @@ impl LedgerBackup {
                     passphrase.as_deref(),
                 );
                 if result.is_ok()
-                    && let Some(read_conn) = &read_conn
-                    && let Err(e) = db::replace_read_conn_slot(read_conn, db::open_in_memory()?)
+                    && let Some(read_conns) = &read_conns
+                    && let Err(e) = db::placeholderize_read_conn_slots(read_conns)
                 {
                     tracing::error!(error = %e, "恢复后读连接换出失败，重启前读命令将持续报错");
                 }
@@ -757,6 +759,7 @@ struct SyncChannelConfigInput {
 struct SyncStatusState {
     device_id: String,
     channel_configured: bool,
+    has_sync_passphrase: bool,
     last_sync_at: Option<String>,
     parked_count: usize,
     library_encrypted: bool,
@@ -845,41 +848,91 @@ fn ensure_secure_endpoint(config: &SyncChannelConfig) -> AppResult<()> {
     ))
 }
 
-fn resolve_passphrase(
-    db_path: &Path,
-    book: Option<&str>,
-    passphrase: Option<String>,
-) -> AppResult<String> {
-    let library_encrypted = probe_file_kind(db_path)? == DbFileKind::Encrypted;
+fn resolve_sync_passphrase(book: Option<&str>, passphrase: Option<String>) -> AppResult<String> {
     let resolved = match passphrase.filter(|p| !p.is_empty()) {
         Some(pass) => pass,
-        None => match SessionEnvelope::current() {
-            SessionEnvelope::Encrypted(pass) if !pass.is_empty() => pass,
+        None => match current_sync_passphrase() {
+            Some(pass) if !pass.is_empty() => pass,
             _ => {
-                if library_encrypted {
-                    match passphrase_cache::load(book)? {
-                        CacheLoad::Found(pass) if !pass.is_empty() => pass,
-                        _ => {
-                            return Err(AppError::coded(
-                                "sync-channel.passphrase-required",
-                                "请设置或输入同步口令后再同步",
-                            ));
-                        }
+                match ledger_app_core::ledger_infra::db::sync_secret_store::load_passphrase(book) {
+                    Ok(Some(pass)) if !pass.is_empty() => {
+                        remember_sync_passphrase(book, Some(pass.clone()));
+                        pass
                     }
-                } else {
-                    return Err(AppError::coded(
-                        "sync-channel.passphrase-required",
-                        "请设置或输入同步口令后再同步",
-                    ));
+                    _ => {
+                        return Err(AppError::coded(
+                            "sync-channel.passphrase-required",
+                            "请设置或输入同步口令后再同步",
+                        ));
+                    }
                 }
             }
         },
     };
     ledger_app_core::ledger_sync_engine::row_sync::validate_unlock_sync_passphrase(&resolved)?;
-    if library_encrypted {
-        verify_source_passphrase(db_path, &resolved)?;
-    }
     Ok(resolved)
+}
+
+fn base64url_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    let mut i = 0;
+    while i < input.len() {
+        let b0 = input[i];
+        let b1 = if i + 1 < input.len() { input[i + 1] } else { 0 };
+        let b2 = if i + 2 < input.len() { input[i + 2] } else { 0 };
+        out.push(TABLE[(b0 >> 2) as usize] as char);
+        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        if i + 1 < input.len() {
+            out.push(TABLE[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char);
+        }
+        if i + 2 < input.len() {
+            out.push(TABLE[(b2 & 0x3f) as usize] as char);
+        }
+        i += 3;
+    }
+    out
+}
+
+fn encode_sync_pairing_uri(config: &SyncChannelConfig) -> AppResult<String> {
+    ensure_secure_endpoint(config)?;
+    let endpoint = config.endpoint.trim();
+    let bucket = config.bucket.trim();
+    let access_key = config.access_key.trim();
+    if endpoint.is_empty()
+        || bucket.is_empty()
+        || access_key.is_empty()
+        || config.secret_key.is_empty()
+    {
+        return Err(AppError::coded(
+            "sync-pairing.config-incomplete",
+            "同步通道配置不完整，请先补齐并保存端点、桶名与访问密钥后再导出配对码",
+        ));
+    }
+    let space_id = {
+        let trimmed = config.space_id.trim();
+        if trimmed.is_empty() {
+            DEFAULT_SPACE_ID
+        } else {
+            trimmed
+        }
+    };
+    let payload = serde_json::json!({
+        "space_id": space_id,
+        "endpoint": endpoint,
+        "region": config.region.trim(),
+        "bucket": bucket,
+        "prefix": config.prefix.trim(),
+        "access_key": access_key,
+        "secret_key": config.secret_key,
+        "path_style": config.path_style,
+    });
+    let json_bytes = serde_json::to_vec(&payload)
+        .map_err(|e| AppError::Invalid(format!("配对载荷序列化失败: {e}")))?;
+    Ok(format!(
+        "ledger-sync://pair/v1?payload={}",
+        base64url_encode(&json_bytes)
+    ))
 }
 
 #[module]
@@ -900,6 +953,7 @@ impl LedgerSyncChannel {
                 Ok(SyncStatusState {
                     device_id: device_id(conn)?,
                     channel_configured: configured_channel(conn)?.is_some(),
+                    has_sync_passphrase: current_sync_passphrase().is_some(),
                     last_sync_at: settings::get(conn, SettingKey::SyncLastSyncAt, None)?,
                     parked_count: 0,
                     library_encrypted: probe_file_kind(&db_path)? == DbFileKind::Encrypted,
@@ -917,7 +971,6 @@ impl LedgerSyncChannel {
     pub async fn sync_now(passphrase: Option<String>) -> Result<JsonValue, JsError> {
         let rt = check_gate("sync_now").map_err(to_js_error)?;
         let _conn = Arc::clone(&rt.db_state().map_err(to_js_error)?.conn);
-        let db_path = rt.active_db_path();
         let book = rt.active_book_id();
         let db = rt.write_handle().map_err(to_js_error)?;
         let emitter: Arc<dyn SignalEmitter> = rt.emitter.clone();
@@ -931,7 +984,7 @@ impl LedgerSyncChannel {
                     if book.is_none() {
                         return Err(book_unavailable_error().into());
                     }
-                    let passphrase = resolve_passphrase(&db_path, book.as_deref(), passphrase)?;
+                    let passphrase = resolve_sync_passphrase(book.as_deref(), passphrase)?;
                     let config = lock
                         .with_connection(configured_channel)?
                         .ok_or_else(not_configured_error)?;
@@ -955,7 +1008,7 @@ impl LedgerSyncChannel {
                         settings::set(conn, SettingKey::SyncLastSyncAt, &db::now_iso())?;
                         settings::set(conn, SettingKey::SyncConsecutiveFailures, &0u32)
                     })?;
-                    SessionEnvelope::remember(SessionEnvelope::Encrypted(passphrase));
+                    let _ = store_sync_passphrase(&passphrase, book.as_deref());
                     let changed = report.applied > 0 || report.deleted > 0;
                     Ok(Outcome::Evidenced(
                         serde_json::json!({
@@ -973,6 +1026,19 @@ impl LedgerSyncChannel {
         )
     }
 
+    #[doc = "清除本账本保存的同步口令。"]
+    pub async fn clear_sync_passphrase() -> Result<(), JsError> {
+        let rt = check_gate("clear_sync_passphrase").map_err(to_js_error)?;
+        let book = rt.active_book_id();
+        finish_unit(
+            run_db("clear_sync_passphrase", move || {
+                ledger_app_core::ledger_sync_engine::clear_sync_passphrase(book.as_deref());
+                Ok(())
+            })
+            .await,
+        )
+    }
+
     #[doc = "查询待人工处理的同步暂存操作列表。"]
     pub async fn get_parked_ops() -> Result<JsonValue, JsError> {
         gated_read(
@@ -980,6 +1046,21 @@ impl LedgerSyncChannel {
             |_conn| Ok(Vec::<serde_json::Value>::new()),
         )
         .await
+    }
+
+    #[doc = "导出当前已保存的同步通道配对 URI（仅含通道配置，不含同步口令）。"]
+    pub async fn export_sync_pairing_uri() -> Result<String, JsError> {
+        let rt = check_gate("export_sync_pairing_uri").map_err(to_js_error)?;
+        let read_conn = rt.read_handle().map_err(to_js_error)?;
+        let config =
+            ledger_app_core::read_entry::read_entry("export_sync_pairing_uri", read_conn, |conn| {
+                let mut cfg = configured_channel(conn)?.ok_or_else(not_configured_error)?;
+                apply_remembered_secret(&mut cfg);
+                Ok(cfg)
+            })
+            .await
+            .map_err(to_js_error)?;
+        encode_sync_pairing_uri(&config).map_err(to_js_error)
     }
 
     #[doc = "查询当前同步通道配置及密钥状态。"]
@@ -1107,7 +1188,6 @@ impl LedgerSyncChannel {
         let rt = check_gate("publish_sync_checkpoint").map_err(to_js_error)?;
         let read_conn = rt.read_handle().map_err(to_js_error)?;
         let db = rt.write_handle().map_err(to_js_error)?;
-        let db_path = rt.active_db_path();
         let book = rt.active_book_id();
         let config =
             ledger_app_core::read_entry::read_entry("publish_sync_checkpoint", read_conn, |conn| {
@@ -1121,7 +1201,7 @@ impl LedgerSyncChannel {
                     return Err(book_unavailable_error());
                 }
                 let channel = build_channel(&config)?;
-                let passphrase = resolve_passphrase(&db_path, book.as_deref(), passphrase)?;
+                let passphrase = resolve_sync_passphrase(book.as_deref(), passphrase)?;
                 let (dev_id, raw_sqlite) = db.run_raw_blocking(
                     "publish_sync_checkpoint",
                     ledger_app_core::ledger_sync_engine::row_sync::prepare_row_checkpoint_snapshot,
@@ -1132,7 +1212,7 @@ impl LedgerSyncChannel {
                     &passphrase,
                     &ledger_app_core::ledger_sync_engine::envelope::EnvelopeParams::default(),
                 )?;
-                SessionEnvelope::remember(SessionEnvelope::Encrypted(passphrase));
+                let _ = store_sync_passphrase(&passphrase, book.as_deref());
                 Ok(SyncCheckpointPublished {
                     generation: shard.generation,
                     size: shard.size,
@@ -1158,15 +1238,18 @@ impl LedgerSyncChannel {
         .map_err(to_js_error)?;
         let conn = Arc::clone(&rt.db_state().map_err(to_js_error)?.conn);
         let db_path = rt.active_db_path();
+        let book = rt.active_book_id();
         finish_json(
             run_db("bootstrap_sync_from_channel", move || {
                 let channel = build_channel(&config)?;
+                let resolved = resolve_sync_passphrase(book.as_deref(), passphrase)?;
                 let segments = MainConnSegments { conn };
                 let outcome = channel.bootstrap_row_sync_from_channel(
                     &segments,
                     &db_path,
-                    passphrase.as_deref(),
+                    Some(resolved.as_str()),
                 )?;
+                let _ = store_sync_passphrase(&resolved, book.as_deref());
                 Ok(SyncBootstrapOutcome {
                     generation: outcome.generation,
                     size: outcome.size,
@@ -1536,5 +1619,33 @@ mod tests {
         drop(app_rt);
         drop(conn_a);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn encode_sync_pairing_uri_enforces_https_and_excludes_passphrase() {
+        use super::{SyncChannelConfig, encode_sync_pairing_uri};
+
+        let insecure = SyncChannelConfig {
+            space_id: "default".to_string(),
+            endpoint: "http://s3.example.com".to_string(),
+            region: "auto".to_string(),
+            bucket: "b".to_string(),
+            prefix: String::new(),
+            access_key: "ak".to_string(),
+            secret_key: "sk".to_string(),
+            path_style: false,
+        };
+        assert!(encode_sync_pairing_uri(&insecure).is_err());
+
+        let valid = SyncChannelConfig {
+            endpoint: "https://s3.example.com".to_string(),
+            ..insecure
+        };
+        let uri = encode_sync_pairing_uri(&valid).unwrap();
+        let payload = uri
+            .strip_prefix("ledger-sync://pair/v1?payload=")
+            .expect("URI 前缀须为 ledger-sync://pair/v1?payload=");
+        assert!(!payload.contains("passphrase"));
+        assert!(!payload.contains('='));
     }
 }

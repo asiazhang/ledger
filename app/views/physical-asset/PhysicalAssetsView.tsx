@@ -1,4 +1,4 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerPhysicalAsset } from "../../api";
 import {
@@ -136,10 +136,10 @@ export function PhysicalAssetsView() {
     });
   });
 
-  const filteredAssets = () => {
+  const filteredAssets = computed(() => {
     const q = searchQuery().trim();
     return (data()?.assets ?? []).filter((a) => !q || matchLabel(q, a.name));
-  };
+  });
 
   const rows = (): AssetRow[] => {
     const today = todayIsoDate();

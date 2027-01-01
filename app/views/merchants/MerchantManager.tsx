@@ -1,4 +1,4 @@
-import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerMerchants } from "../../api";
 import {
@@ -203,7 +203,7 @@ export function MerchantManager() {
     });
   });
 
-  const allFilteredRows = (): MerchantRow[] => {
+  const allFilteredRows = computed<MerchantRow[]>(() => {
     const map = countsMap();
     const loaded = countsLoaded();
     const base = showDeleted() ? [...merchants(), ...deletedMerchants().values()] : merchants();
@@ -218,15 +218,15 @@ export function MerchantManager() {
         if (onlyZero() && m.transactionCount !== 0) return false;
         return true;
       });
-  };
+  });
 
-  const totalPages = () => Math.max(1, Math.ceil(allFilteredRows().length / PAGE_SIZE));
+  const totalPages = computed(() => Math.max(1, Math.ceil(allFilteredRows().length / PAGE_SIZE)));
 
-  const pageRows = () => {
+  const pageRows = computed(() => {
     const clampedPage = Math.min(page(), totalPages());
     const start = (clampedPage - 1) * PAGE_SIZE;
     return allFilteredRows().slice(start, start + PAGE_SIZE);
-  };
+  });
 
   const tableRows = () =>
     pageRows().map((m) => ({

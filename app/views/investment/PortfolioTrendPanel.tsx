@@ -26,13 +26,23 @@ import {
   trendEmptyHint,
   trendPreset,
 } from "./investmentHelpers";
+import {
+  currentInvestmentsCacheEpoch,
+  readInvestmentsCache,
+  writeInvestmentsCache,
+} from "./investmentSnapshot";
 
 export function PortfolioTrendPanel() {
-  const trendData = signal<PortfolioValueTrend | null>(null);
+  const initialRange = toTrendRange(trendPreset(), new Date());
+  const initialKey = `${trendPreset()}|${initialRange.start_date ?? "all"}`;
+  const trendData = signal<PortfolioValueTrend | null>(
+    readInvestmentsCache()?.trends.get(initialKey) ?? null,
+  );
   const loading = signal(false);
   const error = signal<string | null>(null);
   let mounted = true;
   let lastKey: string | null = null;
+  let loadSeq = 0;
 
   const load = async (force = false) => {
     const preset = trendPreset();
@@ -40,18 +50,27 @@ export function PortfolioTrendPanel() {
     const key = `${preset}|${range.start_date ?? "all"}`;
     if (!force && key === lastKey) return;
     lastKey = key;
+    const cachedTrend = readInvestmentsCache()?.trends.get(key) ?? null;
+    if (cachedTrend !== null) {
+      trendData.set(cachedTrend);
+    }
+    const seq = ++loadSeq;
+    const epoch = currentInvestmentsCacheEpoch();
     loading.set(true);
     try {
       const res = (await LedgerInvestment.portfolioValueTrend(range)) as PortfolioValueTrend;
-      if (!mounted) return;
+      if (!mounted || seq !== loadSeq) return;
       trendData.set(res);
       error.set(null);
+      writeInvestmentsCache(epoch, (cache) => {
+        cache.trends.set(key, res);
+      });
     } catch (err) {
-      if (!mounted) return;
+      if (!mounted || seq !== loadSeq) return;
       lastKey = null;
       error.set(reportAppError(err));
     } finally {
-      if (mounted) loading.set(false);
+      if (mounted && seq === loadSeq) loading.set(false);
     }
   };
 

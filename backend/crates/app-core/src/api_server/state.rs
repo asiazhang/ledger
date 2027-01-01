@@ -85,7 +85,7 @@ use super::write_gate::WriteGate;
 #[derive(Clone)]
 pub struct ApiState {
     pub conn: Arc<Mutex<Connection>>,
-    pub read_conn: Arc<Mutex<Connection>>,
+    pub read_conns: Vec<Arc<Mutex<Connection>>>,
     pub emitter: EmitterSlot,
     pub fund_fetch: Option<FundQuoteFetcher>,
     pub stock_fetch: Option<StockQuoteFetcher>,
@@ -118,7 +118,7 @@ impl FromRef<ApiState> for EmitterSlot {
 
 impl ApiState {
     pub fn slots(&self) -> DbSlotPair {
-        DbSlotPair::new(self.conn.clone(), self.read_conn.clone())
+        DbSlotPair::new(self.conn.clone(), self.read_conns.clone())
     }
 
     pub fn write_handle(&self) -> DbWriteHandle {

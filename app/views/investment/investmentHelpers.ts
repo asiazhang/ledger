@@ -13,6 +13,7 @@ import type {
   TrendRange,
 } from "../../types";
 import type { StatCardValue } from "../dashboard/dashboardHelpers";
+import { resetInvestmentsCache } from "./investmentSnapshot";
 
 export type InvestmentsTab = "overview" | "pnl" | "holdings" | "ledger" | "instruments";
 
@@ -88,6 +89,7 @@ export const holdingsSearch = signal("");
 export const holdingsAccountId = signal<string | null>(null);
 export const holdingsSorter = signal<HoldingsSorter | null>(null);
 export const holdingsPage = signal(1);
+export const holdingsPageSize = signal<number>(HOLDINGS_PAGE_SIZE);
 export const pnlYearPage = signal(1);
 export const pnlAccountPage = signal(1);
 export const ledgerAccountId = signal<string | null>(null);
@@ -101,12 +103,14 @@ export const ledgerPageSize = signal(LEDGER_DEFAULT_PAGE_SIZE);
 export const backfillProgress = signal<{ done: number; total: number } | null>(null);
 
 export function resetInvestmentsSession(): void {
+  resetInvestmentsCache();
   investmentsActiveTab.set("overview");
   trendPreset.set("1y");
   holdingsSearch.set("");
   holdingsAccountId.set(null);
   holdingsSorter.set(null);
   holdingsPage.set(1);
+  holdingsPageSize.set(HOLDINGS_PAGE_SIZE);
   pnlYearPage.set(1);
   pnlAccountPage.set(1);
   ledgerAccountId.set(null);

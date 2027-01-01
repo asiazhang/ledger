@@ -1,4 +1,4 @@
-import { cleanup, platform, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, platform, Scroll, signal, Text, View } from "nsh";
 import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerSavingsGoal } from "../../api";
 import { errorCodeOf } from "../../errors";
@@ -64,9 +64,9 @@ export function SavingsGoalsView() {
   });
   cleanup(() => offLedger());
 
-  const activeGoals = () => goals().filter((g) => g.goal.status === "active");
-  const archivedGoals = () => goals().filter((g) => g.goal.status === "archived");
-  const activeSummary = () => computeActiveGoalsSummary(activeGoals());
+  const activeGoals = computed(() => goals().filter((g) => g.goal.status === "active"));
+  const archivedGoals = computed(() => goals().filter((g) => g.goal.status === "archived"));
+  const activeSummary = computed(() => computeActiveGoalsSummary(activeGoals()));
   const showScheduledShortcut = () => !isFeatureClosed("scheduled");
   const isTouchPlatform = !platform.desktop;
 

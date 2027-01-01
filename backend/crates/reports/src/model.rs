@@ -1,5 +1,6 @@
 use serde::Serialize;
 
+use ledger_dashboard::DashboardOverview;
 use ledger_infra::db::query::FromRow;
 
 #[derive(Debug, Serialize)]
@@ -240,6 +241,13 @@ pub struct NetWorthTrendReport {
     pub points: Vec<NetWorthTrendPoint>,
     pub missing_price_total: i64,
     pub missing_fx_total: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DashboardNetWorthSnapshot {
+    pub overview: DashboardOverview,
+    pub balance_sheet: BalanceSheetReport,
+    pub net_worth_trend: NetWorthTrendReport,
 }
 
 impl FromRow for MonthlySummary {

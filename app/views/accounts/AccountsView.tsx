@@ -1,4 +1,4 @@
-import { cleanup, linkedSignal, signal, Text, View } from "nsh";
+import { cleanup, computed, linkedSignal, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerAccounts, LedgerTransactions } from "../../api";
 import {
@@ -123,15 +123,16 @@ export function AccountsView() {
   });
   cleanup(() => offLedger());
 
-  const normalRows = () => balances().filter((r) => !r.account.is_archived);
-  const archivedRows = () => balances().filter((r) => r.account.is_archived);
+  const normalRows = computed(() => balances().filter((r) => !r.account.is_archived));
+  const archivedRows = computed(() => balances().filter((r) => r.account.is_archived));
 
-  const filteredRows = () =>
+  const filteredRows = computed(() =>
     filterAccountBalances(normalRows(), {
       search: searchQuery(),
       type: filterType() === "" ? null : (filterType() as AccountType),
       currencyCode: filterCurrency() === "" ? null : filterCurrency(),
-    });
+    }),
+  );
 
   const typeOptions = () =>
     ALL_ACCOUNT_TYPES.map((k) => ({ value: k, title: t(`accounts.type.${k}`) }));

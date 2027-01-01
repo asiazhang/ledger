@@ -1170,7 +1170,7 @@ mod scheduler_tests {
     fn scheduled_state(c: rusqlite::Connection) -> ledger_infra::db::DbState {
         let conn = Arc::new(Mutex::new(c));
         ledger_infra::db::DbState {
-            read_conn: Arc::clone(&conn),
+            read_conns: vec![Arc::clone(&conn)],
             conn,
         }
     }

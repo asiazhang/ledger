@@ -1,6 +1,11 @@
 import { keymap, platform, signal } from "nsh";
 import { closeTopOverlay, hasOpenOverlay } from "../overlayRegistry";
-import { toggleAmountPrivacy, toggleSidebarCollapsed } from "./appStore";
+import {
+  resetTextScalePreference,
+  stepTextScale,
+  toggleAmountPrivacy,
+  toggleSidebarCollapsed,
+} from "./appStore";
 import { closedFeatures } from "./featureToggles";
 import { navigate, type RouteName } from "./router";
 import {
@@ -37,6 +42,10 @@ const LAST_KEY = ",";
 export const PRIVACY_TOGGLE_SHORTCUT = "mod+shift+p";
 export const PRIVACY_TOGGLE_ALT_SHORTCUT = "ctrl+h";
 export const SIDEBAR_TOGGLE_SHORTCUT = "mod+b";
+export const TEXT_SCALE_INCREASE_SHORTCUT = "mod+=";
+export const TEXT_SCALE_INCREASE_ALT_SHORTCUT = "mod+plus";
+export const TEXT_SCALE_DECREASE_SHORTCUT = "mod+-";
+export const TEXT_SCALE_RESET_SHORTCUT = "mod+shift+0";
 
 export function deriveViewShortcuts(
   orders: SidebarGroupOrders,
@@ -261,6 +270,42 @@ export function registerGlobalShortcuts(isInteractive: () => boolean): () => voi
         guardUnlockedAndNoOverlay(isInteractive, () => {
           toggleSidebarCollapsed();
           lastShortcutAction.set("sidebar");
+        });
+      },
+      { when: "notEditing" },
+    ),
+  );
+  const runTextScaleIncrease = () => {
+    guardUnlockedAndNoOverlay(isInteractive, () => {
+      stepTextScale("increase");
+      lastShortcutAction.set("text-scale:increase");
+    });
+  };
+  unbinds.push(
+    keymap.bind(TEXT_SCALE_INCREASE_SHORTCUT, runTextScaleIncrease, { when: "notEditing" }),
+  );
+  unbinds.push(
+    keymap.bind(TEXT_SCALE_INCREASE_ALT_SHORTCUT, runTextScaleIncrease, { when: "notEditing" }),
+  );
+  unbinds.push(
+    keymap.bind(
+      TEXT_SCALE_DECREASE_SHORTCUT,
+      () => {
+        guardUnlockedAndNoOverlay(isInteractive, () => {
+          stepTextScale("decrease");
+          lastShortcutAction.set("text-scale:decrease");
+        });
+      },
+      { when: "notEditing" },
+    ),
+  );
+  unbinds.push(
+    keymap.bind(
+      TEXT_SCALE_RESET_SHORTCUT,
+      () => {
+        guardUnlockedAndNoOverlay(isInteractive, () => {
+          resetTextScalePreference();
+          lastShortcutAction.set("text-scale:reset");
         });
       },
       { when: "notEditing" },

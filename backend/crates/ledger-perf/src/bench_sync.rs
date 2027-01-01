@@ -1,10 +1,15 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use ledger_infra::db::{deterministic_uuid, schema_version};
-use ledger_sync_engine::{ApplyReport, DomainCommand, OpOutcome, SyncOp, apply_ops, ingest_ops};
-use ledger_transaction::amount::{TransactionKind, default_currency_code};
-use ledger_transaction::{NormalizedTransaction, TransactionCommand};
+use ledger_infra::db::deterministic_uuid;
+use ledger_sync_engine::envelope::EnvelopeParams;
+use ledger_sync_engine::row_sync::{
+    ChangeBatch, ChangeRecord, ROW_SYNC_BATCH_VERSION, RowApplyReport, RowOp, apply_batch,
+    decode_batch, encode_batch,
+};
+use ledger_transaction::amount::default_currency_code;
+use serde_json::json;
 
 use super::bench_common::{
     FlagSpec, MetricTableRow, Parsed, parse_flags, parse_nonneg_int, parse_tier_csv,
@@ -14,6 +19,10 @@ use super::bench_import::{Distribution, assert_cache_matches_realtime, probe_dat
 use super::snapshot::{SnapshotPaths, restore_from_snapshot};
 
 pub(crate) const SOURCE_DEVICE_ID: &str = "ledger-perf-bench-sync-device-a";
+pub(crate) const BENCH_SYNC_PASSPHRASE: &str = "bench-sync-passphrase";
+const BENCH_ENVELOPE_PARAMS: EnvelopeParams = EnvelopeParams {
+    kdf_iterations: 1_000,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EntryForm {
@@ -33,8 +42,8 @@ impl EntryForm {
 
     pub(crate) fn entry_fn(self) -> &'static str {
         match self {
-            EntryForm::Ingest => "ingest_ops",
-            EntryForm::Apply => "apply_ops",
+            EntryForm::Ingest => "decode_batch+apply_batch",
+            EntryForm::Apply => "apply_batch",
         }
     }
 }
@@ -138,65 +147,58 @@ pub(crate) struct SyncBenchMetrics {
     pub context: String,
 }
 
-pub(crate) fn generate_ops(
+pub(crate) fn generate_batch(
     ops: usize,
     account_pool: &[String],
     distribution: Distribution,
     currency: &str,
     date: &str,
-    schema_version: i64,
-) -> Vec<SyncOp> {
-    (0..ops)
+) -> ChangeBatch {
+    let ts = format!("{date}T00:00:00Z");
+    let records = (0..ops)
         .map(|i| {
             let amount_cents = super::bench_import::BASE_AMOUNT_CENTS + i as i64;
-            SyncOp {
-                op_id: deterministic_uuid(&format!("bench-sync-op-{i}")),
-                device_id: SOURCE_DEVICE_ID.to_string(),
-                clock: i as i64 + 1,
+            let txn_id = deterministic_uuid(&format!("bench-sync-txn-{i}"));
+            let account_id = match distribution {
+                Distribution::Concentrated => account_pool[0].clone(),
+                Distribution::Uniform => account_pool[i % account_pool.len()].clone(),
+            };
+            let mut row = BTreeMap::new();
+            row.insert("id".to_string(), json!(txn_id));
+            row.insert("kind".to_string(), json!("expense"));
+            row.insert("amount_cents".to_string(), json!(amount_cents));
+            row.insert("currency_code".to_string(), json!(currency));
+            row.insert("amount_native_cents".to_string(), json!(amount_cents));
+            row.insert("account_id".to_string(), json!(account_id));
+            row.insert("date".to_string(), json!(date));
+            row.insert("created_at".to_string(), json!(ts));
+            row.insert("updated_at".to_string(), json!(ts));
+            row.insert("version".to_string(), json!(1));
+            row.insert("device_id".to_string(), json!(SOURCE_DEVICE_ID));
+            row.insert("is_deleted".to_string(), json!(0));
+            ChangeRecord {
+                entity_type: "transactions".to_string(),
+                entity_id: txn_id,
+                op: RowOp::Upsert,
                 lww_clock: i as i64 + 1,
-                schema_version,
-                command: DomainCommand::Transaction(TransactionCommand::Create {
-                    id: deterministic_uuid(&format!("bench-sync-txn-{i}")),
-                    row: NormalizedTransaction {
-                        funding: Vec::new(),
-                        kind: TransactionKind::Expense,
-                        amount_cents,
-                        currency_code: currency.to_string(),
-                        amount_native_cents: amount_cents,
-                        fx_rate_used: None,
-                        fx_rate_source: None,
-                        account_id: match distribution {
-                            Distribution::Concentrated => Some(account_pool[0].clone()),
-                            Distribution::Uniform => {
-                                Some(account_pool[i % account_pool.len()].clone())
-                            }
-                        },
-                        to_account_id: None,
-                        funding_account_id: None,
-                        category_id: None,
-                        merchant_id: None,
-                        policy_id: None,
-                        loan_id: None,
-                        refund_of_transaction_id: None,
-                        source_order_no: None,
-                        note: None,
-                        date: date.to_string(),
-                        purchases: Vec::new(),
-                    },
-                    investment: None,
-                    convert: None,
-                    split: None,
-                }),
+                device_id: SOURCE_DEVICE_ID.to_string(),
+                row: Some(row),
+                children: BTreeMap::new(),
             }
         })
-        .collect()
+        .collect();
+    ChangeBatch {
+        version: ROW_SYNC_BATCH_VERSION,
+        device_id: SOURCE_DEVICE_ID.to_string(),
+        seq: 1,
+        created_at: ts,
+        records,
+    }
 }
 
-pub(crate) fn generate_wire(stream: &[SyncOp]) -> Result<Vec<String>, String> {
-    stream
-        .iter()
-        .map(|op| serde_json::to_string(op).map_err(|e| format!("op 序列化失败：{e}")))
-        .collect()
+pub(crate) fn generate_wire(batch: &ChangeBatch) -> Result<Vec<u8>, String> {
+    encode_batch(batch, BENCH_SYNC_PASSPHRASE, &BENCH_ENVELOPE_PARAMS)
+        .map_err(|e| format!("批次封包失败：{e}"))
 }
 
 pub(crate) fn run(cli: BenchSyncCli) -> Result<(), String> {
@@ -225,25 +227,15 @@ pub(crate) fn run_benchmark(
         return Err("--ops 至少需要一个档位".to_string());
     }
     let guard = SnapshotPaths::create(source_db, "bench-sync")?;
-    let (probe, local_schema_version) = {
+    let probe = {
         let conn = super::snapshot::open_paired(&guard.work).map_err(|e| e.to_string())?;
-        let probe = probe_dataset(&conn)?;
-        let v = schema_version(&conn).map_err(|e| e.to_string())?;
-        (probe, v)
+        probe_dataset(&conn)?
     };
     let mut results = Vec::new();
     for ops in &cfg.ops {
         for distribution in Distribution::ALL {
             for entry in EntryForm::ALL {
-                results.push(run_cell(
-                    &guard,
-                    *ops,
-                    distribution,
-                    entry,
-                    &probe,
-                    local_schema_version,
-                    cfg,
-                )?);
+                results.push(run_cell(&guard, *ops, distribution, entry, &probe, cfg)?);
             }
         }
     }
@@ -256,7 +248,6 @@ fn run_cell(
     distribution: Distribution,
     entry: EntryForm,
     probe: &super::bench_import::DatasetProbe,
-    schema_version: i64,
     cfg: &SyncBenchConfig,
 ) -> Result<SyncBenchMetrics, String> {
     let label = format!("同步 {ops} op·{}·{}", distribution.label(), entry.label());
@@ -264,23 +255,26 @@ fn run_cell(
     for iteration in 0..(cfg.warmup + cfg.iterations) {
         restore_from_snapshot(&guard.snapshot, &guard.work)?;
         let conn = super::snapshot::open_paired(&guard.work).map_err(|e| e.to_string())?;
-        let stream = generate_ops(
+        let batch = generate_batch(
             ops,
             &probe.account_pool,
             distribution,
             &default_currency_code(&conn).map_err(|e| e.to_string())?,
             &probe.bench_date,
-            schema_version,
         );
-        let wire = generate_wire(&stream)?;
+        let wire = generate_wire(&batch)?;
         let start = Instant::now();
-        let reports = match entry {
-            EntryForm::Ingest => ingest_ops(&conn, &wire),
-            EntryForm::Apply => apply_ops(&conn, &stream),
+        let report = match entry {
+            EntryForm::Ingest => {
+                let decoded = decode_batch(&wire, Some(BENCH_SYNC_PASSPHRASE))
+                    .map_err(|e| format!("同步解包失败[{label}]：{e}"))?;
+                apply_batch(&conn, &decoded)
+            }
+            EntryForm::Apply => apply_batch(&conn, &batch),
         }
         .map_err(|e| format!("同步重放失败[{label}]：{e}"))?;
         let elapsed = start.elapsed();
-        verify_reports(&reports, ops, &label)?;
+        verify_report(&report, ops, &label)?;
         assert_cache_matches_realtime(&conn)?;
         drop(conn);
         if iteration >= cfg.warmup {
@@ -306,17 +300,11 @@ fn run_cell(
     })
 }
 
-fn verify_reports(reports: &[ApplyReport], ops: usize, label: &str) -> Result<(), String> {
-    if reports.len() != ops {
+fn verify_report(report: &RowApplyReport, ops: usize, label: &str) -> Result<(), String> {
+    if report.applied != ops || report.deleted != 0 || report.skipped != 0 {
         return Err(format!(
-            "[{label}] 报告数 {} ≠ op 条数 {ops}，量测无效",
-            reports.len()
-        ));
-    }
-    if let Some(bad) = reports.iter().find(|r| r.outcome != OpOutcome::Applied) {
-        return Err(format!(
-            "[{label}] 量测有效性前置失败：存在非 Applied 归宿（op_id={} outcome={:?}）——op 流身份全新且全序前置，重放应逐条 Applied",
-            bad.op_id, bad.outcome
+            "[{label}] 量测有效性前置失败：applied={} deleted={} skipped={}（期望 applied={ops}, deleted=0, skipped=0）——批次身份全新且前置，重放应逐条 applied",
+            report.applied, report.deleted, report.skipped
         ));
     }
     Ok(())
@@ -356,7 +344,7 @@ fn print_report(db: &Path, cfg: &SyncBenchConfig, results: &[SyncBenchMetrics]) 
     println!();
     print_metric_table(results);
     println!();
-    println!("刷新段归因：每条 op 的命令落库都在同一事务内触发一次余额缓存整体重算；");
+    println!("刷新段归因：每批行变更提交后触发一次余额缓存整体重算；");
     println!(
         "该段耗时经既有耗时日志按语句归因：RUST_LOG=debug 重跑后按「INSERT INTO account_balance_cache」检索全量明细（DEBUG 级），慢查询（≥100ms）以 warn「慢查询」直接可见。"
     );

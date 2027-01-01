@@ -964,3 +964,70 @@ test("hand-written report tables adapt cleanly at 360x780 phone and 600x900 tabl
   assertFitsViewport("top-expense-table", 600);
   assertFitsViewport("top-expense-row-tx_top_1", 600);
 });
+
+test("CashFlowSankeyPanel transitions cleanly between 5-node and 3-node reports", async () => {
+  resetAllState();
+  let sankeyMode: "five" | "three" = "five";
+  const mock = createMockReportsBackend();
+  const baseSankey = mock.modules["ledger-native"]["LedgerReports.cashFlowSankey"];
+  mock.modules["ledger-native"]["LedgerReports.cashFlowSankey"] = async () => {
+    if (sankeyMode === "five") {
+      return baseSankey();
+    }
+    return {
+      inflows: [
+        {
+          id: "in_salary",
+          side: "inflow",
+          node_type: "category",
+          category_id: "c_salary",
+          label: "工资薪金",
+          amount_cents: 5_000_000,
+          other_count: 0,
+        },
+      ],
+      outflows: [
+        {
+          id: "out_food",
+          side: "outflow",
+          node_type: "category",
+          category_id: "c_food",
+          label: "餐饮美食",
+          amount_cents: 5_000_000,
+          other_count: 0,
+        },
+      ],
+      pool_total_cents: 5_000_000,
+      total_income_cents: 5_000_000,
+      total_expense_cents: 5_000_000,
+      surplus_cents: 0,
+      deficit_cents: 0,
+    };
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:cash-flow-sankey-plot");
+  await app.waitFor("id:sankey-node-in_div");
+
+  sankeyMode = "three";
+  await app.press("id:quick-range-preset-month");
+  await app.waitUntil(() => !app.shows("id:sankey-node-in_div"));
+  await app.waitFor("id:cash-flow-sankey-plot");
+  expect(app.shows("id:sankey-node-in_salary")).toBe(true);
+  expect(app.shows("id:sankey-node-out_food")).toBe(true);
+
+  sankeyMode = "five";
+  await app.press("id:quick-range-preset-year");
+  await app.waitFor("id:sankey-node-in_div");
+  await app.waitFor("id:cash-flow-sankey-plot");
+});

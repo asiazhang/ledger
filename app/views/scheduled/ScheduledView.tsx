@@ -1,4 +1,4 @@
-import { cleanup, platform, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, platform, Scroll, signal, Text, View } from "nsh";
 import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerReports, LedgerScheduled } from "../../api";
 import {
@@ -168,7 +168,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     if (tab === "transfers") return t("scheduled.create.transferTitle");
     return t("scheduled.create.subscriptionTitle");
   };
-  const filteredPlans = () => {
+  const filteredPlans = computed(() => {
     const base = plans().filter((p) => p.core.kind === activeKind());
     if (activeKind() !== "installment" || !installmentPeriod()) return base;
     const { from, to } = periodToDateRange(installmentUnit(), installmentPeriod());
@@ -179,7 +179,15 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       if (to && refDate > to) return false;
       return true;
     });
-  };
+  });
+
+  const spendRowMap = computed(() => {
+    const map = new Map<string, SubscriptionSpendRow>();
+    for (const row of spendOverview()?.rows ?? []) {
+      map.set(row.plan_id, row);
+    }
+    return map;
+  });
 
   const installmentProgressText = (p: ScheduledTransactionWithExt): string => {
     if (p.total_occurrences === null) return "—";
@@ -193,7 +201,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   };
 
   const spendRowByPlanId = (planId: string): SubscriptionSpendRow | undefined =>
-    spendOverview()?.rows.find((row) => row.plan_id === planId);
+    spendRowMap().get(planId);
 
   const tableRows = (): PlanTableRow[] =>
     filteredPlans().map((p) => {

@@ -58,7 +58,7 @@ export function InfoTip(props: {
         <Button
           testID={props.testID}
           accessibilityLabel={props.ariaLabel}
-          class="w-5 h-5 rounded-full items-center justify-center hover:bg-accent"
+          class="min-w-5 min-h-5 p-0.5 rounded-full items-center justify-center hover:bg-accent"
         >
           <Text class="text-[12px] text-muted-foreground">ⓘ</Text>
         </Button>
@@ -108,7 +108,7 @@ export function SlotAlert(props: {
       <If when={props.onRetry !== undefined}>
         <Button
           testID={props.retryTestID}
-          class="h-6 px-2 rounded-[6px] border border-warning/40 items-center justify-center hover:bg-warning/15"
+          class="min-h-6 py-0.5 px-2 rounded-[6px] border border-warning/40 items-center justify-center hover:bg-warning/15"
           onPress={() => {
             props.onRetry?.();
           }}

@@ -11,16 +11,16 @@ use super::model::FinancialFreedomOverview;
 
 const SAFE_WITHDRAWAL_RATE: f64 = 0.03;
 
-struct HoldingValue {
-    amount_cents: Option<i64>,
-    currency_code: String,
+pub(crate) struct CurrencyTotals {
+    pub currency_code: String,
+    pub total_cents: i64,
 }
 
-impl FromRow for HoldingValue {
+impl FromRow for CurrencyTotals {
     fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
-        Ok(HoldingValue {
-            amount_cents: row.get(0)?,
-            currency_code: row.get(1)?,
+        Ok(CurrencyTotals {
+            currency_code: row.get(0)?,
+            total_cents: row.get(1)?,
         })
     }
 }
@@ -29,30 +29,50 @@ pub(crate) const HOLDINGS_VISIBLE_FACET: &str = "FROM v_holdings h \
      JOIN accounts a ON a.id = h.account_id \
      WHERE a.is_deleted=0 AND a.is_hidden=0";
 
+pub(crate) fn sum_currency_totals_to_native(
+    conn: &Connection,
+    native_currency: &str,
+    groups: &[CurrencyTotals],
+) -> Result<i64> {
+    let mut sum = 0i64;
+    for g in groups {
+        sum += amount::convert_to_currency_current(
+            conn,
+            g.total_cents,
+            &g.currency_code,
+            native_currency,
+        )?;
+    }
+    Ok(sum)
+}
+
 pub fn query_investable_assets_cash_leg_cents(conn: &Connection) -> Result<i64> {
-    let mut cash_sum = 0i64;
+    let native_currency = amount::default_currency_code(conn)?;
+    let mut by_currency: std::collections::BTreeMap<String, i64> =
+        std::collections::BTreeMap::new();
     for ab in list_account_balances_with_visibility(conn, false)? {
         if ab.account.kind == AccountType::Investment {
-            cash_sum += amount::convert_to_native_current(
-                conn,
-                ab.balance_cents,
-                &ab.account.currency_code,
-            )?;
+            *by_currency.entry(ab.account.currency_code).or_insert(0) += ab.balance_cents;
         }
     }
-    Ok(cash_sum)
+    let groups: Vec<CurrencyTotals> = by_currency
+        .into_iter()
+        .map(|(currency_code, total_cents)| CurrencyTotals {
+            currency_code,
+            total_cents,
+        })
+        .collect();
+    sum_currency_totals_to_native(conn, &native_currency, &groups)
 }
 
 pub(crate) fn sum_holdings_facet_column_cents(conn: &Connection, column: &str) -> Result<i64> {
-    let sql = format!("SELECT h.{column}, a.currency_code {HOLDINGS_VISIBLE_FACET}");
-    let holdings: Vec<HoldingValue> = query_all(conn, &sql, [])?;
-    let mut sum = 0i64;
-    for h in holdings {
-        if let Some(value_cents) = h.amount_cents {
-            sum += amount::convert_to_native_current(conn, value_cents, &h.currency_code)?;
-        }
-    }
-    Ok(sum)
+    let native_currency = amount::default_currency_code(conn)?;
+    let sql = format!(
+        "SELECT a.currency_code, SUM(h.{column}) {HOLDINGS_VISIBLE_FACET} \
+         AND h.{column} IS NOT NULL GROUP BY a.currency_code ORDER BY a.currency_code"
+    );
+    let groups: Vec<CurrencyTotals> = query_all(conn, &sql, [])?;
+    sum_currency_totals_to_native(conn, &native_currency, &groups)
 }
 
 pub struct AccountHoldingsMarketValue {

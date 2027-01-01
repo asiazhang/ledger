@@ -17,8 +17,8 @@ import {
   supportsRowDetail,
   supportsRowDuplicate,
   supportsRowEdit,
+  todayIsoDate,
   toggleKindInSelection,
-  txFilterPeriod,
 } from "../state/coreDomain";
 import { resetDesktopState } from "../state/desktop";
 import { resetEncryptionGateState } from "../state/encryptionGate";
@@ -605,7 +605,6 @@ test("domain helpers handle period ranges, kinds, row capabilities, credit profi
 
 test("transactions view supports create, funding split validation, edit, refund, batch delete, and category manager", async () => {
   resetAllState();
-  txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock();
   const app = await open("../App.tsx", {
     locale: "zh-Hans",
@@ -620,6 +619,7 @@ test("transactions view supports create, funding split validation, edit, refund,
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:view-transactions");
+  await app.press("id:tx-period-clear");
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
 
   await app.press("id:tx-create-btn");
@@ -793,7 +793,6 @@ test("accounts and merchants views support create, adjust, archive, credit profi
 
 test("transactions view covers transfer, edit failure draft preservation, single delete, and shortcut suppression", async () => {
   resetAllState();
-  txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock({ rejectUpdate: true });
   const app = await open("../App.tsx", {
     locale: "zh-Hans",
@@ -808,6 +807,7 @@ test("transactions view covers transfer, edit failure draft preservation, single
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:view-transactions");
+  await app.press("id:tx-period-clear");
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
 
   await app.press("id:tx-create-btn");
@@ -874,6 +874,8 @@ test("transactions view covers transfer, edit failure draft preservation, single
 test("transactions view ESC resets filters after table or combobox focus", async () => {
   resetAllState();
   const mock = createCoreBackendMock();
+  const latte = mock.txs.find((t) => t.id === "tx1");
+  if (latte) latte.date = todayIsoDate();
   const app = await open("../App.tsx", {
     locale: "zh-Hans",
     clock: {},
@@ -916,7 +918,6 @@ test("transactions view ESC resets filters after table or combobox focus", async
 
 test("black-hole transfer resolves name without leaking hidden account into filters", async () => {
   resetAllState();
-  txFilterPeriod.set("2026-12");
   const mock = createCoreBackendMock();
   const blackHoleId = "6f5f0000-0000-0000-0000-000000000000";
   const blackHole = makeAccount({
@@ -958,6 +959,7 @@ test("black-hole transfer resolves name without leaking hidden account into filt
   await app.waitFor("id:nav-item-transactions");
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:view-transactions");
+  await app.press("id:tx-period-clear");
   await app.waitFor("text:余额调整测试");
   await app.waitFor("id:tx-to-account-drill-0");
   expect(app.texts("id:tx-to-account-drill-0")[0]).toBe("无");
@@ -1085,4 +1087,121 @@ test("ModalCard adapts CategoryManager (680px) and account dialogs across 360px 
   expect(desktopConfirmCard!.height).toBeLessThan(760);
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:account-delete-dialog"));
+});
+
+test("TransactionsView shows account and merchant tooltips only when text is truncated or shortened", async () => {
+  resetAllState();
+  const mock = createCoreBackendMock();
+  const longAccountName = "SuperLongAccountNameThatDefinitelyOverflowsColumnWidth";
+  const longMerchantName = "SuperLongMerchantNameThatDefinitelyOverflowsColumnWidth";
+  const blackHoleId = "6f5f0000-0000-0000-0000-000000000000";
+  const shortAccount = makeAccount({ id: "a-short", name: "招行", type: "bank" });
+  const longAccount = makeAccount({ id: "a-long", name: longAccountName, type: "bank" });
+  const blackHole = makeAccount({
+    id: blackHoleId,
+    name: "无(CNY)",
+    type: "other",
+    is_hidden: true,
+  });
+  const longMerchant: Merchant = {
+    id: "m-long",
+    name: longMerchantName,
+    is_deleted: false,
+    version: 1,
+    device_id: "dev1",
+    updated_at: "2026-01-01T00:00:00Z",
+  };
+  const baseListAccounts = mock.modules["ledger-native"]["LedgerAccounts.listAccounts"];
+  mock.modules["ledger-native"]["LedgerAccounts.listAccounts"] = (async (
+    includeHidden?: boolean,
+  ) => {
+    const visible = [...(await baseListAccounts()), shortAccount, longAccount];
+    return includeHidden ? [...visible, blackHole] : visible;
+  }) as typeof baseListAccounts;
+  const baseListMerchants = mock.modules["ledger-native"]["LedgerMerchants.listMerchants"];
+  mock.modules["ledger-native"]["LedgerMerchants.listMerchants"] = (async () => [
+    ...(await baseListMerchants()),
+    longMerchant,
+  ]) as typeof baseListMerchants;
+  mock.txs.unshift(
+    makeTx({
+      id: "tx-tip-short",
+      date: "2026-12-23",
+      kind: "transfer",
+      amount_cents: 1000,
+      account_id: "a-short",
+      to_account_id: "a-short",
+      category_id: null,
+      merchant_id: "m1",
+      note: "短名称测试",
+    }),
+    makeTx({
+      id: "tx-tip-shortened",
+      date: "2026-12-22",
+      kind: "transfer",
+      amount_cents: 2000,
+      account_id: "a1",
+      to_account_id: blackHoleId,
+      category_id: null,
+      merchant_id: null,
+      note: "截短转账测试",
+    }),
+    makeTx({
+      id: "tx-tip-long",
+      date: "2026-12-21",
+      kind: "expense",
+      amount_cents: 3000,
+      account_id: "a-long",
+      to_account_id: null,
+      category_id: "c1",
+      merchant_id: "m-long",
+      note: "超长溢出测试",
+    }),
+  );
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:nav-item-transactions");
+  await app.press("id:nav-item-transactions");
+  await app.waitFor("id:view-transactions");
+  await app.press("id:tx-period-clear");
+  await app.waitFor("text:超长溢出测试");
+  await app.waitFor("id:tx-account-drill-0");
+  await app.waitFor("id:tx-account-drill-1");
+  await app.waitFor("id:tx-account-drill-2");
+
+  await app.hover("id:tx-merchant-drill-0");
+  await new Promise((resolve) => setTimeout(resolve, 650));
+  expect(app.shows("id:tx-merchant-tooltip-0")).toBe(false);
+
+  await app.hover("id:tx-account-drill-0");
+  await new Promise((resolve) => setTimeout(resolve, 650));
+  expect(app.shows("id:tx-account-tooltip-0")).toBe(false);
+
+  await app.hover("id:tx-to-account-drill-0");
+  await new Promise((resolve) => setTimeout(resolve, 650));
+  expect(app.shows("id:tx-to-account-tooltip-0")).toBe(false);
+
+  await app.hover("id:tx-account-drill-1");
+  await app.waitFor("id:tx-account-tooltip-1");
+  expect(app.texts("id:tx-account-tooltip-1")[0]).toBe("招商储蓄");
+
+  await app.hover("id:tx-to-account-drill-1");
+  await app.waitFor("id:tx-to-account-tooltip-1");
+  expect(app.texts("id:tx-to-account-tooltip-1")[0]).toBe("无(CNY)");
+
+  await app.hover("id:tx-account-drill-2");
+  await app.waitFor("id:tx-account-tooltip-2");
+  expect(app.texts("id:tx-account-tooltip-2")[0]).toBe(longAccountName);
+
+  await app.hover("id:tx-merchant-drill-2");
+  await app.waitFor("id:tx-merchant-tooltip-2");
+  expect(app.texts("id:tx-merchant-tooltip-2")[0]).toBe(longMerchantName);
 });

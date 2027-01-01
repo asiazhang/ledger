@@ -56,7 +56,7 @@ fn build_default_app(
     let write_gate = WriteGate::new();
     let router = build_router(ApiState {
         conn: conn.clone(),
-        read_conn: conn.clone(),
+        read_conns: vec![conn.clone()],
         emitter: None,
         fund_fetch: None,
         stock_fetch: None,

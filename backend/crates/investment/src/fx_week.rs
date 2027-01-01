@@ -28,6 +28,56 @@ pub fn load_fx_week_history(conn: &Connection) -> Result<FxWeekHistory> {
     Ok(fx)
 }
 
+pub fn load_fx_week_history_for_pairs(
+    conn: &Connection,
+    pairs: &std::collections::BTreeSet<(String, String)>,
+    min_week: Option<&str>,
+    max_week: Option<&str>,
+) -> Result<FxWeekHistory> {
+    if pairs.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut pair_clauses = Vec::with_capacity(pairs.len());
+    let mut params: Vec<String> = Vec::with_capacity(pairs.len() * 4 + 2);
+    for (base, quote) in pairs {
+        let p1 = params.len() + 1;
+        let p2 = params.len() + 2;
+        pair_clauses.push(format!(
+            "((base_code = ?{p1} AND quote_code = ?{p2}) OR (base_code = ?{p2} AND quote_code = ?{p1}))"
+        ));
+        params.push(base.clone());
+        params.push(quote.clone());
+    }
+    let mut conditions = vec![format!("({})", pair_clauses.join(" OR "))];
+    if let Some(min) = min_week {
+        params.push(min.to_string());
+        conditions.push(format!("week_start >= ?{}", params.len()));
+    }
+    if let Some(max) = max_week {
+        params.push(max.to_string());
+        conditions.push(format!("week_start <= ?{}", params.len()));
+    }
+    let sql = format!(
+        "SELECT base_code, quote_code, week_start, rate FROM fx_rate_history WHERE {}",
+        conditions.join(" AND ")
+    );
+    let mut fx: FxWeekHistory = HashMap::new();
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, f64>(3)?,
+        ))
+    })?;
+    for row in rows {
+        let (base, quote, week, rate) = row?;
+        fx.entry((base, quote)).or_default().insert(week, rate);
+    }
+    Ok(fx)
+}
+
 pub fn nearest_week_fx_rate(
     fx: &FxWeekHistory,
     base: &str,

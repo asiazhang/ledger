@@ -1,4 +1,5 @@
 mod channel;
+mod passphrase;
 mod round_gate;
 mod scheduler;
 mod secret;
@@ -8,6 +9,10 @@ pub use channel::DEFAULT_SPACE_ID;
 pub use channel::{
     SyncChannel, SyncChannelConfig, build_channel, configured_channel, configured_channel_stored,
     probe_channel,
+};
+pub use passphrase::{
+    clear_sync_passphrase, current_sync_passphrase, forget_sync_passphrase, load_sync_passphrase,
+    remember_sync_passphrase, store_sync_passphrase,
 };
 #[cfg(test)]
 pub(crate) use scheduler::sync_now_round_with_latch;

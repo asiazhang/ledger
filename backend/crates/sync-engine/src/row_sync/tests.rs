@@ -602,12 +602,21 @@ fn setup_encrypted_db(
 fn bootstrap_row_sync_enforces_passphrase_and_encryption_contracts() {
     let transport = MemTransport::new();
     let layout = ChannelLayout::new("enc-boot-space").unwrap();
-    let pass = "secret bootstrap pass";
-    let other_pass = "different local pass";
+    let sync_pass = "secret bootstrap sync pass";
+    let local_master_a = "local master alpha";
+    let local_master_b = "local master beta";
 
     let (_da, conn_plain_src) = setup_enabled_db("enc-src-plain", "dev-plain");
     seed_account_raw(&conn_plain_src, "acc-p", "明文源", 3_000);
-    upload_row_checkpoint(&conn_plain_src, &transport, &layout, pass, &test_params()).unwrap();
+    ledger_accounts::balance::refresh_all_account_balances(&conn_plain_src).unwrap();
+    upload_row_checkpoint(
+        &conn_plain_src,
+        &transport,
+        &layout,
+        sync_pass,
+        &test_params(),
+    )
+    .unwrap();
 
     let dir_empty = ScratchDir::new("enc-empty-pass");
     let segments_empty = DirectBootstrapConn(std::cell::RefCell::new(
@@ -638,23 +647,35 @@ fn bootstrap_row_sync_enforces_passphrase_and_encryption_contracts() {
         Some("encryption.passphrase-incorrect")
     );
 
-    let (_dir_enc_tgt, enc_tgt_path, enc_tgt_conn) = setup_encrypted_db("enc-tgt-form", pass);
+    let (_dir_enc_tgt, enc_tgt_path, enc_tgt_conn) =
+        setup_encrypted_db("enc-tgt-decoupled", local_master_b);
     let segments_enc_tgt = DirectBootstrapConn(std::cell::RefCell::new(enc_tgt_conn));
+    let outcome_plain_to_enc = bootstrap_row_sync_from_channel(
+        &segments_enc_tgt,
+        &enc_tgt_path,
+        &transport,
+        &layout,
+        Some(sync_pass),
+    )
+    .unwrap();
+    assert!(!outcome_plain_to_enc.reencrypted);
     assert_eq!(
-        bootstrap_row_sync_from_channel(
-            &segments_enc_tgt,
-            &enc_tgt_path,
-            &transport,
-            &layout,
-            Some(pass),
-        )
-        .unwrap_err()
-        .code(),
-        Some("sync-channel.bootstrap-form-mismatch")
+        ledger_accounts::balance::cached_balance(&segments_enc_tgt.0.borrow(), "acc-p").unwrap(),
+        3_000
+    );
+    drop(segments_enc_tgt);
+    assert_eq!(
+        ledger_infra::db::encryption::probe_file_kind(&enc_tgt_path).unwrap(),
+        ledger_infra::db::encryption::DbFileKind::Encrypted
+    );
+    let reopened_enc = open_connection_with_passphrase(&enc_tgt_path, local_master_b).unwrap();
+    assert_eq!(
+        ledger_accounts::balance::cached_balance(&reopened_enc, "acc-p").unwrap(),
+        3_000
     );
 
     let transport_enc = MemTransport::new();
-    let (_dir_enc_src, _enc_src_path, enc_src_conn) = setup_encrypted_db("enc-src", pass);
+    let (_dir_enc_src, _enc_src_path, enc_src_conn) = setup_encrypted_db("enc-src", local_master_a);
     enc_src_conn
         .execute(
             "UPDATE sync_state SET enabled = 1, device_id = 'dev-enc' WHERE id = 1",
@@ -663,62 +684,93 @@ fn bootstrap_row_sync_enforces_passphrase_and_encryption_contracts() {
         .unwrap();
     seed_account_raw(&enc_src_conn, "acc-e", "密文源", 9_000);
     ledger_accounts::balance::refresh_all_account_balances(&enc_src_conn).unwrap();
-    upload_row_checkpoint(&enc_src_conn, &transport_enc, &layout, pass, &test_params()).unwrap();
-
-    let (_dir_mismatch, mismatch_path, mismatch_conn) =
-        setup_encrypted_db("enc-tgt-mismatch", other_pass);
-    let segments_mismatch = DirectBootstrapConn(std::cell::RefCell::new(mismatch_conn));
-    assert_eq!(
-        bootstrap_row_sync_from_channel(
-            &segments_mismatch,
-            &mismatch_path,
-            &transport_enc,
-            &layout,
-            Some(pass),
-        )
-        .unwrap_err()
-        .code(),
-        Some("sync-channel.bootstrap-passphrase-mismatch")
-    );
-
-    let (_dir_match, match_path, match_conn) = setup_encrypted_db("enc-tgt-match", pass);
-    let segments_match = DirectBootstrapConn(std::cell::RefCell::new(match_conn));
-    let outcome_match = bootstrap_row_sync_from_channel(
-        &segments_match,
-        &match_path,
+    upload_row_checkpoint(
+        &enc_src_conn,
         &transport_enc,
         &layout,
-        Some(pass),
+        sync_pass,
+        &test_params(),
     )
     .unwrap();
-    assert!(!outcome_match.reencrypted);
+
+    let (_downloaded_shard, downloaded_raw) =
+        download_latest_row_checkpoint(&transport_enc, &layout, sync_pass).unwrap();
+    let check_dir = ScratchDir::new("enc-inner-check");
+    let check_path = check_dir.path().join("inner.db");
+    std::fs::write(&check_path, &downloaded_raw).unwrap();
     assert_eq!(
-        ledger_accounts::balance::cached_balance(&segments_match.0.borrow(), "acc-e").unwrap(),
+        ledger_infra::db::encryption::probe_file_kind(&check_path).unwrap(),
+        ledger_infra::db::encryption::DbFileKind::Plaintext
+    );
+
+    let (_dir_other_enc, other_enc_path, other_enc_conn) =
+        setup_encrypted_db("enc-tgt-other-master", local_master_b);
+    let segments_other = DirectBootstrapConn(std::cell::RefCell::new(other_enc_conn));
+    let outcome_enc_to_enc = bootstrap_row_sync_from_channel(
+        &segments_other,
+        &other_enc_path,
+        &transport_enc,
+        &layout,
+        Some(sync_pass),
+    )
+    .unwrap();
+    assert!(!outcome_enc_to_enc.reencrypted);
+    assert_eq!(
+        ledger_accounts::balance::cached_balance(&segments_other.0.borrow(), "acc-e").unwrap(),
+        9_000
+    );
+    drop(segments_other);
+    let reopened_other = open_connection_with_passphrase(&other_enc_path, local_master_b).unwrap();
+    assert_eq!(
+        ledger_accounts::balance::cached_balance(&reopened_other, "acc-e").unwrap(),
         9_000
     );
 
-    let dir_reenc = ScratchDir::new("enc-tgt-reenc");
-    let reenc_path = dir_reenc.path().join(DB_FILE_NAME);
-    let segments_reenc = DirectBootstrapConn(std::cell::RefCell::new(
-        open_connection_in(dir_reenc.path()).unwrap(),
+    let dir_plain_tgt = ScratchDir::new("enc-tgt-stays-plain");
+    let plain_tgt_path = dir_plain_tgt.path().join(DB_FILE_NAME);
+    let segments_plain_tgt = DirectBootstrapConn(std::cell::RefCell::new(
+        open_connection_in(dir_plain_tgt.path()).unwrap(),
     ));
-    let outcome_reenc = bootstrap_row_sync_from_channel(
-        &segments_reenc,
-        &reenc_path,
+    let outcome_plain = bootstrap_row_sync_from_channel(
+        &segments_plain_tgt,
+        &plain_tgt_path,
         &transport_enc,
         &layout,
-        Some(pass),
+        Some(sync_pass),
     )
     .unwrap();
-    assert!(outcome_reenc.reencrypted);
-    drop(segments_reenc);
+    assert!(!outcome_plain.reencrypted);
+    drop(segments_plain_tgt);
     assert_eq!(
-        ledger_infra::db::encryption::probe_file_kind(&reenc_path).unwrap(),
-        ledger_infra::db::encryption::DbFileKind::Encrypted
+        ledger_infra::db::encryption::probe_file_kind(&plain_tgt_path).unwrap(),
+        ledger_infra::db::encryption::DbFileKind::Plaintext
     );
-    let reopened = open_connection_with_passphrase(&reenc_path, pass).unwrap();
+
+    let transport_legacy = MemTransport::new();
+    let legacy_raw = std::fs::read(&_enc_src_path).unwrap();
+    super::upload_prepared_row_checkpoint(
+        "dev-legacy",
+        &legacy_raw,
+        &transport_legacy,
+        &layout,
+        sync_pass,
+        &test_params(),
+    )
+    .unwrap();
+    let dir_legacy = ScratchDir::new("enc-tgt-legacy-reject");
+    let segments_legacy = DirectBootstrapConn(std::cell::RefCell::new(
+        open_connection_in(dir_legacy.path()).unwrap(),
+    ));
+    let legacy_err = bootstrap_row_sync_from_channel(
+        &segments_legacy,
+        &dir_legacy.path().join(DB_FILE_NAME),
+        &transport_legacy,
+        &layout,
+        Some(sync_pass),
+    )
+    .unwrap_err();
     assert_eq!(
-        ledger_accounts::balance::cached_balance(&reopened, "acc-e").unwrap(),
-        9_000
+        legacy_err.code(),
+        Some("sync-channel.checkpoint-double-encrypted")
     );
 }

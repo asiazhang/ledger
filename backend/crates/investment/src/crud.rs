@@ -36,34 +36,50 @@ impl FromRow for HoldingRow {
 }
 
 pub fn list_holdings(conn: &Connection) -> Result<Vec<Holding>> {
-    let rows: Vec<HoldingRow> = query_all(
-        conn,
-        "SELECT v.id,v.account_id,v.instrument_id,v.quantity,v.cost_basis_cents,v.cost_currency_code, \
-         v.latest_price_cents,v.latest_price_currency_code,v.latest_nav_date,v.market_value_cents,v.unrealized_pnl_cents,v.updated_at, \
-         a.currency_code \
-         FROM v_holdings v \
-         JOIN accounts a ON a.id = v.account_id \
-         ORDER BY v.account_id, v.instrument_id",
-        [],
-    )?;
-    let mut holdings = Vec::with_capacity(rows.len());
-    for row in rows {
-        let mut holding = row.holding;
-        holding.native_market_value_cents = match holding.market_value_cents {
-            Some(cents) => {
-                amount::try_convert_to_native_current(conn, cents, &row.account_currency)?
+    ensure_transaction(conn, || {
+        let rows: Vec<HoldingRow> = query_all(
+            conn,
+            "SELECT v.id,v.account_id,v.instrument_id,v.quantity,v.cost_basis_cents,v.cost_currency_code, \
+             v.latest_price_cents,v.latest_price_currency_code,v.latest_nav_date,v.market_value_cents,v.unrealized_pnl_cents,v.updated_at, \
+             a.currency_code \
+             FROM v_holdings v \
+             JOIN accounts a ON a.id = v.account_id \
+             ORDER BY v.account_id, v.instrument_id",
+            [],
+        )?;
+        let target = amount::default_currency_code(conn)?;
+        let mut rate_cache: std::collections::HashMap<String, Option<f64>> =
+            std::collections::HashMap::new();
+        let mut holdings = Vec::with_capacity(rows.len());
+        for row in rows {
+            let mut holding = row.holding;
+            if holding.market_value_cents.is_some() || holding.unrealized_pnl_cents.is_some() {
+                let rate = if row.account_currency == target {
+                    Some(1.0)
+                } else if let Some(&cached) = rate_cache.get(&row.account_currency) {
+                    cached
+                } else {
+                    let fetched = amount::try_lookup_current_exchange_rate(
+                        conn,
+                        &row.account_currency,
+                        &target,
+                    )?;
+                    rate_cache.insert(row.account_currency.clone(), fetched);
+                    fetched
+                };
+                holding.native_market_value_cents = match (holding.market_value_cents, rate) {
+                    (Some(cents), Some(r)) => Some((cents as f64 * r).round() as i64),
+                    _ => None,
+                };
+                holding.native_unrealized_pnl_cents = match (holding.unrealized_pnl_cents, rate) {
+                    (Some(cents), Some(r)) => Some((cents as f64 * r).round() as i64),
+                    _ => None,
+                };
             }
-            None => None,
-        };
-        holding.native_unrealized_pnl_cents = match holding.unrealized_pnl_cents {
-            Some(cents) => {
-                amount::try_convert_to_native_current(conn, cents, &row.account_currency)?
-            }
-            None => None,
-        };
-        holdings.push(holding);
-    }
-    Ok(holdings)
+            holdings.push(holding);
+        }
+        Ok(holdings)
+    })
 }
 
 pub fn list_exchange_rates(conn: &Connection) -> Result<Vec<ExchangeRate>> {
@@ -245,7 +261,8 @@ pub fn list_instruments(
         params.push(Box::new(kind.to_string()));
         conditions.push(format!("i.instrument_type=?{}", params.len()));
     }
-    if filter.only_invested == Some(true) {
+    let only_invested = filter.only_invested == Some(true);
+    if only_invested {
         conditions.push(INVESTED_EXISTS.to_string());
     }
     let where_clause = if conditions.is_empty() {
@@ -261,7 +278,7 @@ pub fn list_instruments(
              FROM instruments i \
              LEFT JOIN market_prices p ON p.instrument_id = i.id \
              {where_clause} ORDER BY i.symbol{limit_clause}",
-            instrument_row_projection()
+            instrument_row_projection(only_invested)
         )
     };
 
@@ -335,10 +352,15 @@ pub fn list_instruments(
     })
 }
 
-fn instrument_row_projection() -> String {
+fn instrument_row_projection(known_invested: bool) -> String {
+    let invested_expr = if known_invested {
+        "1 AS invested".to_string()
+    } else {
+        format!("CASE WHEN {INVESTED_EXISTS} THEN 1 ELSE 0 END AS invested")
+    };
     format!(
         "i.id,i.symbol,i.instrument_type,i.name,i.currency_code,i.market,i.created_at,i.updated_at,i.version,i.device_id,i.source,p.price_cents, \
-         CASE WHEN {INVESTED_EXISTS} THEN 1 ELSE 0 END AS invested, i.constant_unit_price"
+         {invested_expr}, i.constant_unit_price"
     )
 }
 
@@ -350,7 +372,7 @@ pub fn get_instrument(conn: &Connection, id: &str) -> Result<Instrument> {
              FROM instruments i \
              LEFT JOIN market_prices p ON p.instrument_id = i.id \
              WHERE i.id=?1",
-            instrument_row_projection()
+            instrument_row_projection(false)
         ),
         rusqlite::params![id],
     )?

@@ -7,7 +7,7 @@ use ledger_infra::db::book_registry::{self, Book, BookRegistry, RegistryRead};
 use ledger_infra::db::boot::BootDisposition;
 use ledger_infra::db::data_location::{self, DB_FILE_NAME};
 use ledger_infra::db::encryption::{enable_encryption_for_file, unlock_db_file};
-use ledger_infra::db::{DbState, open_connection_readonly_with_passphrase, open_db_in};
+use ledger_infra::db::{DbState, READ_POOL_SIZE, open_db_in, open_readonly_pool_with_passphrase};
 use ledger_reports::monthly_summary_rows;
 
 use crate::common::query_accounts_by_name;
@@ -176,13 +176,10 @@ fn when_unlock_book(world: &mut LedgerWorld, passphrase: String) {
     let unlocked = unlock_db_file(&db_dir.join(DB_FILE_NAME), &passphrase);
     assert!(unlocked.is_ok(), "解锁当前账本失败: {:?}", unlocked.err());
     let write_conn = unlocked.expect("已断言成功");
-    let read_conn =
-        open_connection_readonly_with_passphrase(db_dir.join(DB_FILE_NAME), &passphrase)
-            .expect("解锁读连接应可开");
-    world.boot.dl_conn = Some(DbState {
-        conn: std::sync::Arc::new(std::sync::Mutex::new(write_conn)),
-        read_conn: std::sync::Arc::new(std::sync::Mutex::new(read_conn)),
-    });
+    let read_conns =
+        open_readonly_pool_with_passphrase(db_dir.join(DB_FILE_NAME), &passphrase, READ_POOL_SIZE)
+            .expect("解锁读连接池应可开");
+    world.boot.dl_conn = Some(DbState::from_parts(write_conn, read_conns).expect("建态应成功"));
 }
 
 #[when(expr = "查询账本清单")]

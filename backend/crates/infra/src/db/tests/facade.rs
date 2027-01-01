@@ -168,7 +168,7 @@ fn read_job_runs_on_read_thread() {
     .expect("读作业应成功");
     assert_eq!(
         observed.lock().unwrap().clone().flatten().as_deref(),
-        Some("db-read"),
+        Some("db-read-0"),
         "读作业应在读 DB 线程上执行"
     );
 }
@@ -535,7 +535,7 @@ fn handles_resolve_process_level_facade_and_route_by_direction() {
     );
     assert_eq!(
         read_thread.as_deref(),
-        Some("db-read"),
+        Some("db-read-0"),
         "读句柄的作业应在读 DB 线程执行（读侧不进写者闸门，ADR-0117）"
     );
 
@@ -644,6 +644,183 @@ fn facade_has_account(facade: &DbFacade, id: &str) -> bool {
         .expect("读作业应成功")
 }
 
+fn probe_all_readers<T, F>(
+    facade: &DbFacade,
+    count: usize,
+    f: F,
+) -> Vec<(String, crate::error::Result<T>)>
+where
+    T: Send + 'static,
+    F: Fn(&rusqlite::Connection) -> crate::error::Result<T> + Send + Sync + 'static,
+{
+    let (entered_tx, entered_rx) = mpsc::channel::<String>();
+    let mut release_txs = Vec::with_capacity(count);
+    let mut release_rxs = Vec::with_capacity(count);
+    for _ in 0..count {
+        let (tx, rx) = mpsc::channel::<()>();
+        release_txs.push(tx);
+        release_rxs.push(rx);
+    }
+    let f = Arc::new(f);
+    let results = Arc::new(Mutex::new(Vec::with_capacity(count)));
+    std::thread::scope(|scope| {
+        for rx in release_rxs {
+            let entered_tx = entered_tx.clone();
+            let f = Arc::clone(&f);
+            let results = Arc::clone(&results);
+            scope.spawn(move || {
+                let outcome = ledger_test_support::block_on(facade.run_read("test", move |conn| {
+                    let name = std::thread::current()
+                        .name()
+                        .unwrap_or("unnamed")
+                        .to_string();
+                    entered_tx.send(name.clone()).expect("通知进入应成功");
+                    rx.recv_timeout(GATED_TIMEOUT).expect("测试应放行读作业");
+                    Ok((name, f(conn)))
+                }));
+                let pair = match outcome {
+                    Ok((name, value)) => (name, value),
+                    Err(err) => ("err".to_string(), Err(err)),
+                };
+                results.lock().unwrap().push(pair);
+            });
+        }
+        drop(entered_tx);
+        for _ in 0..count {
+            entered_rx
+                .recv_timeout(GATED_TIMEOUT)
+                .expect("全部读线程应能同时进入（池容量不足或阻塞即红）");
+        }
+        for tx in release_txs {
+            tx.send(()).expect("放行读作业应成功");
+        }
+    });
+    results.lock().unwrap().drain(..).collect()
+}
+
+#[test]
+fn lightweight_read_completes_while_another_read_is_blocked() {
+    let (_dir, state) = file_state("concurrent-reads");
+    let facade = DbFacade::start(&state).expect("门面应启动");
+    let (entered_tx, entered_rx) = mpsc::channel::<String>();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let (fast_done_tx, fast_done_rx) = mpsc::channel::<crate::error::Result<(String, i64)>>();
+    let released = Arc::new(AtomicBool::new(false));
+    let released_in_fast = Arc::clone(&released);
+
+    let slow_thread = std::thread::scope(|scope| {
+        let facade = &facade;
+        let slow_handle = scope.spawn(move || {
+            ledger_test_support::block_on(facade.run_read("test", move |_conn| {
+                let name = std::thread::current()
+                    .name()
+                    .unwrap_or("unnamed")
+                    .to_string();
+                entered_tx.send(name.clone()).expect("通知慢读在途应成功");
+                release_rx
+                    .recv_timeout(GATED_TIMEOUT)
+                    .expect("测试应放行慢读作业");
+                Ok(name)
+            }))
+        });
+
+        let slow_thread = entered_rx
+            .recv_timeout(GATED_TIMEOUT)
+            .expect("慢读作业应先占住一个读线程");
+        scope.spawn(move || {
+            let result = ledger_test_support::block_on(facade.run_read("test", |conn| {
+                let name = std::thread::current()
+                    .name()
+                    .unwrap_or("unnamed")
+                    .to_string();
+                let count: i64 = conn
+                    .query_row(
+                        "SELECT count(*) FROM sqlite_master WHERE type = 'table'",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .map_err(AppError::from)?;
+                Ok((name, count))
+            }));
+            let _ = fast_done_tx.send(result);
+        });
+        let (fast_thread, count) = fast_done_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("慢读阻塞时轻量读必须在限时内完成（单读线程队头阻塞即红）")
+            .expect("轻量读应成功");
+        assert!(
+            !released_in_fast.load(Ordering::SeqCst),
+            "轻量读应在慢读仍被阻塞时即返回"
+        );
+        assert_ne!(
+            fast_thread, slow_thread,
+            "慢读与轻量读应由不同读工作线程并发执行"
+        );
+        assert!(count > 0);
+        released.store(true, Ordering::SeqCst);
+        release_tx.send(()).expect("放行慢读作业应成功");
+        slow_handle
+            .join()
+            .expect("慢读线程不应 panic")
+            .expect("慢读应成功")
+    });
+    assert!(slow_thread.starts_with("db-read-"));
+}
+
+#[test]
+fn read_pool_runs_all_three_readers_concurrently() {
+    let (_dir, state) = file_state("pool-size-3");
+    let facade = DbFacade::start(&state).expect("门面应启动");
+    let outcomes = probe_all_readers(&facade, crate::db::READ_POOL_SIZE, |conn| {
+        conn.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map_err(AppError::from)
+    });
+    let mut names: Vec<String> = outcomes
+        .into_iter()
+        .map(|(name, result)| {
+            assert!(result.expect("并发读应成功") > 0);
+            name
+        })
+        .collect();
+    names.sort();
+    assert_eq!(names, vec!["db-read-0", "db-read-1", "db-read-2"]);
+}
+
+#[test]
+fn shutdown_and_drop_join_file_read_pool_workers() {
+    let (_dir, state) = file_state("pool-shutdown");
+    let write_baseline = Arc::strong_count(&state.conn);
+    let read_baselines: Vec<usize> = state.read_conns.iter().map(Arc::strong_count).collect();
+    let mut facade = DbFacade::start(&state).expect("门面应启动");
+    assert_eq!(Arc::strong_count(&state.conn), write_baseline + 1);
+    for (slot, baseline) in state.read_conns.iter().zip(&read_baselines) {
+        assert_eq!(Arc::strong_count(slot), baseline + 1);
+    }
+    facade.shutdown();
+    assert!(facade.workers_finished(), "停机后全部线程应已退出");
+    assert_eq!(Arc::strong_count(&state.conn), write_baseline);
+    for (slot, baseline) in state.read_conns.iter().zip(&read_baselines) {
+        assert_eq!(Arc::strong_count(slot), *baseline);
+    }
+    let read_err = ledger_test_support::block_on(facade.run_read::<(), _>("test", |_conn| Ok(())))
+        .unwrap_err();
+    assert!(matches!(read_err, AppError::Io(_)));
+
+    let facade2 = DbFacade::start(&state).expect("门面应再次启动");
+    for (slot, baseline) in state.read_conns.iter().zip(&read_baselines) {
+        assert_eq!(Arc::strong_count(slot), baseline + 1);
+    }
+    drop(facade2);
+    assert_eq!(Arc::strong_count(&state.conn), write_baseline);
+    for (slot, baseline) in state.read_conns.iter().zip(&read_baselines) {
+        assert_eq!(Arc::strong_count(slot), *baseline);
+    }
+}
+
 #[test]
 fn facade_jobs_observe_paired_swap_in_both_slots() {
     let (_old_dir, state) = file_state("swap-old");
@@ -660,19 +837,22 @@ fn facade_jobs_observe_paired_swap_in_both_slots() {
 
     let new_dir = ScratchDir::new("db-facade-swap-new");
     let new_conn = crate::db::open_connection_in(&new_dir).expect("新库写连接应建成");
-    let new_read = crate::db::open_connection_readonly_in(&new_dir).expect("新库读连接应建成");
+    let new_reads = crate::db::open_readonly_pool_in(&new_dir, crate::db::READ_POOL_SIZE)
+        .expect("新库读连接池应建成");
     ledger_test_support::seed_account(&new_conn, "acct-new", "新库", "cash", "CNY", 2222);
 
-    state.swap_pair(new_conn, new_read).expect("成对换连应成功");
+    state
+        .swap_pair(new_conn, new_reads)
+        .expect("成对换连应成功");
 
-    assert!(
-        facade_has_account(&facade, "acct-new"),
-        "换连后读作业应看到新库（成对原语漏换读槽即红）"
-    );
-    assert!(
-        !facade_has_account(&facade, "acct-old"),
-        "换连后读作业不应再看到旧库（两槽应一致指向新库）"
-    );
+    let swap_reads = probe_all_readers(&facade, crate::db::READ_POOL_SIZE, |conn| {
+        Ok((has_account(conn, "acct-new"), has_account(conn, "acct-old")))
+    });
+    for (name, result) in swap_reads {
+        let (sees_new, sees_old) = result.expect("换连后读作业应成功");
+        assert!(sees_new, "{name} 换连后应看到新库（漏换任意读槽即红）");
+        assert!(!sees_old, "{name} 换连后不应再看到旧库");
+    }
     ledger_test_support::block_on(facade.run_write("test", |conn| {
         ledger_test_support::seed_account(conn, "acct-post", "换连后", "cash", "CNY", 3333);
         Ok(())
@@ -686,10 +866,15 @@ fn facade_jobs_observe_paired_swap_in_both_slots() {
         );
         assert!(!has_account(&guard, "acct-old"), "换连后写槽不应再指向旧库");
     }
-    assert!(
-        facade_has_account(&facade, "acct-post"),
-        "读槽应看到写槽落在新库的写入（两槽一致指向新库）"
-    );
+    let post_reads = probe_all_readers(&facade, crate::db::READ_POOL_SIZE, |conn| {
+        Ok(has_account(conn, "acct-post"))
+    });
+    for (name, result) in post_reads {
+        assert!(
+            result.expect("换连后读作业应成功"),
+            "{name} 读槽应看到写槽落在新库的写入"
+        );
+    }
 }
 
 #[test]
@@ -740,7 +925,7 @@ fn swap_pair_resets_untrusted_mark_for_new_connection() {
     state
         .swap_pair(
             ledger_test_support::open_bare(),
-            ledger_test_support::open_bare(),
+            vec![ledger_test_support::open_bare()],
         )
         .expect("成对换连应成功");
 
@@ -765,35 +950,104 @@ fn swap_pair_resets_untrusted_mark_for_new_connection() {
 fn read_slot_only_swap_out_is_observed_and_resets_read_mark() {
     let (_dir, state) = file_state("swap-out-read");
     let facade = DbFacade::start(&state).expect("门面应启动");
-    let read_first = ledger_test_support::block_on(facade.run_read::<(), _>(
-        "test",
-        |_conn| -> crate::error::Result<()> {
-            crate::db::facade::force_next_recovery_failure();
-            panic!("注入 panic：读侧恢复失败");
-        },
-    ))
-    .unwrap_err();
-    assert!(
-        matches!(read_first, AppError::Db(_)),
-        "读侧恢复失败应上报 Db 错误，实际 {read_first:?}"
-    );
+    let (entered_tx, entered_rx) = mpsc::channel::<String>();
+    let (release_txs, release_rxs): (Vec<_>, Vec<_>) = (0..crate::db::READ_POOL_SIZE)
+        .map(|_| mpsc::channel::<()>())
+        .unzip();
+    let tainted_done = Arc::new(AtomicBool::new(false));
+    let tainted_done_rx = Arc::clone(&tainted_done);
+    let mut first_err: Option<AppError> = None;
+
+    std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for (idx, rx) in release_rxs.into_iter().enumerate() {
+            let entered_tx = entered_tx.clone();
+            let tainted_done = Arc::clone(&tainted_done_rx);
+            let facade = &facade;
+            handles.push(scope.spawn(move || {
+                ledger_test_support::block_on(facade.run_read("test", move |_conn| {
+                    let name = std::thread::current()
+                        .name()
+                        .unwrap_or("unnamed")
+                        .to_string();
+                    entered_tx.send(name.clone()).expect("通知进入应成功");
+                    rx.recv_timeout(GATED_TIMEOUT).expect("测试应放行读作业");
+                    if idx == 0 {
+                        tainted_done.store(true, Ordering::SeqCst);
+                        crate::db::facade::force_next_recovery_failure();
+                        panic!("注入 panic：读侧恢复失败");
+                    }
+                    Ok(name)
+                }))
+            }));
+        }
+        drop(entered_tx);
+        for _ in 0..crate::db::READ_POOL_SIZE {
+            entered_rx
+                .recv_timeout(GATED_TIMEOUT)
+                .expect("全部读线程应进入");
+        }
+        release_txs[0].send(()).expect("放行待污染读线程应成功");
+        let err = handles
+            .remove(0)
+            .join()
+            .expect("线程不应 panic")
+            .expect_err("恢复失败应上报 Db 错误");
+        assert!(
+            matches!(err, AppError::Db(_)),
+            "读侧恢复失败应上报 Db 错误，实际 {err:?}"
+        );
+        assert!(tainted_done.load(Ordering::SeqCst));
+
+        let runs = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&runs);
+        let rejected = ledger_test_support::block_on(facade.run_read("test", move |_conn| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }))
+        .expect_err("其余读线程被占用时后续读必落入受污染槽并 fail-loud");
+        assert_eq!(rejected.to_string(), err.to_string());
+        assert_eq!(runs.load(Ordering::SeqCst), 0);
+        first_err = Some(err);
+
+        for tx in &release_txs[1..] {
+            tx.send(()).expect("放行健康读线程应成功");
+        }
+        for handle in handles {
+            handle
+                .join()
+                .expect("线程不应 panic")
+                .expect("其余读线程不应受单槽污染影响");
+        }
+    });
+    assert!(first_err.is_some());
 
     state.placeholderize_read_conn().expect("读槽换出应成功");
 
-    let placeholder_error =
-        ledger_test_support::block_on(facade.run_read::<(), _>("test", |conn| {
-            conn.query_row("SELECT count(*) FROM accounts", [], |r| r.get::<_, i64>(0))?;
-            Ok(())
-        }))
-        .expect_err("占位库无业务表，读作业应报错（换出对门面立即可见）");
-    assert!(
-        matches!(placeholder_error, AppError::Db(_)),
-        "占位槽上的读应报 Db 错误，实际 {placeholder_error:?}"
-    );
-    assert_eq!(
-        ledger_test_support::block_on(facade.run_read("test", |_conn| Ok(11)))
-            .expect("读槽换出后读侧应恢复服务（不继承旧的不可信标记）"),
-        11,
-        "读槽换出应复位读线程的不可信标记"
-    );
+    let placeholder_checks = probe_all_readers(&facade, crate::db::READ_POOL_SIZE, |conn| {
+        conn.query_row("SELECT count(*) FROM accounts", [], |r| r.get::<_, i64>(0))
+            .map_err(AppError::from)
+    });
+    assert_eq!(placeholder_checks.len(), crate::db::READ_POOL_SIZE);
+    for (name, result) in placeholder_checks {
+        let err = result.expect_err(&format!("{name} 占位库无业务表，读作业应报错"));
+        assert!(
+            matches!(err, AppError::Db(_)),
+            "{name} 占位槽上的读应报 Db 错误，实际 {err:?}"
+        );
+    }
+
+    let recovered = probe_all_readers(&facade, crate::db::READ_POOL_SIZE, |_conn| Ok(11));
+    let mut recovered_names: Vec<String> = recovered
+        .into_iter()
+        .map(|(name, result)| {
+            assert_eq!(
+                result.expect("读槽换出后全部读线程应恢复服务（不继承旧不可信标记）"),
+                11
+            );
+            name
+        })
+        .collect();
+    recovered_names.sort();
+    assert_eq!(recovered_names, vec!["db-read-0", "db-read-1", "db-read-2"]);
 }

@@ -1,6 +1,6 @@
 # 领域词汇表：参考数据与设置
 
-> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0017、ADR-0019、ADR-0026、ADR-0028、ADR-0089、ADR-0091、ADR-0112、ADR-0114、ADR-0116、ADR-0119、ADR-0142、ADR-0144。跨域术语见 `CONTEXT-core.md`、`CONTEXT-investment.md`、`CONTEXT-backup-datafiles.md`。
+> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0017、ADR-0019、ADR-0026、ADR-0028、ADR-0089、ADR-0091、ADR-0112、ADR-0114、ADR-0116、ADR-0119、ADR-0142、ADR-0144、ADR-0160、ADR-0164。跨域术语见 `CONTEXT-core.md`、`CONTEXT-investment.md`、`CONTEXT-backup-datafiles.md`。
 
 ## Reference Data（参考数据）
 
@@ -49,6 +49,12 @@
 - **定义**：单轴扁平内置色板预设，每套预设绑定自身固定明/暗极性与界面配色，默认项（`system`，跟随系统浅/深）保留默认琥珀浅/深双色板（ADR-0160）。
 - **边界**：属设备级轻量设置项，只切换色板（不动圆角、布局密度与金融语义红/绿极性）；移动端快捷明暗切换在浅色与最近一次深色预设间往返。
 - **别名**：不使用「皮肤」「主题包」。
+
+## 文字大小（Text Scale）
+
+- **定义**：控制应用全局文字缩放倍率的离散预设档位，默认 `system`（跟随系统文字大小），不提供缩小档位（ADR-0164）。
+- **边界**：属设备级轻量设置项，与「界面主题」正交；仅缩放文本，不缩放容器宽高、圆角与间距。
+- **别名**：不使用「界面缩放」「页面缩放」「字号主题」。
 
 ## LedgerLevelSetting（账本级设置）
 

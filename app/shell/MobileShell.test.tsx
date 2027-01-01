@@ -4,7 +4,7 @@ import { AMOUNT_PRIVACY_MASK } from "../money";
 import { resetOverlays } from "../overlayRegistry";
 import { resetAppStore } from "../state/appStore";
 import { resetBookStore } from "../state/bookStore";
-import { resetCoreDomainState, txFilterPeriod } from "../state/coreDomain";
+import { resetCoreDomainState } from "../state/coreDomain";
 import { resetDesktopState } from "../state/desktop";
 import { resetEncryptionGateState } from "../state/encryptionGate";
 import { resetFeatureToggles } from "../state/featureToggles";
@@ -110,32 +110,34 @@ function createMobileMockModules() {
           mutable: true,
           fallback_reason: null,
         }),
-        "LedgerDashboard.dashboardOverview": async () => ({
-          native_currency: "CNY",
-          net_worth_cents: 120000,
-          accounts_balance_cents: 120000,
-          holdings_market_value_cents: 0,
-          physical_assets_value_cents: 0,
-        }),
-        "LedgerReports.balanceSheet": async () => ({
-          native_currency: "CNY",
-          as_of_date: "2026-12-27",
-          total_assets_cents: 120000,
-          total_liabilities_cents: 0,
-          net_worth_cents: 120000,
-          accounts_balance_cents: 120000,
-          holdings_market_value_cents: 0,
-          physical_assets_value_cents: 0,
-          hidden_holdings_native_cents: 0,
-          unpriced_holding_count: 0,
-          buckets: [],
-        }),
-        "LedgerReports.netWorthTrend": async () => ({
-          native_currency: "CNY",
-          granularity: "month",
-          points: [],
-          missing_price_total: 0,
-          missing_fx_total: 0,
+        "LedgerReports.dashboardNetWorthSnapshot": async () => ({
+          overview: {
+            native_currency: "CNY",
+            net_worth_cents: 120000,
+            accounts_balance_cents: 120000,
+            holdings_market_value_cents: 0,
+            physical_assets_value_cents: 0,
+          },
+          balance_sheet: {
+            native_currency: "CNY",
+            as_of_date: "2026-12-27",
+            total_assets_cents: 120000,
+            total_liabilities_cents: 0,
+            net_worth_cents: 120000,
+            accounts_balance_cents: 120000,
+            holdings_market_value_cents: 0,
+            physical_assets_value_cents: 0,
+            hidden_holdings_native_cents: 0,
+            unpriced_holding_count: 0,
+            buckets: [],
+          },
+          net_worth_trend: {
+            native_currency: "CNY",
+            granularity: "month",
+            points: [],
+            missing_price_total: 0,
+            missing_fx_total: 0,
+          },
         }),
         "LedgerReports.monthlySummary": async () => [],
         "LedgerReports.reportDateRange": async () => ({
@@ -242,7 +244,6 @@ test("840dp single breakpoint switches cleanly between desktop shell and mobile 
 
 test("android mobile shell renders drawer without desktop-only views, handles back stack, and suppresses bare shortcuts", async () => {
   resetAllState();
-  txFilterPeriod.set("2026-12");
   const mock = createMobileMockModules();
   const app = await open("../App.tsx", {
     locale: "zh-Hans",
