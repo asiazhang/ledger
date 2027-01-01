@@ -139,6 +139,46 @@ fn refund_explicit_override_reads_back_persisted_breakdown() {
 }
 
 #[test]
+fn multiple_refunds_on_one_page_derive_from_batch_loaded_originals() {
+    let conn = crate::tests::common::open_wired();
+    let expense_id = seed_combined_payment(&conn);
+
+    for amount in [14080, 2816] {
+        create_transaction_internal(
+            &conn,
+            TransactionInput {
+                account_id: None,
+                refund_of_transaction_id: Some(expense_id.clone()),
+                ..crate::tests::common::make_input(
+                    "",
+                    TransactionKind::Refund,
+                    amount,
+                    "2026-01-02",
+                )
+            },
+        )
+        .unwrap();
+    }
+
+    let list = list_transactions_internal(&conn, &TransactionListFilter::default()).unwrap();
+    let refunds: Vec<_> = list
+        .items
+        .iter()
+        .filter(|t| t.kind == TransactionKind::Refund)
+        .collect();
+    assert_eq!(refunds.len(), 2);
+    for refund in &refunds {
+        assert_eq!(refund.fundings.len(), 2, "批量派生应覆盖页内每笔退款");
+        assert!(refund.fundings.iter().all(|f| f.derived));
+        let sum: i64 = refund.fundings.iter().map(|f| f.amount_cents).sum();
+        assert_eq!(sum, refund.amount_cents);
+    }
+    let half = refunds.iter().find(|t| t.amount_cents == 14080).unwrap();
+    assert_eq!(half.fundings[0].amount_cents, 1427);
+    assert_eq!(half.fundings[1].amount_cents, 12653);
+}
+
+#[test]
 fn involving_account_filter_hits_funding_item_accounts() {
     let conn = crate::tests::common::open_wired();
     seed_combined_payment(&conn);

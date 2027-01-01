@@ -49,9 +49,10 @@ pub struct BookInvestmentReading {
 
 pub fn read_book_investment(conn: &Connection) -> Result<BookInvestmentReading> {
     ensure_transaction(conn, || {
-        let holding_totals = investment::query_holdings_summary_by_currency(conn)?;
-        let cumulative_pnl = investment::query_cumulative_pnl_summary(conn)?;
-        let investable_assets_cents = investment::query_investable_assets_cents(conn)?;
+        let figures = investment::query_book_investment_figures(conn)?;
+        let holding_totals = figures.holding_totals;
+        let cumulative_pnl = figures.cumulative_pnl;
+        let investable_assets_cents = figures.investable_assets_cents;
         let native_currency = amount::default_currency_code(conn)?;
         Ok(BookInvestmentReading {
             native_currency: native_currency.clone(),

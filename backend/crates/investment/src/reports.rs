@@ -5,10 +5,13 @@ use rusqlite::Connection;
 
 use ledger_transaction::amount;
 
+use super::financial_freedom::{
+    CurrencyTotals, query_investable_assets_cash_leg_cents, sum_currency_totals_to_native,
+};
 use super::fx_week::{FxWeekHistory, load_fx_week_history_for_pairs, nearest_week_fx_rate};
 use super::model::{
-    AccountPnl, CumulativePnlNativeTotal, CurrencyCumulativePnl, CurrencyHoldingTotals, PnlFilter,
-    RealizedPnlSummary, YearPnl,
+    AccountPnl, BookInvestmentFigures, CumulativePnlNativeTotal, CurrencyCumulativePnl,
+    CurrencyHoldingTotals, PnlFilter, RealizedPnlSummary, YearPnl,
 };
 use ledger_infra::db::query::query_all;
 use ledger_infra::db::tx_scope::ensure_transaction;
@@ -20,6 +23,18 @@ const CUMULATIVE_PNL_LEGS: &str = "SELECT a.currency_code AS currency_code, v.un
      WHERE v.unrealized_pnl_cents IS NOT NULL \
      UNION ALL \
      SELECT sls.currency_code AS currency_code, sls.realized_pnl_cents AS amount_cents \
+     FROM security_lot_sales sls \
+     JOIN transactions t ON t.id = sls.sell_transaction_id \
+     JOIN accounts a ON a.id = t.account_id AND a.is_deleted = 0 \
+     WHERE t.is_deleted = 0 \
+     UNION ALL \
+     SELECT t.currency_code AS currency_code, t.amount_cents AS amount_cents \
+     FROM transactions t \
+     JOIN security_transactions st ON st.transaction_id = t.id AND st.action='dividend' \
+     JOIN accounts a ON a.id = t.account_id AND a.is_deleted = 0 \
+     WHERE t.is_deleted = 0 AND t.kind='dividend'";
+
+const REALIZED_DIVIDEND_LEGS: &str = "SELECT sls.currency_code AS currency_code, sls.realized_pnl_cents AS amount_cents \
      FROM security_lot_sales sls \
      JOIN transactions t ON t.id = sls.sell_transaction_id \
      JOIN accounts a ON a.id = t.account_id AND a.is_deleted = 0 \
@@ -71,6 +86,104 @@ pub fn query_holdings_summary_by_currency(conn: &Connection) -> Result<Vec<Curre
                    OR SUM(unrealized_pnl_cents) IS NOT NULL \
                ORDER BY currency_code";
     query_all(conn, sql, [])
+}
+
+pub fn query_book_investment_figures(conn: &Connection) -> Result<BookInvestmentFigures> {
+    struct HoldingRow {
+        currency_code: String,
+        is_deleted: bool,
+        is_hidden: bool,
+        market_value_cents: Option<i64>,
+        unrealized_pnl_cents: Option<i64>,
+    }
+    let mut stmt = conn.prepare(
+        "SELECT a.currency_code, a.is_deleted, a.is_hidden, v.market_value_cents, v.unrealized_pnl_cents \
+         FROM v_holdings v JOIN accounts a ON a.id = v.account_id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(HoldingRow {
+            currency_code: r.get(0)?,
+            is_deleted: r.get::<_, i64>(1)? != 0,
+            is_hidden: r.get::<_, i64>(2)? != 0,
+            market_value_cents: r.get(3)?,
+            unrealized_pnl_cents: r.get(4)?,
+        })
+    })?;
+    let mut totals: BTreeMap<String, (Option<i64>, Option<i64>)> = BTreeMap::new();
+    let mut visible_market_value: BTreeMap<String, i64> = BTreeMap::new();
+    let mut cumulative: BTreeMap<String, i64> = BTreeMap::new();
+    for row in rows {
+        let row = row?;
+        let entry = totals.entry(row.currency_code.clone()).or_default();
+        if let Some(cents) = row.market_value_cents {
+            entry.0 = Some(entry.0.unwrap_or(0) + cents);
+        }
+        if let Some(cents) = row.unrealized_pnl_cents {
+            entry.1 = Some(entry.1.unwrap_or(0) + cents);
+            *cumulative.entry(row.currency_code.clone()).or_insert(0) += cents;
+        }
+        if !row.is_deleted
+            && !row.is_hidden
+            && let Some(cents) = row.market_value_cents
+        {
+            *visible_market_value
+                .entry(row.currency_code.clone())
+                .or_insert(0) += cents;
+        }
+    }
+    drop(stmt);
+    let holding_totals: Vec<CurrencyHoldingTotals> = totals
+        .into_iter()
+        .filter(|(_, (market_value, unrealized))| market_value.is_some() || unrealized.is_some())
+        .map(
+            |(currency_code, (market_value, unrealized))| CurrencyHoldingTotals {
+                currency_code,
+                market_value_cents: market_value,
+                unrealized_pnl_cents: unrealized,
+            },
+        )
+        .collect();
+
+    let realized_dividend_sql = format!(
+        "SELECT currency_code, SUM(amount_cents) FROM ({REALIZED_DIVIDEND_LEGS}) \
+         GROUP BY currency_code ORDER BY currency_code"
+    );
+    let mut leg_stmt = conn.prepare(&realized_dividend_sql)?;
+    let leg_rows = leg_stmt.query_map([], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?))
+    })?;
+    for row in leg_rows {
+        let (currency_code, total) = row?;
+        if let Some(total) = total {
+            *cumulative.entry(currency_code).or_insert(0) += total;
+        }
+    }
+    drop(leg_stmt);
+    let cumulative_pnl: Vec<CurrencyCumulativePnl> = cumulative
+        .into_iter()
+        .map(
+            |(currency_code, cumulative_pnl_cents)| CurrencyCumulativePnl {
+                currency_code,
+                cumulative_pnl_cents,
+            },
+        )
+        .collect();
+
+    let native_currency = amount::default_currency_code(conn)?;
+    let visible_groups: Vec<CurrencyTotals> = visible_market_value
+        .into_iter()
+        .map(|(currency_code, total_cents)| CurrencyTotals {
+            currency_code,
+            total_cents,
+        })
+        .collect();
+    let holdings_leg = sum_currency_totals_to_native(conn, &native_currency, &visible_groups)?;
+    let investable_assets_cents = query_investable_assets_cash_leg_cents(conn)? + holdings_leg;
+    Ok(BookInvestmentFigures {
+        holding_totals,
+        cumulative_pnl,
+        investable_assets_cents,
+    })
 }
 
 type LegSums = BTreeMap<(String, String), i64>;

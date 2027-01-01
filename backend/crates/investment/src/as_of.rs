@@ -96,29 +96,68 @@ impl AsOfPrices {
     }
 }
 
-pub(crate) fn load_latest_price_for_instrument(
+pub(crate) fn load_latest_prices_for_requests(
     conn: &Connection,
-    instrument_id: &str,
-    as_of: NaiveDate,
-) -> Result<Option<AsOfPriceEntry>> {
-    let mut stmt = conn.prepare_cached(
-        "SELECT trade_date, week_start, price_cents, currency_code \
-         FROM price_history \
-         WHERE instrument_id = ?1 AND trade_date <= ?2 \
-         ORDER BY trade_date DESC LIMIT 1",
-    )?;
-    let mut rows = stmt.query_map(rusqlite::params![instrument_id, as_of.to_string()], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, i64>(2)?,
-            r.get::<_, String>(3)?,
-        ))
-    })?;
-    match rows.next() {
-        Some(row) => Ok(Some(row?)),
-        None => Ok(None),
+    requests: &[(String, NaiveDate)],
+) -> Result<HashMap<(String, String), AsOfPriceEntry>> {
+    let mut out: HashMap<(String, String), AsOfPriceEntry> = HashMap::new();
+    if requests.is_empty() {
+        return Ok(out);
     }
+    let mut instruments: Vec<String> = Vec::new();
+    let mut max_date = String::new();
+    for (instrument_id, as_of) in requests {
+        if !instruments.contains(instrument_id) {
+            instruments.push(instrument_id.clone());
+        }
+        let as_of_str = as_of.to_string();
+        if as_of_str > max_date {
+            max_date = as_of_str;
+        }
+    }
+    let placeholders = vec!["?"; instruments.len()].join(",");
+    let sql = format!(
+        "SELECT instrument_id, trade_date, week_start, price_cents, currency_code \
+         FROM price_history \
+         WHERE instrument_id IN ({placeholders}) AND trade_date <= ?{} \
+         ORDER BY instrument_id, trade_date",
+        instruments.len() + 1
+    );
+    let mut params: Vec<&dyn rusqlite::ToSql> = Vec::with_capacity(instruments.len() + 1);
+    for instrument_id in &instruments {
+        params.push(instrument_id);
+    }
+    params.push(&max_date);
+    let mut by_instrument: HashMap<String, Vec<AsOfPriceEntry>> = HashMap::new();
+    {
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params.as_slice(), |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                (
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, String>(4)?,
+                ),
+            ))
+        })?;
+        for row in rows {
+            let (instrument_id, entry) = row?;
+            by_instrument.entry(instrument_id).or_default().push(entry);
+        }
+    }
+    for (instrument_id, as_of) in requests {
+        let as_of_str = as_of.to_string();
+        let Some(entries) = by_instrument.get(instrument_id) else {
+            continue;
+        };
+        let idx = entries.partition_point(|entry| entry.0.as_str() <= as_of_str.as_str());
+        if idx > 0 {
+            out.insert((instrument_id.clone(), as_of_str), entries[idx - 1].clone());
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

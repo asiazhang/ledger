@@ -491,6 +491,13 @@ pub struct CurrencyHoldingTotals {
     pub unrealized_pnl_cents: Option<i64>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct BookInvestmentFigures {
+    pub holding_totals: Vec<CurrencyHoldingTotals>,
+    pub cumulative_pnl: Vec<CurrencyCumulativePnl>,
+    pub investable_assets_cents: i64,
+}
+
 #[derive(Debug, Serialize)]
 pub struct CumulativePnlNativeTotal {
     pub total_cents: i64,

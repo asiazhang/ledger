@@ -88,6 +88,22 @@ pub fn query_portfolio_value_trend_on(
     ensure_transaction(conn, || portfolio_value_trend_within_tx(conn, range, today))
 }
 
+fn load_relevant_instrument_ids(conn: &Connection) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT instrument_id FROM security_transactions \
+         UNION \
+         SELECT to_instrument_id FROM security_transactions WHERE to_instrument_id IS NOT NULL",
+    )?;
+    let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
 fn portfolio_value_trend_within_tx(
     conn: &Connection,
     range: &TrendRange,
@@ -96,6 +112,7 @@ fn portfolio_value_trend_within_tx(
     validate_range(range)?;
     let native = default_currency_code(conn)?;
 
+    let relevant_instruments = load_relevant_instrument_ids(conn)?;
     let mut conditions: Vec<String> = vec![
         "1=1".to_string(),
         "instrument_id NOT IN \
@@ -103,6 +120,15 @@ fn portfolio_value_trend_within_tx(
             .to_string(),
     ];
     let mut params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
+    if relevant_instruments.is_empty() {
+        conditions.push("1=0".to_string());
+    } else {
+        let placeholders = vec!["?"; relevant_instruments.len()].join(",");
+        for instrument_id in &relevant_instruments {
+            params.push(Box::new(instrument_id.clone()));
+        }
+        conditions.push(format!("instrument_id IN ({placeholders})"));
+    }
     if let Some(start) = &range.start_date {
         params.push(Box::new(start.clone()));
         conditions.push(format!("trade_date>=?{}", params.len()));

@@ -120,14 +120,14 @@ fn expected_interest(occ: &LoanOccurrence) -> i64 {
         .unwrap_or(occ.planned_interest_cents)
 }
 
-struct PrepaymentRow {
-    id: String,
-    principal_cents: i64,
-    accrued_interest_cents: i64,
-    fee_cents: i64,
-    payment_tx_id: Option<String>,
-    interest_tx_id: Option<String>,
-    fee_tx_id: Option<String>,
+pub(crate) struct PrepaymentRow {
+    pub(crate) id: String,
+    pub(crate) principal_cents: i64,
+    pub(crate) accrued_interest_cents: i64,
+    pub(crate) fee_cents: i64,
+    pub(crate) payment_tx_id: Option<String>,
+    pub(crate) interest_tx_id: Option<String>,
+    pub(crate) fee_tx_id: Option<String>,
 }
 
 fn read_prepayments(conn: &Connection, loan_id: &str) -> Result<Vec<PrepaymentRow>> {
@@ -230,46 +230,67 @@ pub fn detect_reconciliation(conn: &Connection, loan_id: &str) -> Result<LoanRec
              WHERE loan_id=?1 AND is_deleted=0 ORDER BY period_number"
         );
         let occurrences: Vec<LoanOccurrence> = query_all(conn, &occ_sql, [loan_id])?;
-        let mut anomalous_occurrences = Vec::new();
-        let mut pending_principal_cents: i64 = 0;
-        for occ in &occurrences {
-            if occ.status.as_str() == "pending" {
-                pending_principal_cents += occ.planned_principal_cents;
-            }
-            if occ.status.as_str() != "paid" {
-                continue;
-            }
-            let anomalies = detect_occurrence_anomalies(conn, occ)?;
-            if !anomalies.is_empty() {
-                anomalous_occurrences.push(EntityReconciliation {
-                    entity_id: occ.id.clone(),
-                    period_number: Some(occ.period_number),
-                    anomalies,
-                });
-            }
-        }
-        let mut anomalous_prepayments = Vec::new();
-        for prepay in read_prepayments(conn, loan_id)? {
-            let anomalies = detect_prepayment_anomalies(conn, &prepay)?;
-            if !anomalies.is_empty() {
-                anomalous_prepayments.push(EntityReconciliation {
-                    entity_id: prepay.id.clone(),
-                    period_number: None,
-                    anomalies,
-                });
-            }
-        }
+        let prepayments = read_prepayments(conn, loan_id)?;
         let remaining = remaining_from_debt_balance(conn, &loan.debt_account_id)?;
-        let deviation = remaining - pending_principal_cents;
-        Ok(LoanReconciliation {
-            loan_id: loan.id.clone(),
-            anomalous_occurrences,
-            anomalous_prepayments,
-            debt_balance_cents: -remaining,
-            pending_principal_cents,
-            balance_deviation_cents: deviation,
-            balance_deviates: deviation != 0,
-        })
+        detect_with_rows(conn, &loan.id, &occurrences, &prepayments, remaining)
+    })
+}
+
+pub(crate) fn detect_reconciliation_preloaded(
+    conn: &Connection,
+    loan: &Loan,
+    occurrences: &[LoanOccurrence],
+    prepayments: &[PrepaymentRow],
+    remaining: i64,
+) -> Result<LoanReconciliation> {
+    detect_with_rows(conn, &loan.id, occurrences, prepayments, remaining)
+}
+
+fn detect_with_rows(
+    conn: &Connection,
+    loan_id: &str,
+    occurrences: &[LoanOccurrence],
+    prepayments: &[PrepaymentRow],
+    remaining: i64,
+) -> Result<LoanReconciliation> {
+    let mut anomalous_occurrences = Vec::new();
+    let mut pending_principal_cents: i64 = 0;
+    for occ in occurrences {
+        if occ.status.as_str() == "pending" {
+            pending_principal_cents += occ.planned_principal_cents;
+        }
+        if occ.status.as_str() != "paid" {
+            continue;
+        }
+        let anomalies = detect_occurrence_anomalies(conn, occ)?;
+        if !anomalies.is_empty() {
+            anomalous_occurrences.push(EntityReconciliation {
+                entity_id: occ.id.clone(),
+                period_number: Some(occ.period_number),
+                anomalies,
+            });
+        }
+    }
+    let mut anomalous_prepayments = Vec::new();
+    for prepay in prepayments {
+        let anomalies = detect_prepayment_anomalies(conn, prepay)?;
+        if !anomalies.is_empty() {
+            anomalous_prepayments.push(EntityReconciliation {
+                entity_id: prepay.id.clone(),
+                period_number: None,
+                anomalies,
+            });
+        }
+    }
+    let deviation = remaining - pending_principal_cents;
+    Ok(LoanReconciliation {
+        loan_id: loan_id.to_string(),
+        anomalous_occurrences,
+        anomalous_prepayments,
+        debt_balance_cents: -remaining,
+        pending_principal_cents,
+        balance_deviation_cents: deviation,
+        balance_deviates: deviation != 0,
     })
 }
 
