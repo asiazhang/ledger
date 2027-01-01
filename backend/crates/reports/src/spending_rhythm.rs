@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use chrono::{Datelike, NaiveDate};
 use rusqlite::Connection;
 use rusqlite::params;
@@ -90,69 +88,56 @@ pub fn spending_rhythm_report(
             }
         }
 
-        let mut refund_stmt = conn.prepare(
-            "SELECT refund_of_transaction_id, SUM(amount_native_cents) \
-             FROM transactions \
-             WHERE kind='refund' AND is_deleted=0 \
-               AND refund_of_transaction_id IS NOT NULL \
-               AND date>=?1 AND date<=?2 \
-             GROUP BY refund_of_transaction_id",
-        )?;
-        let refund_rows: Vec<(String, i64)> = refund_stmt
-            .query_map(params![from, to], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, Option<i64>>(1)?.unwrap_or(0),
-                ))
-            })?
-            .collect::<std::result::Result<_, _>>()?;
-        let mut refunds_by_expense: HashMap<String, i64> =
-            HashMap::with_capacity(refund_rows.len());
-        for (tx_id, amount) in refund_rows {
-            refunds_by_expense.insert(tx_id, amount);
-        }
-
-        let mut exp_stmt = conn.prepare(
-            "SELECT t.id, t.date, t.amount_native_cents, t.category_id, \
-                    COALESCE(c.name, '未分类'), t.merchant_id, m.name, t.note \
-             FROM transactions t \
-             LEFT JOIN categories c ON c.id=t.category_id \
-             LEFT JOIN merchants m ON m.id=t.merchant_id \
-             WHERE t.kind='expense' AND t.is_deleted=0 AND t.date>=?1 AND t.date<=?2",
-        )?;
-        let mut candidates: Vec<TopExpenseRow> = Vec::new();
-        let mut rows = exp_stmt.query(params![from, to])?;
-        while let Some(r) = rows.next()? {
-            let transaction_id: String = r.get(0)?;
-            let gross_amount_cents: i64 = r.get(2)?;
-            let refund_cents = refunds_by_expense
-                .get(&transaction_id)
-                .copied()
-                .unwrap_or(0);
-            let net_amount_cents = gross_amount_cents - refund_cents;
-            if net_amount_cents <= 0 {
-                continue;
-            }
-            candidates.push(TopExpenseRow {
-                transaction_id,
-                date: r.get(1)?,
-                net_amount_cents,
-                gross_amount_cents,
-                refund_cents,
-                category_id: r.get(3)?,
-                category_name: r.get(4)?,
-                merchant_id: r.get(5)?,
-                merchant_name: r.get(6)?,
-                note: r.get(7)?,
-            });
-        }
-        candidates.sort_by(|a, b| {
-            b.net_amount_cents
-                .cmp(&a.net_amount_cents)
-                .then_with(|| b.date.cmp(&a.date))
-                .then_with(|| a.transaction_id.cmp(&b.transaction_id))
-        });
-        candidates.truncate(limit);
+        let top_expenses: Vec<TopExpenseRow> = if limit == 0 {
+            Vec::new()
+        } else {
+            let mut top_stmt = conn.prepare(
+                "WITH period_refunds AS ( \
+                     SELECT refund_of_transaction_id AS tx_id, SUM(amount_native_cents) AS refund_cents \
+                     FROM transactions \
+                     WHERE kind='refund' AND is_deleted=0 \
+                       AND refund_of_transaction_id IS NOT NULL \
+                       AND date>=?1 AND date<=?2 \
+                     GROUP BY refund_of_transaction_id \
+                 ), \
+                 top_rows AS ( \
+                     SELECT t.id, t.date, \
+                            t.amount_native_cents - COALESCE(r.refund_cents, 0) AS net_amount_cents, \
+                            t.amount_native_cents AS gross_amount_cents, \
+                            COALESCE(r.refund_cents, 0) AS refund_cents, \
+                            t.category_id, t.merchant_id, t.note \
+                     FROM transactions t \
+                     LEFT JOIN period_refunds r ON r.tx_id = t.id \
+                     WHERE t.kind='expense' AND t.is_deleted=0 AND t.date>=?1 AND t.date<=?2 \
+                       AND (t.amount_native_cents - COALESCE(r.refund_cents, 0)) > 0 \
+                     ORDER BY net_amount_cents DESC, t.date DESC, t.id ASC \
+                     LIMIT ?3 \
+                 ) \
+                 SELECT tr.id, tr.date, tr.net_amount_cents, tr.gross_amount_cents, tr.refund_cents, \
+                        tr.category_id, COALESCE(c.name, '未分类'), tr.merchant_id, m.name, tr.note \
+                 FROM top_rows tr \
+                 LEFT JOIN categories c ON c.id = tr.category_id \
+                 LEFT JOIN merchants m ON m.id = tr.merchant_id \
+                 ORDER BY tr.net_amount_cents DESC, tr.date DESC, tr.id ASC",
+            )?;
+            let sql_limit = i64::try_from(limit).unwrap_or(i64::MAX);
+            top_stmt
+                .query_map(params![from, to, sql_limit], |r| {
+                    Ok(TopExpenseRow {
+                        transaction_id: r.get(0)?,
+                        date: r.get(1)?,
+                        net_amount_cents: r.get(2)?,
+                        gross_amount_cents: r.get(3)?,
+                        refund_cents: r.get(4)?,
+                        category_id: r.get(5)?,
+                        category_name: r.get(6)?,
+                        merchant_id: r.get(7)?,
+                        merchant_name: r.get(8)?,
+                        note: r.get(9)?,
+                    })
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?
+        };
 
         let weekday_rows = (0..7)
             .map(|i| WeekdaySpend {
@@ -176,7 +161,7 @@ pub fn spending_rhythm_report(
             peak_date,
             peak_amount_cents,
             weekday_rows,
-            top_expenses: candidates,
+            top_expenses,
         })
     })
 }

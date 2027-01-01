@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use chrono::{Datelike, Duration, NaiveDate};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 
 use crate::model::{NetWorthGranularity, NetWorthTrendPoint, NetWorthTrendReport};
 use ledger_accounts::balance::list_account_balances_with_visibility;
@@ -179,15 +179,9 @@ fn lookup_historical_fx(
 }
 
 struct PriceQuote {
+    trade_date: String,
     price_cents: i64,
     currency_code: String,
-}
-
-fn map_price_quote(row: &rusqlite::Row) -> rusqlite::Result<PriceQuote> {
-    Ok(PriceQuote {
-        price_cents: row.get(0)?,
-        currency_code: row.get(1)?,
-    })
 }
 
 #[derive(Clone, Copy, Default)]
@@ -196,52 +190,56 @@ struct AccountsPointTotal {
     missing_fx_count: i64,
 }
 
-struct PriceHistoryLookup<'c> {
-    latest_le: rusqlite::Statement<'c>,
-    earliest_after: rusqlite::Statement<'c>,
+struct PriceHistorySeries {
+    by_instrument: HashMap<String, Vec<PriceQuote>>,
 }
 
-impl<'c> PriceHistoryLookup<'c> {
-    fn prepare(conn: &'c Connection) -> Result<Self> {
-        let latest_le = conn.prepare(
-            "SELECT price_cents, currency_code FROM price_history \
-             WHERE instrument_id = ?1 AND trade_date <= ?2 \
-             ORDER BY trade_date DESC LIMIT 1",
+impl PriceHistorySeries {
+    fn load(conn: &Connection, max_trade_date: &str) -> Result<Self> {
+        let mut stmt = conn.prepare(
+            "SELECT instrument_id, trade_date, price_cents, currency_code \
+             FROM price_history \
+             WHERE instrument_id NOT IN (SELECT id FROM instruments WHERE constant_unit_price IS NOT NULL) \
+               AND trade_date <= ?1 \
+             ORDER BY instrument_id, trade_date",
         )?;
-        let earliest_after = conn.prepare(
-            "SELECT price_cents, currency_code FROM price_history \
-             WHERE instrument_id = ?1 AND trade_date > ?2 AND trade_date <= ?3 \
-             ORDER BY trade_date ASC LIMIT 1",
-        )?;
-        Ok(Self {
-            latest_le,
-            earliest_after,
-        })
+        let mut by_instrument: HashMap<String, Vec<PriceQuote>> = HashMap::new();
+        let mut rows = stmt.query(params![max_trade_date])?;
+        while let Some(r) = rows.next()? {
+            let instrument_id: String = r.get(0)?;
+            by_instrument
+                .entry(instrument_id)
+                .or_default()
+                .push(PriceQuote {
+                    trade_date: r.get(1)?,
+                    price_cents: r.get(2)?,
+                    currency_code: r.get(3)?,
+                });
+        }
+        Ok(Self { by_instrument })
     }
 
     fn lookup(
-        &mut self,
+        &self,
         instrument_id: &str,
         sample_date: NaiveDate,
         sample_str: &str,
-    ) -> Result<Option<PriceQuote>> {
-        if let Some(quote) = self
-            .latest_le
-            .query_row(params![instrument_id, sample_str], map_price_quote)
-            .optional()?
-        {
-            return Ok(Some(quote));
+    ) -> Option<(i64, &str)> {
+        let series = self.by_instrument.get(instrument_id)?;
+        let idx = series.partition_point(|q| q.trade_date.as_str() <= sample_str);
+        if idx > 0 {
+            let q = &series[idx - 1];
+            return Some((q.price_cents, q.currency_code.as_str()));
         }
-        let fallback_upper = (sample_date + Duration::days(FX_NEAREST_WINDOW_WEEKS * 7))
-            .format("%Y-%m-%d")
-            .to_string();
-        self.earliest_after
-            .query_row(
-                params![instrument_id, sample_str, fallback_upper],
-                map_price_quote,
-            )
-            .optional()
-            .map_err(Into::into)
+        if let Some(q) = series.get(idx) {
+            let fallback_upper = (sample_date + Duration::days(FX_NEAREST_WINDOW_WEEKS * 7))
+                .format("%Y-%m-%d")
+                .to_string();
+            if q.trade_date.as_str() <= fallback_upper.as_str() {
+                return Some((q.price_cents, q.currency_code.as_str()));
+            }
+        }
+        None
     }
 }
 
@@ -311,7 +309,7 @@ fn reconstruct_accounts_totals(
 
 fn load_account_flows_after(conn: &Connection, after_date: &str) -> Result<Vec<AccountFlowDelta>> {
     let sql = format!(
-        "SELECT account_id, date, delta FROM ( \
+        "SELECT account_id, date, SUM(delta) AS delta FROM ( \
             SELECT t.account_id AS account_id, t.date AS date, ({out}) AS delta \
             FROM transactions t WHERE t.is_deleted = 0 AND t.account_id IS NOT NULL AND t.date > ?1 \
             UNION ALL \
@@ -322,9 +320,11 @@ fn load_account_flows_after(conn: &Connection, after_date: &str) -> Result<Vec<A
             FROM transactions t WHERE t.is_deleted = 0 AND t.funding_account_id IS NOT NULL AND t.date > ?1 \
             UNION ALL \
             SELECT f.account_id AS account_id, t.date AS date, ({funding_item}) AS delta \
-            FROM transaction_fundings f JOIN transactions t ON t.id = f.transaction_id \
+            FROM transaction_fundings f CROSS JOIN transactions t ON t.id = f.transaction_id \
             WHERE t.is_deleted = 0 AND t.date > ?1 \
-         ) WHERE delta != 0",
+         ) WHERE delta != 0 \
+         GROUP BY account_id, date \
+         HAVING SUM(delta) != 0",
         out = account_flow_expr("t", TransferSide::Out),
         tin = account_flow_expr("t", TransferSide::In),
         funding = account_flow_expr("t", TransferSide::Funding),
@@ -409,17 +409,29 @@ pub(crate) fn net_worth_trend_within_tx(
     };
 
     let legs_by_instrument = holdings_legs_by_instrument(conn)?;
-    let mut price_lookup = if has_non_anchor {
-        Some(PriceHistoryLookup::prepare(conn)?)
-    } else {
-        None
-    };
     let constant_prices: HashMap<String, _> = load_constant_prices(conn)?
         .into_iter()
         .map(|c| (c.instrument_id.clone(), c))
         .collect();
     let mut instrument_ids: Vec<String> = legs_by_instrument.keys().cloned().collect();
     instrument_ids.sort();
+    let has_market_priced_instruments = instrument_ids
+        .iter()
+        .any(|id| !constant_prices.contains_key(id));
+    let price_series = if has_non_anchor && has_market_priced_instruments {
+        let last_non_anchor_idx = if has_trailing_anchor {
+            dates.len() - 2
+        } else {
+            dates.len() - 1
+        };
+        let max_trade_date = (dates[last_non_anchor_idx]
+            + Duration::days(FX_NEAREST_WINDOW_WEEKS * 7))
+        .format("%Y-%m-%d")
+        .to_string();
+        Some(PriceHistorySeries::load(conn, &max_trade_date)?)
+    } else {
+        None
+    };
     let mut instrument_cursors: Vec<usize> = vec![0; instrument_ids.len()];
     let mut instrument_quantities: Vec<f64> = vec![0.0; instrument_ids.len()];
 
@@ -497,19 +509,19 @@ pub(crate) fn net_worth_trend_within_tx(
                 if date < constant.anchor_date {
                     continue;
                 }
-                (constant.price_cents, constant.currency_code.clone())
+                (constant.price_cents, constant.currency_code.as_str())
             } else {
-                let Some(lookup) = price_lookup.as_mut() else {
+                let Some(series) = price_series.as_ref() else {
                     missing_price_count += 1;
                     continue;
                 };
-                let Some(quote) = lookup.lookup(inst_id, date, date_str)? else {
+                let Some(quote) = series.lookup(inst_id, date, date_str) else {
                     missing_price_count += 1;
                     continue;
                 };
-                (quote.price_cents, quote.currency_code)
+                quote
             };
-            match lookup_historical_fx(&fx, &fx_sorted, &currency_code, &native, date) {
+            match lookup_historical_fx(&fx, &fx_sorted, currency_code, &native, date) {
                 Some(rate) => {
                     let value = (qty * price_cents as f64 / PRICE_UNITS_PER_FEN).round() as i64;
                     holdings_market_value_cents += (value as f64 * rate).round() as i64;

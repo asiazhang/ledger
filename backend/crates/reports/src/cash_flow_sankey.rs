@@ -110,10 +110,11 @@ pub fn cash_flow_sankey_report(
         }
 
         let mut tx_stmt = conn.prepare(
-            "SELECT kind, amount_native_cents, category_id \
+            "SELECT kind, category_id, SUM(amount_native_cents) \
              FROM transactions \
              WHERE is_deleted=0 AND date>=?1 AND date<=?2 \
-               AND kind IN ('income', 'dividend', 'expense', 'refund')",
+               AND kind IN ('income', 'dividend', 'expense', 'refund') \
+             GROUP BY kind, category_id",
         )?;
         let mut inflow_buckets: BTreeMap<String, Bucket> = BTreeMap::new();
         let mut outflow_buckets: BTreeMap<String, Bucket> = BTreeMap::new();
@@ -123,8 +124,8 @@ pub fn cash_flow_sankey_report(
         let mut tx_rows = tx_stmt.query(params![from, to])?;
         while let Some(r) = tx_rows.next()? {
             let kind: String = r.get(0)?;
-            let amount: i64 = r.get(1)?;
-            let category_id: Option<String> = r.get(2)?;
+            let category_id: Option<String> = r.get(1)?;
+            let amount: i64 = r.get::<_, Option<i64>>(2)?.unwrap_or(0);
 
             match kind.as_str() {
                 "income" | "dividend" => {

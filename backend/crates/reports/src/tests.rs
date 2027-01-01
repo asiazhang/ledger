@@ -2338,3 +2338,289 @@ fn dashboard_net_worth_snapshot_fails_closed_on_missing_fx_and_cache_divergence(
         .unwrap_err();
     assert!(err.is_code("reports.balance-sheet-mismatch"));
 }
+
+#[test]
+fn spending_rhythm_top_n_zero_and_default_tiebreak() {
+    let conn = setup();
+    insert_account(&conn, "acc");
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+    for i in 1..=12 {
+        let id = format!("sr-{i:02}");
+        let date = if i <= 2 { "2026-08-12" } else { "2026-08-10" };
+        let amount = if i <= 2 { 5000 } else { 1000 + i * 100 };
+        conn.execute(
+            "INSERT INTO transactions \
+             (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
+             VALUES (?1,'expense',?2,'CNY',?2,'acc',?3,?4,?4,1,?5,0)",
+            rusqlite::params![id, amount, date, now, dev],
+        )
+        .unwrap();
+    }
+
+    let zero = crate::spending_rhythm_report(&conn, "2026-08-01", "2026-08-31", Some(0)).unwrap();
+    assert!(zero.top_expenses.is_empty());
+    assert!(zero.total_net_expense_cents > 0);
+    assert_eq!(zero.peak_date.as_deref(), Some("2026-08-10"));
+
+    let default_top =
+        crate::spending_rhythm_report(&conn, "2026-08-01", "2026-08-31", None).unwrap();
+    assert_eq!(default_top.top_expenses.len(), 10);
+    assert_eq!(default_top.top_expenses[0].transaction_id, "sr-01");
+    assert_eq!(default_top.top_expenses[1].transaction_id, "sr-02");
+    assert_eq!(default_top.top_expenses[2].transaction_id, "sr-12");
+}
+
+#[test]
+fn account_flow_cross_period_split_refund_and_own_funding_override() {
+    let conn = setup();
+    ledger_test_support::seed_account(&conn, "af-a", "A", "bank", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "af-b", "B", "bank", "CNY", 0);
+    ledger_test_support::seed_account(&conn, "af-c", "C", "cash", "CNY", 0);
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('af-parent','expense',1000,'CNY',1000,NULL,'2026-08-20',?1,?1,1,?2,0), \
+                ('af-del-parent','expense',1000,'CNY',1000,NULL,'2026-08-21',?1,?1,1,?2,1), \
+                ('af-ref-cross','refund',100,'CNY',100,NULL,'2026-09-05',?1,?1,1,?2,0), \
+                ('af-ref-own','refund',200,'CNY',200,NULL,'2026-09-06',?1,?1,1,?2,0), \
+                ('af-ref-del','refund',300,'CNY',300,NULL,'2026-09-07',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE transactions SET refund_of_transaction_id='af-parent' WHERE id IN ('af-ref-cross','af-ref-own')",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE transactions SET refund_of_transaction_id='af-del-parent' WHERE id='af-ref-del'",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO transaction_fundings (transaction_id,sort,account_id,amount_cents,label) VALUES \
+         ('af-parent',0,'af-a',700,NULL), \
+         ('af-parent',1,'af-b',300,NULL), \
+         ('af-del-parent',0,'af-a',1000,NULL), \
+         ('af-ref-own',0,'af-c',200,NULL)",
+        [],
+    )
+    .unwrap();
+
+    let sep = crate::account_flow_summary_report(&conn, "2026-09-01", "2026-09-30").unwrap();
+    let a = sep.rows.iter().find(|r| r.account_id == "af-a").unwrap();
+    let b = sep.rows.iter().find(|r| r.account_id == "af-b").unwrap();
+    let c = sep.rows.iter().find(|r| r.account_id == "af-c").unwrap();
+    assert_eq!(a.expense_cents, -70);
+    assert_eq!(a.transaction_count, 1);
+    assert_eq!(b.expense_cents, -30);
+    assert_eq!(b.transaction_count, 1);
+    assert_eq!(c.expense_cents, -200);
+    assert_eq!(c.transaction_count, 1);
+    assert_eq!(sep.total_expense_cents, -300);
+}
+
+#[test]
+fn fixed_vs_variable_handles_cross_period_plan_refund_and_policy_priority() {
+    let conn = setup();
+    insert_account(&conn, "acc");
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+
+    conn.execute(
+        "INSERT INTO insurers (id,name,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('ins-cp','平安',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO policies (id,insurer_id,policy_number,product_name,start_date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('pol-cp','ins-cp','P999','医疗险','2026-01-01',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO scheduled_transactions \
+         (id,kind,status,account_id,amount_cents,currency_code,recurrence_type,recurrence_interval,start_date,note,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('sch-cp-sub','subscription','active','acc',2000,'CNY','monthly',1,'2026-01-01','会员',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "cp-sub-exp",
+            kind: "expense",
+            amount: 2000,
+            category_id: None,
+            policy_id: None,
+            refund_of: None,
+            date: "2026-01-10",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "cp-both-exp",
+            kind: "expense",
+            amount: 5000,
+            category_id: None,
+            policy_id: Some("pol-cp"),
+            refund_of: None,
+            date: "2026-01-11",
+        },
+    );
+    conn.execute(
+        "INSERT INTO scheduled_transaction_occurrences \
+         (id,scheduled_transaction_id,scheduled_date,status,transaction_id,amount_cents,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('occ-cp-sub','sch-cp-sub','2026-01-10','completed','cp-sub-exp',2000,?1,?1,1,?2,0), \
+                ('occ-cp-both','sch-cp-sub','2026-01-11','completed','cp-both-exp',5000,?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "cp-sub-ref",
+            kind: "refund",
+            amount: 500,
+            category_id: None,
+            policy_id: None,
+            refund_of: Some("cp-sub-exp"),
+            date: "2026-03-05",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "cp-both-ref",
+            kind: "refund",
+            amount: 1000,
+            category_id: None,
+            policy_id: None,
+            refund_of: Some("cp-both-exp"),
+            date: "2026-03-06",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "cp-var-exp",
+            kind: "expense",
+            amount: 3000,
+            category_id: None,
+            policy_id: None,
+            refund_of: None,
+            date: "2026-03-10",
+        },
+    );
+
+    let mar = crate::fixed_vs_variable_report(&conn, "2026-03-01", "2026-03-31").unwrap();
+    assert_eq!(mar.fixed_total_cents, -1500);
+    assert_eq!(mar.variable_total_cents, 3000);
+    assert_eq!(mar.total_net_expense_cents, 1500);
+    assert!(mar.sources.iter().any(|s| s.source_kind == "subscription"
+        && s.source_id == "sch-cp-sub"
+        && s.refund_cents == 500));
+    assert!(
+        mar.sources.iter().any(|s| s.source_kind == "policy"
+            && s.source_id == "pol-cp"
+            && s.refund_cents == 1000)
+    );
+}
+
+#[test]
+fn cash_flow_sankey_rolls_up_multilevel_subcategories_and_flips_negative_net() {
+    let conn = setup();
+    insert_account(&conn, "acc");
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+    conn.execute_batch(&format!(
+        "INSERT INTO categories (id,name,kind,parent_id,sort_order,created_at,updated_at,version,device_id,is_deleted) VALUES \
+         ('sk-root','根分类','expense',NULL,0,'{now}','{now}',1,'{dev}',0), \
+         ('sk-child','子分类','expense','sk-root',0,'{now}','{now}',1,'{dev}',0), \
+         ('sk-grand','孙分类','expense','sk-child',0,'{now}','{now}',1,'{dev}',0);"
+    ))
+    .unwrap();
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "sk-e1",
+            kind: "expense",
+            amount: 400,
+            category_id: Some("sk-grand"),
+            policy_id: None,
+            refund_of: None,
+            date: "2026-06-01",
+        },
+    );
+    insert_raw_tx(
+        &conn,
+        RawTxSeed {
+            id: "sk-r1",
+            kind: "refund",
+            amount: 900,
+            category_id: Some("sk-child"),
+            policy_id: None,
+            refund_of: None,
+            date: "2026-06-02",
+        },
+    );
+
+    let report = crate::cash_flow_sankey_report(&conn, "2026-06-01", "2026-06-30").unwrap();
+    assert_eq!(report.total_expense_cents, -500);
+    assert_eq!(report.surplus_cents, 500);
+    assert_eq!(report.deficit_cents, 0);
+    let flipped = report
+        .inflows
+        .iter()
+        .find(|n| n.node_type == "net_refund")
+        .unwrap();
+    assert_eq!(flipped.category_id.as_deref(), Some("sk-root"));
+    assert_eq!(flipped.amount_cents, 500);
+}
+
+#[test]
+fn core_summary_year_range_respects_cross_year_boundaries() {
+    let conn = setup();
+    insert_account(&conn, "acc");
+    let cat_id = first_category_id(&conn, "expense");
+    insert_merchant(&conn, "m-edge");
+    for (id, date, amount) in [
+        ("cy-prev", "2025-12-31", 100),
+        ("cy-start", "2026-01-01", 200),
+        ("cy-end", "2026-12-31", 300),
+        ("cy-next", "2027-01-01", 400),
+    ] {
+        insert_merchant_tx(
+            &conn,
+            &MerchantTxRow {
+                id,
+                kind: TransactionKind::Expense,
+                amount,
+                merchant_id: "m-edge",
+                date,
+            },
+        );
+    }
+    conn.execute(
+        "UPDATE transactions SET category_id=?1 WHERE id LIKE 'cy-%'",
+        rusqlite::params![cat_id],
+    )
+    .unwrap();
+
+    let monthly = monthly_summary_rows(&conn, 2026, None, None).unwrap();
+    assert_eq!(monthly.iter().map(|m| m.expense_cents).sum::<i64>(), 500);
+    assert_eq!(monthly.len(), 2);
+
+    let cats = category_shares_rows(&conn, "expense", None, Some(2026), None, None).unwrap();
+    assert_eq!(cats[0].amount_cents, 500);
+
+    let merchants = merchant_shares_report(&conn, 2026, None, None, None).unwrap();
+    assert_eq!(merchants.total_cents, 500);
+}

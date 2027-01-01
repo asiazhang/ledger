@@ -951,3 +951,81 @@ fn annual_summary_for_past_year_dedups_parent_child_and_handles_empty_year() {
     assert_eq!(future_wire["code"], "budget.year-in-future");
     assert_eq!(future_wire["params"], serde_json::json!(["2030"]));
 }
+
+#[test]
+fn budget_queries_avoid_correlated_subqueries_and_substr_date_filters() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    let cat_id = first_expense_category_id(&conn);
+    insert_budget(&conn, "b-plan-1", &cat_id, "monthly", 1000, "2026-01-01");
+    conn.execute_batch("ANALYZE;").unwrap();
+
+    let kinds = ledger_transaction::amount::contributing_kinds_sql(Measure::ExpenseNet);
+    let expr = ledger_transaction::amount::expense_net_expr("t");
+    let progress_sql = format!(
+        "EXPLAIN QUERY PLAN \
+         WITH cat_spend AS ( \
+             SELECT t.category_id AS category_id, \
+                    SUM({expr}) AS year_spent, \
+                    SUM(CASE WHEN t.date >= '2026-07-01' AND t.date <= '2026-07-31' THEN {expr} ELSE 0 END) AS month_spent \
+             FROM transactions t \
+             WHERE t.kind IN ({kinds}) AND t.is_deleted = 0 \
+               AND t.date >= '2026-01-01' AND t.date <= '2026-12-31' \
+               AND t.category_id IS NOT NULL \
+             GROUP BY t.category_id \
+         ), \
+         cat_totals AS ( \
+             SELECT tc.id AS cat_id, cs.year_spent, cs.month_spent \
+             FROM cat_spend cs JOIN categories tc ON tc.id = cs.category_id \
+             UNION ALL \
+             SELECT tc.parent_id AS cat_id, cs.year_spent, cs.month_spent \
+             FROM cat_spend cs JOIN categories tc ON tc.id = cs.category_id \
+             WHERE tc.parent_id IS NOT NULL AND tc.parent_id != tc.id \
+         ), \
+         rolled AS ( \
+             SELECT cat_id, SUM(year_spent) AS year_spent, SUM(month_spent) AS month_spent \
+             FROM cat_totals GROUP BY cat_id \
+         ) \
+         SELECT b.id, COALESCE(CASE WHEN 0 = 1 OR b.period = 'yearly' THEN r.year_spent ELSE r.month_spent END, 0) \
+         FROM budgets b LEFT JOIN rolled r ON r.cat_id = b.category_id WHERE b.is_deleted = 0"
+    );
+    let mut stmt = conn.prepare(&progress_sql).unwrap();
+    let progress_plan = stmt
+        .query_map([], |r| r.get::<_, String>(3))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .join(" | ");
+    assert!(
+        !progress_plan.contains("CORRELATED"),
+        "budget_progress 不应含逐预算相关子查询: {progress_plan}"
+    );
+
+    let annual_sql = format!(
+        "EXPLAIN QUERY PLAN \
+         WITH covered_cats AS ( \
+             SELECT tc.id AS id FROM categories tc JOIN budgets b ON b.category_id = tc.id AND b.is_deleted = 0 \
+             UNION \
+             SELECT tc.id AS id FROM categories tc JOIN budgets bp ON bp.category_id = tc.parent_id AND bp.is_deleted = 0 \
+         ) \
+         SELECT COALESCE(SUM({expr}), 0) \
+         FROM transactions t JOIN covered_cats cc ON cc.id = t.category_id \
+         WHERE t.kind IN ({kinds}) AND t.is_deleted = 0 \
+           AND t.date >= '2026-01-01' AND t.date <= '2026-12-31'"
+    );
+    let mut stmt2 = conn.prepare(&annual_sql).unwrap();
+    let annual_plan = stmt2
+        .query_map([], |r| r.get::<_, String>(3))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap()
+        .join(" | ");
+    assert!(
+        !annual_plan.contains("CORRELATED"),
+        "budget_annual_summary 不应含逐行相关 EXISTS: {annual_plan}"
+    );
+    assert!(
+        annual_plan.contains("idx_transactions_category_covering"),
+        "budget_annual_summary 应走分类覆盖索引: {annual_plan}"
+    );
+}

@@ -325,7 +325,7 @@ fn v016_monthly_summary_uses_pinned_expression_index() {
         "SELECT substr(date,1,7) AS month, \
          SUM(CASE WHEN kind IN ('income','dividend') THEN amount_native_cents ELSE 0 END) \
          FROM transactions INDEXED BY idx_transactions_month_expr \
-         WHERE is_deleted=0 AND substr(date,1,4)='2026' \
+         WHERE is_deleted=0 AND substr(date,1,7)>='2026-01' AND substr(date,1,7)<='2026-12' \
          GROUP BY month ORDER BY month",
         [],
     );
@@ -409,7 +409,7 @@ fn v030_merchant_shares_use_merchant_covering_index() {
          FROM transactions t INDEXED BY idx_transactions_merchant_covering \
          JOIN merchants m ON m.id=t.merchant_id \
          WHERE t.kind IN ('expense','refund') AND t.is_deleted=0 \
-         AND substr(t.date,1,4)='2026' \
+         AND t.date>='2026-01-01' AND t.date<='2026-12-31' \
          GROUP BY t.merchant_id ORDER BY 3 DESC, m.name",
         [],
     );
@@ -1069,4 +1069,56 @@ fn v049_account_flow_covering_indexes_eliminate_table_lookup() {
             .unwrap();
         assert_eq!(count, 0, "旧冗余索引 {dropped} 应已随 V049 删除");
     }
+}
+
+#[test]
+fn v050_scheduled_occurrence_transaction_index_eliminates_scan() {
+    let conn = test_support::open_bare();
+    seed_account(&conn, "acc-occ", "银行卡", "bank", "CNY", 0);
+    let now = test_support::FIXED_NOW;
+    conn.execute_batch(&format!(
+        "INSERT INTO scheduled_transactions \
+           (id,kind,status,account_id,amount_cents,currency_code,recurrence_type,recurrence_interval,start_date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('sch-occ-1','subscription','active','acc-occ',1000,'CNY','monthly',1,'2026-01-01','{now}','{now}',1,'test',0); \
+         WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<200) \
+         INSERT INTO transactions \
+           (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
+         SELECT printf('tx-occ-%04d', i), 'expense', 1000, 'CNY', 1000, 'acc-occ', '2026-01-01', \
+                '{now}', '{now}', 1, 'test', 0 FROM seq; \
+         WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<200) \
+         INSERT INTO scheduled_transaction_occurrences \
+           (id,scheduled_transaction_id,scheduled_date,status,transaction_id,amount_cents,created_at,updated_at,version,device_id,is_deleted) \
+         SELECT printf('occ-%04d', i), 'sch-occ-1', '2026-01-01', 'completed', printf('tx-occ-%04d', i), 1000, \
+                '{now}', '{now}', 1, 'test', 0 FROM seq; \
+         ANALYZE;"
+    ))
+    .unwrap();
+
+    let sql: String = conn
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_scheduled_occurrences_transaction'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or_else(|_| panic!("索引 idx_scheduled_occurrences_transaction 应存在"));
+    assert!(
+        sql.contains("transaction_id")
+            && sql.contains("is_deleted = 0")
+            && sql.contains("transaction_id IS NOT NULL"),
+        "应为 partial index: {sql}"
+    );
+
+    let plan = v016_plan(
+        &conn,
+        "SELECT o.transaction_id, o.scheduled_transaction_id \
+         FROM scheduled_transaction_occurrences o \
+         WHERE o.is_deleted = 0 AND o.transaction_id = 'tx-occ-0010'",
+        [],
+    );
+    assert!(
+        plan.contains("idx_scheduled_occurrences_transaction")
+            && !plan.contains("SCAN o")
+            && !plan.contains("SCAN scheduled_transaction_occurrences"),
+        "按 transaction_id 查期次应命中 V050 索引而非全表扫描: {plan}"
+    );
 }

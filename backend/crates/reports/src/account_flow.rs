@@ -7,14 +7,6 @@ use ledger_infra::error::Result;
 
 use super::model::{AccountFlowReport, AccountFlowRow};
 
-struct RawTxn {
-    id: String,
-    kind: String,
-    amount_native_cents: i64,
-    account_id: Option<String>,
-    refund_of_transaction_id: Option<String>,
-}
-
 fn allocate_by_weight(total: i64, weights: &[i64]) -> Vec<i64> {
     let sum: i128 = weights.iter().map(|w| i128::from(*w)).sum();
     if sum <= 0 || weights.is_empty() {
@@ -34,35 +26,29 @@ fn allocate_by_weight(total: i64, weights: &[i64]) -> Vec<i64> {
     out
 }
 
-fn load_fundings(
-    conn: &Connection,
-    tx_ids: &[String],
-) -> Result<HashMap<String, Vec<(String, i64)>>> {
-    let mut map: HashMap<String, Vec<(String, i64)>> = HashMap::new();
-    if tx_ids.is_empty() {
-        return Ok(map);
-    }
-    for chunk in tx_ids.chunks(500) {
-        let placeholders = vec!["?"; chunk.len()].join(",");
-        let sql = format!(
-            "SELECT f.transaction_id, f.account_id, f.amount_cents \
-             FROM transaction_fundings f \
-             JOIN transactions t ON t.id = f.transaction_id \
-             WHERE f.transaction_id IN ({placeholders}) AND t.is_deleted=0 \
-             ORDER BY f.transaction_id, f.sort"
-        );
-        let mut stmt = conn.prepare(&sql)?;
-        let mut rows = stmt.query(rusqlite::params_from_iter(chunk.iter()))?;
-        while let Some(r) = rows.next()? {
-            let tx_id: String = r.get(0)?;
-            let account_id: String = r.get(1)?;
-            let amount_cents: i64 = r.get(2)?;
-            map.entry(tx_id)
-                .or_default()
-                .push((account_id, amount_cents));
+struct SplitGroup {
+    tx_id: String,
+    kind: String,
+    amount_native_cents: i64,
+    fundings: Vec<(String, i64)>,
+}
+
+fn apply_split_group(agg: &mut BTreeMap<String, (i64, i64, i64)>, group: SplitGroup) {
+    let weights: Vec<i64> = group.fundings.iter().map(|(_, w)| *w).collect();
+    let shares = allocate_by_weight(group.amount_native_cents, &weights);
+    let mut touched: HashSet<&str> = HashSet::new();
+    for ((account_id, _), share) in group.fundings.iter().zip(shares) {
+        let entry = agg.entry(account_id.clone()).or_insert((0, 0, 0));
+        match group.kind.as_str() {
+            "income" | "dividend" => entry.0 += share,
+            "expense" => entry.1 += share,
+            "refund" => entry.1 -= share,
+            _ => {}
+        }
+        if touched.insert(account_id.as_str()) {
+            entry.2 += 1;
         }
     }
-    Ok(map)
 }
 
 pub fn account_flow_summary_report(
@@ -71,39 +57,79 @@ pub fn account_flow_summary_report(
     to: &str,
 ) -> Result<AccountFlowReport> {
     ensure_transaction(conn, || {
-        let mut stmt = conn.prepare(
-            "SELECT id, kind, amount_native_cents, account_id, refund_of_transaction_id \
-             FROM transactions \
-             WHERE is_deleted=0 AND date>=?1 AND date<=?2 \
-               AND kind IN ('income', 'dividend', 'expense', 'refund')",
-        )?;
-        let txns: Vec<RawTxn> = stmt
-            .query_map(params![from, to], |r| {
-                Ok(RawTxn {
-                    id: r.get(0)?,
-                    kind: r.get(1)?,
-                    amount_native_cents: r.get(2)?,
-                    account_id: r.get(3)?,
-                    refund_of_transaction_id: r.get(4)?,
-                })
-            })?
-            .collect::<std::result::Result<_, _>>()?;
+        let mut agg: BTreeMap<String, (i64, i64, i64)> = BTreeMap::new();
 
-        let mut lookup_ids: Vec<String> = Vec::with_capacity(txns.len());
-        let mut seen_ids: HashSet<String> = HashSet::new();
-        for t in &txns {
-            if seen_ids.insert(t.id.clone()) {
-                lookup_ids.push(t.id.clone());
-            }
-            if t.kind == "refund"
-                && t.account_id.is_none()
-                && let Some(ref_id) = t.refund_of_transaction_id.as_ref()
-                && seen_ids.insert(ref_id.clone())
-            {
-                lookup_ids.push(ref_id.clone());
+        let mut regular_stmt = conn.prepare(
+            "SELECT t.account_id, \
+                    COALESCE(SUM(CASE WHEN t.kind IN ('income', 'dividend') THEN t.amount_native_cents ELSE 0 END), 0), \
+                    COALESCE(SUM(CASE WHEN t.kind = 'expense' THEN t.amount_native_cents \
+                                      WHEN t.kind = 'refund' THEN -t.amount_native_cents \
+                                      ELSE 0 END), 0), \
+                    COUNT(*) \
+             FROM transactions t \
+             WHERE t.is_deleted = 0 AND t.date >= ?1 AND t.date <= ?2 \
+               AND t.kind IN ('income', 'dividend', 'expense', 'refund') \
+               AND t.account_id IS NOT NULL \
+               AND t.id NOT IN (SELECT f.transaction_id FROM transaction_fundings f) \
+             GROUP BY t.account_id",
+        )?;
+        let mut regular_rows = regular_stmt.query(params![from, to])?;
+        while let Some(r) = regular_rows.next()? {
+            let account_id: String = r.get(0)?;
+            let income_cents: i64 = r.get(1)?;
+            let expense_cents: i64 = r.get(2)?;
+            let tx_count: i64 = r.get(3)?;
+            let entry = agg.entry(account_id).or_insert((0, 0, 0));
+            entry.0 += income_cents;
+            entry.1 += expense_cents;
+            entry.2 += tx_count;
+        }
+
+        let mut split_stmt = conn.prepare(
+            "SELECT t.id, t.kind, t.amount_native_cents, f.account_id, f.amount_cents, f.sort \
+             FROM transaction_fundings f \
+             CROSS JOIN transactions t ON t.id = f.transaction_id \
+             WHERE t.is_deleted = 0 AND t.date >= ?1 AND t.date <= ?2 \
+               AND t.kind IN ('income', 'dividend', 'expense', 'refund') \
+             UNION ALL \
+             SELECT t.id, t.kind, t.amount_native_cents, f.account_id, f.amount_cents, f.sort \
+             FROM transactions t \
+             JOIN transactions p ON p.id = t.refund_of_transaction_id AND p.is_deleted = 0 \
+             JOIN transaction_fundings f ON f.transaction_id = p.id \
+             WHERE t.is_deleted = 0 AND t.date >= ?1 AND t.date <= ?2 \
+               AND t.kind = 'refund' AND t.account_id IS NULL \
+               AND t.refund_of_transaction_id IS NOT NULL \
+               AND t.id NOT IN (SELECT fo.transaction_id FROM transaction_fundings fo) \
+             ORDER BY 1, 6",
+        )?;
+        let mut split_rows = split_stmt.query(params![from, to])?;
+        let mut current: Option<SplitGroup> = None;
+        while let Some(r) = split_rows.next()? {
+            let tx_id: String = r.get(0)?;
+            let kind: String = r.get(1)?;
+            let amount_native_cents: i64 = r.get(2)?;
+            let account_id: String = r.get(3)?;
+            let weight: i64 = r.get(4)?;
+            match current.as_mut() {
+                Some(group) if group.tx_id == tx_id => {
+                    group.fundings.push((account_id, weight));
+                }
+                _ => {
+                    if let Some(prev) = current.take() {
+                        apply_split_group(&mut agg, prev);
+                    }
+                    current = Some(SplitGroup {
+                        tx_id,
+                        kind,
+                        amount_native_cents,
+                        fundings: vec![(account_id, weight)],
+                    });
+                }
             }
         }
-        let fundings_by_tx = load_fundings(conn, &lookup_ids)?;
+        if let Some(prev) = current.take() {
+            apply_split_group(&mut agg, prev);
+        }
 
         let mut acc_stmt = conn.prepare("SELECT id, name, type, is_archived FROM accounts")?;
         let mut accounts: HashMap<String, (String, String, bool)> = HashMap::new();
@@ -114,51 +140,6 @@ pub fn account_flow_summary_report(
             let account_type: String = r.get(2)?;
             let is_archived: i64 = r.get(3)?;
             accounts.insert(id, (name, account_type, is_archived != 0));
-        }
-
-        let mut agg: BTreeMap<String, (i64, i64, i64)> = BTreeMap::new();
-
-        for t in &txns {
-            let allocations: Vec<(String, i64)> = if let Some(list) = fundings_by_tx.get(&t.id)
-                && !list.is_empty()
-            {
-                let weights: Vec<i64> = list.iter().map(|(_, w)| *w).collect();
-                let shares = allocate_by_weight(t.amount_native_cents, &weights);
-                list.iter()
-                    .zip(shares)
-                    .map(|((account_id, _), share)| (account_id.clone(), share))
-                    .collect()
-            } else if t.kind == "refund"
-                && t.account_id.is_none()
-                && let Some(ref_id) = t.refund_of_transaction_id.as_deref()
-                && let Some(orig) = fundings_by_tx.get(ref_id)
-                && !orig.is_empty()
-            {
-                let weights: Vec<i64> = orig.iter().map(|(_, w)| *w).collect();
-                let shares = allocate_by_weight(t.amount_native_cents, &weights);
-                orig.iter()
-                    .zip(shares)
-                    .map(|((account_id, _), share)| (account_id.clone(), share))
-                    .collect()
-            } else if let Some(account_id) = t.account_id.as_deref() {
-                vec![(account_id.to_string(), t.amount_native_cents)]
-            } else {
-                Vec::new()
-            };
-
-            let mut touched: HashSet<String> = HashSet::new();
-            for (account_id, amount_cents) in allocations {
-                let entry = agg.entry(account_id.clone()).or_insert((0, 0, 0));
-                match t.kind.as_str() {
-                    "income" | "dividend" => entry.0 += amount_cents,
-                    "expense" => entry.1 += amount_cents,
-                    "refund" => entry.1 -= amount_cents,
-                    _ => {}
-                }
-                if touched.insert(account_id) {
-                    entry.2 += 1;
-                }
-            }
         }
 
         let mut rows: Vec<AccountFlowRow> = agg

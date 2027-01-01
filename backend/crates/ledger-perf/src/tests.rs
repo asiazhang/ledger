@@ -95,6 +95,11 @@ fn bench_smoke_runs_all_benchmarks() {
             "资金加权收益率",
             "财务自由度",
             "跨账本投资汇总",
+            "支出节奏",
+            "账户流向汇总",
+            "固定与变动支出",
+            "收支桑基图",
+            "预算进度",
         ]
     );
     for r in &results {
@@ -574,7 +579,7 @@ USAGE:
 SUBCOMMANDS:
     generate      生成性能基准数据集（默认 50 万笔 Transaction 的多域画像 SQLite
                   库 + 2 本附属账本小库，issue #1630）
-    bench         查询基准——18 项查询 × min/avg/p95 报告（issue #461）
+    bench         查询基准——23 项查询 × min/avg/p95 报告（issue #461）
     bench-import  批量导入写基准——固定行数 × 两种分布 × 总耗时/单行均摊 p95
                   （issue #532，纯观测无门禁）
     bench-sync    同步重放写基准——op 流重放（ingest_ops/apply_ops 权威入口）×

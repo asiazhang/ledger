@@ -12,6 +12,7 @@ use ledger_accounts as accounts;
 use ledger_app_core::cross_book_summary::{
     CrossBookBookStatus, collect_other_books, merge_readings, read_book_investment,
 };
+use ledger_budget as budget_domain;
 use ledger_dashboard as dashboard_domain;
 use ledger_infra::db::open_connection;
 use ledger_infra::db::perf_trace::DEFAULT_SLOW_QUERY_THRESHOLD;
@@ -302,6 +303,14 @@ pub(crate) fn run_benchmarks(
     let trend_max = max_date.clone();
     let net_worth_start = window_start.clone();
     let net_worth_end = max_date.clone();
+    let rhythm_start = window_start.clone();
+    let rhythm_end = max_date.clone();
+    let flow_start = window_start.clone();
+    let flow_end = max_date.clone();
+    let fixed_start = window_start.clone();
+    let fixed_end = max_date.clone();
+    let sankey_start = window_start.clone();
+    let sankey_end = max_date.clone();
     let trend_range = TrendRange {
         start_date: Some(trend_min.clone()),
         end_date: Some(trend_max.clone()),
@@ -569,6 +578,76 @@ pub(crate) fn run_benchmarks(
                     totals.market_value_cents,
                     totals.investable_assets_cents,
                 ))
+            }),
+        ),
+        (
+            "支出节奏",
+            Box::new(move |conn| {
+                reports_domain::spending_rhythm_report(conn, &rhythm_start, &rhythm_end, Some(10))
+                    .map_err(|e| e.to_string())
+                    .map(|r| {
+                        format!(
+                            "{rhythm_start} → {rhythm_end}，净支出 {} 分，Top {}",
+                            r.total_net_expense_cents,
+                            r.top_expenses.len()
+                        )
+                    })
+            }),
+        ),
+        (
+            "账户流向汇总",
+            Box::new(move |conn| {
+                reports_domain::account_flow_summary_report(conn, &flow_start, &flow_end)
+                    .map_err(|e| e.to_string())
+                    .map(|r| {
+                        format!(
+                            "{flow_start} → {flow_end}，{} 个账户，收入 {} / 支出 {} 分",
+                            r.rows.len(),
+                            r.total_income_cents,
+                            r.total_expense_cents
+                        )
+                    })
+            }),
+        ),
+        (
+            "固定与变动支出",
+            Box::new(move |conn| {
+                reports_domain::fixed_vs_variable_report(conn, &fixed_start, &fixed_end)
+                    .map_err(|e| e.to_string())
+                    .map(|r| {
+                        format!(
+                            "{fixed_start} → {fixed_end}，固定 {} / 变动 {} 分，{} 个来源",
+                            r.fixed_total_cents,
+                            r.variable_total_cents,
+                            r.sources.len()
+                        )
+                    })
+            }),
+        ),
+        (
+            "收支桑基图",
+            Box::new(move |conn| {
+                reports_domain::cash_flow_sankey_report(conn, &sankey_start, &sankey_end)
+                    .map_err(|e| e.to_string())
+                    .map(|r| {
+                        format!(
+                            "{sankey_start} → {sankey_end}，{} 入 / {} 出，池总量 {} 分",
+                            r.inflows.len(),
+                            r.outflows.len(),
+                            r.pool_total_cents
+                        )
+                    })
+            }),
+        ),
+        (
+            "预算进度",
+            Box::new(move |conn| {
+                budget_domain::budget_progress_rows(conn, window_end)
+                    .map_err(|e| e.to_string())
+                    .map(|rows| {
+                        let over = rows.iter().filter(|r| r.over_budget).count();
+                        format!("@{window_end}，{} 项预算（超标 {over} 项）", rows.len())
+                    })
             }),
         ),
     ];

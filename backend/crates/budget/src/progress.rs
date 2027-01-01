@@ -18,22 +18,49 @@ pub fn budget_progress_rows_for_year(
     let review_year = resolve_review_year(today, year)?;
     let is_past_year = i64::from(review_year < today.year());
     let kinds = contributing_kinds_sql(Measure::ExpenseNet);
-    let month = format!("{:04}-{:02}", today.year(), today.month());
-    let year_str = format!("{:04}", review_year);
+    let month_start = format!("{:04}-{:02}-01", today.year(), today.month());
+    let month_end = format!("{:04}-{:02}-31", today.year(), today.month());
+    let year_start = format!("{:04}-01-01", review_year);
+    let year_end = format!("{:04}-12-31", review_year);
     let sql = format!(
-        "SELECT b.id,b.category_id,b.period,b.amount_cents,b.start_date,b.created_at,b.updated_at,b.version,b.device_id,b.is_deleted,c.name, \
-         COALESCE((SELECT SUM({expense_net}) \
-                   FROM transactions t \
-                   JOIN categories tc ON tc.id=t.category_id \
-                   WHERE (tc.id=b.category_id OR tc.parent_id=b.category_id) \
-                     AND t.kind IN ({kinds}) \
-                     AND t.is_deleted=0 \
-                     AND (CASE WHEN ?3=1 OR b.period='yearly' THEN substr(t.date,1,4)=?2 \
-                               ELSE substr(t.date,1,7)=?1 END)),0), \
-         CASE WHEN ?3=1 AND b.period='monthly' THEN b.amount_cents * 12 ELSE b.amount_cents END \
-         FROM budgets b LEFT JOIN categories c ON c.id=b.category_id \
-         WHERE b.is_deleted=0 ORDER BY b.created_at",
+        "WITH cat_spend AS ( \
+             SELECT t.category_id AS category_id, \
+                    SUM({expense_net}) AS year_spent, \
+                    SUM(CASE WHEN t.date >= ?1 AND t.date <= ?2 THEN {expense_net} ELSE 0 END) AS month_spent \
+             FROM transactions t \
+             WHERE t.kind IN ({kinds}) AND t.is_deleted = 0 \
+               AND t.date >= ?3 AND t.date <= ?4 \
+               AND t.category_id IS NOT NULL \
+             GROUP BY t.category_id \
+         ), \
+         cat_totals AS ( \
+             SELECT tc.id AS cat_id, cs.year_spent, cs.month_spent \
+             FROM cat_spend cs \
+             JOIN categories tc ON tc.id = cs.category_id \
+             UNION ALL \
+             SELECT tc.parent_id AS cat_id, cs.year_spent, cs.month_spent \
+             FROM cat_spend cs \
+             JOIN categories tc ON tc.id = cs.category_id \
+             WHERE tc.parent_id IS NOT NULL AND tc.parent_id != tc.id \
+         ), \
+         rolled AS ( \
+             SELECT cat_id, SUM(year_spent) AS year_spent, SUM(month_spent) AS month_spent \
+             FROM cat_totals \
+             GROUP BY cat_id \
+         ) \
+         SELECT b.id,b.category_id,b.period,b.amount_cents,b.start_date,b.created_at,b.updated_at,b.version,b.device_id,b.is_deleted,c.name, \
+                COALESCE(CASE WHEN ?5 = 1 OR b.period = 'yearly' THEN r.year_spent ELSE r.month_spent END, 0), \
+                CASE WHEN ?5 = 1 AND b.period = 'monthly' THEN b.amount_cents * 12 ELSE b.amount_cents END \
+         FROM budgets b \
+         LEFT JOIN categories c ON c.id = b.category_id \
+         LEFT JOIN rolled r ON r.cat_id = b.category_id \
+         WHERE b.is_deleted = 0 \
+         ORDER BY b.created_at",
         expense_net = expense_net_expr("t"),
     );
-    query_all(conn, &sql, rusqlite::params![month, year_str, is_past_year])
+    query_all(
+        conn,
+        &sql,
+        rusqlite::params![month_start, month_end, year_start, year_end, is_past_year],
+    )
 }

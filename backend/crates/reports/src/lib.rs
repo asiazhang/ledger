@@ -94,8 +94,9 @@ pub fn monthly_summary_rows(
     let mut params: Vec<String> = Vec::new();
     push_period_conditions(&mut sql, &mut params, "date", from, to);
     if params.is_empty() {
-        params.push(format!("{year}"));
-        sql.push_str(" AND substr(date,1,4)=?1");
+        params.push(format!("{year:04}-01"));
+        params.push(format!("{year:04}-12"));
+        sql.push_str(" AND substr(date,1,7)>=?1 AND substr(date,1,7)<=?2");
     }
     sql.push_str(" GROUP BY month ORDER BY month");
     query_all(conn, &sql, rusqlite::params_from_iter(params))
@@ -126,12 +127,22 @@ pub fn category_shares_rows(
         push_period_conditions(&mut sql, &mut params, "t.date", from, to);
     } else {
         if let Some(m) = month {
-            params.push(m.to_string());
-            sql.push_str(&format!(" AND substr(t.date,1,7)=?{}", params.len()));
+            params.push(format!("{m}-01"));
+            params.push(format!("{m}-31"));
+            sql.push_str(&format!(
+                " AND t.date>=?{} AND t.date<=?{}",
+                params.len() - 1,
+                params.len()
+            ));
         }
         if let Some(y) = year {
-            params.push(y.to_string());
-            sql.push_str(&format!(" AND substr(t.date,1,4)=?{}", params.len()));
+            params.push(format!("{y:04}-01-01"));
+            params.push(format!("{y:04}-12-31"));
+            sql.push_str(&format!(
+                " AND t.date>=?{} AND t.date<=?{}",
+                params.len() - 1,
+                params.len()
+            ));
         }
     }
     sql.push_str(" GROUP BY t.category_id ORDER BY net DESC");
@@ -156,8 +167,9 @@ pub fn merchant_shares_report(
     let mut params: Vec<String> = Vec::new();
     push_period_conditions(&mut sql, &mut params, "t.date", from, to);
     if params.is_empty() {
-        params.push(format!("{year}"));
-        sql.push_str(" AND substr(t.date,1,4)=?1");
+        params.push(format!("{year:04}-01-01"));
+        params.push(format!("{year:04}-12-31"));
+        sql.push_str(" AND t.date>=?1 AND t.date<=?2");
     }
     sql.push_str(" GROUP BY t.merchant_id ORDER BY net DESC, m.name");
     let rows: Vec<MerchantShare> = query_all(conn, &sql, rusqlite::params_from_iter(params))?;
