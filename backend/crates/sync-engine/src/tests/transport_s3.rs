@@ -272,7 +272,9 @@ fn s3_uploads_omit_aws_checksum_extensions() {
 fn s3_large_write_uses_multipart_and_reads_back() {
     let stub = path_style_stub();
     let s3 = transport(&stub, "");
-    let payload = vec![0x37; 9 * 1024 * 1024];
+    let payload: Vec<u8> = (0..9 * 1024 * 1024u32)
+        .map(|i| i.wrapping_mul(31) as u8)
+        .collect();
     s3.write_file("book-x/checkpoint.bin", payload.clone())
         .unwrap();
     assert_eq!(

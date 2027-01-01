@@ -58,7 +58,15 @@ pub fn seal(payload: &[u8], mode: &EnvelopeMode<'_>, params: &EnvelopeParams) ->
     let EnvelopeMode::Encrypted { passphrase } = mode else {
         return Ok(payload.to_vec());
     };
-    seal_encrypted_owned(payload.to_vec(), passphrase, params)
+    if passphrase.is_empty() {
+        return Err(AppError::coded(
+            "encryption.passphrase-empty",
+            "主口令不能为空",
+        ));
+    }
+    let mut owned = Vec::with_capacity(HEADER_LEN + payload.len() + TAG_LEN);
+    owned.extend_from_slice(payload);
+    seal_encrypted_owned(owned, passphrase, params)
 }
 
 pub fn open_sealed_only(envelope: &[u8], passphrase: Option<&str>) -> Result<Vec<u8>> {
@@ -114,7 +122,7 @@ pub fn seal_encrypted_owned(
         UnboundKey::new(&AES_256_GCM, &key)
             .map_err(|_| AppError::Invalid("信封密钥初始化失败".to_string()))?,
     );
-    payload.reserve(HEADER_LEN + TAG_LEN);
+    payload.reserve_exact(HEADER_LEN + TAG_LEN);
     payload.splice(0..0, header.iter().copied());
     let nonce = Nonce::try_assume_unique_for_key(&nonce_bytes)
         .map_err(|_| AppError::Invalid("信封 nonce 非法".to_string()))?;
@@ -140,7 +148,8 @@ pub fn open_owned(mut envelope: Vec<u8>, passphrase: Option<&str>) -> Result<Vec
             .try_into()
             .map_err(|_| envelope_corrupt("信封头损坏"))?,
     );
-    let header: Vec<u8> = envelope[..HEADER_LEN].to_vec();
+    let mut header = [0u8; HEADER_LEN];
+    header.copy_from_slice(&envelope[..HEADER_LEN]);
     let mut salt = [0u8; SALT_LEN];
     salt.copy_from_slice(&envelope[SALT_OFFSET..NONCE_OFFSET]);
     let nonce_bytes: [u8; NONCE_LEN] = envelope[NONCE_OFFSET..HEADER_LEN]
@@ -189,18 +198,17 @@ fn derive_key(passphrase: &str, salt: &[u8], iterations: u32) -> Result<[u8; KEY
     Ok(key)
 }
 
-fn header_bytes(iterations: u32, salt: &[u8; SALT_LEN], nonce: &[u8; NONCE_LEN]) -> Vec<u8> {
-    let mut header = Vec::with_capacity(HEADER_LEN);
-    header.extend_from_slice(MAGIC);
-    debug_assert_eq!(header.len(), VERSION_OFFSET);
-    header.push(VERSION);
-    debug_assert_eq!(header.len(), ITERATIONS_OFFSET);
-    header.extend_from_slice(&iterations.to_le_bytes());
-    debug_assert_eq!(header.len(), SALT_OFFSET);
-    header.extend_from_slice(salt);
-    debug_assert_eq!(header.len(), NONCE_OFFSET);
-    header.extend_from_slice(nonce);
-    debug_assert_eq!(header.len(), HEADER_LEN);
+fn header_bytes(
+    iterations: u32,
+    salt: &[u8; SALT_LEN],
+    nonce: &[u8; NONCE_LEN],
+) -> [u8; HEADER_LEN] {
+    let mut header = [0u8; HEADER_LEN];
+    header[..MAGIC.len()].copy_from_slice(MAGIC);
+    header[VERSION_OFFSET] = VERSION;
+    header[ITERATIONS_OFFSET..SALT_OFFSET].copy_from_slice(&iterations.to_le_bytes());
+    header[SALT_OFFSET..NONCE_OFFSET].copy_from_slice(salt);
+    header[NONCE_OFFSET..HEADER_LEN].copy_from_slice(nonce);
     header
 }
 

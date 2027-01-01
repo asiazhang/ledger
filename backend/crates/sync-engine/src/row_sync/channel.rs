@@ -710,7 +710,14 @@ pub fn download_latest_row_checkpoint_to_file(
     let (shard, sealed) = fetch_latest_sealed_checkpoint(transport, layout, passphrase)?;
     let sealed_size = sealed.len() as u64;
     let mut dest = std::fs::File::create(dest_path)?;
-    let raw_size = decode_snapshot_to_writer(sealed, Some(passphrase), &mut dest)?;
+    let raw_size = match decode_snapshot_to_writer(sealed, Some(passphrase), &mut dest) {
+        Ok(raw_size) => raw_size,
+        Err(error) => {
+            drop(dest);
+            ledger_infra::fs_util::cleanup(dest_path);
+            return Err(error);
+        }
+    };
     tracing::info!(
         device = %shard.publisher_device_id,
         generation = shard.generation,

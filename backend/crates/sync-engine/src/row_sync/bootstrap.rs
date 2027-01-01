@@ -52,20 +52,28 @@ pub fn bootstrap_row_sync_from_channel<S: BootstrapConnSegments>(
     let passphrase = passphrase
         .filter(|p| !p.is_empty())
         .ok_or_else(|| AppError::coded("sync-channel.passphrase-required", "请输入同步口令"))?;
-    let snapshot_path = temp_snapshot_path("row-restore");
-    let shard =
-        download_latest_row_checkpoint_to_file(transport, layout, passphrase, &snapshot_path);
-    let shard = match shard {
-        Ok(shard) => shard,
-        Err(error) => {
-            fs_util::cleanup(&snapshot_path);
-            return Err(error);
-        }
+    let snapshot = SnapshotTempGuard {
+        path: temp_snapshot_path("row-restore"),
     };
-    let result = segments
-        .with_conn(|conn| bootstrap_apply_row_snapshot(conn, db_path, &shard, &snapshot_path));
-    fs_util::cleanup(&snapshot_path);
-    result
+    let shard =
+        download_latest_row_checkpoint_to_file(transport, layout, passphrase, snapshot.path())?;
+    segments.with_conn(|conn| bootstrap_apply_row_snapshot(conn, db_path, &shard, snapshot.path()))
+}
+
+struct SnapshotTempGuard {
+    path: std::path::PathBuf,
+}
+
+impl SnapshotTempGuard {
+    fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for SnapshotTempGuard {
+    fn drop(&mut self) {
+        fs_util::cleanup(&self.path);
+    }
 }
 
 struct OwnSyncIdentity {
