@@ -1229,45 +1229,43 @@ test("route date range empty state reset clears route dates across desktop, mobi
     modules: mock.modules,
   });
 
+  const openEmptyRouteDateRange = async (fromDashboard = true) => {
+    if (fromDashboard) {
+      await app.press("id:nav-item-dashboard");
+      await app.waitFor("id:monthly-view-transactions");
+    }
+    await app.press("id:monthly-view-transactions");
+    await app.waitFor("id:view-transactions");
+    await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("0") ?? false);
+  };
+
   await app.waitFor("id:desktop-shell");
   await app.waitFor("id:monthly-view-transactions");
 
-  await app.press("id:monthly-view-transactions");
-  await app.waitFor("id:view-transactions");
-  await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("0") ?? false);
+  await openEmptyRouteDateRange(false);
   await app.waitFor("text:没有符合条件的交易");
   expect(app.shows("id:tx-filters-reset")).toBe(true);
+  expect(app.texts("id:tx-empty-action")).toEqual(["清除筛选"]);
   await app.press("id:tx-empty-action");
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
   expect(app.shows("id:tx-filters-reset")).toBe(false);
 
-  await app.press("id:nav-item-dashboard");
-  await app.waitFor("id:monthly-view-transactions");
-  await app.press("id:monthly-view-transactions");
-  await app.waitFor("id:view-transactions");
-  await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("0") ?? false);
+  await openEmptyRouteDateRange();
   await app.waitFor("id:tx-filters-reset");
   await app.press("id:tx-filters-reset");
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
   expect(app.shows("id:tx-filters-reset")).toBe(false);
 
-  await app.press("id:nav-item-dashboard");
-  await app.waitFor("id:monthly-view-transactions");
-  await app.press("id:monthly-view-transactions");
-  await app.waitFor("id:view-transactions");
-  await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("0") ?? false);
+  await openEmptyRouteDateRange();
   await app.keyboard.press("escape");
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
   expect(app.shows("id:tx-filters-reset")).toBe(false);
 
-  await app.press("id:nav-item-dashboard");
-  await app.waitFor("id:monthly-view-transactions");
-  await app.press("id:monthly-view-transactions");
-  await app.waitFor("id:view-transactions");
+  await openEmptyRouteDateRange();
   await app.setViewport(390, 844);
   await app.waitFor("id:tx-mobile-list");
-  await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("0") ?? false);
   await app.waitFor("text:没有符合条件的交易");
+  expect(app.texts("id:tx-mobile-empty-action")).toEqual(["清除筛选"]);
   await app.press("id:tx-mobile-empty-action");
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
   await app.waitFor("id:tx-mobile-card-0");
