@@ -6,6 +6,7 @@ import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
+import { touchControlHeight } from "../../state/responsive";
 import {
   baseCurrency,
   categories,
@@ -462,7 +463,7 @@ export function LoanCreateModal(props: {
         <View class="flex-row items-center justify-between gap-2 pt-1">
           <Button
             testID="loan-create-preview-btn"
-            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center`}
             onPress={() => {
               void runPreview();
             }}
@@ -471,14 +472,14 @@ export function LoanCreateModal(props: {
           </Button>
           <View class="flex-row items-center gap-2">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center`}
               onPress={props.onClose}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="loan-create-submit-btn"
-              class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center`}
               disabled={saving()}
               onPress={() => {
                 void submit();

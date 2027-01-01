@@ -28,7 +28,12 @@ import {
 } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { accountById, accounts, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
-import { isMobileTier, isPhoneTier, showShortcutHints } from "../../state/responsive";
+import {
+  isMobileTier,
+  isPhoneTier,
+  showShortcutHints,
+  touchControlHeight,
+} from "../../state/responsive";
 import {
   onEscapeShortcut,
   onGranularityShortcut,
@@ -528,7 +533,7 @@ export function InvestmentLedgerTab() {
                   <View class="border-b border-border/50">
                     <Button
                       testID={`ledger-row-${row.id}`}
-                      class="w-full py-3 px-0.5 flex-row items-center justify-between gap-3 active:bg-accent/40"
+                      class="w-full min-h-12 py-3 px-0.5 flex-row items-center justify-between gap-3 active:bg-accent/40"
                       onPress={() => {
                         expandedRowId.set(expanded() ? null : row.id);
                       }}
@@ -638,7 +643,7 @@ export function InvestmentLedgerTab() {
                         <View class="flex-row items-center justify-end gap-2">
                           <Button
                             testID={`ledger-detail-${row.id}`}
-                            class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+                            class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
                             onPress={() => detailRow.set(row)}
                           >
                             <Text class="text-[12px] font-medium text-primary">
@@ -648,7 +653,7 @@ export function InvestmentLedgerTab() {
                           <If when={editable}>
                             <Button
                               testID={`ledger-edit-${row.id}`}
-                              class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+                              class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
                               onPress={() => {
                                 void openEdit(row);
                               }}
@@ -660,7 +665,7 @@ export function InvestmentLedgerTab() {
                           </If>
                           <Button
                             testID={`ledger-delete-${row.id}`}
-                            class="h-8 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 items-center justify-center"
+                            class="min-h-12 py-1 px-3 rounded-[6px] border border-destructive/30 bg-destructive/10 active:bg-destructive/20 items-center justify-center"
                             onPress={() => deleteTarget.set(row)}
                           >
                             <Text class="text-[12px] font-medium text-destructive">
@@ -1021,7 +1026,7 @@ export function InvestmentLedgerTab() {
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
               disabled={deleting()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-secondary-foreground">
@@ -1031,7 +1036,7 @@ export function InvestmentLedgerTab() {
             <Button
               testID="ledger-delete-confirm"
               disabled={deleting()}
-              class="h-8 px-4 rounded-[6px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-destructive items-center justify-center`}
               onPress={() => {
                 void confirmDelete();
               }}

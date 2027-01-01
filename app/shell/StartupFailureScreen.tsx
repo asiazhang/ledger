@@ -15,7 +15,7 @@ import {
   restartBackendAndProbe,
   restoreFromBackupFile,
 } from "../state/encryptionGate";
-import { modalCardClass, modalCardStyle } from "../state/responsive";
+import { modalCardClass, modalCardStyle, touchControlHeight } from "../state/responsive";
 import { toastSuccess } from "../state/toast";
 
 const RELEASE_PAGE_URL = "https://github.com/asiazhang/ledger/releases";
@@ -179,7 +179,7 @@ export function StartupFailureScreen() {
                     <Button
                       testID={`failure-switch-book-${book().id}`}
                       disabled={switchingBookId() !== null || submitting() || restoring()}
-                      class="min-h-9 px-3 py-1.5 w-full rounded-[8px] border border-border bg-card flex-row items-center justify-between gap-2 disabled:opacity-50"
+                      class={`${touchControlHeight("min-h-9 py-1.5")} px-3 w-full rounded-[8px] border border-border bg-card flex-row items-center justify-between gap-2 disabled:opacity-50`}
                       onPress={() => {
                         void switchToOtherBook(book());
                       }}
@@ -218,7 +218,7 @@ export function StartupFailureScreen() {
                         </Text>
                         <Button
                           testID="failure-restore-open"
-                          class={`h-8 w-full rounded-[8px] items-center justify-center ${
+                          class={`${touchControlHeight("h-8")} w-full rounded-[8px] items-center justify-center ${
                             isSchemaDrift() ? "bg-primary" : "border border-border bg-secondary"
                           }`}
                           onPress={() => {
@@ -247,7 +247,7 @@ export function StartupFailureScreen() {
                       </Text>
                       <Button
                         testID="failure-reset-open"
-                        class={`h-8 w-full rounded-[8px] items-center justify-center ${
+                        class={`${touchControlHeight("h-8")} w-full rounded-[8px] items-center justify-center ${
                           isSchemaDrift() ? "border border-border bg-secondary" : "bg-destructive"
                         }`}
                         onPress={() => {
@@ -278,7 +278,7 @@ export function StartupFailureScreen() {
                   </Text>
                   <Button
                     testID="failure-upgrade-open"
-                    class="h-8 w-full rounded-[8px] bg-primary items-center justify-center"
+                    class={`${touchControlHeight("h-8")} w-full rounded-[8px] bg-primary items-center justify-center`}
                     onPress={() => {
                       void openUrl(RELEASE_PAGE_URL).catch(() => {});
                     }}
@@ -326,7 +326,7 @@ export function StartupFailureScreen() {
             <Button
               testID="failure-reset-cancel"
               disabled={submitting()}
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[8px] border border-border bg-secondary items-center justify-center`}
               onPress={() => {
                 confirmOpen.set(false);
               }}
@@ -338,7 +338,7 @@ export function StartupFailureScreen() {
             <Button
               testID="failure-reset-confirm"
               disabled={submitting()}
-              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[8px] bg-destructive items-center justify-center`}
               onPress={() => {
                 void confirmReset();
               }}

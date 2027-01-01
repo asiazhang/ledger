@@ -14,7 +14,7 @@ import type { Category, CategoryKind } from "../../types";
 import { buildCategoryTreeNodes, findDuplicateSiblingCategory } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { categories, refreshReferenceKinds } from "../../state/referenceStore";
-import { showShortcutHints } from "../../state/responsive";
+import { showShortcutHints, touchControlHeight } from "../../state/responsive";
 import { currentRoute } from "../../state/router";
 import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { toastError, toastSuccess, toastWarning } from "../../state/toast";
@@ -160,7 +160,7 @@ function CategoryEditDialog(props: {
 
         <View class="flex-row items-center justify-end gap-2 pt-1">
           <Button
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
             onPress={() => {
               lastCategoryId = null;
               props.onClose();
@@ -173,7 +173,7 @@ function CategoryEditDialog(props: {
           <Button
             testID="category-edit-save"
             disabled={saving()}
-            class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+            class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50`}
             onPress={() => {
               void save();
             }}
@@ -536,7 +536,7 @@ export function CategoryManagerPanel() {
           </Text>
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
               onPress={() => {
                 deletingTarget.set(null);
               }}
@@ -547,7 +547,7 @@ export function CategoryManagerPanel() {
             </Button>
             <Button
               testID="category-delete-confirm-btn"
-              class="h-8 px-3.5 rounded-[6px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-destructive items-center justify-center`}
               onPress={() => {
                 void confirmDelete();
               }}

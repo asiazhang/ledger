@@ -6,7 +6,7 @@ import { AppDialog, Field, ModalCard } from "../../components";
 import { formatAmount } from "../../money";
 import { pickFolder, reportAppError } from "../../state/desktop";
 import { accountById, baseCurrency, currencyByCode } from "../../state/referenceStore";
-import { isPhoneTier } from "../../state/responsive";
+import { isPhoneTier, touchControlHeight } from "../../state/responsive";
 import { t } from "nsh/i18n";
 
 export function SettingsLocationSection() {
@@ -240,7 +240,7 @@ export function SettingsLocationSection() {
             <Button
               testID="settings-location-adopt-cancel"
               disabled={locationSubmitting()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={cancelAdoptLocation}
             >
               <Text class="text-[13px] text-secondary-foreground">
@@ -250,7 +250,7 @@ export function SettingsLocationSection() {
             <Button
               testID="settings-location-adopt-confirm"
               disabled={locationSubmitting()}
-              class="h-8 px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-warning items-center justify-center disabled:opacity-45`}
               onPress={() => {
                 void confirmAdoptLocation();
               }}

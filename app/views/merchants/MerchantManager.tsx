@@ -14,7 +14,7 @@ import { formatCount } from "../../money";
 import type { Merchant, MerchantTransactionCount } from "../../types";
 import { txFilterMerchantId, txFilterPeriod, txPage } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
-import { isMobileTier } from "../../state/responsive";
+import { isMobileTier, touchControlHeight } from "../../state/responsive";
 import {
   deletedMerchants,
   merchants,
@@ -133,7 +133,7 @@ function MerchantEditDialog(props: {
 
         <View class="flex-row items-center justify-end gap-2 pt-1">
           <Button
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
             onPress={() => {
               lastId = null;
               props.onClose();
@@ -146,7 +146,7 @@ function MerchantEditDialog(props: {
           <Button
             testID="merchant-edit-save"
             disabled={saving()}
-            class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+            class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50`}
             onPress={() => {
               void save();
             }}
@@ -477,7 +477,7 @@ export function MerchantManager() {
                   {(m) => (
                     <Button
                       testID={`merchant-mobile-row-${m().id}`}
-                      class="w-full h-11 px-0.5 border-b border-border/50 flex-row items-center justify-between gap-2 active:bg-accent/50"
+                      class="w-full min-h-12 py-1 px-0.5 border-b border-border/50 flex-row items-center justify-between gap-2 active:bg-accent/50"
                       onPress={() => {
                         actionMerchant.set(m());
                       }}
@@ -567,7 +567,7 @@ export function MerchantManager() {
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
               disabled={adding()}
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
               onPress={() => {
                 addDialogOpen.set(false);
               }}
@@ -579,7 +579,7 @@ export function MerchantManager() {
             <Button
               testID="merchant-add-submit"
               disabled={adding()}
-              class="h-8 px-3.5 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50`}
               onPress={() => {
                 void addMerchant();
               }}
@@ -619,7 +619,7 @@ export function MerchantManager() {
               <Button
                 testID={`merchant-count-link-${actionMerchant()!.id}`}
                 disabled={actionMerchant()!.transactionCount === null}
-                class="h-10 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent disabled:opacity-45 items-center justify-center"
+                class="min-h-12 py-1 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent disabled:opacity-45 items-center justify-center"
                 onPress={() => {
                   const row = actionMerchant()!;
                   actionMerchant.set(null);
@@ -633,7 +633,7 @@ export function MerchantManager() {
               <If when={!actionMerchant()!.is_deleted}>
                 <Button
                   testID={`merchant-edit-btn-${actionMerchant()!.id}`}
-                  class="h-10 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
+                  class="min-h-12 py-1 w-full px-3 rounded-[8px] border border-border bg-card active:bg-accent items-center justify-center"
                   onPress={() => {
                     const row = actionMerchant()!;
                     actionMerchant.set(null);
@@ -646,7 +646,7 @@ export function MerchantManager() {
                 </Button>
                 <Button
                   testID={`merchant-delete-btn-${actionMerchant()!.id}`}
-                  class="h-10 w-full px-3 rounded-[8px] border border-destructive/30 bg-destructive/10 active:bg-destructive/15 items-center justify-center"
+                  class="min-h-12 py-1 w-full px-3 rounded-[8px] border border-destructive/30 bg-destructive/10 active:bg-destructive/15 items-center justify-center"
                   onPress={() => {
                     const row = actionMerchant()!;
                     actionMerchant.set(null);
@@ -659,7 +659,7 @@ export function MerchantManager() {
                 </Button>
               </If>
               <Button
-                class="h-10 w-full px-3 rounded-[8px] bg-secondary active:bg-accent items-center justify-center"
+                class="min-h-12 py-1 w-full px-3 rounded-[8px] bg-secondary active:bg-accent items-center justify-center"
                 onPress={() => actionMerchant.set(null)}
               >
                 <Text class="text-[13px] text-secondary-foreground">
@@ -696,7 +696,7 @@ export function MerchantManager() {
           </Text>
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
               onPress={() => {
                 deleting.set(null);
               }}
@@ -707,7 +707,7 @@ export function MerchantManager() {
             </Button>
             <Button
               testID="merchant-delete-confirm-btn"
-              class="h-8 px-3.5 rounded-[6px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-destructive items-center justify-center`}
               onPress={() => {
                 void confirmDelete();
               }}

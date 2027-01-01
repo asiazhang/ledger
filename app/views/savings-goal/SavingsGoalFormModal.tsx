@@ -6,7 +6,7 @@ import type { SavingsGoal, SavingsGoalProgress } from "../../types";
 import { AppDialog, Field, ModalCard, MoneyInput, UnifiedPeriodPicker } from "../../components";
 import { reportAppError } from "../../state/desktop";
 import { accountById, accounts, baseCurrency, currencyByCode } from "../../state/referenceStore";
-import { isPhoneTier } from "../../state/responsive";
+import { isPhoneTier, touchControlHeight } from "../../state/responsive";
 import { navigate } from "../../state/router";
 import { toastError, toastSuccess, toastWarning } from "../../state/toast";
 import { isAllowedSavingsAccount } from "./savingsGoalHelpers";
@@ -344,7 +344,7 @@ export function SavingsGoalFormModal(props: {
         <View class="shrink-0 px-5 py-3 border-t border-border flex-row items-center justify-end gap-2">
           <Button
             disabled={saving()}
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
             onPress={() => props.onOpenChange(false)}
           >
             <Text class="text-[12px] text-secondary-foreground">
@@ -354,7 +354,7 @@ export function SavingsGoalFormModal(props: {
           <Button
             testID="savings-goal-save"
             disabled={saving()}
-            class="h-8 px-4 rounded-[6px] bg-primary disabled:opacity-50 items-center justify-center"
+            class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-primary disabled:opacity-50 items-center justify-center`}
             onPress={() => {
               void submit();
             }}

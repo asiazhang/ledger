@@ -27,7 +27,7 @@ import {
 } from "../state/bookStore";
 import { pickFolder } from "../state/desktop";
 import { isFeatureClosed } from "../state/featureToggles";
-import { modalCardClass, modalCardStyle } from "../state/responsive";
+import { modalCardClass, modalCardStyle, touchControlHeight } from "../state/responsive";
 import { navigate } from "../state/router";
 import { toastError } from "../state/toast";
 
@@ -151,7 +151,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
             <Button
               testID="book-entry"
               accessibilityLabel={t("books.entry.open")}
-              class="w-full h-8 px-2.5 rounded-[8px] flex-row items-center justify-between gap-2 hover:bg-accent"
+              class={`w-full ${touchControlHeight("h-8")} px-2.5 rounded-[8px] flex-row items-center justify-between gap-2 hover:bg-accent`}
             >
               <View class="flex-row items-center gap-2 min-w-0 flex-1">
                 <View class="w-4 h-4 rounded-[4px] bg-primary/15 items-center justify-center shrink-0">
@@ -282,7 +282,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
             <Button
               testID="book-create-open"
               disabled={!booksMutable()}
-              class="h-8 w-full rounded-[6px] border border-border border-dashed items-center justify-center hover:bg-accent disabled:opacity-40"
+              class={`${touchControlHeight("h-8")} w-full rounded-[6px] border border-border border-dashed items-center justify-center hover:bg-accent disabled:opacity-40`}
               onPress={() => {
                 openCreate();
               }}
@@ -292,7 +292,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
             <Button
               testID="book-demo-btn"
               disabled={!booksMutable() || demoBusy()}
-              class="h-8 w-full rounded-[6px] border border-border border-dashed items-center justify-center hover:bg-accent disabled:opacity-40"
+              class={`${touchControlHeight("h-8")} w-full rounded-[6px] border border-border border-dashed items-center justify-center hover:bg-accent disabled:opacity-40`}
               onPress={() => {
                 void handleDemoBook();
               }}
@@ -305,7 +305,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
               <Button
                 testID="book-register-existing"
                 disabled={!booksMutable() || registering()}
-                class="h-8 w-full rounded-[6px] border border-border border-dashed items-center justify-center hover:bg-accent disabled:opacity-40"
+                class={`${touchControlHeight("h-8")} w-full rounded-[6px] border border-border border-dashed items-center justify-center hover:bg-accent disabled:opacity-40`}
                 onPress={() => {
                   void handleRegisterExisting();
                 }}
@@ -350,7 +350,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
           </View>
           <View class="flex-row justify-end gap-2">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[8px] border border-border bg-secondary items-center justify-center`}
               disabled={nameBusy()}
               onPress={() => {
                 nameIntent.set(null);
@@ -363,7 +363,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
             <Button
               testID="book-name-submit"
               disabled={nameBusy() || nameDraft().trim().length === 0}
-              class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center disabled:opacity-45"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[8px] bg-primary items-center justify-center disabled:opacity-45`}
               onPress={() => {
                 void submitName();
               }}
@@ -395,7 +395,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
           </Text>
           <View class="flex-row justify-end gap-2">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[8px] border border-border bg-secondary items-center justify-center`}
               disabled={switching()}
               onPress={() => {
                 switchTarget.set(null);
@@ -408,7 +408,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
             <Button
               testID="book-switch-confirm"
               disabled={switching()}
-              class="h-8 px-3 rounded-[8px] bg-primary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[8px] bg-primary items-center justify-center`}
               onPress={() => {
                 void confirmSwitch();
               }}
@@ -438,7 +438,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
           </Text>
           <View class="flex-row justify-end gap-2">
             <Button
-              class="h-8 px-3 rounded-[8px] border border-border bg-secondary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[8px] border border-border bg-secondary items-center justify-center`}
               disabled={removing()}
               onPress={() => {
                 removeTarget.set(null);
@@ -451,7 +451,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
             <Button
               testID="book-remove-confirm"
               disabled={removing()}
-              class="h-8 px-3 rounded-[8px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[8px] bg-destructive items-center justify-center`}
               onPress={() => {
                 void confirmRemove();
               }}

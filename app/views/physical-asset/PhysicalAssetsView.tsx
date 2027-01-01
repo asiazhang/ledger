@@ -14,6 +14,7 @@ import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
+import { touchControlHeight } from "../../state/responsive";
 import {
   baseCurrency,
   currencies,
@@ -518,14 +519,14 @@ export function PhysicalAssetsView() {
           </If>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card items-center justify-center`}
               onPress={() => formOpen.set(false)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
               testID="physical-asset-save-btn"
-              class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary items-center justify-center`}
               disabled={saving()}
               onPress={() => {
                 void saveForm();
@@ -574,13 +575,13 @@ export function PhysicalAssetsView() {
           </Field>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card items-center justify-center`}
               onPress={() => valTarget.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary items-center justify-center`}
               disabled={saving()}
               onPress={() => {
                 void saveValuation();
@@ -625,13 +626,13 @@ export function PhysicalAssetsView() {
           </Field>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card items-center justify-center`}
               onPress={() => disposeTarget.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3.5 rounded-[6px] bg-primary items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary items-center justify-center`}
               disabled={saving()}
               onPress={() => {
                 void saveDispose();
@@ -655,13 +656,13 @@ export function PhysicalAssetsView() {
           <Text class="text-[13px] text-foreground">{t("physicalAssets.deleteConfirm")}</Text>
           <View class="flex-row justify-end gap-2 pt-1">
             <Button
-              class="h-8 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-card items-center justify-center`}
               onPress={() => deleteTarget.set(null)}
             >
               <Text class="text-[12px] text-foreground">{t("common.cancel")}</Text>
             </Button>
             <Button
-              class="h-8 px-3 rounded-[6px] bg-destructive items-center justify-center"
+              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] bg-destructive items-center justify-center`}
               disabled={saving()}
               onPress={() => {
                 void confirmDelete();

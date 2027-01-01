@@ -7,7 +7,7 @@ import { formatAmount } from "../../money";
 import type { Transaction, TransactionListResult } from "../../types";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
-import { modalCardClass, modalCardStyle } from "../../state/responsive";
+import { modalCardClass, modalCardStyle, touchControlHeight } from "../../state/responsive";
 import {
   accountById,
   categoryPath,
@@ -327,7 +327,7 @@ export function RefundModal(props: RefundModalProps) {
 
         <View class="flex-row items-center justify-end gap-2 pt-1">
           <Button
-            class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+            class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
             onPress={() => {
               props.onClose();
             }}
@@ -339,7 +339,7 @@ export function RefundModal(props: RefundModalProps) {
           <Button
             testID="refund-submit-btn"
             disabled={submitBlocked()}
-            class="h-8 px-4 rounded-[6px] bg-primary items-center justify-center disabled:opacity-40"
+            class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-primary items-center justify-center disabled:opacity-40`}
             onPress={() => {
               void handleSubmit();
             }}
