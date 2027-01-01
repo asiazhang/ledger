@@ -1330,3 +1330,93 @@ fn search_summary_follows_kind_mapping_and_ignores_pagination() {
     assert_eq!(empty.total, 0);
     assert_eq!(empty.summary, TransactionSearchSummary::default());
 }
+
+#[test]
+fn large_hit_set_over_10k_uses_cte_and_returns_exact_summary() {
+    let conn = crate::tests::common::open_wired();
+    test_support::seed_account(&conn, "a1", "现金", "cash", "CNY", 0);
+    test_support::seed_account(&conn, "a2", "银行", "bank", "CNY", 0);
+    let total_rows: i64 = 10_005;
+    let mut expected = TransactionSearchSummary::default();
+    {
+        let tx = conn.unchecked_transaction().unwrap();
+        let mut stmt = tx
+            .prepare(
+                "INSERT INTO transactions \
+                 (id,kind,amount_cents,currency_code,amount_native_cents,account_id,to_account_id,\
+                 category_id,refund_of_transaction_id,note,date,created_at,updated_at,version,device_id,is_deleted) \
+                 VALUES (?1,?2,?3,'CNY',?3,'a1',?4,NULL,NULL,?5,?6,?7,?7,1,'dev',0)",
+            )
+            .unwrap();
+        for i in 0..total_rows {
+            let (kind, amount, to_acc) = match i % 5 {
+                0 => {
+                    expected.expense_net_cents += 100;
+                    ("expense", 100i64, None::<&str>)
+                }
+                1 => {
+                    expected.income_net_cents += 200;
+                    ("income", 200i64, None)
+                }
+                2 => {
+                    expected.expense_net_cents -= 30;
+                    ("refund", 30i64, None)
+                }
+                3 => {
+                    expected.transfer_cents += 400;
+                    ("transfer", 400i64, Some("a2"))
+                }
+                _ => {
+                    expected.buy_cents += 500;
+                    ("buy", 500i64, None)
+                }
+            };
+            let date = format!("2026-{:02}-{:02}", 1 + ((i / 28) % 12), 1 + (i % 28));
+            let id = format!("t-large-{i:05}");
+            stmt.execute(rusqlite::params![
+                id,
+                kind,
+                amount,
+                to_acc,
+                "大批次样本",
+                date,
+                test_support::FIXED_NOW
+            ])
+            .unwrap();
+        }
+        drop(stmt);
+        tx.commit().unwrap();
+    }
+
+    let page1 = search_paged(&conn, "大批次样本", 1, 20).unwrap();
+    assert_eq!(page1.total, total_rows);
+    assert_eq!(page1.items.len(), 20);
+    assert_eq!(page1.summary, expected);
+
+    let last_page = search_paged(&conn, "大批次样本", 501, 20).unwrap();
+    assert_eq!(last_page.total, total_rows);
+    assert_eq!(last_page.items.len(), 5);
+    assert_eq!(last_page.summary, expected);
+
+    let dicts = load_search_dicts(&conn).unwrap();
+    let terms = vec![TermLowered {
+        lower: "大批次".to_string(),
+    }];
+    let pushes = vec![TermHitPushes {
+        purchase: HitPush::Ids(vec!["t-large-00001".into(), "t-large-00002".into()]),
+        order: HitPush::Ids(Vec::new()),
+        to_account: HitPush::Ids(Vec::new()),
+        instrument: HitPush::Ids(Vec::new()),
+    }];
+    let query = build_stage1_query(&terms, &dicts, &pushes, &[]);
+    assert!(
+        query.sql.starts_with("WITH h0(id) AS (VALUES "),
+        "pushed hit IDs 应经 VALUES CTE 触发 SQLite Bloom filter: {}",
+        query.sql
+    );
+    assert!(
+        query.sql.contains("t.id IN (SELECT id FROM h0)"),
+        "term_clause 应引用 h0 CTE: {}",
+        query.sql
+    );
+}

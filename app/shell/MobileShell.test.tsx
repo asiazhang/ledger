@@ -1156,3 +1156,60 @@ test("ADR-0088 touch targets meet 48px on touch UI, preserve compact desktop and
   await desktopApp.keyboard.press("ctrl+enter");
   await desktopApp.waitUntil(() => desktopMock.txs.length === initialCount + 1);
 });
+
+test("search defaults to 20 rows per page on mobile platforms and after reset", async () => {
+  resetAllState();
+  const capturedPageSizes: number[] = [];
+  const mock = createMobileMockModules();
+  const modules = {
+    "ledger-native": {
+      ...mock.modules["ledger-native"],
+      "LedgerTransactions.searchTransactions": async (
+        _query: string,
+        _page: number,
+        pageSize: number,
+      ) => {
+        capturedPageSizes.push(pageSize);
+        return {
+          items: [],
+          total: 0,
+          summary: {
+            income_net_cents: 0,
+            expense_net_cents: 0,
+            transfer_cents: 0,
+            buy_cents: 0,
+            sell_cents: 0,
+          },
+        };
+      },
+    },
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("transactions"),
+      locale_setting: JSON.stringify("zh-Hans"),
+    },
+    modules,
+  });
+
+  await app.waitFor("id:tx-search-btn");
+  await app.press("id:tx-search-btn");
+  await app.waitFor("id:view-search");
+  await app.type("id:search-keyword-input", "咖啡");
+  await app.press("id:search-submit-btn");
+  await app.waitUntil(() => capturedPageSizes.length >= 1);
+  expect(capturedPageSizes[0]).toBe(20);
+
+  await app.press("id:search-reset-btn");
+  await app.type("id:search-keyword-input", "餐饮");
+  await app.press("id:search-submit-btn");
+  await app.waitUntil(() => capturedPageSizes.length >= 2);
+  expect(capturedPageSizes[1]).toBe(20);
+});
