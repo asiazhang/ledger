@@ -1072,9 +1072,11 @@ fn v049_account_flow_covering_indexes_eliminate_table_lookup() {
 }
 
 #[test]
-fn v050_scheduled_occurrence_transaction_index_eliminates_scan() {
+fn v050_drops_redundant_indexes_and_keeps_occurrence_txn_unique_index() {
     let conn = test_support::open_bare();
     seed_account(&conn, "acc-occ", "银行卡", "bank", "CNY", 0);
+    seed_instrument(&conn, "inst-v50", "000001", "测试标的", "CNY", "unknown");
+    test_support::seed_price_history(&conn, "ph-v50-1", "inst-v50", "2026-01-05", 1000, "CNY");
     let now = test_support::FIXED_NOW;
     conn.execute_batch(&format!(
         "INSERT INTO scheduled_transactions \
@@ -1094,19 +1096,26 @@ fn v050_scheduled_occurrence_transaction_index_eliminates_scan() {
     ))
     .unwrap();
 
-    let sql: String = conn
-        .query_row(
-            "SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_scheduled_occurrences_transaction'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap_or_else(|_| panic!("索引 idx_scheduled_occurrences_transaction 应存在"));
-    assert!(
-        sql.contains("transaction_id")
-            && sql.contains("is_deleted = 0")
-            && sql.contains("transaction_id IS NOT NULL"),
-        "应为 partial index: {sql}"
-    );
+    for dropped in [
+        "idx_scheduled_occurrences_transaction",
+        "idx_price_history_instrument_date",
+        "idx_price_history_trade_date",
+        "idx_accounts_sync",
+        "idx_categories_sync",
+        "idx_budgets_sync",
+        "idx_security_lots_sync",
+        "idx_scheduled_transactions_sync",
+        "idx_scheduled_occurrences_sync",
+    ] {
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?1",
+                [dropped],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0, "冗余索引 {dropped} 应已删除");
+    }
 
     let plan = v016_plan(
         &conn,
@@ -1116,9 +1125,29 @@ fn v050_scheduled_occurrence_transaction_index_eliminates_scan() {
         [],
     );
     assert!(
-        plan.contains("idx_scheduled_occurrences_transaction")
+        plan.contains("idx_scheduled_occurrences_txn")
             && !plan.contains("SCAN o")
             && !plan.contains("SCAN scheduled_transaction_occurrences"),
-        "按 transaction_id 查期次应命中 V050 索引而非全表扫描: {plan}"
+        "按 transaction_id 查期次应命中既有唯一索引 idx_scheduled_occurrences_txn: {plan}"
+    );
+
+    let ph_plan = v016_plan(
+        &conn,
+        "SELECT MAX(trade_date) FROM price_history WHERE trade_date <= '2026-12-31'",
+        [],
+    );
+    assert!(
+        ph_plan.contains("COVERING INDEX idx_price_history_trade_date_covering"),
+        "price_history 日期查询应继续走 V048 覆盖索引: {ph_plan}"
+    );
+
+    let ph_inst_plan = v016_plan(
+        &conn,
+        "SELECT MAX(trade_date) FROM price_history WHERE instrument_id = 'inst-v50'",
+        [],
+    );
+    assert!(
+        ph_inst_plan.contains("COVERING INDEX idx_price_history_instrument_date_covering"),
+        "price_history 标的查询应继续走 V048 覆盖索引: {ph_inst_plan}"
     );
 }
