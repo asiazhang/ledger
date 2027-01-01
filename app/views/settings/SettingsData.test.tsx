@@ -945,6 +945,7 @@ test("sync tab shows empty state and expanded form when channel is not configure
 
   await openSettingsSection(app, "sync");
   await app.waitFor("id:settings-sync-unconfigured-hint");
+  expect(app.texts("id:settings-sync-unconfigured-hint")[0]).toContain("同步口令");
   expect(app.shows("id:settings-sync-now-btn")).toBe(false);
   expect(app.shows("id:settings-sync-passphrase")).toBe(false);
   expect(app.shows("id:settings-sync-endpoint")).toBe(true);
