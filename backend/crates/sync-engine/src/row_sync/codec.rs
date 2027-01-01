@@ -44,15 +44,6 @@ pub fn decode_batch(sealed: &[u8], passphrase: Option<&str>) -> Result<ChangeBat
     Ok(batch)
 }
 
-pub fn encode_snapshot(
-    sqlite_bytes: &[u8],
-    passphrase: &str,
-    params: &EnvelopeParams,
-) -> Result<Vec<u8>> {
-    let compressed = gzip_compress(sqlite_bytes)?;
-    envelope::seal_encrypted_owned(compressed, passphrase, params)
-}
-
 pub fn encode_snapshot_file(
     snapshot_path: &Path,
     passphrase: &str,

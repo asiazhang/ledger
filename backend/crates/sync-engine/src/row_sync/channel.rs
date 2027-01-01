@@ -685,8 +685,18 @@ pub fn download_latest_row_checkpoint(
     layout: &ChannelLayout,
     passphrase: &str,
 ) -> Result<(RowCheckpointShard, Vec<u8>)> {
+    let started = std::time::Instant::now();
     let (shard, sealed) = fetch_latest_sealed_checkpoint(transport, layout, passphrase)?;
+    let sealed_size = sealed.len() as u64;
     let raw = decode_snapshot(sealed, Some(passphrase))?;
+    tracing::info!(
+        device = %shard.publisher_device_id,
+        generation = shard.generation,
+        sealed_size,
+        raw_size = raw.len() as u64,
+        elapsed_ms = started.elapsed().as_millis(),
+        "行同步检查点快照已下载到内存"
+    );
     Ok((shard, raw))
 }
 

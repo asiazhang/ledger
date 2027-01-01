@@ -15,9 +15,7 @@ pub use channel::{
     prepare_row_checkpoint_snapshot, run_row_sync_round, run_row_sync_round_segmented,
     upload_prepared_row_checkpoint, upload_row_checkpoint,
 };
-pub use codec::{
-    decode_batch, decode_snapshot, encode_batch, encode_snapshot, encode_snapshot_file,
-};
+pub use codec::{decode_batch, decode_snapshot, encode_batch, encode_snapshot_file};
 pub use export::{ExportedBatch, export_pending_batches};
 pub use model::{
     ChangeBatch, ChangeRecord, MAX_SEGMENT_RAW_BYTES, MAX_SEGMENT_RECORDS, ROW_SYNC_BATCH_VERSION,

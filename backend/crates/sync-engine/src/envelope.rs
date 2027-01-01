@@ -58,37 +58,7 @@ pub fn seal(payload: &[u8], mode: &EnvelopeMode<'_>, params: &EnvelopeParams) ->
     let EnvelopeMode::Encrypted { passphrase } = mode else {
         return Ok(payload.to_vec());
     };
-    if passphrase.is_empty() {
-        return Err(AppError::coded(
-            "encryption.passphrase-empty",
-            "主口令不能为空",
-        ));
-    }
-    let mut salt = [0u8; SALT_LEN];
-    let mut nonce_bytes = [0u8; NONCE_LEN];
-    let rng = SystemRandom::new();
-    rng.fill(&mut salt)
-        .map_err(|_| AppError::Invalid("信封盐随机源不可用".to_string()))?;
-    rng.fill(&mut nonce_bytes)
-        .map_err(|_| AppError::Invalid("信封 nonce 随机源不可用".to_string()))?;
-
-    let key = derive_key(passphrase, &salt, params.kdf_iterations)?;
-    let header = header_bytes(params.kdf_iterations, &salt, &nonce_bytes);
-    let sealing_key = LessSafeKey::new(
-        UnboundKey::new(&AES_256_GCM, &key)
-            .map_err(|_| AppError::Invalid("信封密钥初始化失败".to_string()))?,
-    );
-
-    let mut out = Vec::with_capacity(HEADER_LEN + payload.len() + TAG_LEN);
-    out.extend_from_slice(&header);
-    out.extend_from_slice(payload);
-    let nonce = Nonce::try_assume_unique_for_key(&nonce_bytes)
-        .map_err(|_| AppError::Invalid("信封 nonce 非法".to_string()))?;
-    let tag = sealing_key
-        .seal_in_place_separate_tag(nonce, Aad::from(&header[..]), &mut out[HEADER_LEN..])
-        .map_err(|_| AppError::Invalid("信封加密失败".to_string()))?;
-    out.extend_from_slice(tag.as_ref());
-    Ok(out)
+    seal_encrypted_owned(payload.to_vec(), passphrase, params)
 }
 
 pub fn open_sealed_only(envelope: &[u8], passphrase: Option<&str>) -> Result<Vec<u8>> {
