@@ -370,9 +370,7 @@ pub fn unlock_db_file(db_path: &Path, passphrase: &str) -> Result<Connection> {
             ));
         }
     }
-    verify_main_passphrase_bare(db_path, passphrase)?;
-    let conn = crate::db::open_connection_with_passphrase(db_path, passphrase)?;
-    let mut conn = conn;
+    let mut conn = crate::db::open_connection_with_passphrase(db_path, passphrase)?;
     crate::db::init_db(&mut conn)?;
     if let Err(e) = crate::db::check_integrity(&conn) {
         tracing::error!(error = %e, "密文库完整性检查未通过");
