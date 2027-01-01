@@ -280,7 +280,7 @@ export const searchAmountMaxYuan = signal("");
 export const searchDateFrom = signal<string | null>(null);
 export const searchDateTo = signal<string | null>(null);
 export const searchPage = signal(1);
-export const searchPageSize = signal(DEFAULT_TX_PAGE_SIZE);
+export const searchPageSize = signal(defaultTxPageSize());
 
 export function resetSearchSession(): void {
   searchKeyword.set("");
@@ -289,7 +289,7 @@ export function resetSearchSession(): void {
   searchDateFrom.set(null);
   searchDateTo.set(null);
   searchPage.set(1);
-  searchPageSize.set(DEFAULT_TX_PAGE_SIZE);
+  searchPageSize.set(defaultTxPageSize());
 }
 
 export const categoryManagerOpen = signal(false);

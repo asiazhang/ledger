@@ -47,6 +47,7 @@ pub(crate) struct BenchCli {
     pub iterations: usize,
     pub search: String,
     pub purchase_search: String,
+    pub high_freq_search: String,
     pub max_p95_ms: Option<f64>,
 }
 
@@ -58,6 +59,7 @@ impl Default for BenchCli {
             iterations: 20,
             search: "咖啡".to_string(),
             purchase_search: "猫粮".to_string(),
+            high_freq_search: "餐饮".to_string(),
             max_p95_ms: None,
         }
     }
@@ -105,6 +107,14 @@ pub(crate) const FLAGS: &[FlagSpec<BenchCli>] = &[
         },
     },
     FlagSpec {
+        flag: "--high-freq-search <TERM>",
+        help: "高频关键词搜索基准的关键字（默认 餐饮）",
+        apply: |cli, _flag, v| {
+            cli.high_freq_search = v.to_string();
+            Ok(())
+        },
+    },
+    FlagSpec {
         flag: "--max-p95-ms <MS>",
         help: "默认门禁阈值（毫秒）：全部基准 p95 ≤ 各自阈值才退出 0，任何一项超标即失败（CI 用；缺省不判定；分项例外机制与现行清单见 ADR-0068）",
         apply: |cli, flag, v| {
@@ -131,6 +141,7 @@ pub(crate) struct BenchConfig {
     pub iterations: usize,
     pub search_term: String,
     pub purchase_search_term: String,
+    pub high_freq_search_term: String,
     pub books_dir: PathBuf,
 }
 
@@ -141,6 +152,7 @@ impl From<BenchCli> for BenchConfig {
             iterations: cli.iterations,
             search_term: cli.search,
             purchase_search_term: cli.purchase_search,
+            high_freq_search_term: cli.high_freq_search,
             books_dir: super::books::attached_books_root(&cli.db),
         }
     }
@@ -278,6 +290,7 @@ pub(crate) fn run_benchmarks(
     };
     let search_term = cfg.search_term.clone();
     let purchase_term = cfg.purchase_search_term.clone();
+    let high_freq_term = cfg.high_freq_search_term.clone();
     let account_window_end = max_date.clone();
     let monthly_min = min_date.clone();
     let monthly_max = max_date.clone();
@@ -424,6 +437,23 @@ pub(crate) fn run_benchmarks(
                 )
                 .map_err(|e| e.to_string())
                 .map(|r| format!("关键字「{purchase_term}」命中购买项订单 {} 笔", r.total))
+            }),
+        ),
+        (
+            "高频关键词搜索",
+            Box::new(move |conn| {
+                search_transactions_internal(
+                    conn,
+                    &high_freq_term,
+                    1,
+                    PAGE_SIZE,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .map_err(|e| e.to_string())
+                .map(|r| format!("关键字「{high_freq_term}」高频命中 {} 条", r.total))
             }),
         ),
         (
