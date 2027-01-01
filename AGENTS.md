@@ -38,7 +38,7 @@
 - **编译加速归口 huacnlee cargo fork（仅本机）**：本机以 fork 的共享构建目录承担跨 worktree 复用与增量保留；仓库不配置 kache 与编译加速 wrapper（`.kache.toml`、`KACHE_BASE_DIR` 已移除，CI 从未使用），未装 fork 的机器与 CI 走原版 cargo。
 - **`/implement` 工作流**：有对应 GitHub issue 时先认领（见 `docs/agents/issue-tracker.md`），再建独立 git worktree 并在其中完成编辑、验证与提交——编辑锚点一律取自 worktree 内读取，不复用主仓锚点；开工与提交前各在主仓跑一次 `git status --porcelain`，发现非预期脏改先停下报告；提交前通读完整 diff；默认以本地分支提交为交付终点（不自动推送、不合并 `main`、不主动创建 PR，交付时汇报分支、commit 与验证结果）；仅在用户显式要求时推送分支并创建 PR（不自行合并）；worktree 缺前端依赖时先运行 `pnpm install`。
 - **只读与研究纪律**：只读审查不修改、不提交；研究任务是否写入文档，以用户要求和对应 skill 为准。
-- **发布边界判断**：修改迁移、AI API 契约、数据模型或准备发布前，先判断当前提交相对最新 tag 的发布边界；无可用 tag 时先报告无法判断，不擅自当作已发布或未发布。已发布 AI API 契约与数据模型只增不改；已发布迁移的就地修改须在迁移文件头部注明对应 `CHANGELOG.md` 条目，并在 `CHANGELOG.md` 对应版本或 `Unreleased` 下增加 BREAKING 条目。
+- **发布边界判断**：修改迁移、AI API 契约、数据模型或准备发布前，先判断当前提交相对最新 tag 的发布边界；无可用 tag 时先报告无法判断，不擅自当作已发布或未发布。已发布 AI API 契约与数据模型在 `0.x` 阶段默认只增不改，确需破坏性变更时须在 `CHANGELOG.md` 对应版本或 `Unreleased` 下增加 `BREAKING` 条目并附迁移说明；已发布迁移的就地修改须在迁移文件头部注明对应 `CHANGELOG.md` 条目，并在 `CHANGELOG.md` 对应版本或 `Unreleased` 下增加 BREAKING 条目。
 
 ## 范围外发现
 
