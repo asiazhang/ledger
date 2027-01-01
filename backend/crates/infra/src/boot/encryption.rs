@@ -346,7 +346,6 @@ pub fn reset_encrypted_db_file(db_path: &Path) -> Result<Connection> {
 fn open_new_plaintext_db(db_path: &Path) -> Result<Connection> {
     let mut conn = crate::db::open_connection(db_path)?;
     crate::db::init_db(&mut conn)?;
-    crate::db::check_integrity(&conn)?;
     Ok(conn)
 }
 
@@ -372,13 +371,6 @@ pub fn unlock_db_file(db_path: &Path, passphrase: &str) -> Result<Connection> {
     }
     let mut conn = crate::db::open_connection_with_passphrase(db_path, passphrase)?;
     crate::db::init_db(&mut conn)?;
-    if let Err(e) = crate::db::check_integrity(&conn) {
-        tracing::error!(error = %e, "密文库完整性检查未通过");
-        return Err(AppError::coded(
-            "encryption.db-corrupt",
-            "数据库文件损坏，无法通过完整性检查",
-        ));
-    }
     Ok(conn)
 }
 

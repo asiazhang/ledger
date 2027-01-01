@@ -596,7 +596,38 @@ pub(crate) fn vacuum_snapshot_into(conn: &Connection, tmp_db: &Path) -> Result<(
         "VACUUM INTO ?1",
         rusqlite::params![tmp_db.to_string_lossy()],
     )?;
-    Ok(())
+    verify_snapshot_integrity(conn, tmp_db)
+}
+
+pub(crate) fn verify_snapshot_integrity(conn: &Connection, tmp_db: &Path) -> Result<()> {
+    conn.execute(
+        "ATTACH DATABASE ?1 AS backup_verify",
+        rusqlite::params![tmp_db.to_string_lossy()],
+    )?;
+    let result = (|| -> Result<()> {
+        let row: String =
+            conn.query_row("PRAGMA backup_verify.integrity_check", [], |r| r.get(0))?;
+        if row != "ok" {
+            return Err(AppError::codedp(
+                "db.integrity-check-failed",
+                format!("数据库完整性检查失败: {row}"),
+                &[row.as_str()],
+            ));
+        }
+        Ok(())
+    })();
+    let detach = conn.execute_batch("DETACH DATABASE backup_verify");
+    match (result, detach) {
+        (Ok(()), Err(e)) => {
+            tracing::error!(error = %e, "备份快照校验通过但分离失败，快照别名可能滞留连接");
+            Err(e.into())
+        }
+        (Err(e), Err(detach_err)) => {
+            tracing::error!(error = %e, detach_error = %detach_err, "备份快照校验失败且分离失败，快照别名可能滞留连接");
+            Err(e)
+        }
+        (result, _) => result,
+    }
 }
 
 pub(crate) fn package_backup(prepared: &PreparedBackup) -> Result<BackupResult> {
