@@ -37,10 +37,6 @@
       "edit": "Edit",
       "delete": "Delete"
     },
-    "tabs": {
-      "policies": "Policies",
-      "insurers": "Insurers"
-    },
     "detail": {
       "nextChargeDate": "Next charge date",
       "transactionsTitle": "Linked Transactions",
@@ -228,7 +224,7 @@
       "step2Desc": "Archive core terms",
       "step3Title": "3. Filter & edit",
       "step3Desc": "Track status & history",
-      "insurerRule": "Insurers: switch to the \"Insurers\" tab to maintain a separate directory from merchants. Premium transactions never attach a merchant.",
+      "insurerRule": "Insurers: click \"Manage insurers\" to maintain a separate directory in a dialog. Premium transactions never attach a merchant.",
       "statsRule": "Stats: Total Paid (expense) and Total Inflow (income) count only active transactions linked to the policy, converted to your base currency. Search supports product, policy no., and insurer (name/pinyin).",
       "deleteRule": "Deletion: deleting a policy hides it from the list (soft delete) while keeping policy references on historical transactions.",
       "scopeTitle": "Scope & what is excluded",

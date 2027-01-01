@@ -15,7 +15,7 @@ interface InsurerRow {
   actions: string;
 }
 
-export function InsurerManager() {
+export function InsurerManager(props: { embedded?: boolean } = {}) {
   const search = signal("");
   const dialogOpen = signal(false);
   const editing = signal<Insurer | null>(null);
@@ -120,7 +120,10 @@ export function InsurerManager() {
   ];
 
   return (
-    <View testID="insurers-view" class="flex-1 min-h-0 gap-3 pb-4">
+    <View
+      testID="insurers-view"
+      class={props.embedded ? "h-[360px] min-h-0 gap-3" : "flex-1 min-h-0 gap-3 pb-4"}
+    >
       <View class="flex-row items-center justify-between gap-2">
         <View class="w-[240px]">
           <Input

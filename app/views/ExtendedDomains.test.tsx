@@ -503,8 +503,11 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   await app.waitFor("id:more-tab-policies");
   await app.press("id:more-tab-policies");
   await app.waitFor("id:policies-view");
-  await app.press("id:policies-tab-insurers");
+  await app.press("id:policy-manage-insurers");
+  await app.waitFor("id:insurers-manager-modal");
   await app.waitFor("id:insurers-view");
+  await app.press("id:insurers-manager-close-btn");
+  await app.waitUntil(() => !app.shows("id:insurers-manager-modal"));
 
   await app.press("id:group-more-assets");
   await app.waitFor("id:more-tab-physicalAssets");
@@ -2519,7 +2522,7 @@ test("PolicyGuideModal falls back to sample when policies list is empty and fits
   expect(app.texts("id:policy-guide-overview").join(" ")).toContain("示例口径");
 });
 
-test("PoliciesView shows linked transaction details, fixed-term progress bar, and merged insurers tab", async () => {
+test("PoliciesView shows linked transaction details, fixed-term progress bar, and insurers modal", async () => {
   resetAllState();
   const mock = createExtendedMock();
   const nativeMock = mock["ledger-native"] as Record<string, unknown>;
@@ -2686,8 +2689,10 @@ test("PoliciesView shows linked transaction details, fixed-term progress bar, an
   await app.press("id:policy-detail-close-btn");
   await app.waitUntil(() => !app.shows("id:policy-detail-modal"));
 
-  await app.press("id:policies-tab-insurers");
+  await app.press("id:policy-manage-insurers");
+  await app.waitFor("id:insurers-manager-modal");
   await app.waitFor("id:insurers-view");
-  await app.press("id:policies-tab-policies");
+  await app.press("id:insurers-manager-close-btn");
+  await app.waitUntil(() => !app.shows("id:insurers-manager-modal"));
   await app.waitFor("id:policies-data-table");
 });

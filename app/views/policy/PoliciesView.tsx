@@ -65,16 +65,29 @@ export function PoliciesView() {
   const editing = signal<Policy | null>(null);
   const deleting = signal<Policy | null>(null);
   const viewing = signal<Policy | null>(null);
+  const insurersOpen = signal(currentRoute().query?.policyTab === "insurers");
   const guideOpen = signal(false);
   const saving = signal(false);
 
-  const activeTab = computed<"policies" | "insurers">(() =>
-    currentRoute().query?.policyTab === "insurers" ? "insurers" : "policies",
-  );
-  const switchTab = (tab: "policies" | "insurers") => {
-    if (activeTab() === tab) return;
-    setRouteQuery({ policyTab: tab === "insurers" ? "insurers" : undefined });
+  const openInsurersModal = () => {
+    insurersOpen.set(true);
   };
+  const closeInsurersModal = () => {
+    insurersOpen.set(false);
+    if (currentRoute().query?.policyTab === "insurers") {
+      setRouteQuery({ policyTab: undefined });
+    }
+  };
+
+  effect(() => {
+    if (currentRoute().query?.policyTab === "insurers" && !insurersOpen()) {
+      queueMicrotask(() => {
+        if (mounted && currentRoute().query?.policyTab === "insurers") {
+          insurersOpen.set(true);
+        }
+      });
+    }
+  });
 
   const insurerId = signal("");
   const policyNumber = signal("");
@@ -402,176 +415,140 @@ export function PoliciesView() {
 
   return (
     <View testID="policies-view" class="flex-1 min-h-0 gap-3 pb-4">
-      <View class="flex-row items-center gap-1 border-b border-border/80 pb-2">
-        <Button
-          testID="policies-tab-policies"
-          class={`h-8 px-3 rounded-[6px] items-center justify-center ${
-            activeTab() === "policies"
-              ? "bg-primary/15 border border-primary/40"
-              : "border border-transparent hover:bg-accent"
-          }`}
-          onPress={() => switchTab("policies")}
-        >
-          <Text
-            class={`text-[12px] whitespace-nowrap ${
-              activeTab() === "policies" ? "text-primary font-medium" : "text-foreground"
-            }`}
-          >
-            {t("policies.tabs.policies")}
-          </Text>
-        </Button>
-        <Button
-          testID="policies-tab-insurers"
-          class={`h-8 px-3 rounded-[6px] items-center justify-center ${
-            activeTab() === "insurers"
-              ? "bg-primary/15 border border-primary/40"
-              : "border border-transparent hover:bg-accent"
-          }`}
-          onPress={() => switchTab("insurers")}
-        >
-          <Text
-            class={`text-[12px] whitespace-nowrap ${
-              activeTab() === "insurers" ? "text-primary font-medium" : "text-foreground"
-            }`}
-          >
-            {t("policies.tabs.insurers")}
-          </Text>
-        </Button>
-      </View>
-
-      <If when={activeTab() === "insurers"}>
-        <InsurerManager />
-      </If>
-
-      <If when={activeTab() === "policies"}>
-        <View class="flex-1 min-h-0 gap-3">
-          <View class="rounded-[12px] border border-border bg-card p-3 flex-row flex-wrap items-center justify-between gap-2">
-            <View class="flex-row flex-wrap items-center gap-2">
-              <View class="w-[220px]">
-                <Input
-                  testID="policy-search"
-                  value={searchTerm()}
-                  class={inputCls}
-                  onChange={(e: { value?: string; text?: string }) =>
-                    searchTerm.set(String(e.value ?? e.text ?? ""))
-                  }
-                  placeholder={t("policies.searchPlaceholder")}
-                />
-              </View>
-              <View class="flex-row items-center gap-1">
-                <Each of={["all", "active", "expired"] as const} key={(s) => s}>
-                  {(s) => {
-                    const active = () => statusFilter() === s();
-                    return (
-                      <Button
-                        class={`h-7 px-2.5 rounded-[5px] border items-center justify-center ${
-                          active()
-                            ? "border-primary/50 bg-primary/15"
-                            : "border-border bg-background hover:bg-accent"
-                        }`}
-                        onPress={() => statusFilter.set(s())}
-                      >
-                        <Text
-                          class={`text-[11px] whitespace-nowrap ${
-                            active() ? "text-primary font-medium" : "text-foreground"
-                          }`}
-                        >
-                          {t(`policies.statusFilter.${s()}`)}
-                        </Text>
-                      </Button>
-                    );
-                  }}
-                </Each>
-              </View>
-              <Text testID="policy-summary" class="text-[12px] text-muted-foreground">
-                {t("policies.summaryLine", {
-                  count: policies().length,
-                  expiring: expiringSoonCount(),
-                })}
-              </Text>
-            </View>
-            <View class="flex-row flex-wrap items-center gap-2">
-              <Button
-                testID="policy-guide-btn"
-                class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
-                onPress={() => guideOpen.set(true)}
-              >
-                <ActionIcon name="help" tone="muted" size={13} />
-                <Text class="text-[12px] text-foreground whitespace-nowrap">
-                  {t("policies.guide.button")}
-                </Text>
-              </Button>
-              <Button
-                testID="policy-new"
-                class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
-                onPress={() => {
-                  editing.set(null);
-                  formOpen.set(true);
-                }}
-              >
-                <Text class="text-[12px] font-medium text-primary-foreground">
-                  {t("policies.newButton")}
-                </Text>
-              </Button>
-            </View>
-          </View>
-
-          <If when={loadError() !== null}>
-            <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 flex-row items-center justify-between">
-              <Text class="text-[12px] text-warning flex-1">{loadError()}</Text>
-              <Button
-                class="h-7 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
-                onPress={() => {
-                  void load();
-                }}
-              >
-                <Text class="text-[12px] text-foreground">{t("common.retry")}</Text>
-              </Button>
-            </View>
-          </If>
-
-          <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
-            <ScrollableDataTable
-              testID="policies-data-table"
-              columns={columns()}
-              data={rows()}
-              rowHeight={42}
-              headerHeight={32}
-              stripe
-              loading={loading()}
-              class="flex-1 min-h-0 h-full w-full"
-              classes={{
-                header: "bg-muted/60 border-b border-border/80",
-                headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-                row: "border-b border-border/40",
-                rowOdd: "bg-muted/25",
-                rowHover: "bg-accent/50",
-                cell: "text-[12px] text-foreground px-2.5",
-              }}
-              empty={
-                <View class="py-10 px-4 items-center justify-center gap-3">
-                  <Text
-                    testID="policy-empty-guide"
-                    class="text-[13px] text-muted-foreground text-center"
-                  >
-                    {t("policies.emptyGuide")}
-                  </Text>
-                  <If when={policies().length === 0}>
-                    <Button
-                      testID="policy-empty-guide-btn"
-                      class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
-                      onPress={() => guideOpen.set(true)}
-                    >
-                      <ActionIcon name="help" tone="muted" size={13} />
-                      <Text class="text-[12px] text-foreground">{t("policies.guide.button")}</Text>
-                    </Button>
-                  </If>
-                </View>
+      <View class="rounded-[12px] border border-border bg-card p-3 flex-row flex-wrap items-center justify-between gap-2">
+        <View class="flex-row flex-wrap items-center gap-2">
+          <View class="w-[220px]">
+            <Input
+              testID="policy-search"
+              value={searchTerm()}
+              class={inputCls}
+              onChange={(e: { value?: string; text?: string }) =>
+                searchTerm.set(String(e.value ?? e.text ?? ""))
               }
+              placeholder={t("policies.searchPlaceholder")}
             />
           </View>
+          <View class="flex-row items-center gap-1">
+            <Each of={["all", "active", "expired"] as const} key={(s) => s}>
+              {(s) => {
+                const active = () => statusFilter() === s();
+                return (
+                  <Button
+                    class={`h-7 px-2.5 rounded-[5px] border items-center justify-center ${
+                      active()
+                        ? "border-primary/50 bg-primary/15"
+                        : "border-border bg-background hover:bg-accent"
+                    }`}
+                    onPress={() => statusFilter.set(s())}
+                  >
+                    <Text
+                      class={`text-[11px] whitespace-nowrap ${
+                        active() ? "text-primary font-medium" : "text-foreground"
+                      }`}
+                    >
+                      {t(`policies.statusFilter.${s()}`)}
+                    </Text>
+                  </Button>
+                );
+              }}
+            </Each>
+          </View>
+          <Text testID="policy-summary" class="text-[12px] text-muted-foreground">
+            {t("policies.summaryLine", {
+              count: policies().length,
+              expiring: expiringSoonCount(),
+            })}
+          </Text>
+        </View>
+        <View class="flex-row flex-wrap items-center gap-2">
+          <Button
+            testID="policy-guide-btn"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+            onPress={() => guideOpen.set(true)}
+          >
+            <ActionIcon name="help" tone="muted" size={13} />
+            <Text class="text-[12px] text-foreground whitespace-nowrap">
+              {t("policies.guide.button")}
+            </Text>
+          </Button>
+          <Button
+            testID="policy-manage-insurers"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+            onPress={openInsurersModal}
+          >
+            <Text class="text-[12px] text-foreground whitespace-nowrap">
+              {t("policies.manageInsurers")}
+            </Text>
+          </Button>
+          <Button
+            testID="policy-new"
+            class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
+            onPress={() => {
+              editing.set(null);
+              formOpen.set(true);
+            }}
+          >
+            <Text class="text-[12px] font-medium text-primary-foreground">
+              {t("policies.newButton")}
+            </Text>
+          </Button>
+        </View>
+      </View>
+
+      <If when={loadError() !== null}>
+        <View class="rounded-[8px] border border-warning/40 bg-warning/10 p-3 flex-row items-center justify-between">
+          <Text class="text-[12px] text-warning flex-1">{loadError()}</Text>
+          <Button
+            class="h-7 px-3 rounded-[6px] border border-border bg-card items-center justify-center"
+            onPress={() => {
+              void load();
+            }}
+          >
+            <Text class="text-[12px] text-foreground">{t("common.retry")}</Text>
+          </Button>
         </View>
       </If>
+
+      <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
+        <ScrollableDataTable
+          testID="policies-data-table"
+          columns={columns()}
+          data={rows()}
+          rowHeight={42}
+          headerHeight={32}
+          stripe
+          loading={loading()}
+          class="flex-1 min-h-0 h-full w-full"
+          classes={{
+            header: "bg-muted/60 border-b border-border/80",
+            headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+            row: "border-b border-border/40",
+            rowOdd: "bg-muted/25",
+            rowHover: "bg-accent/50",
+            cell: "text-[12px] text-foreground px-2.5",
+          }}
+          empty={
+            <View class="py-10 px-4 items-center justify-center gap-3">
+              <Text
+                testID="policy-empty-guide"
+                class="text-[13px] text-muted-foreground text-center"
+              >
+                {t("policies.emptyGuide")}
+              </Text>
+              <If when={policies().length === 0}>
+                <Button
+                  testID="policy-empty-guide-btn"
+                  class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
+                  onPress={() => guideOpen.set(true)}
+                >
+                  <ActionIcon name="help" tone="muted" size={13} />
+                  <Text class="text-[12px] text-foreground">{t("policies.guide.button")}</Text>
+                </Button>
+              </If>
+            </View>
+          }
+        />
+      </View>
 
       <AppDialog
         name="policy-form"
@@ -716,6 +693,31 @@ export function PoliciesView() {
               <Text class="text-[12px] text-destructive-foreground">{t("common.delete")}</Text>
             </Button>
           </View>
+        </ModalCard>
+      </AppDialog>
+
+      <AppDialog
+        name="insurers-manager"
+        testID="insurers-manager-modal"
+        open={insurersOpen}
+        onOpenChange={(next) => {
+          if (!next) closeInsurersModal();
+        }}
+      >
+        <ModalCard testID="insurers-manager-modal-card" width={560} contentClass="p-5 gap-3">
+          <View class="flex-row items-center justify-between gap-2">
+            <Text class="text-[15px] font-semibold text-card-foreground">
+              {t("policies.manageInsurers")}
+            </Text>
+            <Button
+              testID="insurers-manager-close-btn"
+              class={`${touchControlHeight("h-7")} px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center`}
+              onPress={closeInsurersModal}
+            >
+              <Text class="text-[12px] text-foreground">{t("common.close")}</Text>
+            </Button>
+          </View>
+          <InsurerManager embedded />
         </ModalCard>
       </AppDialog>
 
