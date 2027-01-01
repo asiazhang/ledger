@@ -49,7 +49,7 @@ fn probe_treats_missing_object_as_connected_and_checks_read_and_list_v1() {
     })
     .expect("构库应成功");
     transport
-        .write_file("book-family/probe/connectivity", b"probe")
+        .write_file("book-family/probe/connectivity", b"probe".to_vec())
         .expect("写入探针对象应成功");
     probe_channel(&config).expect("探针对象存在时同样连通");
 }

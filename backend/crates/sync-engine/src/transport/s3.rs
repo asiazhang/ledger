@@ -267,9 +267,12 @@ impl Transport for S3Transport {
                             .collect()
                             .await
                             .map_err(|e| network_failed_error(&e.to_string()))?
-                            .into_bytes()
-                            .to_vec();
-                        Ok(Some(bytes))
+                            .into_bytes();
+                        let vec = match bytes.try_into_mut() {
+                            Ok(mutable) => Vec::from(mutable),
+                            Err(shared) => shared.to_vec(),
+                        };
+                        Ok(Some(vec))
                     }
                     Err(err) if get_object_missing(&err) => Ok(None),
                     Err(err) => Err(sdk_error(&err)),
@@ -278,21 +281,20 @@ impl Transport for S3Transport {
         })?
     }
 
-    fn write_file(&self, path: &str, bytes: &[u8]) -> Result<()> {
+    fn write_file(&self, path: &str, bytes: Vec<u8>) -> Result<()> {
         let key = self.object_key(path)?;
         let client = self.client.clone();
         let bucket = self.bucket.clone();
-        let payload = bytes.to_vec();
         self.bridge.call(move |rt| {
             rt.block_on(async move {
-                if payload.len() >= MULTIPART_THRESHOLD_BYTES {
-                    write_multipart(&client, &bucket, &key, payload).await
+                if bytes.len() >= MULTIPART_THRESHOLD_BYTES {
+                    write_multipart(&client, &bucket, &key, bytes).await
                 } else {
                     client
                         .put_object()
                         .bucket(bucket)
                         .key(key)
-                        .body(ByteStream::from(payload))
+                        .body(ByteStream::from(bytes))
                         .send()
                         .await
                         .map(|_| ())
@@ -381,7 +383,9 @@ async fn write_multipart(client: &Client, bucket: &str, key: &str, payload: Vec<
         .ok_or_else(|| AppError::Invalid("S3 分片上传响应缺少 UploadId".to_string()))?
         .to_string();
 
-    let result = upload_parts_and_complete(client, bucket, key, &upload_id, payload).await;
+    let result =
+        upload_parts_and_complete(client, bucket, key, &upload_id, bytes::Bytes::from(payload))
+            .await;
     if result.is_err() {
         let _ = client
             .abort_multipart_upload()
@@ -399,10 +403,14 @@ async fn upload_parts_and_complete(
     bucket: &str,
     key: &str,
     upload_id: &str,
-    payload: Vec<u8>,
+    payload: bytes::Bytes,
 ) -> Result<()> {
     let mut parts = Vec::new();
-    for (index, chunk) in payload.chunks(MULTIPART_PART_BYTES).enumerate() {
+    let mut index = 0usize;
+    let mut start = 0usize;
+    while start < payload.len() {
+        let end = (start + MULTIPART_PART_BYTES).min(payload.len());
+        let chunk = payload.slice(start..end);
         let part_number = i32::try_from(index + 1)
             .map_err(|_| AppError::Invalid("S3 分片序号超出范围".to_string()))?;
         let output = client
@@ -412,7 +420,7 @@ async fn upload_parts_and_complete(
             .upload_id(upload_id)
             .part_number(part_number)
             .content_length(chunk.len() as i64)
-            .body(ByteStream::from(chunk.to_vec()))
+            .body(ByteStream::from(chunk))
             .send()
             .await
             .map_err(|e| sdk_error(&e))?;
@@ -426,6 +434,8 @@ async fn upload_parts_and_complete(
                 .e_tag(e_tag)
                 .build(),
         );
+        index += 1;
+        start = end;
     }
 
     client

@@ -7,7 +7,7 @@ pub trait Transport: Send + Sync {
 
     fn read_file(&self, path: &str) -> ledger_infra::error::Result<Option<Vec<u8>>>;
 
-    fn write_file(&self, path: &str, bytes: &[u8]) -> ledger_infra::error::Result<()>;
+    fn write_file(&self, path: &str, bytes: Vec<u8>) -> ledger_infra::error::Result<()>;
 
     fn list_prefix(&self, prefix: &str) -> ledger_infra::error::Result<Vec<String>>;
 }

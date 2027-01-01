@@ -93,12 +93,23 @@ pub fn seal(payload: &[u8], mode: &EnvelopeMode<'_>, params: &EnvelopeParams) ->
 
 pub fn open_sealed_only(envelope: &[u8], passphrase: Option<&str>) -> Result<Vec<u8>> {
     if !is_sealed(envelope) {
-        return Err(AppError::coded(
-            "sync-channel.envelope-plaintext-rejected",
-            "同步通道存在未加密数据，已拒绝读取",
-        ));
+        return Err(plaintext_rejected_error());
     }
     open(envelope, passphrase)
+}
+
+pub fn open_sealed_only_owned(envelope: Vec<u8>, passphrase: Option<&str>) -> Result<Vec<u8>> {
+    if !is_sealed(&envelope) {
+        return Err(plaintext_rejected_error());
+    }
+    open_owned(envelope, passphrase)
+}
+
+fn plaintext_rejected_error() -> AppError {
+    AppError::coded(
+        "sync-channel.envelope-plaintext-rejected",
+        "同步通道存在未加密数据，已拒绝读取",
+    )
 }
 
 pub fn seal_encrypted(
@@ -109,9 +120,44 @@ pub fn seal_encrypted(
     seal(payload, &EnvelopeMode::Encrypted { passphrase }, params)
 }
 
-pub fn open(envelope: &[u8], passphrase: Option<&str>) -> Result<Vec<u8>> {
-    if !is_sealed(envelope) {
-        return Ok(envelope.to_vec());
+pub fn seal_encrypted_owned(
+    mut payload: Vec<u8>,
+    passphrase: &str,
+    params: &EnvelopeParams,
+) -> Result<Vec<u8>> {
+    if passphrase.is_empty() {
+        return Err(AppError::coded(
+            "encryption.passphrase-empty",
+            "主口令不能为空",
+        ));
+    }
+    let mut salt = [0u8; SALT_LEN];
+    let mut nonce_bytes = [0u8; NONCE_LEN];
+    let rng = SystemRandom::new();
+    rng.fill(&mut salt)
+        .map_err(|_| AppError::Invalid("信封盐随机源不可用".to_string()))?;
+    rng.fill(&mut nonce_bytes)
+        .map_err(|_| AppError::Invalid("信封 nonce 随机源不可用".to_string()))?;
+    let key = derive_key(passphrase, &salt, params.kdf_iterations)?;
+    let header = header_bytes(params.kdf_iterations, &salt, &nonce_bytes);
+    let sealing_key = LessSafeKey::new(
+        UnboundKey::new(&AES_256_GCM, &key)
+            .map_err(|_| AppError::Invalid("信封密钥初始化失败".to_string()))?,
+    );
+    payload.reserve(HEADER_LEN + TAG_LEN);
+    payload.splice(0..0, header.iter().copied());
+    let nonce = Nonce::try_assume_unique_for_key(&nonce_bytes)
+        .map_err(|_| AppError::Invalid("信封 nonce 非法".to_string()))?;
+    let tag = sealing_key
+        .seal_in_place_separate_tag(nonce, Aad::from(&header[..]), &mut payload[HEADER_LEN..])
+        .map_err(|_| AppError::Invalid("信封加密失败".to_string()))?;
+    payload.extend_from_slice(tag.as_ref());
+    Ok(payload)
+}
+
+pub fn open_owned(mut envelope: Vec<u8>, passphrase: Option<&str>) -> Result<Vec<u8>> {
+    if !is_sealed(&envelope) {
+        return Ok(envelope);
     }
     if envelope.len() < HEADER_LEN + TAG_LEN {
         return Err(envelope_corrupt("信封长度不足"));
@@ -124,34 +170,39 @@ pub fn open(envelope: &[u8], passphrase: Option<&str>) -> Result<Vec<u8>> {
             .try_into()
             .map_err(|_| envelope_corrupt("信封头损坏"))?,
     );
-    let mut header = Vec::with_capacity(HEADER_LEN);
-    header.extend_from_slice(&envelope[..HEADER_LEN]);
-    let salt: &[u8] = &envelope[SALT_OFFSET..NONCE_OFFSET];
+    let header: Vec<u8> = envelope[..HEADER_LEN].to_vec();
+    let mut salt = [0u8; SALT_LEN];
+    salt.copy_from_slice(&envelope[SALT_OFFSET..NONCE_OFFSET]);
     let nonce_bytes: [u8; NONCE_LEN] = envelope[NONCE_OFFSET..HEADER_LEN]
         .try_into()
         .map_err(|_| envelope_corrupt("信封头损坏"))?;
     if iterations == 0 {
         return Err(envelope_corrupt("信封 KDF 参数非法"));
     }
-
     let passphrase = passphrase.ok_or_else(|| {
         AppError::coded(
             "sync-channel.passphrase-required",
             "同步通道上有加密数据，需要主口令才能读取",
         )
     })?;
-    let key = derive_key(passphrase, salt, iterations)?;
+    let key = derive_key(passphrase, &salt, iterations)?;
     let opening_key = LessSafeKey::new(
         UnboundKey::new(&AES_256_GCM, &key)
             .map_err(|_| AppError::Invalid("信封密钥初始化失败".to_string()))?,
     );
-    let mut sealed = envelope[HEADER_LEN..].to_vec();
+    envelope.drain(..HEADER_LEN);
     let nonce = Nonce::try_assume_unique_for_key(&nonce_bytes)
         .map_err(|_| AppError::Invalid("信封 nonce 非法".to_string()))?;
-    let plaintext = opening_key
-        .open_in_place(nonce, Aad::from(&header[..]), &mut sealed)
-        .map_err(|_| db::encryption::passphrase_incorrect_error())?;
-    Ok(plaintext.to_vec())
+    let plaintext_len = opening_key
+        .open_in_place(nonce, Aad::from(&header[..]), &mut envelope)
+        .map_err(|_| db::encryption::passphrase_incorrect_error())?
+        .len();
+    envelope.truncate(plaintext_len);
+    Ok(envelope)
+}
+
+pub fn open(envelope: &[u8], passphrase: Option<&str>) -> Result<Vec<u8>> {
+    open_owned(envelope.to_vec(), passphrase)
 }
 
 fn derive_key(passphrase: &str, salt: &[u8], iterations: u32) -> Result<[u8; KEY_LEN]> {

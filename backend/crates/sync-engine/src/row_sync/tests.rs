@@ -36,11 +36,8 @@ impl Transport for MemTransport {
         Ok(self.0.lock().unwrap().get(path).cloned())
     }
 
-    fn write_file(&self, path: &str, bytes: &[u8]) -> ledger_infra::error::Result<()> {
-        self.0
-            .lock()
-            .unwrap()
-            .insert(path.to_string(), bytes.to_vec());
+    fn write_file(&self, path: &str, bytes: Vec<u8>) -> ledger_infra::error::Result<()> {
+        self.0.lock().unwrap().insert(path.to_string(), bytes);
         Ok(())
     }
 
@@ -372,19 +369,19 @@ fn peek_latest_row_checkpoint_selects_newest_and_validates_manifest() {
     transport
         .write_file(
             &layout.checkpoint_manifest_path("dev-a"),
-            &serde_json::to_vec(&shard_a).unwrap(),
+            serde_json::to_vec(&shard_a).unwrap(),
         )
         .unwrap();
     transport
         .write_file(
             &layout.checkpoint_manifest_path("dev-b"),
-            &serde_json::to_vec(&shard_b).unwrap(),
+            serde_json::to_vec(&shard_b).unwrap(),
         )
         .unwrap();
     transport
         .write_file(
             &format!("{}sub/checkpoint-dev-z.json", layout.manifests_prefix()),
-            b"not-json",
+            b"not-json".to_vec(),
         )
         .unwrap();
 
@@ -401,7 +398,7 @@ fn peek_latest_row_checkpoint_selects_newest_and_validates_manifest() {
     transport
         .write_file(
             &layout.checkpoint_manifest_path("dev-c"),
-            &serde_json::to_vec(&v2_legacy).unwrap(),
+            serde_json::to_vec(&v2_legacy).unwrap(),
         )
         .unwrap();
     assert_eq!(
@@ -413,7 +410,10 @@ fn peek_latest_row_checkpoint_selects_newest_and_validates_manifest() {
 
     let transport_corrupt = MemTransport::new();
     transport_corrupt
-        .write_file(&layout.checkpoint_manifest_path("dev-c"), b"{not-json")
+        .write_file(
+            &layout.checkpoint_manifest_path("dev-c"),
+            b"{not-json".to_vec(),
+        )
         .unwrap();
     assert_eq!(
         peek_latest_row_checkpoint(&transport_corrupt, &layout)
@@ -430,7 +430,7 @@ fn peek_latest_row_checkpoint_selects_newest_and_validates_manifest() {
     transport_newer
         .write_file(
             &layout.checkpoint_manifest_path("dev-a"),
-            &serde_json::to_vec(&newer).unwrap(),
+            serde_json::to_vec(&newer).unwrap(),
         )
         .unwrap();
     assert_eq!(
@@ -444,7 +444,7 @@ fn peek_latest_row_checkpoint_selects_newest_and_validates_manifest() {
     transport_mismatch
         .write_file(
             &layout.checkpoint_manifest_path("dev-wrong"),
-            &serde_json::to_vec(&shard_a).unwrap(),
+            serde_json::to_vec(&shard_a).unwrap(),
         )
         .unwrap();
     assert_eq!(
@@ -747,10 +747,9 @@ fn bootstrap_row_sync_enforces_passphrase_and_encryption_contracts() {
     );
 
     let transport_legacy = MemTransport::new();
-    let legacy_raw = std::fs::read(&_enc_src_path).unwrap();
     super::upload_prepared_row_checkpoint(
         "dev-legacy",
-        &legacy_raw,
+        &_enc_src_path,
         &transport_legacy,
         &layout,
         sync_pass,
@@ -773,6 +772,75 @@ fn bootstrap_row_sync_enforces_passphrase_and_encryption_contracts() {
         legacy_err.code(),
         Some("sync-channel.checkpoint-double-encrypted")
     );
+}
+
+#[test]
+fn checkpoint_snapshot_file_pipeline_roundtrips_large_payload() {
+    let transport = MemTransport::new();
+    let layout = ChannelLayout::new("book-file-cp").unwrap();
+    let pass = "file-cp-passphrase";
+    let dir = ScratchDir::new("file-cp");
+    let mut raw = Vec::with_capacity(2 * 1024 * 1024 + 123);
+    let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+    while raw.len() < 2 * 1024 * 1024 + 123 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        raw.extend_from_slice(&state.to_le_bytes());
+    }
+    raw.truncate(2 * 1024 * 1024 + 123);
+    let raw_path = dir.path().join("raw.db");
+    std::fs::write(&raw_path, &raw).unwrap();
+    let shard = super::upload_prepared_row_checkpoint(
+        "dev-file",
+        &raw_path,
+        &transport,
+        &layout,
+        pass,
+        &test_params(),
+    )
+    .unwrap();
+    let stored = transport
+        .read_file(&layout.checkpoint_path_for("dev-file", shard.generation))
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.len() as u64, shard.size);
+    let expected_sha256 = {
+        use sha2::Digest as _;
+        use std::fmt::Write as _;
+        let mut out = String::new();
+        for byte in sha2::Sha256::digest(&stored) {
+            let _ = write!(&mut out, "{byte:02x}");
+        }
+        out
+    };
+    assert_eq!(expected_sha256, shard.sha256);
+    let dest_path = dir.path().join("restored.db");
+    let downloaded =
+        super::download_latest_row_checkpoint_to_file(&transport, &layout, pass, &dest_path)
+            .unwrap();
+    assert_eq!(downloaded.generation, shard.generation);
+    assert_eq!(std::fs::read(&dest_path).unwrap(), raw);
+    let (_shard_vec, raw_vec) =
+        super::download_latest_row_checkpoint(&transport, &layout, pass).unwrap();
+    assert_eq!(raw_vec, raw);
+}
+
+#[test]
+fn prepared_checkpoint_snapshot_is_sqlite_file_and_guard_cleans_up() {
+    let (_dir, conn) = setup_enabled_db("prepared-file", "dev-prepared");
+    let prepared = super::prepare_row_checkpoint_snapshot(&conn).unwrap();
+    assert_eq!(prepared.dev_id(), "dev-prepared");
+    let path = prepared.path().to_path_buf();
+    let mut header = [0u8; 16];
+    use std::io::Read as _;
+    std::fs::File::open(&path)
+        .unwrap()
+        .read_exact(&mut header)
+        .unwrap();
+    assert_eq!(&header, b"SQLite format 3\0");
+    drop(prepared);
+    assert!(!path.exists(), "临时快照文件须随守卫析构清理");
 }
 
 thread_local! {
@@ -856,7 +924,7 @@ impl Transport for FailOnPathTransport {
         self.inner.read_file(path)
     }
 
-    fn write_file(&self, path: &str, bytes: &[u8]) -> ledger_infra::error::Result<()> {
+    fn write_file(&self, path: &str, bytes: Vec<u8>) -> ledger_infra::error::Result<()> {
         self.inner.write_file(path, bytes)
     }
 

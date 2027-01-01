@@ -37,17 +37,18 @@ pub fn publish_raw_segment(
         let payload = serde_json::to_vec(&chunk)
             .map_err(|e| AppError::Invalid(format!("段载荷序列化失败: {e}")))?;
         let sealed = envelope::seal(&payload, mode, &EnvelopeParams::default())?;
-        transport.write_file(&path, &sealed)?;
-        segments.push(SegmentEntry {
+        let entry = SegmentEntry {
             file,
             first_clock: first,
             last_clock: last,
             size: sealed.len() as u64,
             sha256: sha256_hex(&sealed),
-        });
+        };
+        transport.write_file(&path, sealed)?;
+        segments.push(entry);
     }
     if transport.read_file(&layout.manifest_path())?.is_none() {
-        transport.write_file(&layout.manifest_path(), MANIFEST_SENTINEL_BYTES)?;
+        transport.write_file(&layout.manifest_path(), MANIFEST_SENTINEL_BYTES.to_vec())?;
     }
     let shard = StreamShard {
         version: MANIFEST_VERSION,
@@ -57,7 +58,7 @@ pub fn publish_raw_segment(
     };
     transport.write_file(
         &layout.stream_manifest_path(device_id),
-        &serde_json::to_vec_pretty(&shard)
+        serde_json::to_vec_pretty(&shard)
             .map_err(|e| AppError::Invalid(format!("清单分片序列化失败: {e}")))?,
     )?;
     Ok(())
@@ -83,7 +84,9 @@ pub fn publish_raw_legacy_checkpoint(
         &EnvelopeParams::default(),
     )?;
     let path = layout.checkpoint_path(generation);
-    transport.write_file(&path, &sealed)?;
+    let sealed_size = sealed.len() as u64;
+    let sealed_sha256 = sha256_hex(&sealed);
+    transport.write_file(&path, sealed)?;
     let pointer = CheckpointPointer {
         file: path
             .rsplit('/')
@@ -91,8 +94,8 @@ pub fn publish_raw_legacy_checkpoint(
             .ok_or_else(|| AppError::Invalid("检查点路径缺文件名".to_string()))?
             .to_string(),
         generation,
-        size: sealed.len() as u64,
-        sha256: sha256_hex(&sealed),
+        size: sealed_size,
+        sha256: sealed_sha256,
         created_at: FIXED_NOW.to_string(),
         sync_file: None,
         sync_size: None,
@@ -100,7 +103,7 @@ pub fn publish_raw_legacy_checkpoint(
         applied_positions: BTreeMap::new(),
     };
     if transport.read_file(&layout.manifest_path())?.is_none() {
-        transport.write_file(&layout.manifest_path(), MANIFEST_SENTINEL_BYTES)?;
+        transport.write_file(&layout.manifest_path(), MANIFEST_SENTINEL_BYTES.to_vec())?;
     }
     let publisher = "legacy-publisher";
     let shard = CheckpointShard {
@@ -110,7 +113,7 @@ pub fn publish_raw_legacy_checkpoint(
     };
     transport.write_file(
         &layout.checkpoint_manifest_path(publisher),
-        &serde_json::to_vec_pretty(&shard)
+        serde_json::to_vec_pretty(&shard)
             .map_err(|e| AppError::Invalid(format!("检查点分片序列化失败: {e}")))?,
     )?;
     Ok(pointer)

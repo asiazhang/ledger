@@ -16,7 +16,7 @@ use crate::checkpoint::{
 };
 use crate::transport::Transport;
 
-use super::channel::{RowCheckpointShard, download_latest_row_checkpoint};
+use super::channel::{RowCheckpointShard, download_latest_row_checkpoint_to_file};
 
 pub fn row_sync_bootstrap_preflight(conn: &Connection) -> Result<()> {
     for (table, empty) in [
@@ -52,8 +52,20 @@ pub fn bootstrap_row_sync_from_channel<S: BootstrapConnSegments>(
     let passphrase = passphrase
         .filter(|p| !p.is_empty())
         .ok_or_else(|| AppError::coded("sync-channel.passphrase-required", "请输入同步口令"))?;
-    let (shard, raw_sqlite) = download_latest_row_checkpoint(transport, layout, passphrase)?;
-    segments.with_conn(|conn| bootstrap_apply_row_snapshot(conn, db_path, &shard, &raw_sqlite))
+    let snapshot_path = temp_snapshot_path("row-restore");
+    let shard =
+        download_latest_row_checkpoint_to_file(transport, layout, passphrase, &snapshot_path);
+    let shard = match shard {
+        Ok(shard) => shard,
+        Err(error) => {
+            fs_util::cleanup(&snapshot_path);
+            return Err(error);
+        }
+    };
+    let result = segments
+        .with_conn(|conn| bootstrap_apply_row_snapshot(conn, db_path, &shard, &snapshot_path));
+    fs_util::cleanup(&snapshot_path);
+    result
 }
 
 struct OwnSyncIdentity {
@@ -71,13 +83,11 @@ fn bootstrap_apply_row_snapshot(
     conn: &mut Connection,
     db_path: &Path,
     shard: &RowCheckpointShard,
-    raw_sqlite: &[u8],
+    snapshot_path: &Path,
 ) -> Result<BootstrapOutcome> {
     row_sync_bootstrap_preflight(conn)?;
-    let snapshot_path = temp_snapshot_path("row-restore");
-    std::fs::write(&snapshot_path, raw_sqlite)?;
     let result = (|| -> Result<PreparedBootstrap> {
-        let snapshot_encrypted = db::encryption::probe_file_kind(&snapshot_path)?
+        let snapshot_encrypted = db::encryption::probe_file_kind(snapshot_path)?
             == db::encryption::DbFileKind::Encrypted;
         if snapshot_encrypted {
             return Err(AppError::coded(
@@ -86,7 +96,7 @@ fn bootstrap_apply_row_snapshot(
             ));
         }
         let _ = db_path;
-        attach_snapshot(conn, SNAP_ALIAS, &snapshot_path, None)?;
+        attach_snapshot(conn, SNAP_ALIAS, snapshot_path, None)?;
         let rebuild = (|| -> Result<OwnSyncIdentity> {
             let snapshot_version = read_snapshot_version(conn)?;
             let local_version = db::schema_version(conn)?;
@@ -118,7 +128,6 @@ fn bootstrap_apply_row_snapshot(
             identity,
         })
     })();
-    fs_util::cleanup(&snapshot_path);
     let prepared = result?;
 
     db::init_db(&mut *conn)?;

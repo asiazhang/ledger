@@ -1869,6 +1869,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "url",
  "webpki-roots",
 ]
 
@@ -1995,6 +1996,7 @@ dependencies = [
  "aws-lc-rs",
  "aws-sdk-s3",
  "aws-smithy-http-client",
+ "bytes",
  "flate2",
  "ledger-accounts",
  "ledger-backup",
