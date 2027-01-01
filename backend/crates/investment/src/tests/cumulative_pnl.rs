@@ -6,7 +6,7 @@ use ledger_transaction::{
 use super::super::*;
 use super::common::*;
 use ledger_test_support::{
-    seed_account, seed_fx_history_weeks, seed_instrument, seed_market_price,
+    seed_account, seed_exchange_rate, seed_fx_history_weeks, seed_instrument, seed_market_price,
 };
 
 fn cumulative_for(groups: &[CurrencyCumulativePnl], currency: &str) -> i64 {
@@ -463,4 +463,95 @@ fn cumulative_pnl_dividend_groups_by_currency_without_mixing() {
     assert_eq!(cumulative_for(&groups, "USD"), 1000);
     assert_eq!(cumulative_for(&groups, "CNY"), 2000);
     assert!(groups.iter().all(|g| g.cumulative_pnl_cents != 3000));
+}
+
+#[test]
+fn book_investment_figures_match_legacy_component_queries() {
+    let conn = super::common::open();
+    seed_account(&conn, "acc-fig-usd", "美股账户", "investment", "USD", 0);
+    seed_account(&conn, "acc-fig-cny", "A 股账户", "investment", "CNY", 0);
+    seed_fx_history_weeks(
+        &conn,
+        "USD",
+        "CNY",
+        2.0,
+        &["2026-01-10", "2026-01-20", "2026-02-01", "2026-02-10"],
+    );
+    seed_exchange_rate(&conn, "USD", "CNY", 2.0);
+    seed_instrument(&conn, "inst-fig-usd", "AAPL", "Apple", "USD", "unknown");
+    seed_instrument(&conn, "inst-fig-cny", "CNYX", "CNYX Corp", "CNY", "unknown");
+
+    create_transaction_internal(
+        &conn,
+        make_buy_input("acc-fig-usd", "inst-fig-usd", 10.0, 1_000_000, 0),
+    )
+    .unwrap();
+    create_transaction_internal(
+        &conn,
+        make_sell_input("acc-fig-usd", "inst-fig-usd", 5.0, 1_200_000, 200),
+    )
+    .unwrap();
+    create_transaction_internal(
+        &conn,
+        make_buy_input("acc-fig-cny", "inst-fig-cny", 3.0, 500_000, 0),
+    )
+    .unwrap();
+    create_transaction_internal(
+        &conn,
+        make_dividend_input("acc-fig-usd", "inst-fig-usd", 1000, "USD"),
+    )
+    .unwrap();
+    seed_market_price(&conn, "inst-fig-usd", 1_100_000, "USD");
+    seed_market_price(&conn, "inst-fig-cny", 600_000, "CNY");
+    seed_account(&conn, "acc-fig-hidden", "隐藏账户", "investment", "CNY", 0);
+    conn.execute(
+        "UPDATE accounts SET is_hidden=1 WHERE id='acc-fig-hidden'",
+        [],
+    )
+    .unwrap();
+    seed_instrument(
+        &conn,
+        "inst-fig-hidden",
+        "HIDX",
+        "Hidden Corp",
+        "CNY",
+        "unknown",
+    );
+    create_transaction_internal(
+        &conn,
+        make_buy_input("acc-fig-hidden", "inst-fig-hidden", 2.0, 400_000, 0),
+    )
+    .unwrap();
+
+    let figures = query_book_investment_figures(&conn).unwrap();
+    let holding_tuples = |groups: &[CurrencyHoldingTotals]| {
+        groups
+            .iter()
+            .map(|g| {
+                (
+                    g.currency_code.clone(),
+                    g.market_value_cents,
+                    g.unrealized_pnl_cents,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        holding_tuples(&figures.holding_totals),
+        holding_tuples(&query_holdings_summary_by_currency(&conn).unwrap())
+    );
+    let cumulative_tuples = |groups: &[CurrencyCumulativePnl]| {
+        groups
+            .iter()
+            .map(|g| (g.currency_code.clone(), g.cumulative_pnl_cents))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        cumulative_tuples(&figures.cumulative_pnl),
+        cumulative_tuples(&query_cumulative_pnl_summary(&conn).unwrap())
+    );
+    assert_eq!(
+        figures.investable_assets_cents,
+        query_investable_assets_cents(&conn).unwrap()
+    );
 }

@@ -1194,13 +1194,13 @@ impl LedgerSyncChannel {
                 }
                 let channel = build_channel(&config)?;
                 let passphrase = resolve_sync_passphrase(book.as_deref(), passphrase)?;
-                let (dev_id, raw_sqlite) = db.run_raw_blocking(
+                let prepared = db.run_raw_blocking(
                     "publish_sync_checkpoint",
                     ledger_app_core::ledger_sync_engine::row_sync::prepare_row_checkpoint_snapshot,
                 )?;
                 let shard = channel.upload_prepared_row_checkpoint(
-                    &dev_id,
-                    &raw_sqlite,
+                    prepared.dev_id(),
+                    prepared.path(),
                     &passphrase,
                     &ledger_app_core::ledger_sync_engine::envelope::EnvelopeParams::default(),
                 )?;
@@ -1551,9 +1551,9 @@ mod tests {
                 [],
             )
             .unwrap();
-        let (dev_id, raw_sqlite) = prepare_row_checkpoint_snapshot(&conn_a).unwrap();
+        let prepared = prepare_row_checkpoint_snapshot(&conn_a).unwrap();
         let published = channel
-            .upload_prepared_row_checkpoint(&dev_id, &raw_sqlite, pass, &params)
+            .upload_prepared_row_checkpoint(prepared.dev_id(), prepared.path(), pass, &params)
             .unwrap();
         assert_eq!(published.generation, 1);
 

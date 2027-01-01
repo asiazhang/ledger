@@ -96,29 +96,72 @@ impl AsOfPrices {
     }
 }
 
-pub(crate) fn load_latest_price_for_instrument(
+pub(crate) fn load_latest_prices_for_requests(
     conn: &Connection,
-    instrument_id: &str,
-    as_of: NaiveDate,
-) -> Result<Option<AsOfPriceEntry>> {
-    let mut stmt = conn.prepare_cached(
-        "SELECT trade_date, week_start, price_cents, currency_code \
-         FROM price_history \
-         WHERE instrument_id = ?1 AND trade_date <= ?2 \
-         ORDER BY trade_date DESC LIMIT 1",
-    )?;
-    let mut rows = stmt.query_map(rusqlite::params![instrument_id, as_of.to_string()], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, i64>(2)?,
-            r.get::<_, String>(3)?,
-        ))
-    })?;
-    match rows.next() {
-        Some(row) => Ok(Some(row?)),
-        None => Ok(None),
+    requests: &[(String, NaiveDate)],
+) -> Result<HashMap<(String, NaiveDate), AsOfPriceEntry>> {
+    let mut out: HashMap<(String, NaiveDate), AsOfPriceEntry> = HashMap::new();
+    let mut seen: std::collections::HashSet<(String, NaiveDate)> = std::collections::HashSet::new();
+    let mut unique: Vec<(String, NaiveDate)> = Vec::new();
+    for request in requests {
+        if seen.insert(request.clone()) {
+            unique.push(request.clone());
+        }
     }
+    for chunk in unique.chunks(500) {
+        let values = chunk
+            .iter()
+            .map(|_| "(?,?,?)")
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "WITH req(idx, instrument_id, as_of) AS (VALUES {values}) \
+             SELECT req.idx, ph.trade_date, ph.week_start, ph.price_cents, ph.currency_code \
+             FROM req \
+             LEFT JOIN price_history ph ON ph.rowid = ( \
+               SELECT ph2.rowid FROM price_history ph2 \
+               WHERE ph2.instrument_id = req.instrument_id AND ph2.trade_date <= req.as_of \
+               ORDER BY ph2.trade_date DESC LIMIT 1)"
+        );
+        let mut params: Vec<&dyn rusqlite::ToSql> = Vec::with_capacity(chunk.len() * 3);
+        let owned: Vec<(i64, String, String)> = chunk
+            .iter()
+            .enumerate()
+            .map(|(idx, (instrument_id, as_of))| {
+                (idx as i64, instrument_id.clone(), as_of.to_string())
+            })
+            .collect();
+        for (idx, instrument_id, as_of) in &owned {
+            params.push(idx);
+            params.push(instrument_id);
+            params.push(as_of);
+        }
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params.as_slice(), |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                (
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<i64>>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                ),
+            ))
+        })?;
+        for row in rows {
+            let (idx, (trade_date, week_start, price_cents, currency_code)) = row?;
+            if let (Some(trade_date), Some(week_start), Some(price_cents), Some(currency_code)) =
+                (trade_date, week_start, price_cents, currency_code)
+                && let Some(request) = chunk.get(idx as usize)
+            {
+                out.insert(
+                    request.clone(),
+                    (trade_date, week_start, price_cents, currency_code),
+                );
+            }
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

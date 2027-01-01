@@ -1128,3 +1128,82 @@ fn v050_drops_redundant_indexes_and_keeps_occurrence_txn_unique_index() {
         "按 transaction_id 查期次应命中既有唯一索引 idx_scheduled_occurrences_txn: {plan}"
     );
 }
+
+#[test]
+fn v051_items_purchase_transaction_index_used_by_source_display() {
+    let conn = test_support::open_bare();
+    seed_account(&conn, "acc-item", "银行卡", "bank", "CNY", 0);
+    let now = test_support::FIXED_NOW;
+    conn.execute_batch(&format!(
+        "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<200) \
+         INSERT INTO transactions \
+           (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
+         SELECT printf('tx-%04d', i), 'expense', 1000, 'CNY', 1000, 'acc-item', '2026-01-01', \
+                '{now}', '{now}', 1, 'test', 0 FROM seq; \
+         WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<200) \
+         INSERT INTO items \
+           (id,name,purchase_date,total_cost_cents,currency_code,cost_native_cents,status,purchase_transaction_id,created_at,updated_at,device_id,is_deleted) \
+         SELECT printf('item-%04d', i), '物品', '2026-01-01', 1000, 'CNY', 1000, 'in_use', \
+                printf('tx-%04d', i), '{now}', '{now}', 'test', 0 FROM seq; \
+         ANALYZE;"
+    ))
+    .unwrap();
+
+    let sql: String = conn
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_items_purchase_transaction'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or_else(|_| panic!("索引 idx_items_purchase_transaction 应存在"));
+    assert!(
+        sql.contains("purchase_transaction_id")
+            && sql.contains("IS NOT NULL")
+            && sql.contains("is_deleted = 0"),
+        "应为与溯源查询谓词对齐的部分索引: {sql}"
+    );
+
+    let plan = v016_plan(
+        &conn,
+        "SELECT id, purchase_transaction_id, name, status FROM items \
+         WHERE purchase_transaction_id IN ('tx-0001','tx-0002') AND is_deleted=0",
+        [],
+    );
+    assert!(
+        plan.contains("SEARCH")
+            && plan.contains("idx_items_purchase_transaction")
+            && !plan.contains("SCAN items"),
+        "source_display_by_transaction_ids 应走 V051 索引 SEARCH 而非全表 SCAN: {plan}"
+    );
+}
+
+#[test]
+fn merchant_transaction_counts_uses_covering_index_without_id_lookup() {
+    let conn = test_support::open_bare();
+    seed_account(&conn, "acc-m", "银行卡", "bank", "CNY", 0);
+    let now = test_support::FIXED_NOW;
+    conn.execute_batch(&format!(
+        "INSERT INTO merchants (id,name,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('m-1','商户甲','{now}','{now}',1,'test',0); \
+         WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<200) \
+         INSERT INTO transactions \
+           (id,kind,amount_cents,currency_code,amount_native_cents,account_id,merchant_id,date,created_at,updated_at,version,device_id,is_deleted) \
+         SELECT printf('tx-m-%04d', i), 'expense', 1000, 'CNY', 1000, 'acc-m', 'm-1', '2026-01-01', \
+                '{now}', '{now}', 1, 'test', 0 FROM seq; \
+         ANALYZE;"
+    ))
+    .unwrap();
+
+    let plan = v016_plan(
+        &conn,
+        "SELECT m.id, COUNT(t.merchant_id) AS transaction_count \
+         FROM merchants m \
+         LEFT JOIN transactions t ON t.merchant_id=m.id AND t.is_deleted=0 \
+         GROUP BY m.id ORDER BY m.name, m.created_at",
+        [],
+    );
+    assert!(
+        plan.contains("COVERING INDEX idx_transactions_merchant_covering"),
+        "商户交易计数应走覆盖索引免回表（COUNT(t.merchant_id)）: {plan}"
+    );
+}

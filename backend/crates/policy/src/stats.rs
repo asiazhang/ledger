@@ -85,6 +85,9 @@ fn policy_stats_within_tx(conn: &Connection, today: NaiveDate) -> Result<Vec<Pol
         "SELECT id, end_date FROM policies WHERE is_deleted=0 ORDER BY created_at, id",
         [],
     )?;
+    if periods.is_empty() {
+        return Ok(Vec::new());
+    }
 
     let paid = sum_by_policy(
         conn,
@@ -113,6 +116,7 @@ fn policy_stats_within_tx(conn: &Connection, today: NaiveDate) -> Result<Vec<Pol
     .map(|r| (r.policy_id, r.next_date))
     .collect();
 
+    let native_currency = ledger_transaction::amount::default_currency_code(conn)?;
     periods
         .into_iter()
         .map(|p| {
@@ -129,8 +133,7 @@ fn policy_stats_within_tx(conn: &Connection, today: NaiveDate) -> Result<Vec<Pol
             let next_charge_date = next_charges.get(&policy_id).cloned();
             Ok(PolicyStats {
                 policy_id,
-                native_currency: ledger_transaction::amount::default_currency_code(conn)?
-                    .to_string(),
+                native_currency: native_currency.clone(),
                 total_paid_native_cents,
                 total_inflow_native_cents,
                 next_charge_date,

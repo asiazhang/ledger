@@ -144,7 +144,7 @@ fn write_delete(conn: &Connection, id: &str) -> Result<()> {
 pub fn transaction_counts(conn: &Connection) -> Result<Vec<MerchantTransactionCount>> {
     query_all(
         conn,
-        "SELECT m.id, COUNT(t.id) AS transaction_count \
+        "SELECT m.id, COUNT(t.merchant_id) AS transaction_count \
          FROM merchants m \
          LEFT JOIN transactions t ON t.merchant_id=m.id AND t.is_deleted=0 \
          GROUP BY m.id ORDER BY m.name, m.created_at",

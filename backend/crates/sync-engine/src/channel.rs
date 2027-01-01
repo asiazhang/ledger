@@ -518,7 +518,7 @@ pub fn run_round_with<S: RoundConn>(
         aggregated.sentinel_present = true;
         transport.write_file(
             &layout.stream_manifest_path(&device_id),
-            &new_own.serialize()?,
+            new_own.serialize()?,
         )?;
         aggregated.streams.insert(device_id.clone(), new_own);
     }
@@ -640,7 +640,7 @@ fn ensure_sentinel(
     sentinel_present: bool,
 ) -> Result<()> {
     if !sentinel_present {
-        transport.write_file(&layout.manifest_path(), MANIFEST_SENTINEL_BYTES)?;
+        transport.write_file(&layout.manifest_path(), MANIFEST_SENTINEL_BYTES.to_vec())?;
     }
     Ok(())
 }
@@ -707,18 +707,16 @@ fn build_updated_own_shard<S: RoundConn>(
             let payload = serde_json::to_vec(&chunk)
                 .map_err(|e| AppError::Invalid(format!("段载荷序列化失败: {e}")))?;
             let sealed = envelope::seal(&payload, ctx.mode, &ctx.options.envelope)?;
+            let entry = SegmentEntry {
+                file: file.clone(),
+                first_clock: first,
+                last_clock: last,
+                size: sealed.len() as u64,
+                sha256: sha256_hex(&sealed),
+            };
             ctx.transport
-                .write_file(&ctx.layout.segment_path(device_id, first, last), &sealed)?;
-            segments.insert(
-                file.clone(),
-                SegmentEntry {
-                    file,
-                    first_clock: first,
-                    last_clock: last,
-                    size: sealed.len() as u64,
-                    sha256: sha256_hex(&sealed),
-                },
-            );
+                .write_file(&ctx.layout.segment_path(device_id, first, last), sealed)?;
+            segments.insert(file, entry);
             report.uploaded_segments += 1;
             report.uploaded_ops += chunk.len();
         }
@@ -885,32 +883,36 @@ pub fn upload_checkpoint_with(
         mode,
         &options.envelope,
     )?;
+    let sealed_size = sealed.len() as u64;
+    let sealed_sha256 = sha256_hex(&sealed);
     transport.write_file(
         &layout.checkpoint_path_for(publisher_device_id, generation),
-        &sealed,
+        sealed,
     )?;
     let (sync_file, sync_size, sync_sha256) = if checkpoint.sync_snapshot.is_empty() {
         (None, None, None)
     } else {
         let sync_sealed = envelope::seal(&checkpoint.sync_snapshot, mode, &options.envelope)?;
+        let sync_size_value = sync_sealed.len() as u64;
+        let sync_sha256_value = sha256_hex(&sync_sealed);
         transport.write_file(
             &layout.checkpoint_sync_path_for(publisher_device_id, generation),
-            &sync_sealed,
+            sync_sealed,
         )?;
         (
             Some(format!(
                 "{publisher_device_id}/{}",
                 checkpoint_sync_file_name(generation)
             )),
-            Some(sync_sealed.len() as u64),
-            Some(sha256_hex(&sync_sealed)),
+            Some(sync_size_value),
+            Some(sync_sha256_value),
         )
     };
     let pointer = CheckpointPointer {
         file: format!("{publisher_device_id}/{}", checkpoint_file_name(generation)),
         generation,
-        size: sealed.len() as u64,
-        sha256: sha256_hex(&sealed),
+        size: sealed_size,
+        sha256: sealed_sha256,
         created_at: now_iso(),
         sync_file,
         sync_size,
@@ -924,7 +926,7 @@ pub fn upload_checkpoint_with(
     };
     transport.write_file(
         &layout.checkpoint_manifest_path(publisher_device_id),
-        &shard.serialize()?,
+        shard.serialize()?,
     )?;
     tracing::info!(
         book = %layout.book_dir(),

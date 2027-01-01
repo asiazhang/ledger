@@ -101,6 +101,21 @@ fn current_rate_bps(conn: &Connection, loan: &Loan) -> Result<i64> {
     Ok(latest.unwrap_or(loan.annual_rate_bps))
 }
 
+fn prepayment_rows(prepayments: &[LoanPrepayment]) -> Vec<crate::reconcile::PrepaymentRow> {
+    prepayments
+        .iter()
+        .map(|pre| crate::reconcile::PrepaymentRow {
+            id: pre.id.clone(),
+            principal_cents: pre.principal_cents,
+            accrued_interest_cents: pre.accrued_interest_cents,
+            fee_cents: pre.fee_cents,
+            payment_tx_id: pre.payment_tx_id.clone(),
+            interest_tx_id: pre.interest_tx_id.clone(),
+            fee_tx_id: pre.fee_tx_id.clone(),
+        })
+        .collect()
+}
+
 fn summarize_inner(conn: &Connection, loan: Loan) -> Result<LoanSummary> {
     let remaining = remaining_from_debt_balance(conn, &loan.debt_account_id)?;
     let occurrences = all_occurrences(conn, &loan.id)?;
@@ -122,11 +137,18 @@ fn summarize_inner(conn: &Connection, loan: Loan) -> Result<LoanSummary> {
         paid_interest_cents += interest;
         paid_principal_cents += payment - interest;
     }
-    for pre in list_prepayments(conn, &loan.id)? {
+    let prepayments = list_prepayments(conn, &loan.id)?;
+    for pre in &prepayments {
         paid_principal_cents += pre.principal_cents;
         paid_interest_cents += pre.accrued_interest_cents;
     }
-    let reconciliation = crate::reconcile::detect_reconciliation(conn, &loan.id)?;
+    let reconciliation = crate::reconcile::detect_with_rows(
+        conn,
+        &loan.id,
+        &occurrences,
+        &prepayment_rows(&prepayments),
+        remaining,
+    )?;
     let current = current_rate_bps(conn, &loan)?;
     Ok(LoanSummary {
         next_due_date: next.map(|occ| occ.due_date.clone()),
