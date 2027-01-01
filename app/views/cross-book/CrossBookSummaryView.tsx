@@ -6,7 +6,11 @@ import { formatAmount } from "../../money";
 import type { CrossBookBookStatus, CrossBookInvestmentSummary } from "../../types";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
-import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import {
+  INVESTMENT_LEDGER_SCOPES,
+  currencyByCode,
+  subscribeLedgerChanged,
+} from "../../state/referenceStore";
 
 const TOTAL_SPECS = [
   {
@@ -55,12 +59,16 @@ export function CrossBookSummaryView() {
   };
 
   void load();
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed" || ev.event === "ledger:prices-changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void load();
-    }
-  });
-  cleanup(() => offLedger());
+    },
+    {
+      scopes: INVESTMENT_LEDGER_SCOPES,
+      includePricesChanged: true,
+    },
+  );
+  cleanup(() => ledgerSub.unsubscribe());
 
   const currencyNote = () => {
     const s = summary();

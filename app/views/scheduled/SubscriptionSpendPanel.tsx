@@ -15,7 +15,7 @@ import {
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
-import { currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import { currencyByCode, subscribeLedgerChanged } from "../../state/referenceStore";
 import { isMobileTier, isPhoneTier } from "../../state/responsive";
 import { InfoTip } from "../dashboard/DashboardParts";
 import type { SubscriptionSpendOverview } from "../../types";
@@ -75,14 +75,18 @@ export function SubscriptionSpendPanel(props: {
     });
   });
 
-  const off = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed" || ev.event === "ledger:scheduled-catch-up") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void load();
-    }
-  });
+    },
+    {
+      scopes: ["scheduled", "transactions", "currencies", "settings"],
+      includeScheduledCatchUp: true,
+    },
+  );
   cleanup(() => {
     mounted = false;
-    off();
+    ledgerSub.unsubscribe();
   });
 
   const currency = () => {

@@ -37,7 +37,7 @@ import {
   baseCurrency,
   currencies,
   currencyByCode,
-  onLedgerEvent,
+  subscribeLedgerChanged,
   refreshReferenceKinds,
 } from "../../state/referenceStore";
 import { navigate } from "../../state/router";
@@ -116,12 +116,17 @@ export function AccountsView() {
   };
 
   void loadBalances();
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void loadBalances();
-    }
-  });
-  cleanup(() => offLedger());
+    },
+    { scopes: ["accounts", "transactions", "currencies", "loans"] },
+  );
+  const reloadAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return Promise.all([refreshReferenceKinds(["accounts"]), loadBalances()]);
+  };
+  cleanup(() => ledgerSub.unsubscribe());
 
   const normalRows = computed(() => balances().filter((r) => !r.account.is_archived));
   const archivedRows = computed(() => balances().filter((r) => r.account.is_archived));
@@ -199,7 +204,7 @@ export function AccountsView() {
       newDueDay.set("");
       createDialogOpen.set(false);
       toastSuccess(t("accounts.message.created"));
-      await Promise.all([refreshReferenceKinds(["accounts"]), loadBalances()]);
+      await reloadAfterWrite();
     } catch (err) {
       toastError(t("accounts.message.createFailed", { message: reportAppError(err) }));
     } finally {
@@ -262,7 +267,7 @@ export function AccountsView() {
       await LedgerAccounts.updateAccount(row.account.id, payload);
       editingRow.set(null);
       toastSuccess(t("accounts.message.saved"));
-      await Promise.all([refreshReferenceKinds(["accounts"]), loadBalances()]);
+      await reloadAfterWrite();
     } catch (err) {
       toastError(t("accounts.message.saveFailed", { message: reportAppError(err) }));
     } finally {
@@ -298,7 +303,7 @@ export function AccountsView() {
       });
       adjustRow.set(null);
       toastSuccess(t("accounts.message.adjusted"));
-      await Promise.all([refreshReferenceKinds(["accounts"]), loadBalances()]);
+      await reloadAfterWrite();
     } catch (err) {
       toastError(t("accounts.message.adjustFailed", { message: reportAppError(err) }));
     } finally {
@@ -314,7 +319,7 @@ export function AccountsView() {
       await LedgerAccounts.archiveAccount(row.account.id);
       archiveTarget.set(null);
       toastSuccess(t("accounts.message.archived"));
-      await Promise.all([refreshReferenceKinds(["accounts"]), loadBalances()]);
+      await reloadAfterWrite();
     } catch (err) {
       toastError(t("accounts.message.archiveFailed", { message: reportAppError(err) }));
     } finally {
@@ -328,7 +333,7 @@ export function AccountsView() {
     try {
       await LedgerAccounts.unarchiveAccount(row.account.id);
       toastSuccess(t("accounts.message.restored"));
-      await Promise.all([refreshReferenceKinds(["accounts"]), loadBalances()]);
+      await reloadAfterWrite();
     } catch (err) {
       toastError(t("accounts.message.restoreFailed", { message: reportAppError(err) }));
     } finally {
@@ -344,7 +349,7 @@ export function AccountsView() {
       await LedgerAccounts.deleteAccount(row.account.id);
       deleteTarget.set(null);
       toastSuccess(t("accounts.message.deleted"));
-      await Promise.all([refreshReferenceKinds(["accounts"]), loadBalances()]);
+      await reloadAfterWrite();
     } catch (err) {
       toastError(t("accounts.message.deleteFailed", { message: reportAppError(err) }));
     } finally {

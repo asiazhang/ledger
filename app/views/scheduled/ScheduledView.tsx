@@ -21,7 +21,7 @@ import {
   accountById,
   currencyByCode,
   merchantById,
-  onLedgerEvent,
+  subscribeLedgerChanged,
 } from "../../state/referenceStore";
 import { isMobileTier, isTouchUi, showShortcutHints } from "../../state/responsive";
 import { currentRoute } from "../../state/router";
@@ -189,14 +189,22 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     void loadDateRange();
   }
 
-  const off = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed" || ev.event === "ledger:scheduled-catch-up") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void loadPlans();
-    }
-  });
+    },
+    {
+      scopes: ["scheduled", "transactions", "accounts", "currencies"],
+      includeScheduledCatchUp: true,
+    },
+  );
+  const reloadPlansAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return loadPlans();
+  };
   cleanup(() => {
     mounted = false;
-    off();
+    ledgerSub.unsubscribe();
   });
 
   const guideLabel = () => {
@@ -344,7 +352,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         id: row.core.id,
         new_status: next,
       });
-      await loadPlans();
+      await reloadPlansAfterWrite();
     } catch (err) {
       reportAppError(err);
     }
@@ -1069,7 +1077,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         editing={editingPlan}
         onClose={() => modalOpen.set(false)}
         onSaved={() => {
-          void loadPlans();
+          void reloadPlansAfterWrite();
         }}
       />
 
@@ -1078,7 +1086,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         planId={detailPlanId}
         onClose={() => detailPlanId.set(null)}
         onChanged={() => {
-          void loadPlans();
+          void reloadPlansAfterWrite();
         }}
       />
 

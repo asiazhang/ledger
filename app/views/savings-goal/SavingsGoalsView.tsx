@@ -10,7 +10,7 @@ import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/Da
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { isFeatureClosed } from "../../state/featureToggles";
-import { accountById, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import { accountById, currencyByCode, subscribeLedgerChanged } from "../../state/referenceStore";
 import { isMobileTier, isPhoneTier, isTouchUi, touchControlHeight } from "../../state/responsive";
 import { navigate } from "../../state/router";
 import { toastError, toastSuccess } from "../../state/toast";
@@ -50,12 +50,28 @@ export function SavingsGoalsView() {
   };
 
   void refresh();
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed" || ev.event === "ledger:prices-changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void refresh();
-    }
-  });
-  cleanup(() => offLedger());
+    },
+    {
+      scopes: [
+        "savings_goals",
+        "accounts",
+        "transactions",
+        "holdings",
+        "prices",
+        "currencies",
+        "settings",
+      ],
+      includePricesChanged: true,
+    },
+  );
+  const refreshAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return refresh();
+  };
+  cleanup(() => ledgerSub.unsubscribe());
 
   const activeGoals = computed(() => goals().filter((g) => g.goal.status === "active"));
   const archivedGoals = computed(() => goals().filter((g) => g.goal.status === "archived"));
@@ -80,7 +96,7 @@ export function SavingsGoalsView() {
     try {
       await LedgerSavingsGoal.archiveSavingsGoal(goal.id);
       toastSuccess(t("savingsGoals.msg.archived"));
-      await refresh();
+      await refreshAfterWrite();
     } catch (err) {
       toastError(reportAppError(err));
     } finally {
@@ -94,7 +110,7 @@ export function SavingsGoalsView() {
     try {
       await LedgerSavingsGoal.unarchiveSavingsGoal(goal.id);
       toastSuccess(t("savingsGoals.msg.unarchived"));
-      await refresh();
+      await refreshAfterWrite();
     } catch (err) {
       if (errorCodeOf(err) === "savings-goal.unarchive-account-conflict") {
         const raw = (err as { params?: unknown } | null)?.params;
@@ -121,7 +137,7 @@ export function SavingsGoalsView() {
       await LedgerSavingsGoal.deleteSavingsGoal(target.id);
       deleteTarget.set(null);
       toastSuccess(t("savingsGoals.msg.deleted"));
-      await refresh();
+      await refreshAfterWrite();
     } catch (err) {
       toastError(reportAppError(err));
     } finally {
@@ -1209,10 +1225,10 @@ export function SavingsGoalsView() {
         onOpenChange={(next) => formOpen.set(next)}
         onCreated={(payload) => {
           lastCreatedName.set(payload.name);
-          void refresh();
+          void refreshAfterWrite();
         }}
         onUpdated={() => {
-          void refresh();
+          void refreshAfterWrite();
         }}
       />
 

@@ -21,7 +21,7 @@ import {
   currencyByCode,
   insurerById,
   insurers,
-  onLedgerEvent,
+  subscribeLedgerChanged,
 } from "../../state/referenceStore";
 import { navigate } from "../../state/router";
 import { toastSuccess, toastWarning } from "../../state/toast";
@@ -92,12 +92,19 @@ export function PoliciesView() {
   void load();
 
   let mounted = true;
-  const off = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") void load();
-  });
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
+      void load();
+    },
+    { scopes: ["policies", "insurers", "transactions", "currencies"] },
+  );
+  const reloadAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return load();
+  };
   cleanup(() => {
     mounted = false;
-    off();
+    ledgerSub.unsubscribe();
   });
 
   effect(() => {
@@ -217,7 +224,7 @@ export function PoliciesView() {
         toastSuccess(t("policies.msg.created"));
       }
       formOpen.set(false);
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       reportAppError(err);
     } finally {
@@ -233,7 +240,7 @@ export function PoliciesView() {
       await LedgerPolicy.deletePolicy(target.id);
       toastSuccess(t("policies.msg.deleted"));
       deleting.set(null);
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       reportAppError(err);
     } finally {

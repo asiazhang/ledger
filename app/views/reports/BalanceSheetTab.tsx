@@ -1,7 +1,7 @@
 import { cleanup, effect, signal, View } from "nsh";
 import { LedgerReports } from "../../api";
 import { errorMessage } from "../../errors";
-import { onLedgerEvent } from "../../state/referenceStore";
+import { subscribeLedgerChanged } from "../../state/referenceStore";
 import { BalanceSheetPanel } from "./BalanceSheetPanel";
 import { NetWorthTrendPanel } from "./NetWorthTrendPanel";
 import { netWorthPeriod, setNetWorthPeriod } from "./reportsSession";
@@ -66,17 +66,30 @@ export function BalanceSheetTab() {
     });
   });
 
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       const p = netWorthPeriod();
       void fetchBalanceSheet();
       void fetchTrend(p.from, p.to);
-    }
-  });
+    },
+    {
+      scopes: [
+        "accounts",
+        "transactions",
+        "holdings",
+        "instruments",
+        "physical_assets",
+        "loans",
+        "prices",
+        "currencies",
+        "settings",
+      ],
+    },
+  );
 
   cleanup(() => {
     mounted = false;
-    offLedger();
+    ledgerSub.unsubscribe();
   });
 
   void fetchBalanceSheet();

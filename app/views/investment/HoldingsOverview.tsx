@@ -17,7 +17,12 @@ import { ScrollableDataTable, SingleSelect } from "../../components";
 import { SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { PortfolioStatsCards } from "../dashboard/PortfolioStatsCards";
 import { reportAppError } from "../../state/desktop";
-import { accounts, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
+import {
+  INVESTMENT_LEDGER_SCOPES,
+  accounts,
+  currencyByCode,
+  subscribeLedgerChanged,
+} from "../../state/referenceStore";
 import { toastError, toastSuccess } from "../../state/toast";
 import {
   INVESTED_INSTRUMENT_FETCH_LIMIT,
@@ -135,11 +140,19 @@ export function HoldingsOverview() {
   };
 
   void load();
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed" || ev.event === "ledger:prices-changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       void load();
-    }
-  });
+    },
+    {
+      scopes: INVESTMENT_LEDGER_SCOPES,
+      includePricesChanged: true,
+    },
+  );
+  const reloadAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return load();
+  };
   const offPage = onPaginationShortcut((dir) => {
     if (investmentsActiveTab() !== "holdings") return;
     const target = dir === "next" ? holdingsPage() + 1 : holdingsPage() - 1;
@@ -148,7 +161,7 @@ export function HoldingsOverview() {
   });
   cleanup(() => {
     mounted = false;
-    offLedger();
+    ledgerSub.unsubscribe();
     offPage();
   });
 
@@ -158,7 +171,7 @@ export function HoldingsOverview() {
     try {
       await LedgerSync.syncInstrumentInfo();
       toastSuccess(t("investments.holdings.sync"));
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       toastError(reportAppError(err));
     } finally {
@@ -1042,7 +1055,7 @@ export function HoldingsOverview() {
         }}
         onQuoted={(msg) => {
           toastSuccess(msg);
-          void load();
+          void reloadAfterWrite();
         }}
       />
     </View>

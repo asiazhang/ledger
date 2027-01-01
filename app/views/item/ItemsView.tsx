@@ -18,7 +18,7 @@ import {
   baseCurrency,
   currencies,
   currencyByCode,
-  onLedgerEvent,
+  subscribeLedgerChanged,
 } from "../../state/referenceStore";
 import { showShortcutHints, touchControlHeight } from "../../state/responsive";
 import { onItemStatusShortcut } from "../../state/shortcuts";
@@ -93,15 +93,22 @@ export function ItemsView() {
   void load();
 
   let mounted = true;
-  const off = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") void load();
-  });
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
+      void load();
+    },
+    { scopes: ["items", "currencies"] },
+  );
+  const reloadAfterWrite = () => {
+    ledgerSub.markRefreshed();
+    return load();
+  };
   const offStatusShortcut = onItemStatusShortcut((next) => {
     statusFilter.set(next);
   });
   cleanup(() => {
     mounted = false;
-    off();
+    ledgerSub.unsubscribe();
     offStatusShortcut();
   });
 
@@ -211,7 +218,7 @@ export function ItemsView() {
         toastSuccess(t("items.msg.created"));
       }
       formOpen.set(false);
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       reportAppError(err);
     } finally {
@@ -244,7 +251,7 @@ export function ItemsView() {
       });
       toastSuccess(t("items.msg.disposed"));
       disposeTarget.set(null);
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       reportAppError(err);
     } finally {
@@ -260,7 +267,7 @@ export function ItemsView() {
       await LedgerItem.deleteItem(target.id);
       toastSuccess(t("items.msg.deleted"));
       deleteTarget.set(null);
-      await load();
+      await reloadAfterWrite();
     } catch (err) {
       reportAppError(err);
     } finally {

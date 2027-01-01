@@ -36,7 +36,7 @@ import {
 } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { isMobileTier } from "../../state/responsive";
-import { onLedgerEvent, refreshReferenceKinds } from "../../state/referenceStore";
+import { subscribeLedgerChanged, refreshReferenceKinds } from "../../state/referenceStore";
 import { currentRoute } from "../../state/router";
 import {
   onCreateTransactionShortcut,
@@ -271,11 +271,16 @@ export function TransactionsView() {
     });
   });
 
-  const offLedger = onLedgerEvent((ev) => {
-    if (ev.event === "ledger:changed") {
+  const ledgerSub = subscribeLedgerChanged(
+    () => {
       bumpTxRefresh();
-    }
-  });
+    },
+    { scopes: ["transactions", "accounts", "categories", "merchants", "currencies"] },
+  );
+  const triggerManualRefresh = () => {
+    ledgerSub.markRefreshed();
+    bumpTxRefresh();
+  };
 
   const offGranularity = onGranularityShortcut((g) => {
     if (currentRoute().name !== "transactions") return;
@@ -324,7 +329,7 @@ export function TransactionsView() {
     mounted = false;
     menuOverlay.set(false);
     fabOverlay.set(false);
-    offLedger();
+    ledgerSub.unsubscribe();
     offGranularity();
     offStep();
     offPage();
@@ -392,7 +397,7 @@ export function TransactionsView() {
       deleteTarget.set(null);
       toastSuccess("已删除交易");
       void refreshReferenceKinds(["accounts"]);
-      bumpTxRefresh();
+      triggerManualRefresh();
     } catch (err) {
       toastError(t("transactions.list.deleteFailed", { msg: reportAppError(err) }));
     } finally {
@@ -439,7 +444,7 @@ export function TransactionsView() {
       batchMode.set(false);
       toastSuccess(t("transactions.batchDelete.deleted", { n: ids.length }));
       void refreshReferenceKinds(["accounts"]);
-      bumpTxRefresh();
+      triggerManualRefresh();
     } catch (err) {
       toastError(t("transactions.batchDelete.deleteFailed", { msg: reportAppError(err) }));
     } finally {
@@ -652,7 +657,7 @@ export function TransactionsView() {
           formOpen.set(false);
           formEditing.set(null);
           formDuplicate.set(null);
-          bumpTxRefresh();
+          triggerManualRefresh();
         }}
       />
 
@@ -664,7 +669,7 @@ export function TransactionsView() {
         }}
         onCreated={() => {
           refundTarget.set(null);
-          bumpTxRefresh();
+          triggerManualRefresh();
         }}
       />
 
