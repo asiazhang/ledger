@@ -8,20 +8,12 @@ use ledger_sync_protocol::device::device_id;
 use crate::engine::{EngineError, PlannedOccurrence, RateSegment, ScheduleInput, ScheduleTerm};
 use crate::model::{Loan, LoanOccurrence};
 
-use super::common::{OCCURRENCE_COLUMNS, parse_date, remaining_from_debt_balance};
+use super::common::{OCCURRENCE_COLUMNS, all_occurrences, parse_date, remaining_from_debt_balance};
 
 fn pending_occurrences(conn: &Connection, loan_id: &str) -> Result<Vec<LoanOccurrence>> {
     let sql = format!(
         "SELECT {OCCURRENCE_COLUMNS} FROM loan_occurrences \
          WHERE loan_id=?1 AND status='pending' AND is_deleted=0 ORDER BY period_number"
-    );
-    query_all(conn, &sql, [loan_id])
-}
-
-pub(crate) fn all_occurrences(conn: &Connection, loan_id: &str) -> Result<Vec<LoanOccurrence>> {
-    let sql = format!(
-        "SELECT {OCCURRENCE_COLUMNS} FROM loan_occurrences \
-         WHERE loan_id=?1 AND is_deleted=0 ORDER BY period_number"
     );
     query_all(conn, &sql, [loan_id])
 }

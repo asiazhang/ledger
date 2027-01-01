@@ -13,10 +13,11 @@ use crate::legs::{
 use crate::model::{Loan, LoanOccurrence, PayOccurrenceInput, PayOccurrenceResult};
 
 use super::common::{
-    AccountRole, debt_currency, parse_date, remaining_from_debt_balance, require_active_loan,
-    require_loan_row, require_occurrence, validate_account, validate_interest_category,
+    AccountRole, all_occurrences, debt_currency, parse_date, remaining_from_debt_balance,
+    require_active_loan, require_loan_row, require_occurrence, validate_account,
+    validate_interest_category,
 };
-use super::recalc::{all_occurrences, maybe_mark_paid_off, recalc_to_last_pending};
+use super::recalc::{maybe_mark_paid_off, recalc_to_last_pending};
 
 fn ensure_earliest_pending(rows: &[LoanOccurrence], occurrence: &LoanOccurrence) -> Result<()> {
     let earliest_pending = rows

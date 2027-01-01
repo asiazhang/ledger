@@ -3,14 +3,18 @@ import { Button, Checkbox, Menu, MenuItem, MenuSeparator } from "nsh/base";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type { Transaction } from "../../types";
-import { KIND_META, supportsRowDuplicate, supportsRowEdit } from "../../state/coreDomain";
+import { KIND_META } from "../../state/coreDomain";
 import {
   categoryPath,
   currencyByCode,
   merchantById,
   referenceVersion,
 } from "../../state/referenceStore";
-import { txAccountLabel } from "./transactionsTable";
+import {
+  buildTransactionRowMenuItems,
+  txAccountLabel,
+  type TransactionRowActions,
+} from "./transactionsTable";
 import type { EditableKind } from "./TransactionModal";
 
 export interface TransactionsMobileListProps {
@@ -25,11 +29,7 @@ export interface TransactionsMobileListProps {
   onActivateRow: (tx: Transaction) => void;
   onResetFilters: () => void;
   onOpenCreate: (kind: EditableKind) => void;
-  onOpenDetail: (tx: Transaction) => void;
-  onOpenEdit: (tx: Transaction) => void;
-  onOpenDuplicate: (tx: Transaction) => void;
-  onOpenRefund: (tx: Transaction) => void;
-  onRequestDelete: (tx: Transaction) => void;
+  rowActions: TransactionRowActions;
 }
 
 export function TransactionsMobileList(props: TransactionsMobileListProps) {
@@ -90,6 +90,7 @@ export function TransactionsMobileList(props: TransactionsMobileListProps) {
                       if (tx().note && tx().note !== titleText()) parts.push(tx().note!);
                       return parts.join(" · ");
                     };
+                    const menuItems = () => buildTransactionRowMenuItems(tx(), props.rowActions);
                     return (
                       <View
                         testID={`tx-mobile-card-${idx()}`}
@@ -180,57 +181,28 @@ export function TransactionsMobileList(props: TransactionsMobileListProps) {
                           }
                         >
                           <View testID="tx-context-menu" class="gap-0.5">
-                            <MenuItem
-                              testID="tx-menu-detail"
-                              class="h-12 rounded-[8px] px-3 justify-center hover:bg-accent focus:bg-accent active:bg-accent"
-                              onSelect={() => props.onOpenDetail(tx())}
-                            >
-                              <Text class="text-[14px] text-foreground">
-                                {t("transactions.menu.detail")}
-                              </Text>
-                            </MenuItem>
-                            <If when={supportsRowEdit(tx())}>
-                              <MenuItem
-                                testID="tx-menu-edit"
-                                class="h-12 rounded-[8px] px-3 justify-center hover:bg-accent focus:bg-accent active:bg-accent"
-                                onSelect={() => props.onOpenEdit(tx())}
-                              >
-                                <Text class="text-[14px] text-foreground">
-                                  {t("transactions.menu.edit")}
-                                </Text>
-                              </MenuItem>
-                            </If>
-                            <If when={supportsRowDuplicate(tx())}>
-                              <MenuItem
-                                testID="tx-menu-duplicate"
-                                class="h-12 rounded-[8px] px-3 justify-center hover:bg-accent focus:bg-accent active:bg-accent"
-                                onSelect={() => props.onOpenDuplicate(tx())}
-                              >
-                                <Text class="text-[14px] text-foreground">
-                                  {t("transactions.menu.duplicate")}
-                                </Text>
-                              </MenuItem>
-                            </If>
-                            <If when={tx().kind === "expense" && tx().fundings.length === 0}>
-                              <MenuItem
-                                testID="tx-menu-refund"
-                                class="h-12 rounded-[8px] px-3 justify-center hover:bg-accent focus:bg-accent active:bg-accent"
-                                onSelect={() => props.onOpenRefund(tx())}
-                              >
-                                <Text class="text-[14px] text-foreground">
-                                  {t("transactions.menu.refund")}
-                                </Text>
-                              </MenuItem>
-                            </If>
+                            <Each of={menuItems().primary} key={(item) => item.testID}>
+                              {(item) => (
+                                <MenuItem
+                                  testID={item().testID}
+                                  class="h-12 rounded-[8px] px-3 justify-center hover:bg-accent focus:bg-accent active:bg-accent"
+                                  onSelect={() => item().onSelect()}
+                                >
+                                  <Text class="text-[14px] text-foreground">
+                                    {t(item().labelKey)}
+                                  </Text>
+                                </MenuItem>
+                              )}
+                            </Each>
                             <MenuSeparator class="h-[1px] bg-border/70 my-0.5" />
                             <MenuItem
-                              testID="tx-menu-delete"
+                              testID={menuItems().danger.testID}
                               destructive
                               class="h-12 rounded-[8px] px-3 justify-center hover:bg-destructive/12 focus:bg-destructive/12 active:bg-destructive/12"
-                              onSelect={() => props.onRequestDelete(tx())}
+                              onSelect={() => menuItems().danger.onSelect()}
                             >
                               <Text class="text-[14px] text-destructive">
-                                {t("transactions.menu.delete")}
+                                {t(menuItems().danger.labelKey)}
                               </Text>
                             </MenuItem>
                           </View>

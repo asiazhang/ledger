@@ -20,12 +20,11 @@ use crate::model::{
 };
 
 use super::common::{
-    AccountRole, debt_currency, parse_date, remaining_from_debt_balance, require_active_loan,
-    require_loan_row, validate_account, validate_expense_category, validate_interest_category,
+    AccountRole, all_occurrences, debt_currency, parse_date, remaining_from_debt_balance,
+    require_active_loan, require_loan_row, validate_account, validate_expense_category,
+    validate_interest_category,
 };
-use super::recalc::{
-    all_occurrences, build_rate_segments, last_paid_period, recalc_pending, recalc_pending_inner,
-};
+use super::recalc::{build_rate_segments, last_paid_period, recalc_pending, recalc_pending_inner};
 
 struct PrepayPlan {
     schedule: Vec<PlannedOccurrence>,

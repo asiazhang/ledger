@@ -7,9 +7,9 @@ use ledger_infra::error::Result;
 use crate::model::{Loan, LoanOccurrence, LoanPrepayment, LoanRateChange};
 
 use super::common::{
-    LOAN_COLUMNS, OCCURRENCE_COLUMNS, remaining_from_debt_balance, require_loan_row,
+    LOAN_COLUMNS, OCCURRENCE_COLUMNS, all_occurrences, remaining_from_debt_balance,
+    require_loan_row,
 };
-use super::recalc::all_occurrences;
 
 pub fn get_loan(conn: &Connection, loan_id: &str) -> Result<Loan> {
     ensure_transaction(conn, || require_loan_row(conn, loan_id, false))

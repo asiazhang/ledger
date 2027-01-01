@@ -4,7 +4,6 @@ import { AppDialog } from "../../components";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type { Transaction } from "../../types";
-import { supportsRowDuplicate, supportsRowEdit } from "../../state/coreDomain";
 import {
   keyboardBottomOffset,
   modalCardClass,
@@ -12,6 +11,7 @@ import {
   touchControlHeight,
 } from "../../state/responsive";
 import { categoryPath, currencyByCode } from "../../state/referenceStore";
+import { buildTransactionRowMenuItems, type TransactionRowActions } from "./transactionsTable";
 import type { EditableKind } from "./TransactionModal";
 
 export interface TransactionsMenuState {
@@ -83,11 +83,7 @@ export function TransactionsMobileFab(props: TransactionsMobileFabProps) {
 export interface TransactionsDesktopContextMenuProps {
   state: () => TransactionsMenuState;
   onClose: () => void;
-  onOpenDetail: (tx: Transaction) => void;
-  onOpenEdit: (tx: Transaction) => void;
-  onOpenDuplicate: (tx: Transaction) => void;
-  onOpenRefund: (tx: Transaction) => void;
-  onRequestDelete: (tx: Transaction) => void;
+  rowActions: TransactionRowActions;
 }
 
 export function TransactionsDesktopContextMenu(props: TransactionsDesktopContextMenuProps) {
@@ -96,7 +92,7 @@ export function TransactionsDesktopContextMenu(props: TransactionsDesktopContext
       {() => {
         const st = props.state();
         if (!st.open || !st.row) return null;
-        const target = st.row;
+        const menuItems = buildTransactionRowMenuItems(st.row, props.rowActions);
         return (
           <>
             <View
@@ -109,54 +105,24 @@ export function TransactionsDesktopContextMenu(props: TransactionsDesktopContext
               style={{ position: "fixed", left: st.x, top: st.y, zIndex: 50 }}
               class="w-44 rounded-[10px] border border-border bg-popover shadow-2xl p-1 gap-0.5"
             >
-              <View
-                role="menuitem"
-                testID="tx-menu-detail"
-                class="rounded-[6px] px-3 justify-center hover:bg-accent py-2"
-                onPress={() => props.onOpenDetail(target)}
-              >
-                <Text class="text-[12px] text-foreground">{t("transactions.menu.detail")}</Text>
-              </View>
-              <If when={supportsRowEdit(target)}>
+              {menuItems.primary.map((item) => (
                 <View
                   role="menuitem"
-                  testID="tx-menu-edit"
+                  testID={item.testID}
                   class="rounded-[6px] px-3 justify-center hover:bg-accent py-2"
-                  onPress={() => props.onOpenEdit(target)}
+                  onPress={item.onSelect}
                 >
-                  <Text class="text-[12px] text-foreground">{t("transactions.menu.edit")}</Text>
+                  <Text class="text-[12px] text-foreground">{t(item.labelKey)}</Text>
                 </View>
-              </If>
-              <If when={supportsRowDuplicate(target)}>
-                <View
-                  role="menuitem"
-                  testID="tx-menu-duplicate"
-                  class="rounded-[6px] px-3 justify-center hover:bg-accent py-2"
-                  onPress={() => props.onOpenDuplicate(target)}
-                >
-                  <Text class="text-[12px] text-foreground">
-                    {t("transactions.menu.duplicate")}
-                  </Text>
-                </View>
-              </If>
-              <If when={target.kind === "expense" && target.fundings.length === 0}>
-                <View
-                  role="menuitem"
-                  testID="tx-menu-refund"
-                  class="rounded-[6px] px-3 justify-center hover:bg-accent py-2"
-                  onPress={() => props.onOpenRefund(target)}
-                >
-                  <Text class="text-[12px] text-foreground">{t("transactions.menu.refund")}</Text>
-                </View>
-              </If>
+              ))}
               <View class="h-[1px] bg-border/70 my-0.5" />
               <View
                 role="menuitem"
-                testID="tx-menu-delete"
+                testID={menuItems.danger.testID}
                 class="rounded-[6px] px-3 justify-center hover:bg-destructive/12 py-2"
-                onPress={() => props.onRequestDelete(target)}
+                onPress={menuItems.danger.onSelect}
               >
-                <Text class="text-[12px] text-destructive">{t("transactions.menu.delete")}</Text>
+                <Text class="text-[12px] text-destructive">{t(menuItems.danger.labelKey)}</Text>
               </View>
             </View>
           </>

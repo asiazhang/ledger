@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use ledger_accounts::AccountType;
-use ledger_infra::db::query::query_one;
+use ledger_infra::db::query::{query_all, query_one};
 use ledger_infra::error::{AppError, Result};
 
 use crate::model::{Loan, LoanOccurrence};
@@ -48,7 +48,7 @@ pub(super) fn read_account_row(conn: &Connection, account_id: &str) -> Result<Op
     .map_err(Into::into)
 }
 
-pub(crate) fn parse_date(raw: &str) -> Result<NaiveDate> {
+pub(super) fn parse_date(raw: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| {
         AppError::codedp(
             "loan.date-invalid",
@@ -194,6 +194,14 @@ pub(crate) fn require_occurrence(conn: &Connection, occurrence_id: &str) -> Resu
             &[occurrence_id],
         )
     })
+}
+
+pub(crate) fn all_occurrences(conn: &Connection, loan_id: &str) -> Result<Vec<LoanOccurrence>> {
+    let sql = format!(
+        "SELECT {OCCURRENCE_COLUMNS} FROM loan_occurrences \
+         WHERE loan_id=?1 AND is_deleted=0 ORDER BY period_number"
+    );
+    query_all(conn, &sql, [loan_id])
 }
 
 pub(crate) fn debt_currency(conn: &Connection, loan: &Loan) -> Result<String> {

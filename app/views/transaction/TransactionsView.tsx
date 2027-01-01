@@ -65,6 +65,7 @@ import {
   EMPTY_SUMMARY,
   buildTransactionColumns,
   buildTransactionTableRows,
+  type TransactionRowActions,
 } from "./transactionsTable";
 
 export function TransactionsView() {
@@ -370,6 +371,14 @@ export function TransactionsView() {
     deleteTarget.set(tx);
   };
 
+  const rowActions: TransactionRowActions = {
+    onOpenDetail: openDetail,
+    onOpenEdit: openEdit,
+    onOpenDuplicate: openDuplicate,
+    onOpenRefund: openRefund,
+    onRequestDelete: requestDelete,
+  };
+
   const confirmDeleteSingle = async () => {
     const target = deleteTarget();
     if (!target || deleting()) return;
@@ -605,11 +614,7 @@ export function TransactionsView() {
             onActivateRow={activateRow}
             onResetFilters={resetTxFilters}
             onOpenCreate={openCreate}
-            onOpenDetail={openDetail}
-            onOpenEdit={openEdit}
-            onOpenDuplicate={openDuplicate}
-            onOpenRefund={openRefund}
-            onRequestDelete={requestDelete}
+            rowActions={rowActions}
           />
         </If>
 
@@ -629,11 +634,7 @@ export function TransactionsView() {
       <TransactionsDesktopContextMenu
         state={menuState}
         onClose={closeMenu}
-        onOpenDetail={openDetail}
-        onOpenEdit={openEdit}
-        onOpenDuplicate={openDuplicate}
-        onOpenRefund={openRefund}
-        onRequestDelete={requestDelete}
+        rowActions={rowActions}
       />
 
       <TransactionModal

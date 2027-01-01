@@ -3,7 +3,13 @@ import { Button, Checkbox, type DataTableColumn } from "nsh/base";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type { Transaction, TransactionSearchSummary } from "../../types";
-import { KIND_META, txFilterAccountId, txFilterMerchantId } from "../../state/coreDomain";
+import {
+  KIND_META,
+  supportsRowDuplicate,
+  supportsRowEdit,
+  txFilterAccountId,
+  txFilterMerchantId,
+} from "../../state/coreDomain";
 import {
   accountById,
   categoryPath,
@@ -75,6 +81,64 @@ export function buildTransactionTableRows(
       note: tx.note ?? "—",
     };
   });
+}
+
+export interface TransactionRowActions {
+  onOpenDetail: (tx: Transaction) => void;
+  onOpenEdit: (tx: Transaction) => void;
+  onOpenDuplicate: (tx: Transaction) => void;
+  onOpenRefund: (tx: Transaction) => void;
+  onRequestDelete: (tx: Transaction) => void;
+}
+
+export interface TransactionRowMenuItem {
+  testID: string;
+  labelKey: TranslationKey;
+  destructive?: boolean;
+  onSelect: () => void;
+}
+
+export function buildTransactionRowMenuItems(
+  tx: Transaction,
+  actions: TransactionRowActions,
+): { primary: TransactionRowMenuItem[]; danger: TransactionRowMenuItem } {
+  const primary: TransactionRowMenuItem[] = [
+    {
+      testID: "tx-menu-detail",
+      labelKey: "transactions.menu.detail",
+      onSelect: () => actions.onOpenDetail(tx),
+    },
+  ];
+  if (supportsRowEdit(tx)) {
+    primary.push({
+      testID: "tx-menu-edit",
+      labelKey: "transactions.menu.edit",
+      onSelect: () => actions.onOpenEdit(tx),
+    });
+  }
+  if (supportsRowDuplicate(tx)) {
+    primary.push({
+      testID: "tx-menu-duplicate",
+      labelKey: "transactions.menu.duplicate",
+      onSelect: () => actions.onOpenDuplicate(tx),
+    });
+  }
+  if (tx.kind === "expense" && tx.fundings.length === 0) {
+    primary.push({
+      testID: "tx-menu-refund",
+      labelKey: "transactions.menu.refund",
+      onSelect: () => actions.onOpenRefund(tx),
+    });
+  }
+  return {
+    primary,
+    danger: {
+      testID: "tx-menu-delete",
+      labelKey: "transactions.menu.delete",
+      destructive: true,
+      onSelect: () => actions.onRequestDelete(tx),
+    },
+  };
 }
 
 export interface TransactionColumnsOptions {
