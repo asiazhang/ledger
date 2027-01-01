@@ -618,7 +618,10 @@ pub(crate) fn verify_snapshot_integrity(conn: &Connection, tmp_db: &Path) -> Res
     })();
     let detach = conn.execute_batch("DETACH DATABASE backup_verify");
     match (result, detach) {
-        (Ok(()), Err(e)) => Err(e.into()),
+        (Ok(()), Err(e)) => {
+            tracing::error!(error = %e, "备份快照校验通过但分离失败，快照别名可能滞留连接");
+            Err(e.into())
+        }
         (Err(e), Err(detach_err)) => {
             tracing::error!(error = %e, detach_error = %detach_err, "备份快照校验失败且分离失败，快照别名可能滞留连接");
             Err(e)

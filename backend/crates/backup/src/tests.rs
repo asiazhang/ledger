@@ -1571,4 +1571,19 @@ fn verify_snapshot_integrity_accepts_encrypted_snapshot_on_writable_and_readonly
         ledger_infra::db::open_connection_readonly_with_passphrase(tmp.path(), "正确口令-备份校验")
             .unwrap();
     super::engine::verify_snapshot_integrity(&readonly, tmp.path()).unwrap();
+    super::engine::verify_snapshot_integrity(&readonly, tmp.path()).unwrap();
+    let attached: i64 = readonly
+        .query_row(
+            "SELECT count(*) FROM pragma_database_list WHERE name = 'backup_verify'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(attached, 0, "校验后快照别名必须已 detach，不滞留连接");
+
+    let tmp_from_readonly = temp_file("vacuum-encrypted-readonly-src");
+    let readonly_src =
+        ledger_infra::db::open_connection_readonly_with_passphrase(&src, "正确口令-备份校验")
+            .unwrap();
+    super::engine::vacuum_snapshot_into(&readonly_src, tmp_from_readonly.path()).unwrap();
 }
