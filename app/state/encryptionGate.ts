@@ -16,6 +16,7 @@ export type AutoUnlockWait =
 
 export const gatePhase = signal<GatePhase>("loading");
 export const bootErrorCode = signal<string | null>(null);
+export const bootErrorDetail = signal<string | null>(null);
 export const rememberSupport = signal<RememberPassphraseSupport | null>(null);
 
 const autoUnlockEscapeWaiters = new Set<() => void>();
@@ -39,10 +40,12 @@ export function escapeAutoUnlockWait(): void {
 function applyBootStatus(status: BootStatus): void {
   if (status.phase === "failed") {
     bootErrorCode.set(status.error_code ?? null);
+    bootErrorDetail.set(status.error_detail ?? null);
     gatePhase.set("failed");
     return;
   }
   bootErrorCode.set(null);
+  bootErrorDetail.set(null);
   gatePhase.set(status.phase === "locked" ? "locked" : "ready");
 }
 
@@ -80,6 +83,7 @@ export async function bootstrapAndProbe(options?: {
   } catch (err) {
     if (timedOut) {
       bootErrorCode.set(null);
+      bootErrorDetail.set(null);
       gatePhase.set("failed");
     } else {
       reportAppError(err, "bootstrap");
@@ -102,6 +106,7 @@ export async function probeBootStatus(): Promise<void> {
 export async function unlockLedger(passphrase: string): Promise<boolean> {
   const outcome = (await LedgerEncryption.unlockEncryption(passphrase)) as UnlockOutcome;
   bootErrorCode.set(null);
+  bootErrorDetail.set(null);
   gatePhase.set("ready");
   return Boolean(outcome?.relocated);
 }
@@ -186,6 +191,7 @@ export async function syncRememberCache(passphrase: string, checked: boolean): P
 export async function resetForgottenPassphrase(): Promise<string | null> {
   const bakPath = await LedgerEncryption.resetAfterForgottenPassphrase();
   bootErrorCode.set(null);
+  bootErrorDetail.set(null);
   gatePhase.set("ready");
   return bakPath || null;
 }
@@ -193,6 +199,7 @@ export async function resetForgottenPassphrase(): Promise<string | null> {
 export async function resetAfterStartupFailure(): Promise<string | null> {
   const bakPath = await LedgerRuntime.resetAfterStartupFailure();
   bootErrorCode.set(null);
+  bootErrorDetail.set(null);
   gatePhase.set("ready");
   return bakPath || null;
 }
@@ -212,6 +219,7 @@ export async function restartBackendAndProbe(): Promise<void> {
 export function resetEncryptionGateState(): void {
   gatePhase.set("loading");
   bootErrorCode.set(null);
+  bootErrorDetail.set(null);
   rememberSupport.set(null);
   autoUnlockEscapeWaiters.clear();
 }

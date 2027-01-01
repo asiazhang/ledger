@@ -765,6 +765,22 @@ fn duplicate_demo_kind_is_rejected() {
     assert!(matches!(read_registry(&dir), RegistryRead::Corrupt(_)));
 }
 
+#[test]
+fn resettable_demo_book_reads_fresh_registry_and_rejects_active_or_missing() {
+    let dir = temp_dir("demo-resettable");
+    let missing = resettable_demo_book(&dir).unwrap_err();
+    assert_eq!(missing.code(), Some("book.demo-not-found"));
+
+    let _normal = create_book_entry(&dir, "默认账本").unwrap();
+    let demo = create_book_entry_with_kind(&dir, "演示账本", Some(DEMO_BOOK_KIND)).unwrap();
+    let found = resettable_demo_book(&dir).unwrap();
+    assert_eq!(found.id, demo.id);
+
+    switch_active_book(&dir, &demo.id).unwrap();
+    let active_err = resettable_demo_book(&dir).unwrap_err();
+    assert_eq!(active_err.code(), Some("book.demo-active"));
+}
+
 fn read_registry_resolved(dir: &Path) -> BookRegistry {
     match read_registry(dir) {
         RegistryRead::Resolved(registry) => registry,

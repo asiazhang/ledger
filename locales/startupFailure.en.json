@@ -23,6 +23,9 @@
     "restoreChannelHint": "Pick a backup file to restore your ledger to its state at backup time; the app restarts automatically after a successful restore.",
     "restoreButton": "Restore from a backup file…",
     "restorePickTitle": "Choose a backup file",
-    "resetOkWithPath": "Reset to a brand-new empty ledger. Previous-data copy: %{path}"
+    "resetOkWithPath": "Reset to a brand-new empty ledger. Previous-data copy: %{path}",
+    "detailLabel": "Diagnostic info",
+    "switchChannelTitle": "Switch to another book",
+    "switchChannelHint": "This book could not be opened. You can switch to another healthy book without deleting its file."
   }
 }

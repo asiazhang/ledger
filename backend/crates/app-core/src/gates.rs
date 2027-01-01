@@ -23,6 +23,8 @@ pub const BOOT_FAILURE_ALLOWED_COMMANDS: &[&str] = &[
     "get_backup_meta",
     "get_encryption_status",
     "restore_backup",
+    "list_books",
+    "switch_book",
     "restart_app",
     "confirm_window_close",
 ];
@@ -52,9 +54,11 @@ mod tests {
     #[test]
     fn allowlists_match_expected_counts() {
         assert_eq!(LOCKED_ALLOWED_COMMANDS.len(), 11);
-        assert_eq!(BOOT_FAILURE_ALLOWED_COMMANDS.len(), 7);
+        assert_eq!(BOOT_FAILURE_ALLOWED_COMMANDS.len(), 9);
         assert!(LOCKED_ALLOWED_COMMANDS.contains(&"get_api_server_status"));
         assert!(!BOOT_FAILURE_ALLOWED_COMMANDS.contains(&"get_api_server_status"));
+        assert!(BOOT_FAILURE_ALLOWED_COMMANDS.contains(&"list_books"));
+        assert!(BOOT_FAILURE_ALLOWED_COMMANDS.contains(&"switch_book"));
     }
 
     #[test]
