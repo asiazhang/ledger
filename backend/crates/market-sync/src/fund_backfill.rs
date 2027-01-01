@@ -22,21 +22,32 @@ pub(super) struct BackfillOutcome {
     pub(super) inconclusive: bool,
 }
 
+pub(super) struct FundCoverage {
+    pub(super) earliest_history: Option<String>,
+    pub(super) first_position_date: Option<String>,
+}
+
 pub(super) async fn backfill_one_fund_history<Q, H, C>(
     session: &Q,
     fund: &FundIdentity<'_>,
+    precomputed_coverage: Option<&FundCoverage>,
     fetch_nav_history: &mut H,
     confirm_money_fund: &mut C,
 ) -> Result<BackfillOutcome>
 where
     Q: ScopedSession,
-    H: FnMut(&str) -> FetchFuture<Vec<NavPoint>> + Send,
+    H: FnMut(&str, Option<&str>, Option<&str>) -> FetchFuture<Vec<NavPoint>> + Send,
     C: FnMut(&str) -> FetchFuture<bool> + Send,
 {
     let today = super::incremental::beijing_today();
     let (watermark, has_history) = read_fund_watermark(session, fund.instrument_id).await?;
-    let (earliest_history, first_position_date) =
-        read_fund_coverage(session, fund.instrument_id).await?;
+    let (earliest_history, first_position_date) = match precomputed_coverage {
+        Some(coverage) => (
+            coverage.earliest_history.clone(),
+            coverage.first_position_date.clone(),
+        ),
+        None => read_fund_coverage(session, fund.instrument_id).await?,
+    };
     let deep = !has_history
         || coverage_short_of_first_position(
             earliest_history.as_deref(),
@@ -77,7 +88,11 @@ where
         }
     }
 
-    let points: Vec<NavPoint> = fetch_nav_history(fund.code).await?;
+    let points: Vec<NavPoint> = if deep {
+        fetch_nav_history(fund.code, None, None).await?
+    } else {
+        fetch_nav_history(fund.code, Some(&start), Some(&end)).await?
+    };
     let collected: Vec<NavPoint> = trim_to_window(points, &start, &end);
 
     if collected.is_empty() {

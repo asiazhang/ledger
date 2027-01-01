@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use crate::bulk::BulkNavPoint;
-use crate::http::Pacer;
+use crate::http::PacerRegistry;
 use crate::sina_fund::{
     SINA_FUND_BATCH_HOSTS, SINA_FUND_BATCH_PATH_PREFIX, SINA_FUND_BATCH_REFERER,
     SINA_FUND_BATCH_SIZE, SINA_FUND_HISTORY_HOSTS, SinaFundNavForm, fetch_fund_nav_history,
@@ -267,7 +267,7 @@ fn history_untrusted_shapes_fail_closed() {
 #[test]
 fn fetch_pins_request_shape_referer_and_batch_capacity() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let gbk = encoding_rs::GBK.encode(BATCH_BODY).0.into_owned();
 
     let codes: Vec<String> = ["000001", "000198", "002503", "999999"]
@@ -277,7 +277,7 @@ fn fetch_pins_request_shape_referer_and_batch_capacity() {
     let (url, requests) = crate::tests::spawn_header_capture_server(gbk.clone());
     let rows = ledger_test_support::block_on(fetch_sina_fund_nav_rows(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         &codes,
     ))
@@ -305,7 +305,7 @@ fn fetch_pins_request_shape_referer_and_batch_capacity() {
     let (url, requests) = crate::tests::spawn_header_capture_server(gbk);
     let rows = ledger_test_support::block_on(fetch_sina_fund_nav_rows(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         &many,
     ))
@@ -328,14 +328,14 @@ fn fetch_pins_request_shape_referer_and_batch_capacity() {
 #[test]
 fn fetch_batch_decodes_gbk_and_fails_closed_on_intercepted_response() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let codes = vec!["000001".to_string()];
 
     let gbk = encoding_rs::GBK.encode(BATCH_BODY).0.into_owned();
     let (url, _) = crate::tests::spawn_header_capture_server(gbk);
     let rows = ledger_test_support::block_on(fetch_sina_fund_nav_rows(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         &codes,
     ))
@@ -349,7 +349,7 @@ fn fetch_batch_decodes_gbk_and_fails_closed_on_intercepted_response() {
         let (url, _) = crate::tests::spawn_header_capture_server(body);
         let error = ledger_test_support::block_on(fetch_sina_fund_nav_rows(
             &client,
-            &mut pacer,
+            &pacers,
             &[url.as_str()],
             &codes,
         ))
@@ -364,12 +364,12 @@ fn fetch_batch_decodes_gbk_and_fails_closed_on_intercepted_response() {
 #[test]
 fn fetch_pins_history_request_shape() {
     let client = reqwest::Client::new();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (url, requests) = crate::tests::spawn_header_capture_server(HISTORY_BODY_TERMINATED);
 
     let points = ledger_test_support::block_on(fetch_fund_nav_history(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         "002503",
         None,
@@ -400,6 +400,38 @@ fn fetch_pins_history_request_shape() {
         "num=10000",
     ] {
         assert!(target.contains(expected), "请求参数缺 {expected}：{target}");
+    }
+}
+
+#[test]
+fn fetch_bounds_num_when_date_window_is_provided() {
+    let client = reqwest::Client::new();
+    let pacers = PacerRegistry::new(Duration::ZERO);
+    let (url, requests) = crate::tests::spawn_header_capture_server(HISTORY_BODY_TERMINATED);
+
+    let _ = ledger_test_support::block_on(fetch_fund_nav_history(
+        &client,
+        &pacers,
+        &[url.as_str()],
+        "002503",
+        Some("2026-12-01"),
+        Some("2026-12-31"),
+    ))
+    .expect("有界窗口假响应应解析成功");
+
+    let requests = requests.lock().unwrap();
+    let target = request_target(&requests[0]);
+    for expected in [
+        "symbol=002503",
+        "datefrom=2026-12-01",
+        "dateto=2026-12-31",
+        "page=1",
+        "num=60",
+    ] {
+        assert!(
+            target.contains(expected),
+            "有界请求参数缺 {expected}：{target}"
+        );
     }
 }
 

@@ -2,10 +2,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use tokio::sync::Mutex as AsyncMutex;
-
 use super::channels::FetchFuture;
-use super::http::{Pacer, lock_pacer};
+use super::http::PacerRegistry;
 use super::sina_fund::{fetch_sina_fund_nav_rows, fund_batch_from_rows};
 
 pub type FundNameDictionary = HashMap<String, String>;
@@ -116,23 +114,22 @@ pub struct BulkFetchSurfaces {
 impl BulkFetchSurfaces {
     pub(super) fn production(
         client: &reqwest::Client,
-        pacer: Arc<AsyncMutex<Pacer>>,
+        pacers: Arc<PacerRegistry>,
         hosts: Vec<String>,
     ) -> Self {
         Self {
             funds: {
                 let client = client.clone();
-                let pacer = pacer.clone();
+                let pacers = pacers.clone();
                 Box::new(move |codes: &[String]| {
                     let codes = codes.to_vec();
                     let client = client.clone();
-                    let pacer = pacer.clone();
+                    let pacers = pacers.clone();
                     let hosts = hosts.clone();
                     Box::pin(async move {
-                        let mut pacer = lock_pacer(&pacer).await;
                         let hosts: Vec<&str> = hosts.iter().map(String::as_str).collect();
                         let rows =
-                            fetch_sina_fund_nav_rows(&client, &mut pacer, &hosts, &codes).await?;
+                            fetch_sina_fund_nav_rows(&client, &pacers, &hosts, &codes).await?;
                         Ok(fund_batch_from_rows(rows))
                     })
                 })

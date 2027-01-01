@@ -231,18 +231,18 @@ fn decoded_ao_data(head: &str) -> String {
         .into_owned()
 }
 
-fn fast_pacer() -> crate::http::Pacer {
-    crate::http::Pacer::new(Duration::ZERO)
+fn fast_pacer() -> crate::http::PacerRegistry {
+    crate::http::PacerRegistry::new(Duration::ZERO)
 }
 
 #[test]
 fn fetch_pins_request_shape_with_full_datatables_params() {
     let (url, heads) = spawn_capture_server(|_| (200, NORMAL_FUND_PAYLOAD.into()));
     let client = reqwest::Client::new();
-    let mut pacer = fast_pacer();
+    let pacers = fast_pacer();
     let records = ledger_test_support::block_on(fetch_fund_nav_series_from(
         &client,
-        &mut pacer,
+        &pacers,
         "110022",
         "2026-09-17",
         "2026-09-18",
@@ -291,10 +291,10 @@ fn fetch_pins_request_shape_with_full_datatables_params() {
 fn fetch_trusted_empty_from_server_is_ok_empty() {
     let (url, _) = spawn_capture_server(|_| (200, TRUSTED_EMPTY_PAYLOAD.into()));
     let client = reqwest::Client::new();
-    let mut pacer = fast_pacer();
+    let pacers = fast_pacer();
     let records = ledger_test_support::block_on(fetch_fund_nav_series_from(
         &client,
-        &mut pacer,
+        &pacers,
         "999999",
         "2026-09-17",
         "2026-09-18",
@@ -322,10 +322,10 @@ fn fetch_abnormal_responses_fail_closed() {
     ] {
         let (url, _) = spawn_capture_server(move |_| (status, body.clone().into()));
         let client = reqwest::Client::new();
-        let mut pacer = fast_pacer();
+        let pacers = fast_pacer();
         let result = ledger_test_support::block_on(fetch_fund_nav_series_from(
             &client,
-            &mut pacer,
+            &pacers,
             "110022",
             "2026-09-17",
             "2026-09-18",
@@ -365,10 +365,10 @@ fn fetch_follows_declared_total_across_pages() {
         }
     });
     let client = reqwest::Client::new();
-    let mut pacer = fast_pacer();
+    let pacers = fast_pacer();
     let records = ledger_test_support::block_on(fetch_fund_nav_series_from(
         &client,
-        &mut pacer,
+        &pacers,
         "110022",
         "2024-09-19",
         "2026-09-18",
@@ -396,10 +396,10 @@ fn fetch_window_deeper_than_page_cap_fails_closed() {
     );
     let (url, heads) = spawn_capture_server(move |_| (200, full_page.clone().into()));
     let client = reqwest::Client::new();
-    let mut pacer = fast_pacer();
+    let pacers = fast_pacer();
     let result = ledger_test_support::block_on(fetch_fund_nav_series_from(
         &client,
-        &mut pacer,
+        &pacers,
         "110022",
         "2000-01-01",
         "2026-09-18",
@@ -430,10 +430,10 @@ fn fetch_incomplete_paging_fails_closed() {
         }
     });
     let client = reqwest::Client::new();
-    let mut pacer = fast_pacer();
+    let pacers = fast_pacer();
     let result = ledger_test_support::block_on(fetch_fund_nav_series_from(
         &client,
-        &mut pacer,
+        &pacers,
         "110022",
         "2024-09-19",
         "2026-09-18",
@@ -446,10 +446,10 @@ fn fetch_incomplete_paging_fails_closed() {
 fn confirm_money_fund_form_pins_money_fund_self_report() {
     let (url, heads) = spawn_capture_server(|_| (200, MONEY_FUND_PAYLOAD.into()));
     let client = reqwest::Client::new();
-    let mut pacer = fast_pacer();
+    let pacers = fast_pacer();
     let confirmed = ledger_test_support::block_on(confirm_money_fund_form_from(
         &client,
-        &mut pacer,
+        &pacers,
         "000198",
         &[url.as_str()],
     ))
@@ -465,6 +465,16 @@ fn confirm_money_fund_form_pins_money_fund_self_report() {
         ao.contains(r#""name":"iDisplayStart","value":0"#),
         "确认请求应为最新一页: {ao}"
     );
+    assert!(
+        ao.contains(r#""name":"iDisplayLength","value":10"#),
+        "确认请求页大小应收敛至 10: {ao}"
+    );
+    let (confirm_start, confirm_end) = crate::csrc::disclosure_confirm_window_dates();
+    assert!(
+        ao.contains(&format!(r#""name":"startDate","value":"{confirm_start}""#))
+            && ao.contains(&format!(r#""name":"endDate","value":"{confirm_end}""#)),
+        "确认请求应使用有界 3 个月窗口: {ao}"
+    );
     assert_eq!(served, 1, "确认不翻页、单请求");
 }
 
@@ -472,10 +482,10 @@ fn confirm_money_fund_form_pins_money_fund_self_report() {
 fn confirm_normal_fund_and_trusted_empty_are_missing_signal() {
     let (url, _) = spawn_capture_server(|_| (200, NORMAL_FUND_PAYLOAD.into()));
     let client = reqwest::Client::new();
-    let mut pacer = fast_pacer();
+    let pacers = fast_pacer();
     let confirmed = ledger_test_support::block_on(confirm_money_fund_form_from(
         &client,
-        &mut pacer,
+        &pacers,
         "110022",
         &[url.as_str()],
     ))
@@ -483,10 +493,10 @@ fn confirm_normal_fund_and_trusted_empty_are_missing_signal() {
     assert!(!confirmed, "普通净值形态缺信号");
 
     let (url, _) = spawn_capture_server(|_| (200, TERMINATED_FUND_PAYLOAD.into()));
-    let mut pacer = fast_pacer();
+    let pacers = fast_pacer();
     let confirmed = ledger_test_support::block_on(confirm_money_fund_form_from(
         &client,
-        &mut pacer,
+        &pacers,
         "002503",
         &[url.as_str()],
     ))
@@ -494,10 +504,10 @@ fn confirm_normal_fund_and_trusted_empty_are_missing_signal() {
     assert!(!confirmed, "已终止基金普通形态缺信号");
 
     let (url, _) = spawn_capture_server(|_| (200, TRUSTED_EMPTY_PAYLOAD.into()));
-    let mut pacer = fast_pacer();
+    let pacers = fast_pacer();
     let confirmed = ledger_test_support::block_on(confirm_money_fund_form_from(
         &client,
-        &mut pacer,
+        &pacers,
         "999999",
         &[url.as_str()],
     ))
@@ -509,10 +519,10 @@ fn confirm_normal_fund_and_trusted_empty_are_missing_signal() {
 fn confirm_summary_row_mixed_page_confirms_by_share_row() {
     let (url, _) = spawn_capture_server(|_| (200, MIXED_MONEY_FUND_PAYLOAD.into()));
     let client = reqwest::Client::new();
-    let mut pacer = fast_pacer();
+    let pacers = fast_pacer();
     let confirmed = ledger_test_support::block_on(confirm_money_fund_form_from(
         &client,
-        &mut pacer,
+        &pacers,
         "000905",
         &[url.as_str()],
     ))
@@ -537,13 +547,43 @@ fn confirm_untrusted_response_fails_closed() {
     ] {
         let (url, _) = spawn_capture_server(move |_| (status, body.clone().into()));
         let client = reqwest::Client::new();
-        let mut pacer = fast_pacer();
+        let pacers = fast_pacer();
         let result = ledger_test_support::block_on(confirm_money_fund_form_from(
             &client,
-            &mut pacer,
+            &pacers,
             "110022",
             &[url.as_str()],
         ));
         assert_malformed(result.unwrap_err(), label);
     }
+}
+
+#[test]
+fn confirm_money_fund_falls_back_to_full_window_when_recent_window_empty() {
+    let (url, heads) = spawn_capture_server(|n| {
+        if n == 1 {
+            (200, TRUSTED_EMPTY_PAYLOAD.into())
+        } else {
+            (200, MONEY_FUND_PAYLOAD.into())
+        }
+    });
+    let client = reqwest::Client::new();
+    let pacers = fast_pacer();
+    let confirmed = ledger_test_support::block_on(confirm_money_fund_form_from(
+        &client,
+        &pacers,
+        "000198",
+        &[url.as_str()],
+    ))
+    .unwrap();
+    assert!(confirmed, "近 3 个月为空时应回退 10 年窗口确认已终止货基");
+    let captured = heads.lock().unwrap().clone();
+    assert_eq!(captured.len(), 2);
+    let second_ao = decoded_ao_data(&captured[1]);
+    let (full_start, _) = crate::csrc::disclosure_window_dates();
+    assert!(
+        second_ao.contains(&format!(r#""name":"startDate","value":"{full_start}""#))
+            && second_ao.contains(r#""name":"iDisplayLength","value":10"#),
+        "回退请求应使用 10 年窗口且维持页大小 10: {second_ao}"
+    );
 }

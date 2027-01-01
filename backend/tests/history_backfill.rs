@@ -60,7 +60,7 @@ fn gated_backfill_channels(
                 unreachable!("后台补全不刷现价，批量报价通道不应被触达")
             })
         }),
-        fetch_kline: Box::new(move |_query| {
+        fetch_kline: Box::new(move |_query, _beg, _end| {
             kline_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             entered.send(()).expect("在途通知应可送达");
             release
@@ -73,7 +73,7 @@ fn gated_backfill_channels(
                 ])
             })
         }),
-        fetch_nav_history: Box::new(|_| {
+        fetch_nav_history: Box::new(|_, _, _| {
             Box::pin(async {
                 unreachable!("测试现场无基金标的，净值通道不应被触达")
             })
@@ -101,8 +101,8 @@ fn frontend_sync_channels() -> SyncChannelsSlot {
                 }])
             })
         }),
-        fetch_kline: Box::new(|_| Box::pin(async { Ok(vec![]) })),
-        fetch_nav_history: Box::new(|_| {
+        fetch_kline: Box::new(|_, _, _| Box::pin(async { Ok(vec![]) })),
+        fetch_nav_history: Box::new(|_, _, _| {
             Box::pin(async {
                 unreachable!("测试现场无基金标的，净值通道不应被触达")
             })

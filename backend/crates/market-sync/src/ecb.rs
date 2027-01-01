@@ -7,7 +7,7 @@ use quick_xml::events::Event;
 
 use ledger_infra::error::{AppError, Result};
 
-use super::http::{Pacer, RetryConfig, request_text_from_hosts};
+use super::http::{PacerRegistry, RetryConfig, request_text_from_hosts};
 use super::source_tail;
 use super::weekly::downsample_weekly_points;
 
@@ -51,13 +51,13 @@ pub struct FxPairWeeklySeries {
 
 pub(super) async fn fetch_ecb_full_history(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     hosts: &[&str],
     cfg: RetryConfig,
 ) -> Result<Vec<EcbDayRates>> {
     fetch_ecb_document(
         client,
-        pacer,
+        pacers,
         hosts,
         FULL_HISTORY_PATH,
         FULL_HISTORY_LABEL,
@@ -68,13 +68,13 @@ pub(super) async fn fetch_ecb_full_history(
 
 pub(super) async fn fetch_ecb_90d_incremental(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     hosts: &[&str],
     cfg: RetryConfig,
 ) -> Result<Vec<EcbDayRates>> {
     fetch_ecb_document(
         client,
-        pacer,
+        pacers,
         hosts,
         INCREMENTAL_90D_PATH,
         INCREMENTAL_90D_LABEL,
@@ -85,28 +85,28 @@ pub(super) async fn fetch_ecb_90d_incremental(
 
 async fn fetch_ecb_document(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     hosts: &[&str],
     path: &str,
     label: &str,
     cfg: RetryConfig,
 ) -> Result<Vec<EcbDayRates>> {
     tracing::debug!(path, "ECB 参考汇率文件查询");
-    let text = request_text_from_hosts(
+    let response = request_text_from_hosts(
         client,
         &[],
         path,
         hosts,
         cfg,
-        pacer,
+        pacers,
         &format!("fetch_ecb:{label}"),
         None,
     )
     .await?;
     source_tail::finish(
         SOURCE,
-        text.as_bytes(),
-        pacer,
+        response.body.as_bytes(),
+        &response.pacer,
         source_tail::utf8,
         parse_ecb_rates,
         malformed_source,

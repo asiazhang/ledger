@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::http::{Pacer, build_client};
+use crate::http::{PacerRegistry, build_client};
 use ledger_investment::{Market, StockRoute};
 
 use crate::stock::fetch_stock_quote;
@@ -23,12 +23,12 @@ fn gbk(body: &str) -> Vec<u8> {
 #[test]
 fn fetch_pins_tencent_request_form_and_projects_quote() {
     let client = build_client().unwrap();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (url, requests) = spawn_header_capture_server(gbk(SH_STOCK));
 
     let quote = ledger_test_support::block_on(fetch_stock_quote(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         StockRoute::Sh,
         "600000",
@@ -68,12 +68,12 @@ fn fetch_pins_tencent_request_form_and_projects_quote() {
 #[test]
 fn fetch_projects_etf_kind_hint_from_tencent_type_code() {
     let client = build_client().unwrap();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (url, _) = spawn_header_capture_server(gbk(SH_ETF));
 
     let quote = ledger_test_support::block_on(fetch_stock_quote(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         StockRoute::Sh,
         "510300",
@@ -90,12 +90,12 @@ fn fetch_projects_etf_kind_hint_from_tencent_type_code() {
 #[test]
 fn us_ticker_single_query_maps_suffix_to_precise_market() {
     let client = build_client().unwrap();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (url, requests) = spawn_header_capture_server(gbk(US_AAPL));
 
     let quote = ledger_test_support::block_on(fetch_stock_quote(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         StockRoute::Us,
         "AAPL",
@@ -117,12 +117,12 @@ fn us_ticker_single_query_maps_suffix_to_precise_market() {
 #[test]
 fn hk_query_uses_normalized_key_and_projects_hkd_name() {
     let client = build_client().unwrap();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (url, requests) = spawn_header_capture_server(gbk(HK_STOCK));
 
     let quote = ledger_test_support::block_on(fetch_stock_quote(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         StockRoute::Hk,
         "00700",
@@ -138,12 +138,12 @@ fn hk_query_uses_normalized_key_and_projects_hkd_name() {
 #[test]
 fn all_invalid_batch_is_coded_not_found() {
     let client = build_client().unwrap();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (url, _) = spawn_header_capture_server(gbk("v_pv_none_match=\"1\";"));
 
     let error = ledger_test_support::block_on(fetch_stock_quote(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         StockRoute::Sh,
         "600000",
@@ -162,12 +162,12 @@ fn all_invalid_batch_is_coded_not_found() {
 #[test]
 fn echo_mismatch_is_miss_not_hit() {
     let client = build_client().unwrap();
-    let mut pacer = Pacer::new(Duration::ZERO);
+    let pacers = PacerRegistry::new(Duration::ZERO);
     let (url, _) = spawn_header_capture_server(gbk(SH_STOCK));
 
     let error = ledger_test_support::block_on(fetch_stock_quote(
         &client,
-        &mut pacer,
+        &pacers,
         &[url.as_str()],
         StockRoute::Sh,
         "600519",

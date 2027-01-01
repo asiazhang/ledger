@@ -1,17 +1,17 @@
-use super::http::{ForegroundGuard, Pacer, build_client, lock_pacer, shared_pacer};
+use super::http::{ForegroundGuard, PacerRegistry, build_client, shared_pacers};
 use super::tencent::{TENCENT_QUOTE_HOSTS, fetch_tencent_batch, tencent_query_key};
 use ledger_infra::error::{AppError, Result};
 use ledger_investment::{Quote, StockRoute};
 
 pub(super) async fn fetch_stock_quote(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     hosts: &[&str],
     route: StockRoute,
     code: &str,
 ) -> Result<Quote> {
     let key = tencent_query_key(route, code);
-    let quotes = fetch_tencent_batch(client, pacer, hosts, &key).await?;
+    let quotes = fetch_tencent_batch(client, pacers, hosts, &key).await?;
     match quotes.into_iter().find(|quote| quote.code == code) {
         Some(quote) => Ok(quote.into_quote()),
         None => Err(AppError::codedp(
@@ -25,7 +25,6 @@ pub(super) async fn fetch_stock_quote(
 pub async fn fetch_stock_quote_production(route: StockRoute, code: &str) -> Result<Quote> {
     let _foreground = ForegroundGuard::enter();
     let client = build_client()?;
-    let pacer = shared_pacer();
-    let mut pacer = lock_pacer(&pacer).await;
-    fetch_stock_quote(&client, &mut pacer, TENCENT_QUOTE_HOSTS, route, code).await
+    let pacers = shared_pacers();
+    fetch_stock_quote(&client, &pacers, TENCENT_QUOTE_HOSTS, route, code).await
 }

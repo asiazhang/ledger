@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rusqlite::{Connection, params};
 use serde::Serialize;
-use tokio::sync::Mutex as AsyncMutex;
 
 use ledger_infra::error::{AppError, Result};
 use ledger_transaction::amount::default_currency_code;
@@ -13,7 +12,7 @@ use super::ecb::{
     ECB_HOSTS, EcbDayRates, derive_ecb_weekly_series, fetch_ecb_90d_incremental,
     fetch_ecb_full_history, full_history_cfg,
 };
-use super::http::{Pacer, RetryConfig, build_client, lock_pacer, shared_pacer};
+use super::http::{PacerRegistry, RetryConfig, build_client, shared_pacers};
 use super::persist::{ECB_FX_SOURCE, FxPersistReport, persist_ecb_fx_series};
 use super::progress::FxSyncProgress;
 use super::session::ScopedSession;
@@ -106,7 +105,7 @@ impl FxSyncChannels {
     pub(super) fn with_hosts(ecb_hosts: Vec<String>) -> Result<Self> {
         Self::with_hosts_on(
             ecb_hosts,
-            shared_pacer(),
+            shared_pacers(),
             full_history_cfg(),
             RetryConfig::production(),
         )
@@ -114,7 +113,7 @@ impl FxSyncChannels {
 
     pub(super) fn with_hosts_on(
         ecb_hosts: Vec<String>,
-        pacer: Arc<AsyncMutex<Pacer>>,
+        pacers: Arc<PacerRegistry>,
         full_cfg: RetryConfig,
         incremental_cfg: RetryConfig,
     ) -> Result<Self> {
@@ -122,32 +121,29 @@ impl FxSyncChannels {
         Ok(Self {
             fetch_full: {
                 let client = client.clone();
-                let pacer = pacer.clone();
+                let pacers = pacers.clone();
                 let hosts = ecb_hosts.clone();
                 Box::new(move || {
                     let client = client.clone();
-                    let pacer = pacer.clone();
+                    let pacers = pacers.clone();
                     let hosts = hosts.clone();
                     Box::pin(async move {
-                        let mut pacer = lock_pacer(&pacer).await;
                         let hosts: Vec<&str> = hosts.iter().map(String::as_str).collect();
-                        fetch_ecb_full_history(&client, &mut pacer, &hosts, full_cfg).await
+                        fetch_ecb_full_history(&client, &pacers, &hosts, full_cfg).await
                     }) as FetchFuture<Vec<EcbDayRates>>
                 })
             },
             fetch_incremental: {
                 let client = client.clone();
-                let pacer = pacer.clone();
+                let pacers = pacers.clone();
                 let hosts = ecb_hosts.clone();
                 Box::new(move || {
                     let client = client.clone();
-                    let pacer = pacer.clone();
+                    let pacers = pacers.clone();
                     let hosts = hosts.clone();
                     Box::pin(async move {
-                        let mut pacer = lock_pacer(&pacer).await;
                         let hosts: Vec<&str> = hosts.iter().map(String::as_str).collect();
-                        fetch_ecb_90d_incremental(&client, &mut pacer, &hosts, incremental_cfg)
-                            .await
+                        fetch_ecb_90d_incremental(&client, &pacers, &hosts, incremental_cfg).await
                     }) as FetchFuture<Vec<EcbDayRates>>
                 })
             },

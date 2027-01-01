@@ -5,9 +5,10 @@ use rusqlite::{Connection, params};
 
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::Result;
-use ledger_investment::prices::{price_value_to_cents, upsert_price_history};
+use ledger_investment::prices::{price_value_to_cents, upsert_price_history_with_device};
+use ledger_sync_protocol::device::device_id;
 
-use super::persist::upsert_fx_rate_history;
+use super::persist::upsert_fx_rate_history_with_device;
 
 pub(crate) fn week_monday(d: NaiveDate) -> NaiveDate {
     d - chrono::Duration::days(d.weekday().num_days_from_monday() as i64)
@@ -60,14 +61,15 @@ pub(crate) fn commit_price_history_weekly(
             }
             Ok(by_week)
         },
-        |conn, trade_date, value| {
-            upsert_price_history(
+        |conn, trade_date, value, dev_id| {
+            upsert_price_history_with_device(
                 conn,
                 &instrument_id,
                 trade_date,
                 price_value_to_cents(value),
                 &currency,
                 &source,
+                dev_id,
             )
         },
     )
@@ -104,8 +106,16 @@ pub(crate) fn commit_fx_rate_history_weekly(
             }
             Ok(by_week)
         },
-        |conn, trade_date, rate| {
-            upsert_fx_rate_history(conn, &base_code, &quote_code, trade_date, rate, &source)
+        |conn, trade_date, rate, dev_id| {
+            upsert_fx_rate_history_with_device(
+                conn,
+                &base_code,
+                &quote_code,
+                trade_date,
+                rate,
+                &source,
+                dev_id,
+            )
         },
     )
 }
@@ -115,7 +125,7 @@ fn commit_weekly<V: PartialEq>(
     daily_points: &[(NaiveDate, f64)],
     comparable: impl Fn(f64) -> V,
     existing_by_week: impl FnOnce(&Connection) -> Result<HashMap<NaiveDate, V>>,
-    mut write_point: impl FnMut(&Connection, &str, f64) -> Result<()>,
+    mut write_point: impl FnMut(&Connection, &str, f64, &str) -> Result<()>,
 ) -> Result<bool> {
     ensure_transaction(conn, || {
         let weekly = downsample_weekly_points(daily_points.iter().copied());
@@ -124,8 +134,11 @@ fn commit_weekly<V: PartialEq>(
             .into_iter()
             .filter(|(date, value)| existing.get(&week_monday(*date)) != Some(&comparable(*value)))
             .collect();
-        for (date, value) in &new_points {
-            write_point(conn, &date.format("%Y-%m-%d").to_string(), *value)?;
+        if !new_points.is_empty() {
+            let dev_id = device_id(conn)?;
+            for (date, value) in &new_points {
+                write_point(conn, &date.format("%Y-%m-%d").to_string(), *value, &dev_id)?;
+            }
         }
         Ok(!new_points.is_empty())
     })

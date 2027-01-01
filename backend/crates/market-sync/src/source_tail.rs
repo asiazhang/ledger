@@ -20,7 +20,7 @@ fn malformed(
     source: &str,
     body: &str,
     error: impl std::fmt::Display,
-    pacer: &mut Pacer,
+    pacer: &Pacer,
     map_error: impl FnOnce() -> AppError,
 ) -> AppError {
     tracing::warn!(
@@ -37,7 +37,7 @@ fn malformed(
 pub(super) fn finish<T>(
     source: &str,
     response: &[u8],
-    pacer: &mut Pacer,
+    pacer: &Pacer,
     decode: impl FnOnce(&[u8]) -> std::result::Result<String, String>,
     parse: impl FnOnce(&str) -> std::result::Result<T, String>,
     map_error: impl FnOnce() -> AppError,

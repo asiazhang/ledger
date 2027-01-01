@@ -7,7 +7,7 @@ use ledger_investment::prices::{CSRC_PRICE_SOURCE, SINA_PRICE_SOURCE, price_valu
 use super::csrc::{
     CSRC_HOSTS, confirm_money_fund_form_from, disclosure_window_dates, fetch_fund_nav_series_from,
 };
-use super::http::{ForegroundGuard, Pacer, build_client, lock_pacer, shared_pacer};
+use super::http::{ForegroundGuard, PacerRegistry, build_client, shared_pacers};
 use super::sina_fund::{SINA_FUND_BATCH_HOSTS, SinaFundNavForm, fetch_sina_fund_nav_rows};
 
 pub(super) fn deserialize_flexible_string<'de, D>(
@@ -28,21 +28,21 @@ where
 
 pub(super) async fn fetch_fund_quote(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     code: &str,
 ) -> Result<Quote> {
-    fetch_fund_quote_from(client, pacer, code, SINA_FUND_BATCH_HOSTS, CSRC_HOSTS).await
+    fetch_fund_quote_from(client, pacers, code, SINA_FUND_BATCH_HOSTS, CSRC_HOSTS).await
 }
 
 pub(super) async fn fetch_fund_quote_from(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     code: &str,
     batch_hosts: &[&str],
     csrc_hosts: &[&str],
 ) -> Result<Quote> {
     tracing::debug!(code, "基金行情查询");
-    let rows = fetch_sina_fund_nav_rows(client, pacer, batch_hosts, &[code.to_string()]).await?;
+    let rows = fetch_sina_fund_nav_rows(client, pacers, batch_hosts, &[code.to_string()]).await?;
     if let Some(row) = rows.into_iter().find(|row| row.code == code) {
         if let SinaFundNavForm::UnitNav { unit_nav, .. } = row.form {
             return Ok(unit_nav_quote(
@@ -53,14 +53,15 @@ pub(super) async fn fetch_fund_quote_from(
                 SINA_PRICE_SOURCE,
             ));
         }
-        match confirm_money_fund_form_from(client, pacer, code, csrc_hosts).await {
+        match confirm_money_fund_form_from(client, pacers, code, csrc_hosts).await {
             Ok(true) => return Ok(constant_price_quote(code, &row.name, &row.nav_date)),
             Ok(false) => {}
             Err(error) => return Err(error),
         }
     }
     let (start, end) = disclosure_window_dates();
-    let records = fetch_fund_nav_series_from(client, pacer, code, &start, &end, csrc_hosts).await?;
+    let records =
+        fetch_fund_nav_series_from(client, pacers, code, &start, &end, csrc_hosts).await?;
     let latest = records
         .into_iter()
         .max_by(|a, b| a.valuation_date.cmp(&b.valuation_date));
@@ -149,7 +150,6 @@ pub(super) fn is_fund_not_found(error: &AppError) -> bool {
 pub async fn fetch_fund_quote_production(code: &str) -> Result<Quote> {
     let _foreground = ForegroundGuard::enter();
     let client = build_client()?;
-    let pacer = shared_pacer();
-    let mut pacer = lock_pacer(&pacer).await;
-    fetch_fund_quote(&client, &mut pacer, code).await
+    let pacers = shared_pacers();
+    fetch_fund_quote(&client, &pacers, code).await
 }

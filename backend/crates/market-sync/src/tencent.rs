@@ -3,7 +3,7 @@ use ledger_investment::prices::TENCENT_PRICE_SOURCE;
 use ledger_investment::{InstrumentType, Market, Quote, StockRoute};
 
 use super::channels::{QuoteItem, QuoteQuery};
-use super::http::{Pacer, RetryConfig, request_bytes_from_hosts};
+use super::http::{PacerRegistry, RetryConfig, request_bytes_from_hosts};
 use super::source_tail;
 
 pub(super) const TENCENT_QUOTE_HOSTS: &[&str] = &["https://qt.gtimg.cn"];
@@ -285,7 +285,7 @@ fn quote_statements(body: &str) -> Vec<(&str, &str)> {
 
 pub(super) async fn fetch_tencent_quotes(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     hosts: &[&str],
     queries: &[QuoteQuery],
 ) -> Result<Vec<TencentQuote>> {
@@ -295,34 +295,34 @@ pub(super) async fn fetch_tencent_quotes(
             .iter()
             .map(|query| tencent_query_key(query.market.as_stock_route(), &query.code))
             .collect();
-        quotes.extend(fetch_tencent_batch(client, pacer, hosts, &keys.join(",")).await?);
+        quotes.extend(fetch_tencent_batch(client, pacers, hosts, &keys.join(",")).await?);
     }
     Ok(quotes)
 }
 
 pub(super) async fn fetch_tencent_batch(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     hosts: &[&str],
     keys: &str,
 ) -> Result<Vec<TencentQuote>> {
     tracing::debug!(keys, "腾讯行情批量报价查询");
     let path = format!("{TENCENT_QUOTE_PATH_PREFIX}{keys}");
-    let bytes = request_bytes_from_hosts(
+    let response = request_bytes_from_hosts(
         client,
         &[],
         &path,
         hosts,
         RetryConfig::production(),
-        pacer,
+        pacers,
         "fetch_tencent_quotes",
         None,
     )
     .await?;
     source_tail::finish(
         SOURCE,
-        &bytes,
-        pacer,
+        &response.body,
+        &response.pacer,
         |response| decode_gbk(response).map_err(|error| error.to_string()),
         parse_tencent_quotes,
         quote_source_malformed,

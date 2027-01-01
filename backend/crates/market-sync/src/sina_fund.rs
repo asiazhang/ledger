@@ -6,7 +6,7 @@ use super::bulk::{BulkNavPoint, FundBatch, FundNameDictionary, FundNavTable};
 use super::fund::deserialize_flexible_string;
 use super::fund_nav::NavPoint;
 use super::http::{
-    Pacer, RetryConfig, decode_gbk, request_bytes_from_hosts, request_text_from_hosts,
+    PacerRegistry, RetryConfig, decode_gbk, request_bytes_from_hosts, request_text_from_hosts,
 };
 use super::source_tail;
 
@@ -26,6 +26,20 @@ pub(super) const SINA_FUND_HISTORY_HOSTS: &[&str] = &["https://stock.finance.sin
 const FUND_NAV_HISTORY_PATH: &str = "/fundInfo/api/openapi.php/CaihuiFundInfoService.getNav";
 
 const FUND_NAV_HISTORY_NUM: &str = "10000";
+
+fn nav_history_num(datefrom: Option<&str>, dateto: Option<&str>) -> String {
+    let (Some(from), Some(to)) = (datefrom, dateto) else {
+        return FUND_NAV_HISTORY_NUM.to_string();
+    };
+    let (Ok(from), Ok(to)) = (
+        chrono::NaiveDate::parse_from_str(from.trim(), "%Y-%m-%d"),
+        chrono::NaiveDate::parse_from_str(to.trim(), "%Y-%m-%d"),
+    ) else {
+        return FUND_NAV_HISTORY_NUM.to_string();
+    };
+    let days = (to - from).num_days().max(0) as u64;
+    (days + 30).clamp(30, 10_000).to_string()
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SinaFundNavRow {
@@ -150,7 +164,7 @@ fn fund_statements(body: &str) -> Vec<(&str, &str)> {
 
 pub(super) async fn fetch_sina_fund_nav_rows(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     hosts: &[&str],
     codes: &[String],
 ) -> Result<Vec<SinaFundNavRow>> {
@@ -166,14 +180,14 @@ pub(super) async fn fetch_sina_fund_nav_rows(
         if keys.is_empty() {
             continue;
         }
-        rows.extend(fetch_sina_fund_batch(client, pacer, hosts, &keys.join(",")).await?);
+        rows.extend(fetch_sina_fund_batch(client, pacers, hosts, &keys.join(",")).await?);
     }
     Ok(rows)
 }
 
 async fn fetch_sina_fund_batch(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     hosts: &[&str],
     keys: &str,
 ) -> Result<Vec<SinaFundNavRow>> {
@@ -182,21 +196,21 @@ async fn fetch_sina_fund_batch(
         "新浪场外基金批量净值查询"
     );
     let path = format!("{SINA_FUND_BATCH_PATH_PREFIX}{keys}");
-    let bytes = request_bytes_from_hosts(
+    let response = request_bytes_from_hosts(
         client,
         &[],
         &path,
         hosts,
         RetryConfig::production(),
-        pacer,
+        pacers,
         "fetch_sina_fund_nav_rows",
         Some(SINA_FUND_BATCH_REFERER),
     )
     .await?;
     source_tail::finish(
         SOURCE_BATCH,
-        &bytes,
-        pacer,
+        &response.body,
+        &response.pacer,
         |response| decode_gbk(response).map_err(|error| error.to_string()),
         parse_sina_fund_nav_rows,
         malformed_batch_source,
@@ -312,35 +326,36 @@ fn parse_fund_nav_history_response(
 
 pub(super) async fn fetch_fund_nav_history(
     client: &reqwest::Client,
-    pacer: &mut Pacer,
+    pacers: &PacerRegistry,
     hosts: &[&str],
     code: &str,
     datefrom: Option<&str>,
     dateto: Option<&str>,
 ) -> Result<Vec<NavPoint>> {
-    tracing::debug!(code, "新浪基金全历史净值查询");
+    tracing::debug!(code, ?datefrom, ?dateto, "新浪基金历史净值查询");
+    let num = nav_history_num(datefrom, dateto);
     let params = [
         ("symbol", code.trim()),
         ("datefrom", datefrom.unwrap_or("")),
         ("dateto", dateto.unwrap_or("")),
         ("page", "1"),
-        ("num", FUND_NAV_HISTORY_NUM),
+        ("num", num.as_str()),
     ];
-    let body = request_text_from_hosts(
+    let response = request_text_from_hosts(
         client,
         &params,
         FUND_NAV_HISTORY_PATH,
         hosts,
         RetryConfig::production(),
-        pacer,
+        pacers,
         &format!("fetch_sina_fund_history:{code}"),
         None,
     )
     .await?;
     source_tail::finish(
         SOURCE_HISTORY,
-        body.as_bytes(),
-        pacer,
+        response.body.as_bytes(),
+        &response.pacer,
         source_tail::utf8,
         parse_fund_nav_history,
         unexpected_history_response,
