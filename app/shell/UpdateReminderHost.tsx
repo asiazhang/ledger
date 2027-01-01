@@ -201,8 +201,10 @@ export function UpdateReminderHost() {
               <Text class="text-[13px] font-medium text-foreground">
                 {t("settings.update.installWarning")}
               </Text>
-              <Text class="text-[12px] text-muted-foreground">
-                {t("settings.update.installBackupNote")}
+              <Text testID="update-install-backup-note" class="text-[12px] text-muted-foreground">
+                {updateInstallOnQuitPending()
+                  ? t("settings.update.installBackupNote")
+                  : t("settings.update.installBackupWillCreateNote")}
               </Text>
             </View>
             <If when={updateInstallOnQuitPending()}>
