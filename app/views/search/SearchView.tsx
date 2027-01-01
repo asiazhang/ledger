@@ -586,7 +586,7 @@ export function SearchView(props: { debounceMs?: number }) {
               rowHeight={36}
               headerHeight={32}
               stripe
-              loading={loading()}
+              loading={loading() && results().length === 0}
               class="flex-1 min-h-0 h-full w-full"
               classes={{
                 header: "bg-muted/60 border-b border-border/80",

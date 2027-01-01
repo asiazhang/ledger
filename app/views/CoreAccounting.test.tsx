@@ -619,7 +619,9 @@ test("transactions view supports create, funding split validation, edit, refund,
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:view-transactions");
-  await app.press("id:tx-period-clear");
+  expect(app.value("id:tx-period-input")).toBe("");
+  expect(app.shows("id:tx-period-clear")).toBe(false);
+  expect(app.shows("id:tx-filters-reset")).toBe(false);
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
 
   await app.press("id:tx-create-btn");
@@ -807,7 +809,9 @@ test("transactions view covers transfer, edit failure draft preservation, single
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:view-transactions");
-  await app.press("id:tx-period-clear");
+  expect(app.value("id:tx-period-input")).toBe("");
+  expect(app.shows("id:tx-period-clear")).toBe(false);
+  expect(app.shows("id:tx-filters-reset")).toBe(false);
   await app.waitUntil(() => app.texts("id:tx-total-indicator")[0]?.includes("4") ?? false);
 
   await app.press("id:tx-create-btn");
@@ -845,8 +849,11 @@ test("transactions view covers transfer, edit failure draft preservation, single
 
   expect(app.shows("id:tx-columns-toggle")).toBe(false);
 
+  expect(app.texts("id:tx-hide-investment-toggle")[0]).toBe("隐藏投资");
   await app.press("id:tx-hide-investment-toggle");
+  await app.waitUntil(() => app.texts("id:tx-hide-investment-toggle")[0] === "已隐藏投资流水");
   await app.press("id:tx-hide-investment-toggle");
+  await app.waitUntil(() => app.texts("id:tx-hide-investment-toggle")[0] === "隐藏投资");
 
   await app.press("text:拿铁咖啡");
   await app.press("text:拿铁咖啡");
@@ -893,6 +900,8 @@ test("transactions view ESC resets filters after table or combobox focus", async
 
   await app.press("id:tx-unit-year");
   await app.waitUntil(() => app.value("id:tx-period-input")?.length === 4);
+  expect(app.texts("id:tx-period-clear")[0]).toBe("全部Esc");
+  expect(app.texts("id:tx-filters-reset")[0]).toContain("Esc");
   await app.press("id:tx-kind-chip-expense");
   await app.press("text:拿铁咖啡");
   await app.keyboard.press("escape");
@@ -959,7 +968,6 @@ test("black-hole transfer resolves name without leaking hidden account into filt
   await app.waitFor("id:nav-item-transactions");
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:view-transactions");
-  await app.press("id:tx-period-clear");
   await app.waitFor("text:余额调整测试");
   await app.waitFor("id:tx-to-account-drill-0");
   expect(app.texts("id:tx-to-account-drill-0")[0]).toBe("无");
@@ -1171,7 +1179,6 @@ test("TransactionsView shows account and merchant tooltips only when text is tru
   await app.waitFor("id:nav-item-transactions");
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:view-transactions");
-  await app.press("id:tx-period-clear");
   await app.waitFor("text:超长溢出测试");
   await app.waitFor("id:tx-account-drill-0");
   await app.waitFor("id:tx-account-drill-1");

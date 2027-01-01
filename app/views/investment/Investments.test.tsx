@@ -676,6 +676,7 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
 
   await app.press("id:ledger-unit-year");
   await app.waitFor("id:ledger-period-clear");
+  expect(app.texts("id:ledger-period-clear")[0]).toBe("全部Esc");
   await app.waitUntil(() => {
     const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
     return (
@@ -697,7 +698,7 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
     return typeof last?.from === "string" && /^\d{4}-\d{2}-01$/.test(last.from);
   });
 
-  await app.press("id:ledger-period-clear");
+  await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:ledger-period-clear"));
   await app.waitUntil(() => {
     const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];

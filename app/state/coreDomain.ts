@@ -252,7 +252,7 @@ export function setTxPageSize(size: number): void {
 }
 
 export const txFilterUnit = signal<PeriodUnit>("month");
-export const txFilterPeriod = signal<string | null>(currentPeriodValue("month"));
+export const txFilterPeriod = signal<string | null>(null);
 export const txFilterAccountId = signal<string | null>(null);
 export const txFilterMerchantId = signal<string | null>(null);
 export const txFilterCategoryId = signal<string | null>(null);
@@ -298,7 +298,7 @@ export function resetCoreDomainState(): void {
   txHideInvestmentRelated.set(DEFAULT_TX_PREFS.hideInvestmentRelated);
   txPageSize.set(defaultTxPageSize());
   txFilterUnit.set("month");
-  txFilterPeriod.set(currentPeriodValue("month"));
+  txFilterPeriod.set(null);
   txFilterAccountId.set(null);
   txFilterMerchantId.set(null);
   txFilterCategoryId.set(null);

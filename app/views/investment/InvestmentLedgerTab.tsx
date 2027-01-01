@@ -30,6 +30,7 @@ import { reportAppError } from "../../state/desktop";
 import { accountById, accounts, currencyByCode, onLedgerEvent } from "../../state/referenceStore";
 import { isMobileTier, isPhoneTier, showShortcutHints } from "../../state/responsive";
 import {
+  onEscapeShortcut,
   onGranularityShortcut,
   onPaginationShortcut,
   onPeriodStepShortcut,
@@ -146,12 +147,20 @@ export function InvestmentLedgerTab() {
     ledgerPage.set(target);
   });
 
+  const offEscape = onEscapeShortcut(() => {
+    if (investmentsActiveTab() !== "ledger") return;
+    if (ledgerFilterPeriod() === null) return;
+    ledgerFilterPeriod.set(null);
+    ledgerPage.set(1);
+  });
+
   cleanup(() => {
     mounted = false;
     offLedger();
     offGranularity();
     offStep();
     offPage();
+    offEscape();
   });
 
   const filtersActive = () =>
@@ -701,7 +710,7 @@ export function InvestmentLedgerTab() {
                 <If when={ledgerFilterPeriod() !== null}>
                   <Button
                     testID="ledger-period-clear"
-                    class={`px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center ${
+                    class={`px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1 ${
                       isMobileTier() ? "h-9" : "h-8"
                     }`}
                     onPress={() => {
@@ -709,7 +718,10 @@ export function InvestmentLedgerTab() {
                       ledgerPage.set(1);
                     }}
                   >
-                    <Text class="text-[12px] text-foreground whitespace-nowrap">全部期间</Text>
+                    <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
+                    <If when={showShortcutHints()}>
+                      <Text class="text-[10px] text-muted-foreground">Esc</Text>
+                    </If>
                   </Button>
                 </If>
               </View>
@@ -777,7 +789,7 @@ export function InvestmentLedgerTab() {
                   ledgerPage.set(1);
                 }}
               >
-                <Text class="text-[12px] text-foreground whitespace-nowrap">全部期间</Text>
+                <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
               </Button>
             </If>
           </View>
@@ -842,7 +854,7 @@ export function InvestmentLedgerTab() {
               rowHeight={36}
               headerHeight={32}
               stripe
-              loading={loading()}
+              loading={loading() && rows().length === 0}
               class="flex-1 min-h-0 h-full w-full"
               classes={{
                 header: "bg-muted/60 border-b border-border/80",

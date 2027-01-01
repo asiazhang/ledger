@@ -1031,3 +1031,60 @@ test("CashFlowSankeyPanel transitions cleanly between 5-node and 3-node reports"
   await app.waitFor("id:sankey-node-in_div");
   await app.waitFor("id:cash-flow-sankey-plot");
 });
+
+test("ReportSlotFrame loading overlay does not shift slot height during period change", async () => {
+  resetAllState();
+  const mock = createMockReportsBackend();
+  const origMonthly = mock.modules["ledger-native"]["LedgerReports.monthlySummary"];
+  type MonthlyRows = {
+    month: string;
+    income_cents: number;
+    expense_cents: number;
+    refund_cents: number;
+  }[];
+  const pendingResolvers: Array<(value: MonthlyRows) => void> = [];
+  let holdNext = false;
+  mock.modules["ledger-native"]["LedgerReports.monthlySummary"] = async (
+    year: number,
+    from?: string,
+    to?: string,
+  ) => {
+    if (holdNext) {
+      return await new Promise<MonthlyRows>((resolve) => {
+        pendingResolvers.push(resolve);
+      });
+    }
+    return await origMonthly(year, from, to);
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1200,
+    height: 760,
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-reports");
+  await app.waitFor("id:cash-flow-sankey-plot");
+  await app.waitFor("id:report-slot-monthly");
+  await app.waitUntil(() => !app.shows("id:report-slot-loading-monthly"));
+
+  const before = app.layout("id:report-slot-monthly");
+  expect(before).not.toBeNull();
+
+  holdNext = true;
+  await app.press("id:quick-range-preset-month");
+  await app.waitUntil(() => pendingResolvers.length > 0);
+  await app.waitFor("id:report-slot-loading-monthly");
+  const during = app.layout("id:report-slot-monthly");
+  expect(during).not.toBeNull();
+  expect(during!.height).toBe(before!.height);
+
+  while (pendingResolvers.length > 0) {
+    pendingResolvers.shift()!([]);
+  }
+  await app.waitUntil(() => !app.shows("id:report-slot-loading-monthly"));
+});

@@ -36,11 +36,15 @@ export function SubscriptionSpendPanel(props: {
 
   const isPastYear = () => Boolean(props.isPastYear?.());
   const activeYear = () => props.year?.() ?? new Date().getFullYear();
+  const loadedYear = signal<number>(activeYear());
+  const loadedIsPastYear = signal<boolean>(isPastYear());
 
   const load = async () => {
     requestVersion += 1;
     const ticket = requestVersion;
-    const yearParam = isPastYear() ? activeYear() : null;
+    const requestedPast = isPastYear();
+    const requestedYear = activeYear();
+    const yearParam = requestedPast ? requestedYear : null;
     loading.set(true);
     loadFailed.set(false);
     loadError.set(null);
@@ -50,6 +54,8 @@ export function SubscriptionSpendPanel(props: {
       )) as SubscriptionSpendOverview;
       if (!mounted || ticket !== requestVersion) return;
       overview.set(res);
+      loadedYear.set(requestedYear);
+      loadedIsPastYear.set(requestedPast);
       props.onOverview?.(res);
     } catch (err) {
       if (!mounted || ticket !== requestVersion) return;
@@ -116,8 +122,8 @@ export function SubscriptionSpendPanel(props: {
               <Text class="text-[12px] text-muted-foreground">
                 {list.length === 0
                   ? t("common.table.empty")
-                  : isPastYear()
-                    ? t("scheduled.spend.noSpendInYear", { year: String(activeYear()) })
+                  : loadedIsPastYear()
+                    ? t("scheduled.spend.noSpendInYear", { year: String(loadedYear()) })
                     : t("scheduled.spend.noSpendYet")}
               </Text>
             </View>
@@ -183,8 +189,8 @@ export function SubscriptionSpendPanel(props: {
       <View class="flex-row items-center justify-between gap-2">
         <View class="flex-row items-center gap-1 min-w-0">
           <Text class="text-[14px] font-semibold text-foreground">
-            {isPastYear()
-              ? t("scheduled.spend.pastTitle", { year: String(activeYear()) })
+            {loadedIsPastYear()
+              ? t("scheduled.spend.pastTitle", { year: String(loadedYear()) })
               : t("scheduled.spend.title")}
           </Text>
           <InfoTip
@@ -236,7 +242,7 @@ export function SubscriptionSpendPanel(props: {
                     {t("scheduled.spend.actualGroup")}
                   </Text>
                   <If
-                    when={isPastYear()}
+                    when={loadedIsPastYear()}
                     else={
                       <View class="flex-row gap-4">
                         <View class="flex-1 min-w-0">
@@ -317,7 +323,7 @@ export function SubscriptionSpendPanel(props: {
           <View class="gap-2.5">
             <View class="gap-2">
               <If
-                when={isPastYear()}
+                when={loadedIsPastYear()}
                 else={
                   <View class="flex-row gap-3">
                     <View class="flex-1 min-w-0">

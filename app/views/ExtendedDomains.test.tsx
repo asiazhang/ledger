@@ -1841,3 +1841,139 @@ test("Installment and Transfer guide modals render within 360x780 on touch", asy
     expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
   }
 });
+
+test("ScheduledView subscriptions support ,/. year shortcuts and keep SubscriptionSpendPanel title aligned while loading", async () => {
+  resetAllState();
+  const base = createExtendedMock();
+  let resolvePastOverview: ((value: unknown) => void) | null = null;
+  const mock = {
+    "ledger-native": {
+      ...base["ledger-native"],
+      "LedgerReports.reportDateRange": async () => ({
+        min_date: "2024-03-01",
+        max_date: "2026-12-20",
+      }),
+      "LedgerScheduled.subscriptionSpendOverview": async (year?: number | null) => {
+        if (year !== null && year !== undefined) {
+          return await new Promise((resolve) => {
+            resolvePastOverview = resolve;
+          });
+        }
+        return base["ledger-native"]["LedgerScheduled.subscriptionSpendOverview"]();
+      },
+    },
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:group-more-bookkeeping");
+  await app.waitFor("id:more-tab-subscriptions");
+  await app.press("id:more-tab-subscriptions");
+  await app.waitFor("id:subscription-spend-panel");
+  await app.waitFor("id:spend-this-month");
+
+  expect(app.texts("id:scheduled-year-prev")[0]).toContain(",");
+  expect(app.texts("id:scheduled-year-next")[0]).toContain(".");
+  const initialYearText = app.texts("id:scheduled-year-label")[0] ?? "";
+  const initialYear = Number(initialYearText.match(/\d{4}/)?.[0]);
+  const prevYear = initialYear - 1;
+
+  await app.keyboard.press(",");
+  await app.waitFor("id:scheduled-past-banner");
+  expect(app.texts("id:scheduled-year-label")[0]).toContain(String(prevYear));
+  expect(app.texts("id:scheduled-year-current")[0]).toContain("Esc");
+  expect(app.shows("id:spend-this-month")).toBe(true);
+  expect(app.texts("id:subscription-spend-panel")[0]).toContain("实际花费");
+  expect(app.texts("id:subscription-spend-panel")[0]).not.toContain(`${prevYear} 年`);
+
+  await app.waitUntil(() => resolvePastOverview !== null);
+  resolvePastOverview!({
+    native_currency: "CNY",
+    this_month_native_cents: 0,
+    this_year_native_cents: 24000,
+    projected_month_native_cents: 12000,
+    projected_year_native_cents: 144000,
+    months: [{ month: `${prevYear}-12`, native_cents: 24000 }],
+    rows: [],
+  });
+  await app.waitUntil(() =>
+    (app.texts("id:subscription-spend-panel")[0] ?? "").includes(`${prevYear} 年`),
+  );
+  expect(app.shows("id:spend-year-monthly-avg")).toBe(true);
+
+  await app.keyboard.press(".");
+  await app.waitUntil(() => !app.shows("id:scheduled-past-banner"));
+  expect(app.texts("id:scheduled-year-label")[0]).toContain(String(initialYear));
+
+  await app.keyboard.press(",");
+  await app.waitFor("id:scheduled-past-banner");
+  expect(app.texts("id:scheduled-year-label")[0]).toContain(String(prevYear));
+  await app.press("id:subscription-guide-btn");
+  await app.waitFor("id:subscription-guide-modal");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:subscription-guide-modal"));
+  expect(app.shows("id:scheduled-past-banner")).toBe(true);
+  expect(app.texts("id:scheduled-year-label")[0]).toContain(String(prevYear));
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:scheduled-past-banner"));
+  expect(app.texts("id:scheduled-year-label")[0]).toContain(String(initialYear));
+});
+
+test("ScheduledView installments support m/q/y, ,/., and Esc period filter shortcuts", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:group-more-bookkeeping");
+  await app.waitFor("id:more-tab-installments");
+  await app.press("id:more-tab-installments");
+  await app.waitFor("id:installment-period-bar");
+
+  expect(app.texts("id:installment-unit-month")[0]).toContain("m");
+  expect(app.texts("id:installment-unit-quarter")[0]).toContain("q");
+  expect(app.texts("id:installment-unit-year")[0]).toContain("y");
+  expect(app.shows("id:installment-period-clear")).toBe(false);
+
+  await app.keyboard.press("q");
+  await app.waitUntil(() => (app.value("id:installment-period-input") ?? "").includes("Q"));
+  const quarterVal = app.value("id:installment-period-input");
+  expect(app.texts("id:installment-period-clear")[0]).toBe("全部Esc");
+
+  await app.keyboard.press(",");
+  await app.waitUntil(() => app.value("id:installment-period-input") !== quarterVal);
+  await app.keyboard.press(".");
+  await app.waitUntil(() => app.value("id:installment-period-input") === quarterVal);
+
+  await app.keyboard.press("y");
+  await app.waitUntil(() => /^\d{4}$/.test(app.value("id:installment-period-input") ?? ""));
+  const yearVal = Number(app.value("id:installment-period-input"));
+  await app.keyboard.press(",");
+  await app.waitUntil(() => app.value("id:installment-period-input") === String(yearVal - 1));
+
+  await app.press("id:installment-guide-btn");
+  await app.waitFor("id:installment-guide-modal");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:installment-guide-modal"));
+  expect(app.value("id:installment-period-input")).toBe(String(yearVal - 1));
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:installment-period-clear"));
+});

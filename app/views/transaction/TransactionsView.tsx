@@ -918,13 +918,16 @@ export function TransactionsView() {
             <If when={!isMobileTier() && txFilterPeriod() !== null}>
               <Button
                 testID="tx-period-clear"
-                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center"
+                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1"
                 onPress={() => {
                   txFilterPeriod.set(null);
                   txPage.set(1);
                 }}
               >
-                <Text class="text-[12px] text-foreground whitespace-nowrap">全部期间</Text>
+                <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-muted-foreground">Esc</Text>
+                </If>
               </Button>
             </If>
           </View>
@@ -976,39 +979,13 @@ export function TransactionsView() {
                       txPage.set(1);
                     }}
                   >
-                    <Text class="text-[12px] text-foreground whitespace-nowrap">全部期间</Text>
+                    <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
                   </Button>
                 </If>
               </View>
             }
           >
             <View class="flex-row flex-wrap items-center gap-1.5">
-              <Button
-                testID="tx-hide-investment-toggle"
-                class={`h-8 px-2.5 rounded-[6px] border flex-row items-center justify-center gap-1.5 ${
-                  txHideInvestmentRelated()
-                    ? "border-primary/50 bg-primary/12"
-                    : "border-border bg-background hover:bg-accent"
-                }`}
-                onPress={() => {
-                  setTxHideInvestmentRelated(!txHideInvestmentRelated());
-                  txPage.set(1);
-                }}
-              >
-                <ActionIcon
-                  name={() => (txHideInvestmentRelated() ? "eye-off" : "eye")}
-                  tone={() => (txHideInvestmentRelated() ? "primary" : "muted")}
-                  size={13}
-                />
-                <Text
-                  class={`text-[12px] whitespace-nowrap ${
-                    txHideInvestmentRelated() ? "text-primary font-medium" : "text-foreground"
-                  }`}
-                >
-                  隐藏投资流水
-                </Text>
-              </Button>
-
               <Button
                 testID="tx-batch-mode-toggle"
                 class={`h-8 px-2.5 rounded-[6px] border flex-row items-center justify-center gap-1.5 ${
@@ -1145,7 +1122,7 @@ export function TransactionsView() {
                       txHideInvestmentRelated() ? "text-primary font-medium" : "text-foreground"
                     }`}
                   >
-                    隐藏投资流水
+                    {txHideInvestmentRelated() ? "已隐藏投资流水" : "隐藏投资"}
                   </Text>
                 </Button>
               </View>
@@ -1218,48 +1195,80 @@ export function TransactionsView() {
                 <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
                   {t("transactions.filter.clear")}
                 </Text>
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-muted-foreground">Esc</Text>
+                </If>
               </Button>
             </If>
           </View>
         </If>
 
-        <View class="flex-row flex-wrap items-center gap-4 pt-2 border-t border-border/60">
-          <View class="flex-row items-center gap-1">
-            <Text class="text-[11px] text-muted-foreground">净收入</Text>
-            <Text
-              testID="tx-summary-income"
-              class="text-[12px] font-semibold text-success tabular-nums"
-            >
-              {formatAmount(summary().income_net_cents, baseCur())}
-            </Text>
+        <View class="flex-row flex-wrap items-center justify-between gap-x-4 gap-y-1.5 pt-2 border-t border-border/60">
+          <View class="flex-row flex-wrap items-center gap-4">
+            <View class="flex-row items-center gap-1">
+              <Text class="text-[11px] text-muted-foreground">净收入</Text>
+              <Text
+                testID="tx-summary-income"
+                class="text-[12px] font-semibold text-success tabular-nums"
+              >
+                {formatAmount(summary().income_net_cents, baseCur())}
+              </Text>
+            </View>
+            <View class="flex-row items-center gap-1">
+              <Text class="text-[11px] text-muted-foreground">净支出</Text>
+              <Text
+                testID="tx-summary-expense"
+                class="text-[12px] font-semibold text-destructive tabular-nums"
+              >
+                {formatAmount(summary().expense_net_cents, baseCur())}
+              </Text>
+            </View>
+            <View class="flex-row items-center gap-1">
+              <Text class="text-[11px] text-muted-foreground">结余</Text>
+              <Text
+                testID="tx-summary-net"
+                class="text-[12px] font-semibold text-foreground tabular-nums"
+              >
+                {formatAmount(summary().income_net_cents - summary().expense_net_cents, baseCur())}
+              </Text>
+            </View>
+            <View class="flex-row items-center gap-1">
+              <Text class="text-[11px] text-muted-foreground">转账</Text>
+              <Text
+                testID="tx-summary-transfer"
+                class="text-[12px] font-medium text-info tabular-nums"
+              >
+                {formatAmount(summary().transfer_cents, baseCur())}
+              </Text>
+            </View>
           </View>
-          <View class="flex-row items-center gap-1">
-            <Text class="text-[11px] text-muted-foreground">净支出</Text>
-            <Text
-              testID="tx-summary-expense"
-              class="text-[12px] font-semibold text-destructive tabular-nums"
+          <If when={!isMobileTier()}>
+            <Button
+              testID="tx-hide-investment-toggle"
+              class={`h-6 px-2 rounded-full flex-row items-center justify-center gap-1 ${
+                txHideInvestmentRelated()
+                  ? "border border-primary/40 bg-primary/12"
+                  : "hover:bg-accent"
+              }`}
+              onPress={() => {
+                setTxHideInvestmentRelated(!txHideInvestmentRelated());
+                txPage.set(1);
+              }}
             >
-              {formatAmount(summary().expense_net_cents, baseCur())}
-            </Text>
-          </View>
-          <View class="flex-row items-center gap-1">
-            <Text class="text-[11px] text-muted-foreground">结余</Text>
-            <Text
-              testID="tx-summary-net"
-              class="text-[12px] font-semibold text-foreground tabular-nums"
-            >
-              {formatAmount(summary().income_net_cents - summary().expense_net_cents, baseCur())}
-            </Text>
-          </View>
-          <View class="flex-row items-center gap-1">
-            <Text class="text-[11px] text-muted-foreground">转账</Text>
-            <Text
-              testID="tx-summary-transfer"
-              class="text-[12px] font-medium text-info tabular-nums"
-            >
-              {formatAmount(summary().transfer_cents, baseCur())}
-            </Text>
-          </View>
+              <ActionIcon
+                name={() => (txHideInvestmentRelated() ? "eye-off" : "eye")}
+                tone={() => (txHideInvestmentRelated() ? "primary" : "muted")}
+                size={12}
+              />
+              <Text
+                class={`text-[11px] whitespace-nowrap ${
+                  txHideInvestmentRelated() ? "text-primary font-medium" : "text-muted-foreground"
+                }`}
+              >
+                {txHideInvestmentRelated() ? "已隐藏投资流水" : "隐藏投资"}
+              </Text>
+            </Button>
+          </If>
         </View>
       </View>
 
@@ -1349,7 +1358,7 @@ export function TransactionsView() {
                   rowHeight={36}
                   headerHeight={32}
                   stripe
-                  loading={loading()}
+                  loading={loading() && rows().length === 0}
                   accessibilityLabel="交易列表"
                   class="flex-1 min-h-0 h-full w-full"
                   classes={{

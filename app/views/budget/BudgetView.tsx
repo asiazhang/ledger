@@ -31,7 +31,8 @@ import {
   onLedgerEvent,
 } from "../../state/referenceStore";
 import { currentRoute, navigate, replaceRoute } from "../../state/router";
-import { isMobileTier } from "../../state/responsive";
+import { isMobileTier, showShortcutHints } from "../../state/responsive";
+import { onEscapeShortcut, onPeriodStepShortcut } from "../../state/shortcuts";
 import { toastError, toastSuccess, toastWarning } from "../../state/toast";
 import { BudgetGuideModal } from "./BudgetGuideModal";
 import {
@@ -58,6 +59,7 @@ export function BudgetView() {
     replaceRoute("budget");
   }
   const selectedYear = signal<number>(initialQuery?.year ?? currentYear);
+  const loadedYear = signal<number>(initialQuery?.year ?? currentYear);
   const dateRange = signal<ReportDateRange | null>(null);
   const list = signal<BudgetProgress[]>([]);
   const summary = signal<BudgetAnnualSummary | null>(null);
@@ -81,6 +83,7 @@ export function BudgetView() {
   const deleting = signal(false);
 
   const isPastYear = () => selectedYear() < currentYear;
+  const isLoadedPastYear = () => loadedYear() < currentYear;
   const earliestYear = () => resolveEarliestBudgetYear(dateRange()?.min_date, currentYear);
   const canStepPrev = () => selectedYear() > earliestYear();
   const canStepNext = () => selectedYear() < currentYear;
@@ -100,7 +103,8 @@ export function BudgetView() {
   const refresh = async () => {
     requestVersion += 1;
     const ticket = requestVersion;
-    const yearParam = isPastYear() ? selectedYear() : null;
+    const requestedYear = selectedYear();
+    const yearParam = requestedYear < currentYear ? requestedYear : null;
     loading.set(true);
     try {
       const [progressRes, summaryRes] = await Promise.all([
@@ -110,6 +114,7 @@ export function BudgetView() {
       if (!mounted || ticket !== requestVersion) return;
       list.set(progressRes);
       summary.set(summaryRes);
+      loadedYear.set(requestedYear);
       loadError.set(null);
     } catch (err) {
       if (!mounted || ticket !== requestVersion) return;
@@ -182,12 +187,24 @@ export function BudgetView() {
   const selectYear = (year: number) => {
     const clamped = Math.max(earliestYear(), Math.min(currentYear, year));
     if (clamped !== selectedYear()) {
-      list.set([]);
-      summary.set(null);
       selectedYear.set(clamped);
       replaceRoute("budget", clamped < currentYear ? { year: String(clamped) } : undefined);
     }
   };
+
+  const offPeriodStep = onPeriodStepShortcut((dir) => {
+    if (currentRoute().name !== "budget") return;
+    selectYear(selectedYear() + (dir === "next" ? 1 : -1));
+  });
+  const offEscape = onEscapeShortcut(() => {
+    if (currentRoute().name !== "budget") return;
+    if (!isPastYear()) return;
+    selectYear(currentYear);
+  });
+  cleanup(() => {
+    offPeriodStep();
+    offEscape();
+  });
 
   const createBudget = async () => {
     if (creating()) return;
@@ -270,8 +287,8 @@ export function BudgetView() {
   };
 
   const goCategoryTransactions = (row: BudgetProgress) => {
-    const range = isPastYear()
-      ? { from: `${selectedYear()}-01-01`, to: `${selectedYear()}-12-31` }
+    const range = isLoadedPastYear()
+      ? { from: `${loadedYear()}-01-01`, to: `${loadedYear()}-12-31` }
       : budgetPeriodProgress(row.budget.period, todayIsoDate())?.range;
     if (!range) return;
     navigate("transactions", {
@@ -325,7 +342,7 @@ export function BudgetView() {
         renderCell: (cell) => {
           const row = list()[cell.row];
           if (!row) return <View />;
-          const sub = isPastYear() ? pastPeriodLabel(row) : elapsedDaysText(row);
+          const sub = isLoadedPastYear() ? pastPeriodLabel(row) : elapsedDaysText(row);
           return (
             <View class="flex-1 justify-center gap-0.5 py-1">
               <Text class="text-[12px] text-foreground">
@@ -487,10 +504,15 @@ export function BudgetView() {
               <Button
                 testID="budget-year-prev"
                 disabled={!canStepPrev()}
-                class="h-8 w-8 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent disabled:opacity-40"
+                class={`${
+                  showShortcutHints() ? "px-2" : "w-8"
+                } h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40`}
                 onPress={() => selectYear(selectedYear() - 1)}
               >
                 <Text class="text-[13px] text-foreground">‹</Text>
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-muted-foreground">,</Text>
+                </If>
               </Button>
               <Text
                 testID="budget-year-label"
@@ -501,21 +523,29 @@ export function BudgetView() {
               <Button
                 testID="budget-year-next"
                 disabled={!canStepNext()}
-                class="h-8 w-8 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent disabled:opacity-40"
+                class={`${
+                  showShortcutHints() ? "px-2" : "w-8"
+                } h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40`}
                 onPress={() => selectYear(selectedYear() + 1)}
               >
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-muted-foreground">.</Text>
+                </If>
                 <Text class="text-[13px] text-foreground">›</Text>
               </Button>
             </View>
             <If when={isPastYear()}>
               <Button
                 testID="budget-year-current"
-                class="h-8 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
+                class="h-8 px-2.5 rounded-[6px] hover:bg-accent flex-row items-center justify-center gap-1"
                 onPress={() => selectYear(currentYear)}
               >
                 <Text class="text-[12px] text-primary font-medium">
                   {t("budget.review.backToCurrent")}
                 </Text>
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-muted-foreground">Esc</Text>
+                </If>
               </Button>
             </If>
           </View>
@@ -551,8 +581,8 @@ export function BudgetView() {
                 testID="budget-annual-summary"
                 title={
                   <Text class="text-[14px] font-semibold text-card-foreground">
-                    {isPastYear()
-                      ? t("budget.summary.pastTitle", { year: String(selectedYear()) })
+                    {isLoadedPastYear()
+                      ? t("budget.summary.pastTitle", { year: String(loadedYear()) })
                       : t("budget.summary.title")}
                   </Text>
                 }
@@ -590,7 +620,9 @@ export function BudgetView() {
                   </View>
                   <View class="gap-0.5">
                     <Text class="text-[12px] text-muted-foreground">
-                      {isPastYear() ? t("budget.summary.pastSpent") : t("budget.summary.spent")}
+                      {isLoadedPastYear()
+                        ? t("budget.summary.pastSpent")
+                        : t("budget.summary.spent")}
                     </Text>
                     <Text
                       testID="budget-summary-spent"
@@ -619,7 +651,7 @@ export function BudgetView() {
                       })}
                 </Text>
                 <Text class="text-[12px] text-muted-foreground">
-                  {isPastYear() ? t("budget.summary.pastNote") : t("budget.summary.note")}
+                  {isLoadedPastYear() ? t("budget.summary.pastNote") : t("budget.summary.note")}
                 </Text>
               </DashboardCard>
             }
@@ -631,13 +663,15 @@ export function BudgetView() {
               title={
                 <View class="flex-row items-center gap-1">
                   <Text class="text-[14px] font-semibold text-card-foreground">
-                    {isPastYear()
-                      ? t("budget.summary.pastTitle", { year: String(selectedYear()) })
+                    {isLoadedPastYear()
+                      ? t("budget.summary.pastTitle", { year: String(loadedYear()) })
                       : t("budget.summary.title")}
                   </Text>
                   <InfoTip
                     name="budget-summary-tip"
-                    text={isPastYear() ? t("budget.summary.pastNote") : t("budget.summary.note")}
+                    text={
+                      isLoadedPastYear() ? t("budget.summary.pastNote") : t("budget.summary.note")
+                    }
                     ariaLabel={t("budget.summary.title")}
                     testID="budget-summary-info"
                   />
@@ -747,7 +781,9 @@ export function BudgetView() {
               </Text>
               <InfoTip
                 name="budget-spent-tip"
-                text={isPastYear() ? t("budget.list.spentTipPast") : t("budget.list.spentTip")}
+                text={
+                  isLoadedPastYear() ? t("budget.list.spentTipPast") : t("budget.list.spentTip")
+                }
                 ariaLabel={t("budget.list.spentTipAria")}
                 testID="budget-spent-info"
               />
@@ -798,7 +834,7 @@ export function BudgetView() {
                 rowHeight={42}
                 headerHeight={32}
                 stripe
-                loading={loading()}
+                loading={loading() && list().length === 0}
                 class="w-full"
                 style={{ height: Math.max(180, Math.min(520, list().length * 42 + 38)) }}
                 classes={{
@@ -1035,7 +1071,7 @@ export function BudgetView() {
                 <Text class="text-[12px] text-muted-foreground tabular-nums">
                   {(() => {
                     const row = actionTarget()!;
-                    const sub = isPastYear() ? pastPeriodLabel(row) : elapsedDaysText(row);
+                    const sub = isLoadedPastYear() ? pastPeriodLabel(row) : elapsedDaysText(row);
                     const period = t(`budget.period.${row.budget.period}`);
                     const amounts = t("budget.list.spentOfBudget", {
                       spent: formatAmount(row.spent_cents, defaultCurrency()),

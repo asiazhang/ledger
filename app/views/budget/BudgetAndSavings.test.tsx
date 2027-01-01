@@ -404,6 +404,21 @@ test("BudgetView supports create, edit period/amount, delete, and past-year read
   await app.press("id:budget-year-current");
   await app.waitUntil(() => !app.shows("id:budget-past-banner"));
 
+  expect(app.texts("id:budget-year-prev")[0]).toContain(",");
+  expect(app.texts("id:budget-year-next")[0]).toContain(".");
+  const initialYearText = app.texts("id:budget-year-label")[0] ?? "";
+  const initialYear = Number(initialYearText.match(/\d{4}/)?.[0]);
+  expect(initialYear).toBeGreaterThan(2024);
+  await app.keyboard.press(",");
+  await app.waitFor("id:budget-past-banner");
+  expect(app.texts("id:budget-year-label")[0]).toContain(String(initialYear - 1));
+  expect(app.texts("id:budget-year-current")[0]).toContain("Esc");
+  await app.keyboard.press(".");
+  await app.waitUntil(() => !app.shows("id:budget-past-banner"));
+  expect(app.texts("id:budget-year-label")[0]).toContain(String(initialYear));
+  await app.keyboard.press(".");
+  expect(app.texts("id:budget-year-label")[0]).toContain(String(initialYear));
+
   await app.press("id:privacy-toggle-btn");
   await app.waitUntil(() => app.texts("id:budget-progress-percent-bg1")[0] === AMOUNT_PRIVACY_MASK);
   await app.press("id:privacy-toggle-btn");
@@ -420,6 +435,9 @@ test("BudgetView supports create, edit period/amount, delete, and past-year read
 
   await app.press("id:budget-delete-bg1");
   await app.waitFor("id:budget-delete-dialog");
+  await app.keyboard.press(",");
+  expect(app.shows("id:budget-past-banner")).toBe(false);
+  expect(app.texts("id:budget-year-label")[0]).toContain(String(initialYear));
   await app.press("id:budget-delete-confirm");
   await app.waitUntil(() => mock.budgets.length === 1);
 });
@@ -663,4 +681,125 @@ test("BudgetGuideModal opens from budget header and fits within 360x780 mobile v
   const card = app.layout("id:budget-guide-modal-card");
   expect(card).not.toBeNull();
   expect(card!.x + card!.width).toBeLessThanOrEqual(360.5);
+});
+
+test("BudgetView keeps previous summary and rows visible with aligned year title while switching years", async () => {
+  resetAllState();
+  const mock = createPlanningMock();
+  let resolvePastProgress: ((rows: BudgetProgress[]) => void) | null = null;
+  let resolvePastSummary:
+    | ((value: {
+        annual_budget_total_cents: number;
+        spent_cents: number;
+        over_budget: boolean;
+      }) => void)
+    | null = null;
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: {
+      "ledger-native": {
+        ...mock.modules["ledger-native"],
+        "LedgerBudget.budgetProgress": async (year?: number | null) => {
+          if (year !== null && year !== undefined) {
+            return await new Promise<BudgetProgress[]>((resolve) => {
+              resolvePastProgress = resolve;
+            });
+          }
+          return [...mock.budgets];
+        },
+        "LedgerBudget.budgetAnnualSummary": async (year?: number | null) => {
+          if (year !== null && year !== undefined) {
+            return await new Promise((resolve) => {
+              resolvePastSummary = resolve;
+            });
+          }
+          return {
+            annual_budget_total_cents: 3600000,
+            spent_cents: 180000,
+            over_budget: false,
+          };
+        },
+      },
+    },
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-budget");
+  await app.waitFor("id:budget-annual-summary");
+  await app.waitFor("id:budget-spent-bg1");
+
+  const initialYearText = app.texts("id:budget-year-label")[0] ?? "";
+  const initialYear = Number(initialYearText.match(/\d{4}/)?.[0]);
+  const prevYear = initialYear - 1;
+
+  await app.keyboard.press(",");
+  await app.waitFor("id:budget-past-banner");
+  expect(app.texts("id:budget-year-label")[0]).toContain(String(prevYear));
+  expect(app.shows("id:budget-annual-summary")).toBe(true);
+  expect(app.shows("id:budget-spent-bg1")).toBe(true);
+  expect(app.texts("id:budget-annual-summary")[0]).toContain("本年度预算");
+  expect(app.texts("id:budget-annual-summary")[0]).not.toContain(String(prevYear));
+
+  await app.waitUntil(() => resolvePastProgress !== null && resolvePastSummary !== null);
+  resolvePastProgress!(
+    mock.budgets.map((b) => ({
+      ...b,
+      target_cents: b.budget.amount_cents * 12,
+      spent_cents: 2400000,
+    })),
+  );
+  resolvePastSummary!({
+    annual_budget_total_cents: 3600000,
+    spent_cents: 2400000,
+    over_budget: false,
+  });
+  await app.waitUntil(() =>
+    (app.texts("id:budget-annual-summary")[0] ?? "").includes(String(prevYear)),
+  );
+});
+
+test("BudgetView Escape closes guide modal first and returns to current year when on a past year", async () => {
+  resetAllState();
+  const mock = createPlanningMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-budget");
+  await app.waitFor("id:budget-annual-summary");
+
+  const initialYearText = app.texts("id:budget-year-label")[0] ?? "";
+  const initialYear = Number(initialYearText.match(/\d{4}/)?.[0]);
+
+  await app.keyboard.press(",");
+  await app.waitFor("id:budget-past-banner");
+  expect(app.texts("id:budget-year-label")[0]).toContain(String(initialYear - 1));
+  expect(app.texts("id:budget-year-current")[0]).toContain("Esc");
+
+  await app.press("id:budget-guide-btn");
+  await app.waitFor("id:budget-guide-modal");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:budget-guide-modal"));
+  expect(app.shows("id:budget-past-banner")).toBe(true);
+  expect(app.texts("id:budget-year-label")[0]).toContain(String(initialYear - 1));
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:budget-past-banner"));
+  expect(app.texts("id:budget-year-label")[0]).toContain(String(initialYear));
+
+  await app.keyboard.press("escape");
+  expect(app.texts("id:budget-year-label")[0]).toContain(String(initialYear));
 });

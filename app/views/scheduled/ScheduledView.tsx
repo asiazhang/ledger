@@ -6,6 +6,7 @@ import {
   AppDialog,
   ModalCard,
   ScrollableDataTable,
+  stepPeriodValue,
   UnifiedPeriodPicker,
 } from "../../components";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
@@ -22,7 +23,13 @@ import {
   merchantById,
   onLedgerEvent,
 } from "../../state/referenceStore";
-import { isMobileTier } from "../../state/responsive";
+import { isMobileTier, showShortcutHints } from "../../state/responsive";
+import { currentRoute } from "../../state/router";
+import {
+  onEscapeShortcut,
+  onGranularityShortcut,
+  onPeriodStepShortcut,
+} from "../../state/shortcuts";
 import type {
   ReportDateRange,
   ScheduledKind,
@@ -95,6 +102,48 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     const clamped = Math.min(currentYear, Math.max(earliestYear(), year));
     if (clamped !== selectedYear()) selectedYear.set(clamped);
   };
+
+  const isOnScheduledTabRoute = (kind: ScheduledKind, routeName: string, tab: string) => {
+    if (activeKind() !== kind) return false;
+    const route = currentRoute();
+    return (
+      route.name === routeName || (route.name === "bookkeeping-more" && route.query?.tab === tab)
+    );
+  };
+  const isOnSubscriptionsRoute = () =>
+    isOnScheduledTabRoute("subscription", "subscriptions", "subscriptions");
+  const isOnInstallmentsRoute = () =>
+    isOnScheduledTabRoute("installment", "installments", "installments");
+  const offGranularity = onGranularityShortcut((g) => {
+    if (!isOnInstallmentsRoute()) return;
+    installmentUnit.set(g);
+    installmentPeriod.set(currentPeriodValue(g));
+  });
+  const offPeriodStep = onPeriodStepShortcut((dir) => {
+    if (isOnSubscriptionsRoute()) {
+      selectYear(selectedYear() + (dir === "next" ? 1 : -1));
+      return;
+    }
+    if (isOnInstallmentsRoute()) {
+      const unit = installmentUnit();
+      const cur = installmentPeriod() ?? currentPeriodValue(unit);
+      installmentPeriod.set(stepPeriodValue(unit, cur, dir === "next" ? 1 : -1));
+    }
+  });
+  const offEscape = onEscapeShortcut(() => {
+    if (isOnSubscriptionsRoute() && isPastYear()) {
+      selectYear(currentYear);
+      return;
+    }
+    if (isOnInstallmentsRoute() && installmentPeriod() !== null) {
+      installmentPeriod.set(null);
+    }
+  });
+  cleanup(() => {
+    offGranularity();
+    offPeriodStep();
+    offEscape();
+  });
 
   const modalOpen = signal(false);
   const editingPlan = signal<ScheduledTransactionWithExt | null>(null);
@@ -609,14 +658,14 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       <View class="shrink-0 flex-row rounded-[6px] border border-border/80 bg-background p-0.5">
         {(
           [
-            { id: "month", label: "月" },
-            { id: "quarter", label: "季" },
-            { id: "year", label: "年" },
-          ] as { id: PeriodUnit; label: string }[]
+            { id: "month", label: "月", shortcut: "m" },
+            { id: "quarter", label: "季", shortcut: "q" },
+            { id: "year", label: "年", shortcut: "y" },
+          ] as { id: PeriodUnit; label: string; shortcut: string }[]
         ).map((u) => (
           <Button
             testID={`installment-unit-${u.id}`}
-            class={`rounded-[4px] px-2.5 h-7 flex-row items-center justify-center ${
+            class={`rounded-[4px] px-2.5 h-7 flex-row items-center justify-center gap-1 ${
               installmentUnit() === u.id ? "bg-primary" : "hover:bg-accent"
             }`}
             onPress={() => {
@@ -633,6 +682,17 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             >
               {u.label}
             </Text>
+            <If when={showShortcutHints()}>
+              <Text
+                class={`text-[10px] whitespace-nowrap ${
+                  installmentUnit() === u.id
+                    ? "text-primary-foreground/75"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {u.shortcut}
+              </Text>
+            </If>
           </Button>
         ))}
       </View>
@@ -646,6 +706,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             installmentPeriod.set(v);
           }}
           showStepper
+          stepShortcutHints={showShortcutHints() ? [",", "."] : undefined}
           inputTestID="installment-period-input"
         />
       </View>
@@ -653,12 +714,15 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       <If when={installmentPeriod() !== null}>
         <Button
           testID="installment-period-clear"
-          class="h-8 px-3 rounded-[6px] border border-border bg-background hover:bg-accent active:bg-accent items-center justify-center"
+          class="h-8 px-3 rounded-[6px] border border-border bg-background hover:bg-accent active:bg-accent flex-row items-center justify-center gap-1"
           onPress={() => {
             installmentPeriod.set(null);
           }}
         >
-          <Text class="text-[12px] text-foreground whitespace-nowrap">全部期间</Text>
+          <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
+          <If when={showShortcutHints()}>
+            <Text class="text-[10px] text-muted-foreground">Esc</Text>
+          </If>
         </Button>
       </If>
     </View>
@@ -814,10 +878,15 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       <Button
         testID="scheduled-year-prev"
         disabled={!canStepPrevYear()}
-        class="h-8 w-8 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent disabled:opacity-40"
+        class={`${
+          showShortcutHints() ? "px-2" : "w-8"
+        } h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40`}
         onPress={() => selectYear(selectedYear() - 1)}
       >
         <Text class="text-[13px] text-foreground">‹</Text>
+        <If when={showShortcutHints()}>
+          <Text class="text-[10px] text-muted-foreground">,</Text>
+        </If>
       </Button>
       <Text
         testID="scheduled-year-label"
@@ -828,20 +897,28 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       <Button
         testID="scheduled-year-next"
         disabled={!canStepNextYear()}
-        class="h-8 w-8 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent disabled:opacity-40"
+        class={`${
+          showShortcutHints() ? "px-2" : "w-8"
+        } h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40`}
         onPress={() => selectYear(selectedYear() + 1)}
       >
+        <If when={showShortcutHints()}>
+          <Text class="text-[10px] text-muted-foreground">.</Text>
+        </If>
         <Text class="text-[13px] text-foreground">›</Text>
       </Button>
       <If when={isPastYear()}>
         <Button
           testID="scheduled-year-current"
-          class="h-8 px-2.5 rounded-[6px] hover:bg-accent items-center justify-center"
+          class="h-8 px-2.5 rounded-[6px] hover:bg-accent flex-row items-center justify-center gap-1"
           onPress={() => selectYear(currentYear)}
         >
           <Text class="text-[12px] text-primary font-medium whitespace-nowrap">
             {t("scheduled.review.backToCurrent")}
           </Text>
+          <If when={showShortcutHints()}>
+            <Text class="text-[10px] text-muted-foreground">Esc</Text>
+          </If>
         </Button>
       </If>
     </View>
