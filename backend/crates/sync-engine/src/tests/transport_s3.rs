@@ -73,8 +73,11 @@ fn s3_put_get_roundtrip_missing_none_and_prefix_mapping() {
     let s3 = transport(&stub, "team/ledger");
 
     let payload: Vec<u8> = (0u8..=255).cycle().take(4096).collect();
-    s3.write_file("book-x/streams/d1/seg-0000000001-0000000002.enc", &payload)
-        .unwrap();
+    s3.write_file(
+        "book-x/streams/d1/seg-0000000001-0000000002.enc",
+        payload.clone(),
+    )
+    .unwrap();
     assert_eq!(
         s3.read_file("book-x/streams/d1/seg-0000000001-0000000002.enc")
             .unwrap(),
@@ -118,7 +121,8 @@ fn s3_config_whitespace_is_normalized_before_signing() {
     .unwrap();
 
     let payload = b"payload".to_vec();
-    s3.write_file("book-x/objects/meta.json", &payload).unwrap();
+    s3.write_file("book-x/objects/meta.json", payload.clone())
+        .unwrap();
     assert_eq!(
         s3.read_file("book-x/objects/meta.json").unwrap(),
         Some(payload)
@@ -162,7 +166,9 @@ fn s3_credential_rejection_is_coded_auth_error() {
     })
     .unwrap();
 
-    let err = wrong.write_file("book-x/manifest.json", b"{}").unwrap_err();
+    let err = wrong
+        .write_file("book-x/manifest.json", b"{}".to_vec())
+        .unwrap_err();
     assert!(err.is_code("sync-channel.auth-failed"), "实际: {err:?}");
     let err = wrong.read_file("book-x/manifest.json").unwrap_err();
     assert!(err.is_code("sync-channel.auth-failed"), "实际: {err:?}");
@@ -191,7 +197,9 @@ fn s3_access_denied_is_permission_error_and_missing_bucket_is_target_error() {
         err.is_code("sync-channel.target-missing"),
         "桶不存在的 404 不得被读路径归成「对象不存在」，实际: {err:?}"
     );
-    let err = s3.write_file("book-x/manifest.json", b"{}").unwrap_err();
+    let err = s3
+        .write_file("book-x/manifest.json", b"{}".to_vec())
+        .unwrap_err();
     assert!(err.is_code("sync-channel.target-missing"), "实际: {err:?}");
 }
 
@@ -200,7 +208,7 @@ fn s3_path_style_and_virtual_host_addressing_are_honored() {
     let path_stub = path_style_stub();
     let path_style = transport(&path_stub, "");
     path_style
-        .write_file("book-x/manifest.json", b"{}")
+        .write_file("book-x/manifest.json", b"{}".to_vec())
         .unwrap();
     let request = path_stub
         .requests()
@@ -220,7 +228,7 @@ fn s3_path_style_and_virtual_host_addressing_are_honored() {
     let virtual_stub = spawn_s3_stub(S3StubConfig::new(S3Addressing::VirtualHost));
     let virtual_host = loopback_transport(&virtual_stub, "");
     virtual_host
-        .write_file("book-x/manifest.json", b"{}")
+        .write_file("book-x/manifest.json", b"{}".to_vec())
         .unwrap();
     let request = virtual_stub
         .requests()
@@ -242,9 +250,11 @@ fn s3_path_style_and_virtual_host_addressing_are_honored() {
 fn s3_uploads_omit_aws_checksum_extensions() {
     let stub = path_style_stub();
     let s3 = transport(&stub, "");
-    s3.write_file("book-x/manifest.json", b"{}").unwrap();
+    s3.write_file("book-x/manifest.json", b"{}".to_vec())
+        .unwrap();
     let payload = vec![0x5a; 9 * 1024 * 1024];
-    s3.write_file("book-x/checkpoint.bin", &payload).unwrap();
+    s3.write_file("book-x/checkpoint.bin", payload.clone())
+        .unwrap();
 
     for request in stub.requests() {
         for (name, _) in request.headers {
@@ -262,8 +272,11 @@ fn s3_uploads_omit_aws_checksum_extensions() {
 fn s3_large_write_uses_multipart_and_reads_back() {
     let stub = path_style_stub();
     let s3 = transport(&stub, "");
-    let payload = vec![0x37; 9 * 1024 * 1024];
-    s3.write_file("book-x/checkpoint.bin", &payload).unwrap();
+    let payload: Vec<u8> = (0..9 * 1024 * 1024u32)
+        .map(|i| i.wrapping_mul(31) as u8)
+        .collect();
+    s3.write_file("book-x/checkpoint.bin", payload.clone())
+        .unwrap();
     assert_eq!(
         s3.read_file("book-x/checkpoint.bin").unwrap(),
         Some(payload)
@@ -304,7 +317,7 @@ fn s3_rejects_invalid_paths() {
     let stub = path_style_stub();
     let s3 = transport(&stub, "");
     for bad in ["", "a/../b", "./x", "a//b"] {
-        let err = s3.write_file(bad, b"x").unwrap_err();
+        let err = s3.write_file(bad, b"x".to_vec()).unwrap_err();
         assert!(
             err.is_code("sync-channel.path-invalid"),
             "路径 {bad:?} 应拒绝，实际: {err:?}"
@@ -362,7 +375,8 @@ fn s3_stub_structurally_validates_authorization_scope() {
 async fn s3_calls_from_tokio_contexts_do_not_panic() {
     let stub = path_style_stub();
     let s3 = Arc::new(transport(&stub, ""));
-    s3.write_file("book-x/manifest.json", b"{}").unwrap();
+    s3.write_file("book-x/manifest.json", b"{}".to_vec())
+        .unwrap();
 
     let in_blocking = Arc::clone(&s3);
     let read = tokio::task::spawn_blocking(move || {
@@ -422,13 +436,13 @@ fn s3_list_prefix_empty_isolated_and_uses_v1_only() {
         Vec::<String>::new()
     );
 
-    s3.write_file("book-x/manifests/stream-a.json", b"{}")
+    s3.write_file("book-x/manifests/stream-a.json", b"{}".to_vec())
         .unwrap();
-    s3.write_file("book-x/manifests/checkpoint-b.json", b"{}")
+    s3.write_file("book-x/manifests/checkpoint-b.json", b"{}".to_vec())
         .unwrap();
-    s3.write_file("book-x/manifests-other/stream-z.json", b"{}")
+    s3.write_file("book-x/manifests-other/stream-z.json", b"{}".to_vec())
         .unwrap();
-    s3.write_file("book-y/manifests/stream-c.json", b"{}")
+    s3.write_file("book-y/manifests/stream-c.json", b"{}".to_vec())
         .unwrap();
 
     let listed = s3.list_prefix("book-x/manifests/").unwrap();
@@ -464,7 +478,7 @@ fn s3_list_prefix_empty_isolated_and_uses_v1_only() {
 fn s3_list_prefix_virtual_host_addressing_is_honored() {
     let virtual_stub = spawn_s3_stub(S3StubConfig::new(S3Addressing::VirtualHost));
     let s3 = loopback_transport(&virtual_stub, "");
-    s3.write_file("book-x/manifests/stream-a.json", b"{}")
+    s3.write_file("book-x/manifests/stream-a.json", b"{}".to_vec())
         .unwrap();
 
     let listed = s3.list_prefix("book-x/manifests/").unwrap();
@@ -502,7 +516,7 @@ fn s3_list_prefix_paginates_with_and_without_next_marker() {
             .map(|i| format!("book-x/manifests/stream-d{i}.json"))
             .collect();
         for key in &expected {
-            s3.write_file(key, b"{}").unwrap();
+            s3.write_file(key, b"{}".to_vec()).unwrap();
         }
 
         let listed = s3.list_prefix("book-x/manifests/").unwrap();

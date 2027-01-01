@@ -87,13 +87,13 @@ impl SyncChannel {
     pub fn upload_prepared_row_checkpoint(
         &self,
         dev_id: &str,
-        raw_sqlite: &[u8],
+        snapshot_path: &std::path::Path,
         passphrase: &str,
         params: &crate::envelope::EnvelopeParams,
     ) -> Result<crate::row_sync::RowCheckpointShard> {
         crate::row_sync::upload_prepared_row_checkpoint(
             dev_id,
-            raw_sqlite,
+            snapshot_path,
             self.transport.as_ref(),
             &self.layout,
             passphrase,

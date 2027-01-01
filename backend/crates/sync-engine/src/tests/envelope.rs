@@ -1,5 +1,6 @@
 use crate::envelope::{
-    DEFAULT_KDF_ITERATIONS, EnvelopeMode, EnvelopeParams, is_sealed, open, seal,
+    DEFAULT_KDF_ITERATIONS, EnvelopeMode, EnvelopeParams, is_sealed, open, open_owned,
+    open_sealed_only_owned, seal, seal_encrypted, seal_encrypted_owned,
 };
 
 fn fast_params() -> EnvelopeParams {
@@ -151,6 +152,40 @@ fn default_kdf_iterations_stay_at_sqlcipher_scale() {
     )
     .unwrap();
     assert_eq!(open(&sealed, Some("口令")).unwrap(), b"payload");
+}
+
+#[test]
+fn owned_seal_and_open_are_wire_compatible_with_slice_variants() {
+    let payload = vec![42u8; 4096];
+    let sealed_owned = seal_encrypted_owned(payload.clone(), "口令", &fast_params()).unwrap();
+    assert!(is_sealed(&sealed_owned));
+    assert_eq!(open(&sealed_owned, Some("口令")).unwrap(), payload);
+    let sealed_slice = seal_encrypted(&payload, "口令", &fast_params()).unwrap();
+    assert_eq!(open_owned(sealed_slice, Some("口令")).unwrap(), payload);
+    assert_eq!(
+        open_sealed_only_owned(
+            seal_encrypted_owned(payload.clone(), "口令", &fast_params()).unwrap(),
+            Some("口令")
+        )
+        .unwrap(),
+        payload
+    );
+}
+
+#[test]
+fn owned_open_rejects_plaintext_and_wrong_passphrase() {
+    let err = open_sealed_only_owned(b"plain".to_vec(), Some("口令")).unwrap_err();
+    assert!(
+        err.is_code("sync-channel.envelope-plaintext-rejected"),
+        "实际: {err:?}"
+    );
+    let sealed = seal_encrypted_owned(b"payload".to_vec(), "口令", &fast_params()).unwrap();
+    let err = open_owned(sealed, Some("错误口令")).unwrap_err();
+    assert!(
+        err.is_code("encryption.passphrase-incorrect"),
+        "实际: {err:?}"
+    );
+    assert_eq!(open_owned(b"plain".to_vec(), None).unwrap(), b"plain");
 }
 
 #[test]

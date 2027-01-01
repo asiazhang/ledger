@@ -1,4 +1,5 @@
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
+use std::path::Path;
 
 use flate2::Compression;
 use flate2::read::GzDecoder;
@@ -18,7 +19,7 @@ pub fn encode_batch(
     let raw = serde_json::to_vec(batch)
         .map_err(|e| AppError::Invalid(format!("行变更批次序列化失败: {e}")))?;
     let compressed = gzip_compress(&raw)?;
-    envelope::seal_encrypted(&compressed, passphrase, params)
+    envelope::seal_encrypted_owned(compressed, passphrase, params)
 }
 
 pub fn decode_batch(sealed: &[u8], passphrase: Option<&str>) -> Result<ChangeBatch> {
@@ -43,24 +44,64 @@ pub fn decode_batch(sealed: &[u8], passphrase: Option<&str>) -> Result<ChangeBat
     Ok(batch)
 }
 
-pub fn encode_snapshot(
-    sqlite_bytes: &[u8],
+pub fn encode_snapshot_file(
+    snapshot_path: &Path,
     passphrase: &str,
     params: &EnvelopeParams,
 ) -> Result<Vec<u8>> {
-    let compressed = gzip_compress(sqlite_bytes)?;
-    envelope::seal_encrypted(&compressed, passphrase, params)
+    let compressed = gzip_compress_file(snapshot_path)?;
+    envelope::seal_encrypted_owned(compressed, passphrase, params)
 }
 
-pub fn decode_snapshot(sealed: &[u8], passphrase: Option<&str>) -> Result<Vec<u8>> {
-    let compressed = envelope::open_sealed_only(sealed, passphrase)?;
+pub fn decode_snapshot(sealed: Vec<u8>, passphrase: Option<&str>) -> Result<Vec<u8>> {
+    let compressed = envelope::open_sealed_only_owned(sealed, passphrase)?;
     gzip_decompress(&compressed)
+}
+
+pub fn decode_snapshot_to_writer(
+    sealed: Vec<u8>,
+    passphrase: Option<&str>,
+    writer: &mut dyn Write,
+) -> Result<u64> {
+    let compressed = envelope::open_sealed_only_owned(sealed, passphrase)?;
+    let mut decoder = GzDecoder::new(&compressed[..]);
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut written: u64 = 0;
+    loop {
+        let read = decoder.read(&mut buffer).map_err(|e| {
+            AppError::codedp(
+                "sync-channel.segment-corrupt",
+                format!("同步载荷解压失败: {e}"),
+                &[&e.to_string()],
+            )
+        })?;
+        if read == 0 {
+            break;
+        }
+        writer
+            .write_all(&buffer[..read])
+            .map_err(|e| AppError::Io(format!("同步快照写入失败: {e}")))?;
+        written += read as u64;
+    }
+    Ok(written)
 }
 
 fn gzip_compress(raw: &[u8]) -> Result<Vec<u8>> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
     encoder
         .write_all(raw)
+        .map_err(|e| AppError::Io(format!("同步载荷压缩失败: {e}")))?;
+    encoder
+        .finish()
+        .map_err(|e| AppError::Io(format!("同步载荷压缩收尾失败: {e}")))
+}
+
+fn gzip_compress_file(snapshot_path: &Path) -> Result<Vec<u8>> {
+    let file = std::fs::File::open(snapshot_path)
+        .map_err(|e| AppError::Io(format!("同步快照读取失败: {e}")))?;
+    let mut reader = io::BufReader::with_capacity(64 * 1024, file);
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+    io::copy(&mut reader, &mut encoder)
         .map_err(|e| AppError::Io(format!("同步载荷压缩失败: {e}")))?;
     encoder
         .finish()

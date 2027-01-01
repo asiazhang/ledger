@@ -15,7 +15,9 @@ use crate::envelope::EnvelopeParams;
 use crate::transport::Transport;
 
 use super::apply::{apply_batch_deferred, refresh_affected_accounts};
-use super::codec::{decode_batch, decode_snapshot, encode_batch, encode_snapshot};
+use super::codec::{
+    decode_batch, decode_snapshot, decode_snapshot_to_writer, encode_batch, encode_snapshot_file,
+};
 use super::export::export_pending_batches;
 use super::model::RowApplyReport;
 
@@ -192,13 +194,13 @@ pub fn run_row_sync_round_segmented<S: crate::channel::RoundConn>(
             let file_name = format!("seg-{:06}.enc", item.batch.seq);
             let sealed = encode_batch(&item.batch, passphrase, params)?;
             let path = layout.stream_file_path(&dev_id, &file_name);
-            transport.write_file(&path, &sealed)?;
             let entry = RowSegmentEntry {
                 seq: item.batch.seq,
                 file: file_name,
                 size: sealed.len() as u64,
                 sha256: sha256_hex(&sealed),
             };
+            transport.write_file(&path, sealed)?;
             by_seq.insert(entry.seq, entry);
             report.uploaded_records += item.batch.records.len();
             uploaded_entries.extend(item.dirty_entries);
@@ -208,7 +210,7 @@ pub fn run_row_sync_round_segmented<S: crate::channel::RoundConn>(
         shard.updated_at = now_iso();
         let shard_bytes = serde_json::to_vec_pretty(&shard)
             .map_err(|e| AppError::Invalid(format!("同步清单序列化失败: {e}")))?;
-        transport.write_file(&layout.stream_manifest_path(&dev_id), &shard_bytes)?;
+        transport.write_file(&layout.stream_manifest_path(&dev_id), shard_bytes)?;
     }
 
     let peer_shards = list_peer_shards(transport, layout, &dev_id)?;
@@ -299,11 +301,33 @@ fn is_main_encrypted(conn: &Connection) -> Result<bool> {
     Ok(false)
 }
 
-pub fn prepare_row_checkpoint_snapshot(conn: &Connection) -> Result<(String, Vec<u8>)> {
+pub struct PreparedRowCheckpoint {
+    dev_id: String,
+    path: std::path::PathBuf,
+}
+
+impl PreparedRowCheckpoint {
+    pub fn dev_id(&self) -> &str {
+        &self.dev_id
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+}
+
+impl Drop for PreparedRowCheckpoint {
+    fn drop(&mut self) {
+        ledger_infra::fs_util::cleanup(&self.path);
+    }
+}
+
+pub fn prepare_row_checkpoint_snapshot(conn: &Connection) -> Result<PreparedRowCheckpoint> {
+    let started = std::time::Instant::now();
     let dev_id = device::device_id(conn)?;
     let tmp_path =
         std::env::temp_dir().join(format!("ledger-row-cp-{}.db", ledger_infra::db::new_uuid()));
-    let export_result = (|| -> Result<Vec<u8>> {
+    let export_result = (|| -> Result<()> {
         if is_main_encrypted(conn)? {
             let user_version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
             let escaped = tmp_path.to_string_lossy().replace('\'', "''");
@@ -326,15 +350,34 @@ pub fn prepare_row_checkpoint_snapshot(conn: &Connection) -> Result<(String, Vec
                 rusqlite::params![tmp_path.to_string_lossy()],
             )?;
         }
-        Ok(std::fs::read(&tmp_path)?)
+        Ok(())
     })();
-    ledger_infra::fs_util::cleanup(&tmp_path);
-    Ok((dev_id, export_result?))
+    if let Err(error) = export_result {
+        ledger_infra::fs_util::cleanup(&tmp_path);
+        return Err(error);
+    }
+    let raw_size = match std::fs::metadata(&tmp_path) {
+        Ok(metadata) => metadata.len(),
+        Err(error) => {
+            ledger_infra::fs_util::cleanup(&tmp_path);
+            return Err(error.into());
+        }
+    };
+    tracing::info!(
+        device = %dev_id,
+        raw_size,
+        elapsed_ms = started.elapsed().as_millis(),
+        "行同步检查点快照已导出到临时文件"
+    );
+    Ok(PreparedRowCheckpoint {
+        dev_id,
+        path: tmp_path,
+    })
 }
 
 pub fn upload_prepared_row_checkpoint(
     dev_id: &str,
-    raw_sqlite: &[u8],
+    snapshot_path: &std::path::Path,
     transport: &dyn Transport,
     layout: &ChannelLayout,
     passphrase: &str,
@@ -353,23 +396,35 @@ pub fn upload_prepared_row_checkpoint(
         .map(|old| old.generation + 1)
         .unwrap_or(1);
 
-    let sealed = encode_snapshot(raw_sqlite, passphrase, params)?;
+    let started = std::time::Instant::now();
+    let raw_size = std::fs::metadata(snapshot_path)?.len();
+    let sealed = encode_snapshot_file(snapshot_path, passphrase, params)?;
+    let sealed_size = sealed.len() as u64;
+    let sealed_sha256 = sha256_hex(&sealed);
     let file_name = format!("cp-{next_gen:06}.enc");
     let obj_path = layout.checkpoint_path_for(dev_id, next_gen);
-    transport.write_file(&obj_path, &sealed)?;
+    transport.write_file(&obj_path, sealed)?;
 
     let shard = RowCheckpointShard {
         version: ROW_SYNC_MANIFEST_VERSION,
         publisher_device_id: dev_id.to_string(),
         generation: next_gen,
         file: file_name,
-        size: sealed.len() as u64,
-        sha256: sha256_hex(&sealed),
+        size: sealed_size,
+        sha256: sealed_sha256,
         created_at: now_iso(),
     };
     let shard_bytes = serde_json::to_vec_pretty(&shard)
         .map_err(|e| AppError::Invalid(format!("检查点清单序列化失败: {e}")))?;
-    transport.write_file(&shard_path, &shard_bytes)?;
+    transport.write_file(&shard_path, shard_bytes)?;
+    tracing::info!(
+        device = %dev_id,
+        generation = next_gen,
+        raw_size,
+        sealed_size = shard.size,
+        elapsed_ms = started.elapsed().as_millis(),
+        "行同步检查点快照已上传"
+    );
     Ok(shard)
 }
 
@@ -402,13 +457,13 @@ pub fn run_row_sync_round(
             let file_name = format!("seg-{:06}.enc", item.batch.seq);
             let sealed = encode_batch(&item.batch, passphrase, params)?;
             let path = layout.stream_file_path(&dev_id, &file_name);
-            transport.write_file(&path, &sealed)?;
             let entry = RowSegmentEntry {
                 seq: item.batch.seq,
                 file: file_name,
                 size: sealed.len() as u64,
                 sha256: sha256_hex(&sealed),
             };
+            transport.write_file(&path, sealed)?;
             by_seq.insert(entry.seq, entry);
             report.uploaded_records += item.batch.records.len();
             uploaded_entries.extend(item.dirty_entries);
@@ -418,7 +473,7 @@ pub fn run_row_sync_round(
         shard.updated_at = now_iso();
         let shard_bytes = serde_json::to_vec_pretty(&shard)
             .map_err(|e| AppError::Invalid(format!("同步清单序列化失败: {e}")))?;
-        transport.write_file(&layout.stream_manifest_path(&dev_id), &shard_bytes)?;
+        transport.write_file(&layout.stream_manifest_path(&dev_id), shard_bytes)?;
         dirty::clear_entries_through(conn, &uploaded_entries)?;
     }
 
@@ -491,8 +546,15 @@ pub fn upload_row_checkpoint(
             "请设置或输入同步口令后再发布快照",
         ));
     }
-    let (dev_id, raw) = prepare_row_checkpoint_snapshot(conn)?;
-    upload_prepared_row_checkpoint(&dev_id, &raw, transport, layout, passphrase, params)
+    let prepared = prepare_row_checkpoint_snapshot(conn)?;
+    upload_prepared_row_checkpoint(
+        prepared.dev_id(),
+        prepared.path(),
+        transport,
+        layout,
+        passphrase,
+        params,
+    )
 }
 
 fn check_row_checkpoint_version(bytes: &[u8]) -> Result<()> {
@@ -586,7 +648,7 @@ pub fn peek_latest_row_checkpoint(
     Ok(best)
 }
 
-pub fn download_latest_row_checkpoint(
+fn fetch_latest_sealed_checkpoint(
     transport: &dyn Transport,
     layout: &ChannelLayout,
     passphrase: &str,
@@ -615,6 +677,54 @@ pub fn download_latest_row_checkpoint(
             &[&path],
         ));
     }
-    let raw = decode_snapshot(&sealed, Some(passphrase))?;
+    Ok((shard, sealed))
+}
+
+pub fn download_latest_row_checkpoint(
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    passphrase: &str,
+) -> Result<(RowCheckpointShard, Vec<u8>)> {
+    let started = std::time::Instant::now();
+    let (shard, sealed) = fetch_latest_sealed_checkpoint(transport, layout, passphrase)?;
+    let sealed_size = sealed.len() as u64;
+    let raw = decode_snapshot(sealed, Some(passphrase))?;
+    tracing::info!(
+        device = %shard.publisher_device_id,
+        generation = shard.generation,
+        sealed_size,
+        raw_size = raw.len() as u64,
+        elapsed_ms = started.elapsed().as_millis(),
+        "行同步检查点快照已下载到内存"
+    );
     Ok((shard, raw))
+}
+
+pub fn download_latest_row_checkpoint_to_file(
+    transport: &dyn Transport,
+    layout: &ChannelLayout,
+    passphrase: &str,
+    dest_path: &std::path::Path,
+) -> Result<RowCheckpointShard> {
+    let started = std::time::Instant::now();
+    let (shard, sealed) = fetch_latest_sealed_checkpoint(transport, layout, passphrase)?;
+    let sealed_size = sealed.len() as u64;
+    let mut dest = std::fs::File::create(dest_path)?;
+    let raw_size = match decode_snapshot_to_writer(sealed, Some(passphrase), &mut dest) {
+        Ok(raw_size) => raw_size,
+        Err(error) => {
+            drop(dest);
+            ledger_infra::fs_util::cleanup(dest_path);
+            return Err(error);
+        }
+    };
+    tracing::info!(
+        device = %shard.publisher_device_id,
+        generation = shard.generation,
+        sealed_size,
+        raw_size,
+        elapsed_ms = started.elapsed().as_millis(),
+        "行同步检查点快照已下载到临时文件"
+    );
+    Ok(shard)
 }

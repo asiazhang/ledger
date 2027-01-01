@@ -119,7 +119,10 @@ fn upload_then_download_roundtrips_byte_identical() {
     let key = target.key("roundtrip.bin");
     let body = payload(64 * 1024 + 7, 0x1222_0001);
 
-    target.transport.write_file(&key, &body).expect("上传失败");
+    target
+        .transport
+        .write_file(&key, body.clone())
+        .expect("上传失败");
     let read = target.transport.read_file(&key).expect("下载失败");
 
     assert_eq!(
@@ -157,7 +160,7 @@ fn large_object_roundtrips_through_multipart_path() {
 
     target
         .transport
-        .write_file(&key, &body)
+        .write_file(&key, body.clone())
         .expect("分片上传失败");
     let read = target.transport.read_file(&key).expect("分片对象下载失败");
 
@@ -220,15 +223,15 @@ fn list_prefix_handles_empty_populated_and_isolated_prefixes() {
     let sibling = format!("{sibling_prefix}stream-z.json");
     target
         .transport
-        .write_file(&k1, br#"{"version":2}"#)
+        .write_file(&k1, br#"{"version":2}"#.to_vec())
         .expect("写入测试对象 1 失败");
     target
         .transport
-        .write_file(&k2, br#"{"version":2}"#)
+        .write_file(&k2, br#"{"version":2}"#.to_vec())
         .expect("写入测试对象 2 失败");
     target
         .transport
-        .write_file(&sibling, br#"{"version":2}"#)
+        .write_file(&sibling, br#"{"version":2}"#.to_vec())
         .expect("写入隔离前缀对象失败");
 
     let listed = target
