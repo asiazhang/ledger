@@ -196,14 +196,6 @@ fn v016_structural_indexes_exist_with_covering_columns() {
             &["account_id", "date", "created_at", "id"],
         ),
         (
-            "idx_transactions_account_flow",
-            &["account_id", "kind", "amount_native_cents"],
-        ),
-        (
-            "idx_transactions_to_account_flow",
-            &["to_account_id", "kind", "amount_native_cents"],
-        ),
-        (
             "idx_transactions_month_expr",
             &["substr(date, 1, 7)", "kind", "amount_native_cents", "date"],
         ),
@@ -288,8 +280,8 @@ fn v016_balance_flow_aggregates_use_cash_flow_indexes() {
         [],
     );
     assert!(
-        out_plan.contains("idx_transactions_account_flow"),
-        "转出侧聚合应由账户现金流索引驱动: {out_plan}"
+        out_plan.contains("idx_transactions_account_flow_covering"),
+        "转出侧聚合应由账户现金流覆盖索引驱动: {out_plan}"
     );
     let in_plan = v016_plan(
         &conn,
@@ -300,8 +292,8 @@ fn v016_balance_flow_aggregates_use_cash_flow_indexes() {
         [],
     );
     assert!(
-        in_plan.contains("idx_transactions_to_account_flow"),
-        "转入侧聚合应由转入现金流索引驱动: {in_plan}"
+        in_plan.contains("idx_transactions_to_account_flow_covering"),
+        "转入侧聚合应由转入现金流覆盖索引驱动: {in_plan}"
     );
 }
 
@@ -579,8 +571,8 @@ fn v025_funding_flow_aggregate_uses_funding_index() {
         [],
     );
     assert!(
-        plan.contains("idx_transactions_funding"),
-        "出资侧聚合应由出资端索引驱动: {plan}"
+        plan.contains("idx_transactions_funding_flow_covering"),
+        "出资侧聚合应由出资端覆盖索引驱动: {plan}"
     );
 }
 
@@ -671,12 +663,12 @@ fn v025_account_reference_guard_uses_flow_indexes() {
         rusqlite::params!["acc-01"],
     );
     assert!(
-        plan.contains("idx_transactions_account_flow"),
-        "守卫转出侧应由转出现金流索引驱动: {plan}"
+        plan.contains("idx_transactions_account_flow_covering"),
+        "守卫转出侧应由转出现金流覆盖索引驱动: {plan}"
     );
     assert!(
-        plan.contains("idx_transactions_to_account_flow"),
-        "守卫转入侧应由转入现金流索引驱动: {plan}"
+        plan.contains("idx_transactions_to_account_flow_covering"),
+        "守卫转入侧应由转入现金流覆盖索引驱动: {plan}"
     );
     assert!(
         !plan.contains("SCAN transactions"),
@@ -1060,5 +1052,21 @@ fn v049_account_flow_covering_indexes_eliminate_table_lookup() {
             upsert_plan.contains(idx),
             "refresh_upsert_sql 相关子查询应走 {idx}: {upsert_plan}"
         );
+    }
+
+    for dropped in [
+        "idx_transactions_account_flow",
+        "idx_transactions_to_account_flow",
+        "idx_transactions_funding",
+        "idx_transaction_fundings_account",
+    ] {
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?1",
+                [dropped],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0, "旧冗余索引 {dropped} 应已随 V049 删除");
     }
 }
