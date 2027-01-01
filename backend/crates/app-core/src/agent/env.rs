@@ -39,7 +39,7 @@ pub fn build_system_prompt(ctx: &AgentPromptContext) -> String {
             "只能通过环境变量 {ENV_LEDGER_API_URL} 指向的本地 HTTP API，并携带请求头 `Authorization: Bearer ${ENV_LEDGER_API_TOKEN}` 操作账本。禁止在回复、命令输出或日志中回显 {ENV_LEDGER_API_TOKEN} 明文。"
         ),
         format!(
-            "请遵循 ADR-0090 渐进式按需加载：先请求 `GET ${ENV_LEDGER_API_URL}/api/v1/contract` 与 `GET ${ENV_LEDGER_API_URL}/api/v1/knowledge` 获取 core 契约和基座知识；涉及专项模块时再按需拉取 `/api/v1/contract/{{module}}` 与 `/api/v1/knowledge/{{module}}`。"
+            "请按渐进式按需加载：先请求 `GET ${ENV_LEDGER_API_URL}/api/v1/contract` 与 `GET ${ENV_LEDGER_API_URL}/api/v1/knowledge` 获取 core 契约和基座知识；涉及专项模块时再按需拉取 `/api/v1/contract/{{module}}` 与 `/api/v1/knowledge/{{module}}`。"
         ),
         format!(
             "导入或导出第三方账单（支付宝/淘宝、微信、京东、拼多多、银行流水/账单、投资平台）时，先请求 `GET ${ENV_LEDGER_API_URL}/api/v1/knowledge/sources` 获取总纲、导出安全守则与来源目录，再按需拉取 `/api/v1/knowledge/sources/{{slug}}`。"
@@ -98,7 +98,7 @@ mod tests {
     }
 
     #[test]
-    fn system_prompt_references_env_vars_and_adr0090_without_token_plaintext() {
+    fn system_prompt_references_env_vars_without_token_plaintext_or_adr() {
         let secret = "sess_tok_never_in_prompt";
         let _env = build_agent_env("http://127.0.0.1:9527", secret).unwrap();
         let prompt = build_system_prompt(&AgentPromptContext {
@@ -122,5 +122,11 @@ mod tests {
         assert!(prompt.contains("ledger.db") || prompt.contains("数据库"));
         assert!(prompt.contains("april.csv"));
         assert!(!prompt.contains(secret));
+        assert!(
+            !prompt
+                .split(|c: char| !c.is_ascii_alphabetic())
+                .any(|w| w.eq_ignore_ascii_case("adr")),
+            "系统提示词不得包含 ADR 引用: {prompt}"
+        );
     }
 }
