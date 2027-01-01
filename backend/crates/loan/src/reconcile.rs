@@ -236,17 +236,7 @@ pub fn detect_reconciliation(conn: &Connection, loan_id: &str) -> Result<LoanRec
     })
 }
 
-pub(crate) fn detect_reconciliation_preloaded(
-    conn: &Connection,
-    loan: &Loan,
-    occurrences: &[LoanOccurrence],
-    prepayments: &[PrepaymentRow],
-    remaining: i64,
-) -> Result<LoanReconciliation> {
-    detect_with_rows(conn, &loan.id, occurrences, prepayments, remaining)
-}
-
-fn detect_with_rows(
+pub(crate) fn detect_with_rows(
     conn: &Connection,
     loan_id: &str,
     occurrences: &[LoanOccurrence],

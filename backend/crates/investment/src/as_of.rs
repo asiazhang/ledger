@@ -99,41 +99,48 @@ impl AsOfPrices {
 pub(crate) fn load_latest_prices_for_requests(
     conn: &Connection,
     requests: &[(String, NaiveDate)],
-) -> Result<HashMap<(String, String), AsOfPriceEntry>> {
-    let mut out: HashMap<(String, String), AsOfPriceEntry> = HashMap::new();
-    if requests.is_empty() {
-        return Ok(out);
-    }
-    let mut instruments: Vec<String> = Vec::new();
-    let mut max_date = String::new();
-    for (instrument_id, as_of) in requests {
-        if !instruments.contains(instrument_id) {
-            instruments.push(instrument_id.clone());
-        }
-        let as_of_str = as_of.to_string();
-        if as_of_str > max_date {
-            max_date = as_of_str;
+) -> Result<HashMap<(String, NaiveDate), AsOfPriceEntry>> {
+    let mut out: HashMap<(String, NaiveDate), AsOfPriceEntry> = HashMap::new();
+    let mut unique: Vec<(String, NaiveDate)> = Vec::new();
+    for request in requests {
+        if !unique.contains(request) {
+            unique.push(request.clone());
         }
     }
-    let placeholders = vec!["?"; instruments.len()].join(",");
-    let sql = format!(
-        "SELECT instrument_id, trade_date, week_start, price_cents, currency_code \
-         FROM price_history \
-         WHERE instrument_id IN ({placeholders}) AND trade_date <= ?{} \
-         ORDER BY instrument_id, trade_date",
-        instruments.len() + 1
-    );
-    let mut params: Vec<&dyn rusqlite::ToSql> = Vec::with_capacity(instruments.len() + 1);
-    for instrument_id in &instruments {
-        params.push(instrument_id);
-    }
-    params.push(&max_date);
-    let mut by_instrument: HashMap<String, Vec<AsOfPriceEntry>> = HashMap::new();
-    {
+    for chunk in unique.chunks(500) {
+        let values = chunk
+            .iter()
+            .map(|_| "(?,?,?)")
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "WITH req(idx, instrument_id, as_of) AS (VALUES {values}), \
+             ranked AS ( \
+               SELECT req.idx AS idx, ph.trade_date AS trade_date, ph.week_start AS week_start, \
+                      ph.price_cents AS price_cents, ph.currency_code AS currency_code, \
+                      ROW_NUMBER() OVER (PARTITION BY req.idx ORDER BY ph.trade_date DESC) AS rn \
+               FROM req \
+               JOIN price_history ph ON ph.instrument_id = req.instrument_id AND ph.trade_date <= req.as_of \
+             ) \
+             SELECT idx, trade_date, week_start, price_cents, currency_code FROM ranked WHERE rn = 1"
+        );
+        let mut params: Vec<&dyn rusqlite::ToSql> = Vec::with_capacity(chunk.len() * 3);
+        let owned: Vec<(i64, String, String)> = chunk
+            .iter()
+            .enumerate()
+            .map(|(idx, (instrument_id, as_of))| {
+                (idx as i64, instrument_id.clone(), as_of.to_string())
+            })
+            .collect();
+        for (idx, instrument_id, as_of) in &owned {
+            params.push(idx);
+            params.push(instrument_id);
+            params.push(as_of);
+        }
         let mut stmt = conn.prepare(&sql)?;
         let rows = stmt.query_map(params.as_slice(), |r| {
             Ok((
-                r.get::<_, String>(0)?,
+                r.get::<_, i64>(0)?,
                 (
                     r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
@@ -143,18 +150,10 @@ pub(crate) fn load_latest_prices_for_requests(
             ))
         })?;
         for row in rows {
-            let (instrument_id, entry) = row?;
-            by_instrument.entry(instrument_id).or_default().push(entry);
-        }
-    }
-    for (instrument_id, as_of) in requests {
-        let as_of_str = as_of.to_string();
-        let Some(entries) = by_instrument.get(instrument_id) else {
-            continue;
-        };
-        let idx = entries.partition_point(|entry| entry.0.as_str() <= as_of_str.as_str());
-        if idx > 0 {
-            out.insert((instrument_id.clone(), as_of_str), entries[idx - 1].clone());
+            let (idx, entry) = row?;
+            if let Some(request) = chunk.get(idx as usize) {
+                out.insert(request.clone(), entry);
+            }
         }
     }
     Ok(out)

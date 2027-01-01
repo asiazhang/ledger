@@ -696,9 +696,7 @@ fn apply_boundaries(
                     c.price_cents,
                     c.currency_code.clone(),
                 )),
-                None => batch_t0_prices
-                    .get(&(key.1.clone(), t0.to_string()))
-                    .cloned(),
+                None => batch_t0_prices.get(&(key.1.clone(), t0)).cloned(),
             };
             if let Some(price_entry) = entry {
                 if price_entry.3 != pair.currency_code {

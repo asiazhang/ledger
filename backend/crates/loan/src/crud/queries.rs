@@ -142,9 +142,9 @@ fn summarize_inner(conn: &Connection, loan: Loan) -> Result<LoanSummary> {
         paid_principal_cents += pre.principal_cents;
         paid_interest_cents += pre.accrued_interest_cents;
     }
-    let reconciliation = crate::reconcile::detect_reconciliation_preloaded(
+    let reconciliation = crate::reconcile::detect_with_rows(
         conn,
-        &loan,
+        &loan.id,
         &occurrences,
         &prepayment_rows(&prepayments),
         remaining,
@@ -196,13 +196,7 @@ pub fn get_loan_detail(conn: &Connection, loan_id: &str) -> Result<LoanDetail> {
              FROM loan_prepayments WHERE loan_id=?1 AND is_deleted=0 ORDER BY prepayment_date, created_at",
             [loan_id],
         )?;
-        let reconciliation = crate::reconcile::detect_reconciliation_preloaded(
-            conn,
-            &loan,
-            &occurrences,
-            &prepayment_rows(&prepayments),
-            remaining,
-        )?;
+        let reconciliation = crate::reconcile::detect_reconciliation(conn, loan_id)?;
         Ok(LoanDetail {
             current_annual_rate_bps: current,
             occurrences,

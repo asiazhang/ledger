@@ -90,9 +90,13 @@ pub fn query_portfolio_value_trend_on(
 
 fn load_relevant_instrument_ids(conn: &Connection) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(
-        "SELECT instrument_id FROM security_transactions \
+        "SELECT st.instrument_id FROM security_transactions st \
+         JOIN transactions t ON t.id = st.transaction_id \
+         WHERE t.is_deleted = 0 AND st.action IN ('buy','sell','convert','split') \
          UNION \
-         SELECT to_instrument_id FROM security_transactions WHERE to_instrument_id IS NOT NULL",
+         SELECT st.to_instrument_id FROM security_transactions st \
+         JOIN transactions t ON t.id = st.transaction_id \
+         WHERE t.is_deleted = 0 AND st.action = 'convert' AND st.to_instrument_id IS NOT NULL",
     )?;
     let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
     let mut out = Vec::new();
