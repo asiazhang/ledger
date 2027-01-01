@@ -231,6 +231,10 @@ jobs:
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-eastmoney-residue ')"
         run: bun scripts/check-eastmoney-residue.ts
 
+      - name: 演示账本快照 schema 版本守门
+        if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-demo-snapshot ')"
+        run: bun scripts/check-demo-snapshot.ts
+
       - name: i18n key 全等检查
         if: "needs.select.result != 'success' || contains(format(' {0} ', needs.select.outputs.gates), ' check-i18n-keys ')"
         run: bun scripts/check-i18n-keys.ts

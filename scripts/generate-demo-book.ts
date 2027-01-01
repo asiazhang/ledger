@@ -14,7 +14,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 const ROOT = resolve(fileURLToPath(import.meta.url), "..", "..");
 const DEFAULT_SOURCE = join(
@@ -27,12 +27,16 @@ const DEFAULT_SOURCE = join(
 const OUTPUT = join(ROOT, "ext", "ledger-native", "assets", "demo_ledger.db.gz");
 
 const sourceIndex = process.argv.indexOf("--source");
-const source =
+const fromBundled = process.argv.includes("--from-bundled");
+if (fromBundled && sourceIndex >= 0) {
+  throw new Error("--from-bundled 与 --source 不能同时使用");
+}
+let source =
   sourceIndex >= 0 && process.argv[sourceIndex + 1]
     ? resolve(process.argv[sourceIndex + 1])
     : DEFAULT_SOURCE;
 
-if (!existsSync(source)) {
+if (!fromBundled && !existsSync(source)) {
   throw new Error(`演示数据源库不存在：${source}`);
 }
 
@@ -40,6 +44,13 @@ const workDir = mkdtempSync(join(tmpdir(), "ledger-demo-book-"));
 const tmpDb = join(workDir, "ledger.db");
 
 try {
+  if (fromBundled) {
+    if (!existsSync(OUTPUT)) {
+      throw new Error(`仓内演示快照不存在：${OUTPUT}`);
+    }
+    source = join(workDir, "bundled-source.db");
+    writeFileSync(source, gunzipSync(readFileSync(OUTPUT)));
+  }
   execFileSync("sqlite3", ["-readonly", source, `.backup '${tmpDb}'`], { stdio: "pipe" });
   const integrity = execFileSync("sqlite3", ["-readonly", tmpDb, "PRAGMA integrity_check"], {
     encoding: "utf8",

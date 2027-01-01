@@ -308,6 +308,20 @@ export const GATE_MOUNTS: readonly GateMount[] = [
     ],
   },
   {
+    id: "check-demo-snapshot",
+    triggers: ["backend", "nsh-ui", "scripts"],
+    name: "演示账本快照 schema 版本守门（check-demo-snapshot）",
+    refs: "ADR-0162",
+    command: ["bun", "scripts/check-demo-snapshot.ts"],
+    hosts: [
+      {
+        file: CI_WORKFLOW_FILE,
+        prefix: "run: bun scripts/check-demo-snapshot.ts",
+        where: ".github/workflows/build.yml gates job",
+      },
+    ],
+  },
+  {
     id: "check-background-services",
     triggers: ["backend", "scripts"],
     name: "后台服务成对拉起守门（check-background-services）",
