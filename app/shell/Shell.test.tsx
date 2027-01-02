@@ -26,7 +26,6 @@ import {
   setRouteQuery,
   type RouteName,
 } from "../state/router";
-import { resetShortcutState } from "../state/shortcuts";
 import {
   applyMoveBackToSidebar,
   applyMoveIntoMore,
@@ -49,7 +48,6 @@ function resetAllState() {
   resetReferenceStore();
   resetBookStore();
   resetEncryptionGateState();
-  resetShortcutState();
   resetDesktopState();
   clearAllToasts();
   setLocale("zh-Hans");
@@ -459,8 +457,27 @@ test("encrypted unlock flow enters shell, loads reference data, navigates, and e
   await app.waitUntil(() => !app.shows("id:book-create-open"));
 
   await app.keyboard.press("/");
+  await app.keyboard.press("s");
+  expect(app.shows("id:view-search")).toBe(false);
+  expect(app.shows("id:tx-summary-expense")).toBe(true);
+
+  expect(app.texts("id:nav-item-search").join(" ")).toContain("Ctrl+F");
+  expect(app.texts("id:nav-item-search").join(" ")).not.toContain("Ctrl+8");
+  await app.keyboard.press("mod+f");
   await app.waitFor("id:view-search");
   expect(app.shows("id:page-title")).toBe(false);
+
+  await app.keyboard.press("mod+/");
+  await app.waitFor("id:shortcuts-help-card");
+  expect(app.texts("id:shortcuts-help-card").join(" ")).toContain("Ctrl+F");
+  expect(app.texts("id:shortcuts-help-card").join(" ")).not.toContain("Ctrl+8");
+  await app.keyboard.press("mod+/");
+  await app.waitUntil(() => !app.shows("id:shortcuts-help-card"));
+
+  await app.press("id:shortcuts-help-btn");
+  await app.waitFor("id:shortcuts-help-card");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:shortcuts-help-card"));
 });
 
 test("startup failure screen adapts channels by error code", async () => {

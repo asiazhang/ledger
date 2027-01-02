@@ -17,7 +17,7 @@ import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode } from "../../state/referenceStore";
 import { currentRoute, navigate } from "../../state/router";
-import { onGuideShortcut, onTabShortcut } from "../../state/shortcuts";
+import { bindViewShortcuts, GUIDE_SHORTCUT, tabShortcutBindings } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
 import type {
   ParticipantCategory,
@@ -415,20 +415,20 @@ export function PensionSetupView() {
 
   void load();
 
-  const offTabShortcut = onTabShortcut(1, (index) => {
-    if (currentRoute().name !== "pensionSetup") return;
-    const step = index + 1;
-    if (step < 1 || step > 4) return;
-    currentStep.set(step as 1 | 2 | 3 | 4);
-    void refreshPreview();
-  });
-  const offGuide = onGuideShortcut(() => {
-    if (currentRoute().name !== "pensionSetup") return;
-    methodologyOpen.set(true);
-  });
+  const unbindShortcuts = bindViewShortcuts(
+    {
+      ...tabShortcutBindings(1, (index) => {
+        const step = index + 1;
+        if (step < 1 || step > 4) return;
+        currentStep.set(step as 1 | 2 | 3 | 4);
+        void refreshPreview();
+      }),
+      [GUIDE_SHORTCUT]: () => methodologyOpen.set(true),
+    },
+    { when: () => currentRoute().name === "pensionSetup" },
+  );
   cleanup(() => {
-    offTabShortcut();
-    offGuide();
+    unbindShortcuts();
   });
 
   const save = async () => {

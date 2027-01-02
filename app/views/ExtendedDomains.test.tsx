@@ -8,7 +8,6 @@ import { resetEncryptionGateState } from "../state/encryptionGate";
 import { resetFeatureToggles } from "../state/featureToggles";
 import { resetReferenceStore } from "../state/referenceStore";
 import { resetRouter } from "../state/router";
-import { resetShortcutState } from "../state/shortcuts";
 import { resetSidebarOrder } from "../state/sidebarOrder";
 import { resetStorageCache } from "../state/storage";
 import { clearAllToasts } from "../state/toast";
@@ -58,7 +57,6 @@ function resetAllState() {
   resetReferenceStore();
   resetBookStore();
   resetEncryptionGateState();
-  resetShortcutState();
   resetDesktopState();
   clearAllToasts();
   setLocale("zh-Hans");
@@ -3227,7 +3225,7 @@ test("ItemsView and PoliciesView support keyboard-first shortcuts without leavin
 
   await app.waitFor("id:items-view");
   await app.waitFor("text:MacBook Pro");
-  await app.keyboard.press("/");
+  await app.keyboard.press("mod+f");
   await app.keyboard.press("m");
   await app.keyboard.press("a");
   await app.keyboard.press("c");
@@ -3250,7 +3248,7 @@ test("ItemsView and PoliciesView support keyboard-first shortcuts without leavin
   await app.keyboard.press("a");
   await app.waitUntil(() => app.shows("text:重疾守护") && app.shows("text:旧医疗险"));
 
-  await app.keyboard.press("/");
+  await app.keyboard.press("mod+f");
   await app.keyboard.press("a");
   await app.keyboard.press("c");
   await app.waitUntil(() => app.shows("text:重疾守护") && !app.shows("text:旧医疗险"));
@@ -3418,7 +3416,7 @@ test("PhysicalAssetsView renders layered rows, unified toolbar, keyboard shortcu
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:physical-asset-dispose-dialog-card"));
 
-  await app.keyboard.press("/");
+  await app.keyboard.press("mod+f");
   await app.keyboard.press("w");
   await app.keyboard.press("a");
   await app.waitUntil(

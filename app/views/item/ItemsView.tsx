@@ -22,14 +22,7 @@ import {
   touchControlHeight,
 } from "../../state/responsive";
 import { navigate } from "../../state/router";
-import {
-  onEscapeShortcut,
-  onGranularityShortcut,
-  onGuideShortcut,
-  onItemStatusShortcut,
-  onPeriodStepShortcut,
-  onSearchFocusShortcut,
-} from "../../state/shortcuts";
+import { bindViewShortcuts, GUIDE_SHORTCUT, SEARCH_SHORTCUT } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
 import type { ItemDisposalMethod, ItemWithDailyCost } from "../../types";
 import { ItemDisposeModal } from "./ItemDisposeModal";
@@ -174,42 +167,43 @@ export function ItemsView() {
     ledgerSub.markRefreshed();
     return load();
   };
-  const offStatusShortcut = onItemStatusShortcut((next) => {
-    statusFilter.set(next);
-  });
-  const offGranularity = onGranularityShortcut((g) => {
+  const setGranularity = (g: "month" | "quarter" | "year") => {
     periodUnit.set(g);
     periodValue.set(currentPeriodValue(g));
-  });
-  const offStep = onPeriodStepShortcut((dir) => {
+  };
+  const stepPeriod = (dir: -1 | 1) => {
     const unit = periodUnit();
     const cur = periodValue() ?? currentPeriodValue(unit);
-    periodValue.set(stepPeriodValue(unit, cur, dir === "next" ? 1 : -1));
-  });
-  const offSearchFocus = onSearchFocusShortcut(() => {
+    periodValue.set(stepPeriodValue(unit, cur, dir));
+  };
+  const focusSearch = () => {
     searchInputRef?.focus();
-  });
-  const offEscape = onEscapeShortcut(() => {
-    if (periodValue() !== null) {
-      periodValue.set(null);
-      return;
-    }
-    if (searchTerm().length > 0) {
-      searchTerm.set("");
-    }
-    searchInputRef?.blur();
-  });
-  const offGuide = onGuideShortcut(() => {
-    guideOpen.set(true);
+  };
+  const unbindShortcuts = bindViewShortcuts({
+    a: () => statusFilter.set("all"),
+    u: () => statusFilter.set("in_use"),
+    d: () => statusFilter.set("disposed"),
+    m: () => setGranularity("month"),
+    q: () => setGranularity("quarter"),
+    y: () => setGranularity("year"),
+    ",": () => stepPeriod(-1),
+    ".": () => stepPeriod(1),
+    [SEARCH_SHORTCUT]: focusSearch,
+    [GUIDE_SHORTCUT]: () => guideOpen.set(true),
+    escape: () => {
+      if (periodValue() !== null) {
+        periodValue.set(null);
+        return;
+      }
+      if (searchTerm().length > 0) {
+        searchTerm.set("");
+      }
+      searchInputRef?.blur();
+    },
   });
   cleanup(() => {
     ledgerSub.unsubscribe();
-    offStatusShortcut();
-    offGranularity();
-    offStep();
-    offSearchFocus();
-    offEscape();
-    offGuide();
+    unbindShortcuts();
   });
 
   const filteredItems = computed(() => {

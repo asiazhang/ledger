@@ -113,6 +113,33 @@
     "saving": "保存中…",
     "table": {
       "empty": "暂无数据"
+    },
+    "shortcuts": {
+      "title": "键盘快捷键",
+      "openButton": "快捷键",
+      "sections": {
+        "global": "应用级",
+        "navigation": "页面导航",
+        "view": "页内常用"
+      },
+      "items": {
+        "help": "打开 / 关闭此面板",
+        "search": "搜索（页内优先）",
+        "privacy": "隐藏 / 显示金额",
+        "sidebar": "折叠 / 展开侧栏",
+        "textScaleIncrease": "放大文字",
+        "textScaleDecrease": "缩小文字",
+        "textScaleReset": "重置文字大小",
+        "escape": "关闭弹层 / 清空当前页筛选",
+        "tabsLevel1": "切换一级页签",
+        "tabsLevel2": "切换二级页签",
+        "granularity": "切换周期粒度（月 / 季 / 年）",
+        "periodStep": "上一期 / 下一期",
+        "pagination": "上一页 / 下一页",
+        "guide": "打开当前页使用说明",
+        "submitModal": "提交表单（记账弹窗）"
+      },
+      "footnote": "提示：输入框编辑时单键快捷键会自动暂停；视图专属快捷键可查看各页使用说明。"
     }
   }
 }

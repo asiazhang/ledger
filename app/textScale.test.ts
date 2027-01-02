@@ -12,7 +12,6 @@ import {
 } from "./state/appStore";
 import { resetOverlays } from "./overlayRegistry";
 import { resetRouter } from "./state/router";
-import { resetShortcutState } from "./state/shortcuts";
 import { resetStorageCache, saveLocal } from "./state/storage";
 
 function resetAllState() {
@@ -20,7 +19,6 @@ function resetAllState() {
   resetAppStore();
   resetOverlays();
   resetRouter();
-  resetShortcutState();
 }
 
 function createMockModules() {

@@ -8,7 +8,7 @@ import { isFeatureClosed } from "../../state/featureToggles";
 import { subscribeLedgerChanged } from "../../state/referenceStore";
 import { isPhoneTier } from "../../state/responsive";
 import { navigate } from "../../state/router";
-import { onGuideShortcut } from "../../state/shortcuts";
+import { bindViewShortcuts, GUIDE_SHORTCUT } from "../../state/shortcuts";
 import type { PensionEstimate, PensionProfile, PensionProfileSnapshot } from "../../types";
 import { PensionAlertsStrip, PensionMethodologyModal } from "./PensionAlertsStrip";
 import { PensionResultVisuals } from "./PensionResultVisuals";
@@ -52,12 +52,12 @@ export function PensionView() {
     },
     { scopes: ["pension", "currencies", "settings"] },
   );
-  const offGuide = onGuideShortcut(() => {
-    methodologyOpen.set(true);
+  const unbindShortcuts = bindViewShortcuts({
+    [GUIDE_SHORTCUT]: () => methodologyOpen.set(true),
   });
   cleanup(() => {
     ledgerSub.unsubscribe();
-    offGuide();
+    unbindShortcuts();
   });
 
   const goToSetup = (step?: 1 | 2 | 3 | 4) => {

@@ -27,7 +27,7 @@ import {
 } from "../../state/referenceStore";
 import { isMobileTier, showShortcutHints } from "../../state/responsive";
 import { currentRoute, navigate } from "../../state/router";
-import { onEscapeShortcut, onGuideShortcut, onPaginationShortcut } from "../../state/shortcuts";
+import { bindViewShortcuts, GUIDE_SHORTCUT } from "../../state/shortcuts";
 import { TransactionDetailModal } from "../transaction/TransactionDetailModal";
 import { SearchGuideModal } from "./SearchGuideModal";
 
@@ -173,31 +173,29 @@ export function SearchView(props: { debounceMs?: number }) {
     lastCommittedKeyword = "";
   };
 
-  const offPage = onPaginationShortcut((dir) => {
-    if (currentRoute().name !== "search") return;
-    const next = dir === "next" ? searchPage() + 1 : searchPage() - 1;
+  const stepPage = (dir: -1 | 1) => {
+    const next = searchPage() + dir;
     if (next < 1 || next > totalPages()) return;
     searchPage.set(next);
     void executeSearch(true);
-  });
-
-  const offEscape = onEscapeShortcut(() => {
-    if (currentRoute().name !== "search") return;
-    if (composing()) return;
-    if (!hasAnyQuery() && !searched()) return;
-    clearAll();
-  });
-
-  const offGuide = onGuideShortcut(() => {
-    if (currentRoute().name !== "search") return;
-    guideOpen.set(true);
-  });
+  };
+  const unbindShortcuts = bindViewShortcuts(
+    {
+      "[": () => stepPage(-1),
+      "]": () => stepPage(1),
+      [GUIDE_SHORTCUT]: () => guideOpen.set(true),
+      escape: () => {
+        if (composing()) return;
+        if (!hasAnyQuery() && !searched()) return;
+        clearAll();
+      },
+    },
+    { when: () => currentRoute().name === "search" },
+  );
 
   cleanup(() => {
     if (timer !== undefined) clearTimeout(timer);
-    offPage();
-    offEscape();
-    offGuide();
+    unbindShortcuts();
   });
 
   if (hasAnyQuery() && !composing()) {

@@ -14,7 +14,7 @@ import { reportAppError } from "../../state/desktop";
 import { touchControlHeight } from "../../state/responsive";
 import { accountById, categoryPath, fundingCandidateAccounts } from "../../state/referenceStore";
 import { currentRoute, navigate } from "../../state/router";
-import { onGuideShortcut } from "../../state/shortcuts";
+import { bindViewShortcuts, GUIDE_SHORTCUT } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
 import type {
   LoanDetail,
@@ -74,13 +74,13 @@ export function LoanDetailView() {
 
   let mounted = true;
   let loadSeq = 0;
-  const offGuide = onGuideShortcut(() => {
-    if (currentRoute().name !== "loanDetail") return;
-    showMethodology.set(true);
-  });
+  const unbindShortcuts = bindViewShortcuts(
+    { [GUIDE_SHORTCUT]: () => showMethodology.set(true) },
+    { when: () => currentRoute().name === "loanDetail" },
+  );
   cleanup(() => {
     mounted = false;
-    offGuide();
+    unbindShortcuts();
   });
 
   const load = async (id: string, seq = ++loadSeq) => {

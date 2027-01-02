@@ -3,7 +3,7 @@ import { Button } from "nsh/base";
 import { t, type TranslationKey } from "nsh/i18n";
 import { ActionIcon, AppDialog, ModalCard } from "../../components";
 import { isPhoneTier, showShortcutHints, touchControlHeight } from "../../state/responsive";
-import { GUIDE_SHORTCUT_HINT, onGuideShortcut } from "../../state/shortcuts";
+import { bindViewShortcuts, GUIDE_SHORTCUT, GUIDE_SHORTCUT_HINT } from "../../state/shortcuts";
 import { investmentsActiveTab, type InvestmentsTab } from "./investmentHelpers";
 
 function SectionTag(props: { label: string }) {
@@ -480,11 +480,11 @@ export function InvestmentGuideButton(props: {
   compact?: boolean;
 }) {
   const open = signal(false);
-  const offGuide = onGuideShortcut(() => {
-    if (investmentsActiveTab() !== props.tab) return;
-    open.set(true);
-  });
-  cleanup(offGuide);
+  const unbindShortcuts = bindViewShortcuts(
+    { [GUIDE_SHORTCUT]: () => open.set(true) },
+    { when: () => investmentsActiveTab() === props.tab },
+  );
+  cleanup(unbindShortcuts);
   return (
     <>
       <Button

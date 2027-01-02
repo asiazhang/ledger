@@ -5,7 +5,7 @@ import { t } from "nsh/i18n";
 import { formatAmountFixed, formatPrice, formatQuantity } from "../../money";
 import { isMobileTier, isPhoneTier, showShortcutHints } from "../../state/responsive";
 import { TX_PAGE_SIZE_OPTIONS } from "../../state/coreDomain";
-import { onPaginationShortcut } from "../../state/shortcuts";
+import { bindViewShortcuts } from "../../state/shortcuts";
 import { activeTheme, pnlSemanticColor } from "../../theme";
 import type { Holding, InstrumentListResult, MoneyWeightedReturnSummary } from "../../types";
 import { ScrollableDataTable, SingleSelect } from "../../components";
@@ -134,16 +134,22 @@ export function HoldingsOverview() {
     ledgerSub.markRefreshed();
     return load();
   };
-  const offPage = onPaginationShortcut((dir) => {
-    if (investmentsActiveTab() !== "holdings") return;
-    const target = dir === "next" ? holdingsPage() + 1 : holdingsPage() - 1;
+  const stepPage = (dir: -1 | 1) => {
+    const target = holdingsPage() + dir;
     if (target < 1 || target > pageCount()) return;
     holdingsPage.set(target);
-  });
+  };
+  const unbindShortcuts = bindViewShortcuts(
+    {
+      "[": () => stepPage(-1),
+      "]": () => stepPage(1),
+    },
+    { when: () => investmentsActiveTab() === "holdings" },
+  );
   cleanup(() => {
     mounted = false;
     ledgerSub.unsubscribe();
-    offPage();
+    unbindShortcuts();
   });
 
   const runSync = async () => {

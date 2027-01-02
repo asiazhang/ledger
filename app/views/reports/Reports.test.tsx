@@ -14,7 +14,6 @@ import { resetEncryptionGateState } from "../../state/encryptionGate";
 import { resetFeatureToggles } from "../../state/featureToggles";
 import { resetReferenceStore } from "../../state/referenceStore";
 import { resetRouter } from "../../state/router";
-import { resetShortcutState } from "../../state/shortcuts";
 import { resetSidebarOrder } from "../../state/sidebarOrder";
 import { resetStorageCache } from "../../state/storage";
 import { clearAllToasts } from "../../state/toast";
@@ -68,7 +67,6 @@ function resetAllState() {
   resetReferenceStore();
   resetBookStore();
   resetEncryptionGateState();
-  resetShortcutState();
   resetDesktopState();
   clearAllToasts();
   resetReportsSession();

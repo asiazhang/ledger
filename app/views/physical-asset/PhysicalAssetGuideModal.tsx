@@ -5,6 +5,7 @@ import { AppDialog, ModalCard, withAlpha } from "../../components";
 import { formatAmount, formatCount } from "../../money";
 import { currencyByCode } from "../../state/referenceStore";
 import { isPhoneTier, touchControlHeight } from "../../state/responsive";
+import { searchShortcutHint } from "../../state/shortcuts";
 import { themeToken } from "../../theme";
 import type { PhysicalAsset } from "../../types";
 
@@ -463,8 +464,7 @@ export function PhysicalAssetGuideModal(props: PhysicalAssetGuideModalProps) {
                 <If when={!isPhoneTier()}>
                   <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1">
                     <View class="flex-row items-center gap-1">
-                      <KeyCap label="/" />
-                      <KeyCap label="s" />
+                      <KeyCap label={searchShortcutHint()} />
                       <Text class="text-[10px] text-muted-foreground">
                         {t("physicalAssets.guide.shortcutSearch")}
                       </Text>

@@ -62,7 +62,7 @@ import {
 } from "../../state/referenceStore";
 import { isMobileTier, showShortcutHints } from "../../state/responsive";
 import { currentRoute, currentRouteName, replaceRoute } from "../../state/router";
-import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
+import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
 import type { AppBuildInfo, ExchangeRateSyncReport } from "../../types";
 import { CategoryManagerPanel } from "../categories/CategoryManager";
@@ -242,14 +242,16 @@ export function SettingsView() {
   };
 
   let disposed = false;
-  const offTabShortcut = onTabShortcut(1, (index) => {
-    if (currentRouteName() !== "settings") return;
-    const target = visibleTabs()[index];
-    if (target) setTab(target);
-  });
+  const unbindShortcuts = bindViewShortcuts(
+    tabShortcutBindings(1, (index) => {
+      const target = visibleTabs()[index];
+      if (target) setTab(target);
+    }),
+    { when: () => currentRouteName() === "settings" },
+  );
   cleanup(() => {
     disposed = true;
-    offTabShortcut();
+    unbindShortcuts();
   });
 
   void refreshBooks();

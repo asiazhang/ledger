@@ -19,7 +19,6 @@ import {
 } from "../state/referenceStore";
 import { ReportsView } from "../views/reports/ReportsView";
 import { viewLabel, type RouteName } from "../state/router";
-import { activeGranularity, lastShortcutAction, pageIndex, periodOffset } from "../state/shortcuts";
 import { toastInfo } from "../state/toast";
 
 function StatCard(props: { label: string; value: () => string; testID?: string }) {
@@ -111,18 +110,6 @@ export function ViewPlaceholder(props: { routeName: RouteName; embedded?: boolea
                 {t("common.app.name")}
               </Text>
               <View class="flex-row flex-wrap gap-3">
-                <Text testID="shortcut-granularity" class="text-[12px] text-muted-foreground">
-                  m/q/y: {activeGranularity()}
-                </Text>
-                <Text testID="shortcut-period-offset" class="text-[12px] text-muted-foreground">
-                  ,/./offset: {periodOffset()}
-                </Text>
-                <Text testID="shortcut-page-index" class="text-[12px] text-muted-foreground">
-                  [/]/page: {pageIndex()}
-                </Text>
-                <Text testID="shortcut-last-action" class="text-[12px] text-muted-foreground">
-                  last: {lastShortcutAction() ?? "-"}
-                </Text>
                 <Text testID="push-last-event" class="text-[12px] text-muted-foreground">
                   event: {lastEventName() ?? "-"}
                 </Text>

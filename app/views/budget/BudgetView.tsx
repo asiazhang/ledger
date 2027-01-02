@@ -1,4 +1,4 @@
-import { cleanup, effect, keymap, platform, Scroll, signal, Text, View } from "nsh";
+import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerBudget, LedgerReports } from "../../api";
 import { t } from "nsh/i18n";
@@ -34,9 +34,8 @@ import {
   subscribeLedgerChanged,
 } from "../../state/referenceStore";
 import { currentRoute, navigate, replaceRoute } from "../../state/router";
-import { hasOpenOverlay } from "../../overlayRegistry";
 import { isMobileTier, showShortcutHints, touchControlHeight } from "../../state/responsive";
-import { onEscapeShortcut, onGuideShortcut, onPeriodStepShortcut } from "../../state/shortcuts";
+import { bindViewShortcuts, GUIDE_SHORTCUT } from "../../state/shortcuts";
 import { toastError, toastSuccess, toastWarning } from "../../state/toast";
 import { BudgetGuideModal } from "./BudgetGuideModal";
 import {
@@ -237,36 +236,24 @@ export function BudgetView() {
     }
   };
 
-  const offPeriodStep = onPeriodStepShortcut((dir) => {
-    if (currentRoute().name !== "budget") return;
-    selectYear(selectedYear() + (dir === "next" ? 1 : -1));
-  });
-  const offEscape = onEscapeShortcut(() => {
-    if (currentRoute().name !== "budget") return;
-    if (!isPastYear()) return;
-    selectYear(currentYear);
-  });
-  const unbindLocalKeys = platform.desktop
-    ? keymap.bind(
-        {
-          n: () => {
-            if (currentRoute().name !== "budget") return;
-            if (isPastYear() || hasOpenOverlay()) return;
-            createDialogOpen.set(true);
-          },
-        },
-        { when: "notEditing" },
-      )
-    : undefined;
-  const offGuide = onGuideShortcut(() => {
-    if (currentRoute().name !== "budget") return;
-    guideOpen.set(true);
-  });
+  const unbindShortcuts = bindViewShortcuts(
+    {
+      ",": () => selectYear(selectedYear() - 1),
+      ".": () => selectYear(selectedYear() + 1),
+      n: () => {
+        if (isPastYear()) return;
+        createDialogOpen.set(true);
+      },
+      [GUIDE_SHORTCUT]: () => guideOpen.set(true),
+      escape: () => {
+        if (!isPastYear()) return;
+        selectYear(currentYear);
+      },
+    },
+    { when: () => currentRoute().name === "budget" },
+  );
   cleanup(() => {
-    offPeriodStep();
-    offEscape();
-    offGuide();
-    unbindLocalKeys?.();
+    unbindShortcuts();
   });
 
   const createBudget = async () => {

@@ -13,7 +13,7 @@ import {
   viewLabel,
   type RouteName,
 } from "../state/router";
-import { onTabShortcut, tabShortcutHint } from "../state/shortcuts";
+import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../state/shortcuts";
 import {
   applyMoveBackToSidebar,
   isGroupFull,
@@ -42,15 +42,17 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
     return list[0];
   });
 
-  const offTabShortcut = onTabShortcut(1, (index) => {
-    if (groupMoreIdOf(currentRouteName()) !== props.group) return;
-    const target = tabs()[index];
-    if (!target) return;
-    setRouteQuery({ tab: target });
-  });
+  const unbindShortcuts = bindViewShortcuts(
+    tabShortcutBindings(1, (index) => {
+      const target = tabs()[index];
+      if (!target) return;
+      setRouteQuery({ tab: target });
+    }),
+    { when: () => groupMoreIdOf(currentRouteName()) === props.group },
+  );
 
   cleanup(() => {
-    offTabShortcut();
+    unbindShortcuts();
   });
 
   const openTabContextMenu = (name: ContainableViewName, at?: { x: number; y: number }) => {

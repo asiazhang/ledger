@@ -18,11 +18,7 @@ import {
   type SidebarGroupOrders,
 } from "./sidebarOrder";
 
-export type PeriodGranularity = "month" | "quarter" | "year";
-export type PeriodStepDirection = "prev" | "next";
-export type PaginationDirection = "prev" | "next";
 export type TabShortcutLevel = 1 | 2;
-export type ItemStatusFilterShortcut = "all" | "in_use" | "disposed";
 
 const TAB_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 
@@ -30,6 +26,12 @@ export interface ViewShortcut {
   name: string;
   key: string | null;
 }
+
+export interface ViewShortcutOptions {
+  when?: () => boolean;
+}
+
+export type ViewShortcutBindings = Record<string, () => void>;
 
 const LEAD_KEY = "`";
 const GROUP_KEY_BANDS: Record<SidebarGroupId, readonly string[]> = {
@@ -48,6 +50,35 @@ export const TEXT_SCALE_DECREASE_SHORTCUT = "mod+-";
 export const TEXT_SCALE_RESET_SHORTCUT = "mod+shift+0";
 export const GUIDE_SHORTCUT = "shift+/";
 export const GUIDE_SHORTCUT_HINT = "?";
+const SEARCH_KEY = "f";
+export const SEARCH_SHORTCUT = `mod+${SEARCH_KEY}`;
+export const SHORTCUTS_HELP_SHORTCUT = "mod+/";
+
+export const shortcutsHelpOpen = signal(false);
+
+export function openShortcutsHelp(): void {
+  shortcutsHelpOpen.set(true);
+}
+
+export function closeShortcutsHelp(): void {
+  shortcutsHelpOpen.set(false);
+}
+
+export function toggleShortcutsHelp(): void {
+  shortcutsHelpOpen.set(!shortcutsHelpOpen());
+}
+
+export function shortcutLabel(keystroke: string, fallback = keystroke): string {
+  try {
+    return keymap.label(keystroke);
+  } catch {
+    return fallback;
+  }
+}
+
+export function searchShortcutHint(): string {
+  return shortcutLabel(SEARCH_SHORTCUT, "Ctrl+F");
+}
 
 export function deriveViewShortcuts(
   orders: SidebarGroupOrders,
@@ -59,7 +90,7 @@ export function deriveViewShortcuts(
     const band = GROUP_KEY_BANDS[g.id];
     orders[g.id].forEach((name, i) => {
       if (closed.has(name)) return;
-      shortcuts.push({ name, key: band[i] ?? null });
+      shortcuts.push({ name, key: name === "search" ? SEARCH_KEY : (band[i] ?? null) });
     });
   }
   shortcuts.push({ name: PENULTIMATE_VIEW, key: PENULTIMATE_KEY });
@@ -86,158 +117,66 @@ export function tabShortcutHint(level: TabShortcutLevel, index: number): string 
   }
 }
 
-export const activeGranularity = signal<PeriodGranularity>("month");
-export const periodOffset = signal(0);
-export const pageIndex = signal(1);
-export const lastShortcutAction = signal<string | null>(null);
-
-const granularityListeners = new Set<(g: PeriodGranularity) => void>();
-const periodStepListeners = new Set<(dir: PeriodStepDirection) => void>();
-const paginationListeners = new Set<(dir: PaginationDirection) => void>();
-const searchFocusListeners = new Set<() => void>();
-const createTransactionListeners = new Set<() => void>();
-const kindToggleListeners = new Set<(index: number) => void>();
-const tabListeners: Record<TabShortcutLevel, Set<(index: number) => void>> = {
-  1: new Set(),
-  2: new Set(),
-};
-const itemStatusListeners = new Set<(status: ItemStatusFilterShortcut) => void>();
-const escapeListeners = new Set<() => void>();
-const guideListeners = new Set<() => void>();
-
-export function onGranularityShortcut(handler: (g: PeriodGranularity) => void): () => void {
-  granularityListeners.add(handler);
-  return () => {
-    granularityListeners.delete(handler);
-  };
-}
-
-export function onPeriodStepShortcut(handler: (dir: PeriodStepDirection) => void): () => void {
-  periodStepListeners.add(handler);
-  return () => {
-    periodStepListeners.delete(handler);
-  };
-}
-
-export function onPaginationShortcut(handler: (dir: PaginationDirection) => void): () => void {
-  paginationListeners.add(handler);
-  return () => {
-    paginationListeners.delete(handler);
-  };
-}
-
-export function onSearchFocusShortcut(handler: () => void): () => void {
-  searchFocusListeners.add(handler);
-  return () => {
-    searchFocusListeners.delete(handler);
-  };
-}
-
-export function onCreateTransactionShortcut(handler: () => void): () => void {
-  createTransactionListeners.add(handler);
-  return () => {
-    createTransactionListeners.delete(handler);
-  };
-}
-
-export function onKindToggleShortcut(handler: (index: number) => void): () => void {
-  kindToggleListeners.add(handler);
-  return () => {
-    kindToggleListeners.delete(handler);
-  };
-}
-
-export function onTabShortcut(
+export function tabShortcutBindings(
   level: TabShortcutLevel,
   handler: (index: number) => void,
-): () => void {
-  const listeners = tabListeners[level];
-  listeners.add(handler);
-  return () => {
-    listeners.delete(handler);
-  };
-}
-
-export function onItemStatusShortcut(
-  handler: (status: ItemStatusFilterShortcut) => void,
-): () => void {
-  itemStatusListeners.add(handler);
-  return () => {
-    itemStatusListeners.delete(handler);
-  };
-}
-
-export function onEscapeShortcut(handler: () => void): () => void {
-  escapeListeners.add(handler);
-  return () => {
-    escapeListeners.delete(handler);
-  };
-}
-
-export function onGuideShortcut(handler: () => void): () => void {
-  guideListeners.add(handler);
-  return () => {
-    guideListeners.delete(handler);
-  };
-}
-
-export function triggerGranularity(g: PeriodGranularity): void {
-  activeGranularity.set(g);
-  lastShortcutAction.set(`granularity:${g}`);
-  for (const listener of granularityListeners) listener(g);
-}
-
-export function triggerPeriodStep(dir: PeriodStepDirection): void {
-  periodOffset.set(periodOffset() + (dir === "next" ? 1 : -1));
-  lastShortcutAction.set(`period:${dir}`);
-  for (const listener of periodStepListeners) listener(dir);
-}
-
-export function triggerPagination(dir: PaginationDirection): void {
-  const next = dir === "next" ? pageIndex() + 1 : Math.max(1, pageIndex() - 1);
-  pageIndex.set(next);
-  lastShortcutAction.set(`page:${dir}`);
-  for (const listener of paginationListeners) listener(dir);
-}
-
-export function triggerSearchShortcut(): void {
-  lastShortcutAction.set("search");
-  if (searchFocusListeners.size > 0) {
-    for (const listener of searchFocusListeners) listener();
-    return;
+): ViewShortcutBindings {
+  const bindings: ViewShortcutBindings = {};
+  for (let i = 0; i < TAB_KEYS.length; i++) {
+    const key = level === 1 ? TAB_KEYS[i] : `alt+${TAB_KEYS[i]}`;
+    bindings[key] = () => {
+      handler(i);
+    };
   }
-  navigate("search");
+  return bindings;
 }
 
-export function triggerCreateTransactionShortcut(): void {
-  if (createTransactionListeners.size === 0) return;
-  lastShortcutAction.set("create-tx");
-  for (const listener of createTransactionListeners) listener();
-}
+export function bindViewShortcuts(
+  bindings: ViewShortcutBindings,
+  options: ViewShortcutOptions = {},
+): () => void {
+  const unbinds: (() => void)[] = [];
+  const { escape: escapeHandler, ...desktopBindings } = bindings;
 
-export function triggerKindToggleShortcut(index: number): void {
-  if (kindToggleListeners.size === 0) return;
-  lastShortcutAction.set(`tx-kind:${index}`);
-  for (const listener of kindToggleListeners) listener(index);
-}
+  if (escapeHandler) {
+    unbinds.push(
+      keymap.bind(
+        "escape",
+        () => {
+          if (hasOpenOverlay()) {
+            closeTopOverlay();
+            return;
+          }
+          if (options.when && !options.when()) return;
+          escapeHandler();
+        },
+        { overFocused: true, when: "always" },
+      ),
+    );
+  }
 
-export function triggerTabShortcut(level: TabShortcutLevel, index: number): void {
-  const listeners = tabListeners[level];
-  if (listeners.size === 0) return;
-  lastShortcutAction.set(`tab:L${level}:${index + 1}`);
-  for (const listener of listeners) listener(index);
-}
+  if (!platform.desktop) {
+    return () => {
+      for (const unbind of unbinds) unbind();
+    };
+  }
 
-export function triggerItemStatusShortcut(status: ItemStatusFilterShortcut): void {
-  if (itemStatusListeners.size === 0) return;
-  lastShortcutAction.set(`items-status:${status}`);
-  for (const listener of itemStatusListeners) listener(status);
-}
+  const guarded: Record<string, () => void> = {};
+  for (const [keystroke, handler] of Object.entries(desktopBindings)) {
+    guarded[keystroke] = () => {
+      if (hasOpenOverlay()) return;
+      if (options.when && !options.when()) return;
+      handler();
+    };
+  }
 
-export function triggerGuideShortcut(): void {
-  if (guideListeners.size === 0) return;
-  lastShortcutAction.set("guide");
-  for (const listener of guideListeners) listener();
+  if (Object.keys(guarded).length > 0) {
+    unbinds.push(keymap.bind(guarded, { when: "notEditing" }));
+  }
+
+  return () => {
+    for (const unbind of unbinds) unbind();
+  };
 }
 
 function guardUnlockedAndNoOverlay(isInteractive: () => boolean, action: () => void): void {
@@ -254,12 +193,8 @@ export function registerGlobalShortcuts(isInteractive: () => boolean): () => voi
       "escape",
       () => {
         if (hasOpenOverlay()) {
-          lastShortcutAction.set("escape");
           closeTopOverlay();
-          return;
         }
-        if (!isInteractive()) return;
-        for (const listener of escapeListeners) listener();
       },
       { overFocused: true, when: "always" },
     ),
@@ -274,59 +209,49 @@ export function registerGlobalShortcuts(isInteractive: () => boolean): () => voi
   const runPrivacyToggle = () => {
     guardUnlockedAndNoOverlay(isInteractive, () => {
       toggleAmountPrivacy();
-      lastShortcutAction.set("privacy");
     });
   };
-  unbinds.push(keymap.bind(PRIVACY_TOGGLE_SHORTCUT, runPrivacyToggle, { when: "notEditing" }));
-  unbinds.push(keymap.bind(PRIVACY_TOGGLE_ALT_SHORTCUT, runPrivacyToggle, { when: "notEditing" }));
-  unbinds.push(
-    keymap.bind(
-      SIDEBAR_TOGGLE_SHORTCUT,
-      () => {
-        guardUnlockedAndNoOverlay(isInteractive, () => {
-          toggleSidebarCollapsed();
-          lastShortcutAction.set("sidebar");
-        });
-      },
-      { when: "notEditing" },
-    ),
-  );
   const runTextScaleIncrease = () => {
     guardUnlockedAndNoOverlay(isInteractive, () => {
       stepTextScale("increase");
-      lastShortcutAction.set("text-scale:increase");
     });
   };
-  unbinds.push(
-    keymap.bind(TEXT_SCALE_INCREASE_SHORTCUT, runTextScaleIncrease, { when: "notEditing" }),
-  );
-  unbinds.push(
-    keymap.bind(TEXT_SCALE_INCREASE_ALT_SHORTCUT, runTextScaleIncrease, { when: "notEditing" }),
-  );
-  unbinds.push(
-    keymap.bind(
-      TEXT_SCALE_DECREASE_SHORTCUT,
-      () => {
-        guardUnlockedAndNoOverlay(isInteractive, () => {
-          stepTextScale("decrease");
-          lastShortcutAction.set("text-scale:decrease");
-        });
-      },
-      { when: "notEditing" },
-    ),
-  );
-  unbinds.push(
-    keymap.bind(
-      TEXT_SCALE_RESET_SHORTCUT,
-      () => {
-        guardUnlockedAndNoOverlay(isInteractive, () => {
-          resetTextScalePreference();
-          lastShortcutAction.set("text-scale:reset");
-        });
-      },
-      { when: "notEditing" },
-    ),
-  );
+
+  const globalBindings: Record<string, () => void> = {
+    [PRIVACY_TOGGLE_SHORTCUT]: runPrivacyToggle,
+    [PRIVACY_TOGGLE_ALT_SHORTCUT]: runPrivacyToggle,
+    [SIDEBAR_TOGGLE_SHORTCUT]: () => {
+      guardUnlockedAndNoOverlay(isInteractive, () => {
+        toggleSidebarCollapsed();
+      });
+    },
+    [TEXT_SCALE_INCREASE_SHORTCUT]: runTextScaleIncrease,
+    [TEXT_SCALE_INCREASE_ALT_SHORTCUT]: runTextScaleIncrease,
+    [TEXT_SCALE_DECREASE_SHORTCUT]: () => {
+      guardUnlockedAndNoOverlay(isInteractive, () => {
+        stepTextScale("decrease");
+      });
+    },
+    [TEXT_SCALE_RESET_SHORTCUT]: () => {
+      guardUnlockedAndNoOverlay(isInteractive, () => {
+        resetTextScalePreference();
+      });
+    },
+    [SEARCH_SHORTCUT]: () => {
+      guardUnlockedAndNoOverlay(isInteractive, () => {
+        navigate("search");
+      });
+    },
+    [SHORTCUTS_HELP_SHORTCUT]: () => {
+      if (shortcutsHelpOpen()) {
+        closeShortcutsHelp();
+        return;
+      }
+      guardUnlockedAndNoOverlay(isInteractive, () => {
+        openShortcutsHelp();
+      });
+    },
+  };
 
   const viewKeys = [
     LEAD_KEY,
@@ -343,119 +268,20 @@ export function registerGlobalShortcuts(isInteractive: () => boolean): () => voi
     LAST_KEY,
   ];
   for (const key of viewKeys) {
-    unbinds.push(
-      keymap.bind(
-        `mod+${key}`,
-        () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => {
-            const match = deriveViewShortcuts(sidebarGroupOrders(), closedFeatures()).find(
-              (s) => s.key === key,
-            );
-            if (!match) return;
-            lastShortcutAction.set(`nav:${match.name}`);
-            navigate(match.name as RouteName);
-          });
-        },
-        { when: "notEditing" },
-      ),
-    );
-  }
-
-  for (let i = 0; i < TAB_KEYS.length; i++) {
-    const key = TAB_KEYS[i];
-    unbinds.push(
-      keymap.bind(
-        `alt+${key}`,
-        () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerTabShortcut(2, i));
-        },
-        { when: "notEditing" },
-      ),
-    );
-  }
-
-  const tabLevel1Bindings: Record<string, () => void> = {};
-  for (let i = 0; i < TAB_KEYS.length; i++) {
-    const key = TAB_KEYS[i];
-    tabLevel1Bindings[key] = () => {
-      guardUnlockedAndNoOverlay(isInteractive, () => triggerTabShortcut(1, i));
+    globalBindings[`mod+${key}`] = () => {
+      guardUnlockedAndNoOverlay(isInteractive, () => {
+        const match = deriveViewShortcuts(sidebarGroupOrders(), closedFeatures()).find(
+          (s) => s.key === key,
+        );
+        if (!match) return;
+        navigate(match.name as RouteName);
+      });
     };
   }
 
-  unbinds.push(
-    keymap.bind(
-      {
-        ...tabLevel1Bindings,
-        m: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerGranularity("month"));
-        },
-        q: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerGranularity("quarter"));
-        },
-        y: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerGranularity("year"));
-        },
-        "[": () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerPagination("prev"));
-        },
-        "]": () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerPagination("next"));
-        },
-        ",": () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerPeriodStep("prev"));
-        },
-        ".": () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerPeriodStep("next"));
-        },
-        "/": () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerSearchShortcut());
-        },
-        s: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerSearchShortcut());
-        },
-        a: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => {
-            if (itemStatusListeners.size > 0) {
-              triggerItemStatusShortcut("all");
-              return;
-            }
-            triggerCreateTransactionShortcut();
-          });
-        },
-        u: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerItemStatusShortcut("in_use"));
-        },
-        d: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerItemStatusShortcut("disposed"));
-        },
-        i: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerKindToggleShortcut(0));
-        },
-        e: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerKindToggleShortcut(1));
-        },
-        t: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerKindToggleShortcut(2));
-        },
-        r: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerKindToggleShortcut(3));
-        },
-        [GUIDE_SHORTCUT]: () => {
-          guardUnlockedAndNoOverlay(isInteractive, () => triggerGuideShortcut());
-        },
-      },
-      { when: "notEditing" },
-    ),
-  );
+  unbinds.push(keymap.bind(globalBindings, { when: "notEditing" }));
 
   return () => {
     for (const unbind of unbinds) unbind();
   };
-}
-
-export function resetShortcutState(): void {
-  activeGranularity.set("month");
-  periodOffset.set(0);
-  pageIndex.set(1);
-  lastShortcutAction.set(null);
 }

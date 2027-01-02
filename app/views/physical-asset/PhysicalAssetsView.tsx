@@ -3,8 +3,6 @@ import {
   cleanup,
   computed,
   effect,
-  keymap,
-  platform,
   Scroll,
   signal,
   Text,
@@ -27,7 +25,6 @@ import {
   withAlpha,
 } from "../../components";
 import { formatAmount, formatCount } from "../../money";
-import { hasOpenOverlay } from "../../overlayRegistry";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import {
@@ -38,12 +35,7 @@ import {
 } from "../../state/referenceStore";
 import { isMobileTier, showShortcutHints, touchControlHeight } from "../../state/responsive";
 import { themeToken } from "../../theme";
-import {
-  onEscapeShortcut,
-  onGuideShortcut,
-  onItemStatusShortcut,
-  onSearchFocusShortcut,
-} from "../../state/shortcuts";
+import { bindViewShortcuts, GUIDE_SHORTCUT, SEARCH_SHORTCUT } from "../../state/shortcuts";
 import { toastSuccess, toastWarning } from "../../state/toast";
 import type { PhysicalAsset, PhysicalAssetList, PhysicalAssetValuationPoint } from "../../types";
 import { dayDiffIso } from "../policy/policyHelpers";
@@ -240,43 +232,30 @@ export function PhysicalAssetsView() {
     statusFilter.set(next);
     void load();
   };
-  const offSearchFocus = onSearchFocusShortcut(() => {
+  const focusSearch = () => {
     searchInputRef?.focus();
-  });
-  const offStatusShortcut = onItemStatusShortcut((next) => {
-    if (next === "in_use") setStatusFilterAndReload("holding");
-    else if (next === "disposed") setStatusFilterAndReload("disposed");
-    else setStatusFilterAndReload("all");
-  });
-  const offEscape = onEscapeShortcut(() => {
-    if (searchQuery().length > 0) {
-      searchQuery.set("");
-    }
-    searchInputRef?.blur();
-  });
-  const unbindLocalKeys = platform.desktop
-    ? keymap.bind(
-        {
-          n: () => {
-            if (hasOpenOverlay()) return;
-            editing.set(null);
-            formOpen.set(true);
-          },
-        },
-        { when: "notEditing" },
-      )
-    : undefined;
-  const offGuide = onGuideShortcut(() => {
-    guideOpen.set(true);
+  };
+  const unbindShortcuts = bindViewShortcuts({
+    [SEARCH_SHORTCUT]: focusSearch,
+    a: () => setStatusFilterAndReload("all"),
+    u: () => setStatusFilterAndReload("holding"),
+    d: () => setStatusFilterAndReload("disposed"),
+    n: () => {
+      editing.set(null);
+      formOpen.set(true);
+    },
+    [GUIDE_SHORTCUT]: () => guideOpen.set(true),
+    escape: () => {
+      if (searchQuery().length > 0) {
+        searchQuery.set("");
+      }
+      searchInputRef?.blur();
+    },
   });
   cleanup(() => {
     mounted = false;
     ledgerSub.unsubscribe();
-    offSearchFocus();
-    offStatusShortcut();
-    offEscape();
-    offGuide();
-    unbindLocalKeys?.();
+    unbindShortcuts();
   });
 
   effect(() => {

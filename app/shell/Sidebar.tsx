@@ -15,7 +15,13 @@ import {
   viewLabel,
   type RouteName,
 } from "../state/router";
-import { deriveViewShortcuts, shortcutHintForKey } from "../state/shortcuts";
+import {
+  SHORTCUTS_HELP_SHORTCUT,
+  deriveViewShortcuts,
+  openShortcutsHelp,
+  shortcutHintForKey,
+  shortcutLabel,
+} from "../state/shortcuts";
 import {
   FIRST_VIEW,
   LAST_VIEW,
@@ -351,7 +357,33 @@ export function Sidebar() {
         </Tabs>
       </Scroll>
 
-      <View class={`p-2 border-t border-border/60 ${collapsed() ? "items-center" : ""}`}>
+      <View class={`p-2 border-t border-border/60 gap-1 ${collapsed() ? "items-center" : ""}`}>
+        <If when={showShortcutHints()}>
+          <Button
+            testID="shortcuts-help-btn"
+            accessibilityLabel={t("common.shortcuts.title")}
+            class={`min-h-7 py-1 rounded-[7px] flex-row items-center transition-colors hover:bg-accent/50 ${
+              collapsed() ? "w-8 justify-center px-0" : "w-full justify-between px-2.5 gap-2"
+            }`}
+            onPress={() => {
+              openShortcutsHelp();
+            }}
+          >
+            <View class="flex-row items-center gap-2 min-w-0">
+              <ActionIcon name="help" tone="muted" size={14} />
+              <If when={!collapsed()}>
+                <Text class="text-[12px] text-muted-foreground truncate">
+                  {t("common.shortcuts.openButton")}
+                </Text>
+              </If>
+            </View>
+            <If when={!collapsed()}>
+              <Text class="text-[11px] text-muted-foreground/70 shrink-0">
+                {shortcutLabel(SHORTCUTS_HELP_SHORTCUT, "Ctrl+/")}
+              </Text>
+            </If>
+          </Button>
+        </If>
         <BookSidebarEntry collapsed={collapsed} />
       </View>
     </View>

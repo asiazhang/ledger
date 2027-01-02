@@ -6,12 +6,7 @@ import { onBookReset, onBookSwitched } from "../../state/bookStore";
 import { subscribeLedgerChanged } from "../../state/referenceStore";
 import { showShortcutHints } from "../../state/responsive";
 import { currentRoute, groupMoreIdOf, navigate, replaceRoute } from "../../state/router";
-import {
-  onGranularityShortcut,
-  onPeriodStepShortcut,
-  onTabShortcut,
-  tabShortcutHint,
-} from "../../state/shortcuts";
+import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../../state/shortcuts";
 import { AccountFlowPanel } from "./AccountFlowPanel";
 import { BalanceSheetTab } from "./BalanceSheetTab";
 import { CashFlowSankeyPanel } from "./CashFlowSankeyPanel";
@@ -333,38 +328,42 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
     dispatchActiveTabSlots("retry");
   });
 
-  const offGranularity = onGranularityShortcut((g) => {
-    if (currentRoute().name !== "reports") return;
+  const setGranularity = (g: "month" | "quarter" | "year") => {
     if (reportsActiveTab() === "balanceSheet") return;
     setReportsPeriod(presetRange(g, new Date()));
-  });
-
-  const offPeriodStep = onPeriodStepShortcut((dir) => {
-    if (currentRoute().name !== "reports") return;
+  };
+  const stepActivePeriod = (dir: -1 | 1) => {
     if (reportsActiveTab() === "balanceSheet") return;
     const p = rangeToPeriod(reportsPeriod().from, reportsPeriod().to);
     if (!p) return;
-    setReportsPeriod(periodRange(stepPeriod(p, dir === "next" ? 1 : -1)));
-  });
-
+    setReportsPeriod(periodRange(stepPeriod(p, dir)));
+  };
   const tabLevel = props.embedded ? 2 : 1;
-  const offReportTab = onTabShortcut(tabLevel, (index) => {
-    if (props.embedded) {
-      if (groupMoreIdOf(currentRoute().name) === null) return;
-    } else if (currentRoute().name !== "reports") {
-      return;
-    }
-    const target = REPORT_TABS[index];
-    if (target) setReportsActiveTab(target);
-  });
+  const unbindShortcuts = bindViewShortcuts(
+    {
+      ...tabShortcutBindings(tabLevel, (index) => {
+        const target = REPORT_TABS[index];
+        if (target) setReportsActiveTab(target);
+      }),
+      m: () => setGranularity("month"),
+      q: () => setGranularity("quarter"),
+      y: () => setGranularity("year"),
+      ",": () => stepActivePeriod(-1),
+      ".": () => stepActivePeriod(1),
+    },
+    {
+      when: () =>
+        props.embedded
+          ? groupMoreIdOf(currentRoute().name) !== null
+          : currentRoute().name === "reports",
+    },
+  );
 
   cleanup(() => {
     ledgerSub.unsubscribe();
     offBookReset();
     offBookSwitched();
-    offGranularity();
-    offPeriodStep();
-    offReportTab();
+    unbindShortcuts();
   });
 
   const monthly = () => monthlySlot.data().monthlySummary;

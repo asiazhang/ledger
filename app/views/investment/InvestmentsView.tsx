@@ -6,7 +6,7 @@ import type { PriceStaleness } from "../../types";
 import { onLedgerEvent, subscribeLedgerChanged } from "../../state/referenceStore";
 import { isPhoneTier, showShortcutHints } from "../../state/responsive";
 import { currentRoute, groupMoreIdOf } from "../../state/router";
-import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
+import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../../state/shortcuts";
 import { HistoryBackfillIndicator } from "./HistoryBackfillIndicator";
 import { HoldingsOverview } from "./HoldingsOverview";
 import { InstrumentBrowser } from "./InstrumentBrowser";
@@ -69,20 +69,23 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
       includePricesChanged: true,
     },
   );
-  const offTabShortcut = onTabShortcut(tabLevel, (index) => {
-    if (props.embedded) {
-      if (groupMoreIdOf(currentRoute().name) === null) return;
-    } else if (currentRoute().name !== "investments") {
-      return;
-    }
-    const target = TABS[index];
-    if (target) investmentsActiveTab.set(target.key);
-  });
+  const unbindShortcuts = bindViewShortcuts(
+    tabShortcutBindings(tabLevel, (index) => {
+      const target = TABS[index];
+      if (target) investmentsActiveTab.set(target.key);
+    }),
+    {
+      when: () =>
+        props.embedded
+          ? groupMoreIdOf(currentRoute().name) !== null
+          : currentRoute().name === "investments",
+    },
+  );
   cleanup(() => {
     mounted = false;
     offProgress();
     ledgerSub.unsubscribe();
-    offTabShortcut();
+    unbindShortcuts();
   });
 
   return (

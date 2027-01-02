@@ -12,7 +12,6 @@ import { resetRouter } from "../../state/router";
 import { normalizeSettingsTab, resolveFxSyncStatus } from "./SettingsView";
 import { encodeQrMatrix } from "./qrMatrix";
 import { decodeSyncPairingUri, encodeSyncPairingUri } from "./syncPairing";
-import { resetShortcutState } from "../../state/shortcuts";
 import { resetSidebarOrder } from "../../state/sidebarOrder";
 import { resetStorageCache } from "../../state/storage";
 import { clearAllToasts } from "../../state/toast";
@@ -37,7 +36,6 @@ function resetAllState() {
   resetReferenceStore();
   resetBookStore();
   resetEncryptionGateState();
-  resetShortcutState();
   resetDesktopState();
   clearAllToasts();
   setLocale("zh-Hans");

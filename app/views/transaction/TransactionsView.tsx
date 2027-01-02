@@ -46,14 +46,7 @@ import {
   refreshReferenceKinds,
 } from "../../state/referenceStore";
 import { currentRoute } from "../../state/router";
-import {
-  onCreateTransactionShortcut,
-  onEscapeShortcut,
-  onGranularityShortcut,
-  onKindToggleShortcut,
-  onPaginationShortcut,
-  onPeriodStepShortcut,
-} from "../../state/shortcuts";
+import { bindViewShortcuts } from "../../state/shortcuts";
 import { toastError, toastSuccess } from "../../state/toast";
 import { CategoryManagerDialog } from "../categories/CategoryManager";
 import { AddItemModal } from "./AddItemModal";
@@ -292,60 +285,58 @@ export function TransactionsView() {
     bumpTxRefresh();
   };
 
-  const offGranularity = onGranularityShortcut((g) => {
-    if (currentRoute().name !== "transactions") return;
+  const setGranularity = (g: "month" | "quarter" | "year") => {
     txFilterUnit.set(g);
     txFilterPeriod.set(currentPeriodValue(g));
     txPage.set(1);
-  });
-
-  const offStep = onPeriodStepShortcut((dir) => {
-    if (currentRoute().name !== "transactions") return;
+  };
+  const stepPeriod = (dir: -1 | 1) => {
     const unit = txFilterUnit();
     const cur = txFilterPeriod() ?? currentPeriodValue(unit);
-    txFilterPeriod.set(stepPeriodValue(unit, cur, dir === "next" ? 1 : -1));
+    txFilterPeriod.set(stepPeriodValue(unit, cur, dir));
     txPage.set(1);
-  });
-
-  const offPage = onPaginationShortcut((dir) => {
-    if (currentRoute().name !== "transactions") return;
-    const target = dir === "next" ? txPage() + 1 : txPage() - 1;
+  };
+  const stepPage = (dir: -1 | 1) => {
+    const target = txPage() + dir;
     if (target < 1 || target > totalPages()) return;
     txPage.set(target);
-  });
-
-  const offEscape = onEscapeShortcut(() => {
-    if (currentRoute().name !== "transactions") return;
-    tableRef?.select(null);
-    batchMode.set(false);
-    selectedIds.set(new Set());
-    resetAllFilters();
-  });
-
-  const offCreateTx = onCreateTransactionShortcut(() => {
-    if (currentRoute().name !== "transactions") return;
-    openCreate("expense");
-  });
-
-  const offKindToggle = onKindToggleShortcut((index) => {
-    if (currentRoute().name !== "transactions") return;
+  };
+  const toggleKindByIndex = (index: number) => {
     const kind = MAIN_LIST_KINDS[index];
     if (!kind) return;
     txFilterKinds.set(toggleKindInSelection(txFilterKinds(), kind));
     txPage.set(1);
-  });
+  };
+  const unbindShortcuts = bindViewShortcuts(
+    {
+      m: () => setGranularity("month"),
+      q: () => setGranularity("quarter"),
+      y: () => setGranularity("year"),
+      ",": () => stepPeriod(-1),
+      ".": () => stepPeriod(1),
+      "[": () => stepPage(-1),
+      "]": () => stepPage(1),
+      a: () => openCreate("expense"),
+      i: () => toggleKindByIndex(0),
+      e: () => toggleKindByIndex(1),
+      t: () => toggleKindByIndex(2),
+      r: () => toggleKindByIndex(3),
+      escape: () => {
+        tableRef?.select(null);
+        batchMode.set(false);
+        selectedIds.set(new Set());
+        resetAllFilters();
+      },
+    },
+    { when: () => currentRoute().name === "transactions" },
+  );
 
   cleanup(() => {
     mounted = false;
     menuOverlay.set(false);
     fabOverlay.set(false);
     ledgerSub.unsubscribe();
-    offGranularity();
-    offStep();
-    offPage();
-    offEscape();
-    offCreateTx();
-    offKindToggle();
+    unbindShortcuts();
   });
 
   const openCreate = (kind: EditableKind = "expense") => {

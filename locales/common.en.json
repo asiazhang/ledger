@@ -113,6 +113,33 @@
     "saving": "Saving…",
     "table": {
       "empty": "No data"
+    },
+    "shortcuts": {
+      "title": "Keyboard Shortcuts",
+      "openButton": "Shortcuts",
+      "sections": {
+        "global": "Global",
+        "navigation": "Navigation",
+        "view": "In View"
+      },
+      "items": {
+        "help": "Toggle this panel",
+        "search": "Search (page filter first)",
+        "privacy": "Hide / show amounts",
+        "sidebar": "Collapse / expand sidebar",
+        "textScaleIncrease": "Increase text size",
+        "textScaleDecrease": "Decrease text size",
+        "textScaleReset": "Reset text size",
+        "escape": "Close overlay / clear view filters",
+        "tabsLevel1": "Switch level-1 tabs",
+        "tabsLevel2": "Switch level-2 tabs",
+        "granularity": "Switch granularity (month / quarter / year)",
+        "periodStep": "Previous / next period",
+        "pagination": "Previous / next page",
+        "guide": "Open page guide",
+        "submitModal": "Submit form (transaction dialog)"
+      },
+      "footnote": "Single-key shortcuts pause while typing in an input. Check each view's guide for page-specific shortcuts."
     }
   }
 }

@@ -1,4 +1,4 @@
-import { cleanup, computed, keymap, linkedSignal, platform, signal, Text, View } from "nsh";
+import { cleanup, computed, linkedSignal, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerAccounts, LedgerTransactions } from "../../api";
 import {
@@ -33,9 +33,8 @@ import {
   txPage,
 } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
-import { hasOpenOverlay } from "../../overlayRegistry";
 import { isMobileTier, showShortcutHints, touchControlHeight } from "../../state/responsive";
-import { onEscapeShortcut, onSearchFocusShortcut, onTabShortcut } from "../../state/shortcuts";
+import { bindViewShortcuts, SEARCH_SHORTCUT, tabShortcutBindings } from "../../state/shortcuts";
 import {
   baseCurrency,
   currencies,
@@ -208,43 +207,33 @@ export function AccountsView() {
     return Promise.all([refreshReferenceKinds(["accounts"]), loadBalances()]);
   };
   cleanup(() => ledgerSub.unsubscribe());
-  const offSearchFocus = onSearchFocusShortcut(() => {
+  const focusSearch = () => {
     searchInputRef?.focus();
+  };
+  const unbindShortcuts = bindViewShortcuts({
+    ...tabShortcutBindings(1, (index) => {
+      const next = ACCOUNT_GROUPS[index];
+      if (next) filterGroup.set(next);
+    }),
+    [SEARCH_SHORTCUT]: focusSearch,
+    n: () => createDialogOpen.set(true),
+    escape: () => {
+      if (
+        searchQuery().length > 0 ||
+        filterGroup() !== "all" ||
+        filterType() !== "" ||
+        filterCurrency() !== ""
+      ) {
+        searchQuery.set("");
+        filterGroup.set("all");
+        filterType.set("");
+        filterCurrency.set("");
+      }
+      searchInputRef?.blur();
+    },
   });
-  const offTabShortcut = onTabShortcut(1, (index) => {
-    const next = ACCOUNT_GROUPS[index];
-    if (next) filterGroup.set(next);
-  });
-  const offEscape = onEscapeShortcut(() => {
-    if (
-      searchQuery().length > 0 ||
-      filterGroup() !== "all" ||
-      filterType() !== "" ||
-      filterCurrency() !== ""
-    ) {
-      searchQuery.set("");
-      filterGroup.set("all");
-      filterType.set("");
-      filterCurrency.set("");
-    }
-    searchInputRef?.blur();
-  });
-  const unbindLocalKeys = platform.desktop
-    ? keymap.bind(
-        {
-          n: () => {
-            if (hasOpenOverlay()) return;
-            createDialogOpen.set(true);
-          },
-        },
-        { when: "notEditing" },
-      )
-    : undefined;
   cleanup(() => {
-    offSearchFocus();
-    offTabShortcut();
-    offEscape();
-    unbindLocalKeys?.();
+    unbindShortcuts();
   });
 
   const masked = () => amountPrivacyEnabled();

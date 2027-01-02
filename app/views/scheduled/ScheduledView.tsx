@@ -25,12 +25,7 @@ import {
 } from "../../state/referenceStore";
 import { isMobileTier, isTouchUi, showShortcutHints } from "../../state/responsive";
 import { currentRoute } from "../../state/router";
-import {
-  onEscapeShortcut,
-  onGranularityShortcut,
-  onGuideShortcut,
-  onPeriodStepShortcut,
-} from "../../state/shortcuts";
+import { bindViewShortcuts, GUIDE_SHORTCUT } from "../../state/shortcuts";
 import type {
   ReportDateRange,
   ScheduledKind,
@@ -115,35 +110,41 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     isOnScheduledTabRoute("subscription", "subscriptions", "subscriptions");
   const isOnInstallmentsRoute = () =>
     isOnScheduledTabRoute("installment", "installments", "installments");
-  const offGranularity = onGranularityShortcut((g) => {
+  const setInstallmentGranularity = (g: "month" | "quarter" | "year") => {
     if (!isOnInstallmentsRoute()) return;
     installmentUnit.set(g);
     installmentPeriod.set(currentPeriodValue(g));
-  });
-  const offPeriodStep = onPeriodStepShortcut((dir) => {
+  };
+  const stepActivePeriod = (dir: -1 | 1) => {
     if (isOnSubscriptionsRoute()) {
-      selectYear(selectedYear() + (dir === "next" ? 1 : -1));
+      selectYear(selectedYear() + dir);
       return;
     }
     if (isOnInstallmentsRoute()) {
       const unit = installmentUnit();
       const cur = installmentPeriod() ?? currentPeriodValue(unit);
-      installmentPeriod.set(stepPeriodValue(unit, cur, dir === "next" ? 1 : -1));
+      installmentPeriod.set(stepPeriodValue(unit, cur, dir));
     }
-  });
-  const offEscape = onEscapeShortcut(() => {
-    if (isOnSubscriptionsRoute() && isPastYear()) {
-      selectYear(currentYear);
-      return;
-    }
-    if (isOnInstallmentsRoute() && installmentPeriod() !== null) {
-      installmentPeriod.set(null);
-    }
+  };
+  const unbindShortcuts = bindViewShortcuts({
+    m: () => setInstallmentGranularity("month"),
+    q: () => setInstallmentGranularity("quarter"),
+    y: () => setInstallmentGranularity("year"),
+    ",": () => stepActivePeriod(-1),
+    ".": () => stepActivePeriod(1),
+    [GUIDE_SHORTCUT]: () => subGuideOpen.set(true),
+    escape: () => {
+      if (isOnSubscriptionsRoute() && isPastYear()) {
+        selectYear(currentYear);
+        return;
+      }
+      if (isOnInstallmentsRoute() && installmentPeriod() !== null) {
+        installmentPeriod.set(null);
+      }
+    },
   });
   cleanup(() => {
-    offGranularity();
-    offPeriodStep();
-    offEscape();
+    unbindShortcuts();
   });
 
   const modalOpen = signal(false);
@@ -203,13 +204,9 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     ledgerSub.markRefreshed();
     return loadPlans();
   };
-  const offGuide = onGuideShortcut(() => {
-    subGuideOpen.set(true);
-  });
   cleanup(() => {
     mounted = false;
     ledgerSub.unsubscribe();
-    offGuide();
   });
 
   const guideLabel = () => {

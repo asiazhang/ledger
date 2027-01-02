@@ -16,7 +16,7 @@ import { reportAppError } from "../../state/desktop";
 import { categories, refreshReferenceKinds } from "../../state/referenceStore";
 import { showShortcutHints, touchControlHeight } from "../../state/responsive";
 import { currentRoute } from "../../state/router";
-import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
+import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../../state/shortcuts";
 import { toastError, toastSuccess, toastWarning } from "../../state/toast";
 
 function CategoryEditDialog(props: {
@@ -199,15 +199,17 @@ export function CategoryManagerPanel() {
   const collapsedIds = signal<Set<string>>(new Set());
   const categoryTabs: readonly CategoryKind[] = ["expense", "income"];
 
-  const offTabShortcut = onTabShortcut(2, (index) => {
-    if (currentRoute().name !== "settings") return;
-    const target = categoryTabs[index];
-    if (!target) return;
-    activeKind.set(target);
-    newParentId.set(null);
-  });
+  const unbindShortcuts = bindViewShortcuts(
+    tabShortcutBindings(2, (index) => {
+      const target = categoryTabs[index];
+      if (!target) return;
+      activeKind.set(target);
+      newParentId.set(null);
+    }),
+    { when: () => currentRoute().name === "settings" },
+  );
   cleanup(() => {
-    offTabShortcut();
+    unbindShortcuts();
   });
 
   const rootItems = () =>

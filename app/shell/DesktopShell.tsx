@@ -1,4 +1,4 @@
-import { computed, Text, View } from "nsh";
+import { computed, platform, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { ActionIcon } from "../components";
@@ -16,6 +16,7 @@ import { ActiveAgentBookSwitchModal } from "./ActiveAgentBookSwitchModal";
 import { DesktopOnlyNotice } from "./DesktopOnlyNotice";
 import { GroupMoreView } from "./GroupMoreView";
 import { RouteContent } from "./RouteContent";
+import { ShortcutsModal } from "./ShortcutsModal";
 import { Sidebar } from "./Sidebar";
 
 export function DesktopShell() {
@@ -65,6 +66,9 @@ export function DesktopShell() {
       </View>
       <If when={isDesktopAvailable}>
         <ActiveAgentBookSwitchModal />
+      </If>
+      <If when={platform.desktop}>
+        <ShortcutsModal />
       </If>
     </View>
   );

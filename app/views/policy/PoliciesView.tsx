@@ -1,14 +1,4 @@
-import {
-  cleanup,
-  computed,
-  effect,
-  keymap,
-  platform,
-  signal,
-  Text,
-  View,
-  type InputRef,
-} from "nsh";
+import { cleanup, computed, effect, signal, Text, View, type InputRef } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerPolicy } from "../../api";
 import {
@@ -24,15 +14,9 @@ import {
 import { t } from "nsh/i18n";
 import { formatAmount, formatCount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
-import { hasOpenOverlay } from "../../overlayRegistry";
 import { reportAppError } from "../../state/desktop";
 import { showShortcutHints, touchControlHeight } from "../../state/responsive";
-import {
-  onEscapeShortcut,
-  onGuideShortcut,
-  onItemStatusShortcut,
-  onSearchFocusShortcut,
-} from "../../state/shortcuts";
+import { bindViewShortcuts, GUIDE_SHORTCUT, SEARCH_SHORTCUT } from "../../state/shortcuts";
 import {
   baseCurrency,
   currencies,
@@ -167,47 +151,31 @@ export function PoliciesView() {
     ledgerSub.markRefreshed();
     return load();
   };
-  const offSearchFocus = onSearchFocusShortcut(() => {
+  const focusSearch = () => {
     searchInputRef?.focus();
-  });
-  const offStatusShortcut = onItemStatusShortcut((next) => {
-    if (next === "in_use") statusFilter.set("active");
-    else if (next === "disposed") statusFilter.set("expired");
-    else statusFilter.set("all");
-  });
-  const offEscape = onEscapeShortcut(() => {
-    if (searchTerm().length > 0) {
-      searchTerm.set("");
-    }
-    searchInputRef?.blur();
-  });
-  const unbindLocalKeys = platform.desktop
-    ? keymap.bind(
-        {
-          n: () => {
-            if (hasOpenOverlay()) return;
-            editing.set(null);
-            formOpen.set(true);
-          },
-          c: () => {
-            if (hasOpenOverlay()) return;
-            openInsurersModal();
-          },
-        },
-        { when: "notEditing" },
-      )
-    : undefined;
-  const offGuide = onGuideShortcut(() => {
-    guideOpen.set(true);
+  };
+  const unbindShortcuts = bindViewShortcuts({
+    [SEARCH_SHORTCUT]: focusSearch,
+    a: () => statusFilter.set("all"),
+    u: () => statusFilter.set("active"),
+    d: () => statusFilter.set("expired"),
+    n: () => {
+      editing.set(null);
+      formOpen.set(true);
+    },
+    c: () => openInsurersModal(),
+    [GUIDE_SHORTCUT]: () => guideOpen.set(true),
+    escape: () => {
+      if (searchTerm().length > 0) {
+        searchTerm.set("");
+      }
+      searchInputRef?.blur();
+    },
   });
   cleanup(() => {
     mounted = false;
     ledgerSub.unsubscribe();
-    offSearchFocus();
-    offStatusShortcut();
-    offEscape();
-    offGuide();
-    unbindLocalKeys?.();
+    unbindShortcuts();
   });
 
   effect(() => {

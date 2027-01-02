@@ -1,4 +1,4 @@
-import { cleanup, effect, keymap, platform, Scroll, signal, Text, View } from "nsh";
+import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../../api";
 import { t } from "nsh/i18n";
@@ -27,7 +27,6 @@ import {
   type PeriodUnit,
 } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
-import { hasOpenOverlay } from "../../overlayRegistry";
 import {
   accountById,
   accounts,
@@ -40,13 +39,7 @@ import {
   showShortcutHints,
   touchControlHeight,
 } from "../../state/responsive";
-import {
-  onCreateTransactionShortcut,
-  onEscapeShortcut,
-  onGranularityShortcut,
-  onPaginationShortcut,
-  onPeriodStepShortcut,
-} from "../../state/shortcuts";
+import { bindViewShortcuts } from "../../state/shortcuts";
 import { toastError, toastSuccess } from "../../state/toast";
 import { SlotAlert } from "../dashboard/DashboardParts";
 import {
@@ -153,80 +146,50 @@ export function InvestmentLedgerTab() {
     return load();
   };
 
-  const offGranularity = onGranularityShortcut((g) => {
-    if (investmentsActiveTab() !== "ledger") return;
+  const setGranularity = (g: "month" | "quarter" | "year") => {
     ledgerFilterUnit.set(g);
     ledgerFilterPeriod.set(currentPeriodValue(g));
     ledgerPage.set(1);
-  });
-
-  const offStep = onPeriodStepShortcut((dir) => {
-    if (investmentsActiveTab() !== "ledger") return;
+  };
+  const stepPeriod = (dir: -1 | 1) => {
     const unit = ledgerFilterUnit();
     const cur = ledgerFilterPeriod() ?? currentPeriodValue(unit);
-    ledgerFilterPeriod.set(stepPeriodValue(unit, cur, dir === "next" ? 1 : -1));
+    ledgerFilterPeriod.set(stepPeriodValue(unit, cur, dir));
     ledgerPage.set(1);
-  });
-
-  const offPage = onPaginationShortcut((dir) => {
-    if (investmentsActiveTab() !== "ledger") return;
-    const target = dir === "next" ? ledgerPage() + 1 : ledgerPage() - 1;
+  };
+  const stepPage = (dir: -1 | 1) => {
+    const target = ledgerPage() + dir;
     if (target < 1 || target > pageCount()) return;
     ledgerPage.set(target);
-  });
-
-  const offEscape = onEscapeShortcut(() => {
-    if (investmentsActiveTab() !== "ledger") return;
-    if (!filtersActive()) return;
-    resetLedgerFilters();
-  });
-
-  const offCreateBuy = onCreateTransactionShortcut(() => {
-    if (investmentsActiveTab() !== "ledger") return;
-    createKind.set("buy");
-  });
-
-  const unbindLocalKeys = platform.desktop
-    ? keymap.bind(
-        {
-          "shift+a": () => {
-            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
-            createKind.set("sell");
-          },
-          b: () => {
-            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
-            toggleKind("buy");
-          },
-          x: () => {
-            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
-            toggleKind("sell");
-          },
-          c: () => {
-            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
-            toggleKind("convert");
-          },
-          p: () => {
-            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
-            toggleKind("split");
-          },
-          f: () => {
-            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
-            toggleKind("dividend");
-          },
-        },
-        { when: "notEditing" },
-      )
-    : undefined;
+  };
+  const unbindShortcuts = bindViewShortcuts(
+    {
+      m: () => setGranularity("month"),
+      q: () => setGranularity("quarter"),
+      y: () => setGranularity("year"),
+      ",": () => stepPeriod(-1),
+      ".": () => stepPeriod(1),
+      "[": () => stepPage(-1),
+      "]": () => stepPage(1),
+      a: () => createKind.set("buy"),
+      "shift+a": () => createKind.set("sell"),
+      b: () => toggleKind("buy"),
+      x: () => toggleKind("sell"),
+      c: () => toggleKind("convert"),
+      p: () => toggleKind("split"),
+      f: () => toggleKind("dividend"),
+      escape: () => {
+        if (!filtersActive()) return;
+        resetLedgerFilters();
+      },
+    },
+    { when: () => investmentsActiveTab() === "ledger" },
+  );
 
   cleanup(() => {
     mounted = false;
     ledgerSub.unsubscribe();
-    offGranularity();
-    offStep();
-    offPage();
-    offEscape();
-    offCreateBuy();
-    unbindLocalKeys?.();
+    unbindShortcuts();
   });
 
   const filtersActive = () =>
