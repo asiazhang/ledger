@@ -35,6 +35,7 @@ export function ScrollableDataTable<T = any>(props: ScrollableDataTableProps<T>)
       headerHeight={props.headerHeight}
       stripe={props.stripe}
       loading={props.loading}
+      fontSize={props.fontSize}
       accessibilityLabel={props.accessibilityLabel}
       class={props.class}
       style={props.style}

@@ -102,7 +102,7 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
             <If when={investmentsActiveTab() !== "instruments"}>
               <Button
                 testID="price-staleness-go-sync"
-                class="h-6 px-2.5 rounded-[5px] border border-warning/40 bg-warning/15 hover:bg-warning/25 items-center justify-center"
+                class="min-h-6 py-0.5 px-2.5 rounded-[5px] border border-warning/40 bg-warning/15 hover:bg-warning/25 items-center justify-center"
                 onPress={() => investmentsActiveTab.set("instruments")}
               >
                 <Text class="text-[11px] font-medium text-warning">
@@ -138,7 +138,7 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
                     <Tab
                       testID={`investments-tab-${item.key}`}
                       selected={active()}
-                      class={`h-9 px-3 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
+                      class={`min-h-9 py-1 px-3 rounded-t-[6px] flex-row items-center justify-center gap-1.5 ${
                         active() ? "" : "hover:bg-accent/60"
                       }`}
                       onPress={() => investmentsActiveTab.set(item.key)}
@@ -181,7 +181,7 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
                     <Tab
                       testID={`investments-tab-${item.key}`}
                       selected={active()}
-                      class="h-10 px-3 rounded-t-[6px] flex-row items-center justify-center shrink-0"
+                      class="min-h-10 py-1 px-3 rounded-t-[6px] flex-row items-center justify-center shrink-0"
                       onPress={() => investmentsActiveTab.set(item.key)}
                     >
                       <Text
@@ -201,7 +201,7 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
 
         <Button
           testID="investments-go-cross-book"
-          class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center shrink-0"
+          class="min-h-7 py-1 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center shrink-0"
           onPress={() => navigate("cross-book-summary")}
         >
           <Text class="text-[11px] text-secondary-foreground whitespace-nowrap">

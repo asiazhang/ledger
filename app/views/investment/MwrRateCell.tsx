@@ -16,14 +16,17 @@ export function MwrRateCell(props: {
 
   if (props.rate === undefined) {
     return (
-      <Text testID={props.testID} class="text-[12px] text-muted-foreground tabular-nums">
+      <Text
+        testID={props.testID}
+        class="text-[12px] leading-[18px] text-muted-foreground tabular-nums"
+      >
         -
       </Text>
     );
   }
   if (props.rate === null) {
     return (
-      <Text testID={props.testID} class="text-[12px] text-muted-foreground">
+      <Text testID={props.testID} class="text-[12px] leading-[18px] text-muted-foreground">
         {t("investments.pnl.notComputable")}
       </Text>
     );
@@ -38,7 +41,7 @@ export function MwrRateCell(props: {
     return (
       <Text
         testID={props.testID}
-        class="text-[12px] font-medium tabular-nums whitespace-nowrap"
+        class="text-[12px] leading-[18px] font-medium tabular-nums whitespace-nowrap"
         style={{ color: color() }}
       >
         {text()}
@@ -62,7 +65,7 @@ export function MwrRateCell(props: {
           class="px-1 py-0.5 rounded-[4px] hover:bg-accent flex-row items-center"
         >
           <Text
-            class="text-[12px] font-medium tabular-nums whitespace-nowrap"
+            class="text-[12px] leading-[18px] font-medium tabular-nums whitespace-nowrap"
             style={{ color: color() }}
           >
             {text()}*

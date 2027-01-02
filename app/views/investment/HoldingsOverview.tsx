@@ -1,4 +1,4 @@
-import { cleanup, computed, signal, Text, View } from "nsh";
+import { cleanup, computed, fontScale, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerSync } from "../../api";
 import { t } from "nsh/i18n";
@@ -248,11 +248,17 @@ export function HoldingsOverview() {
   const instrumentMwr = (accountId: string, instrumentId: string) =>
     mwrMap().get(`${accountId}|${instrumentId}`);
 
+  const scale = () => Math.max(1, fontScale());
+  const colW = (textWidth: number, pad = 16) => Math.round(pad + textWidth * scale());
+  const tableRowHeight = () => Math.round(12 + 24 * scale());
+  const tableHeaderHeight = () => Math.round(10 + 22 * scale());
+  const cellTextClass = "text-[12px] leading-[18px]";
+
   const columns = (): DataTableColumn[] => [
     {
       key: "symbol",
       title: t("investments.holdings.columns.symbol"),
-      width: 84,
+      width: colW(66, 20),
       renderCell: (cell) => {
         const row = pagedRows()[cell.row];
         if (!row) return <View />;
@@ -269,7 +275,7 @@ export function HoldingsOverview() {
                 )
               }
             >
-              <Text class="text-[12px] font-medium text-primary whitespace-nowrap">
+              <Text class={`${cellTextClass} font-medium text-primary whitespace-nowrap`}>
                 {row.symbol ?? "-"}
               </Text>
             </Button>
@@ -277,34 +283,61 @@ export function HoldingsOverview() {
         );
       },
     },
-    { key: "name", title: t("investments.holdings.columns.name"), width: 120, grow: 1 },
-    { key: "account", title: t("investments.holdings.columns.account"), width: 82 },
+    {
+      key: "name",
+      title: t("investments.holdings.columns.name"),
+      width: colW(140),
+      grow: 1,
+      renderCell: (cell) => (
+        <View class="flex-1 flex-row items-center min-w-0">
+          <Text class={`flex-1 min-w-0 ${cellTextClass} text-foreground truncate`}>
+            {cell.text}
+          </Text>
+        </View>
+      ),
+    },
+    {
+      key: "account",
+      title: t("investments.holdings.columns.account"),
+      width: colW(72),
+      renderCell: (cell) => (
+        <View class="flex-1 flex-row items-center min-w-0">
+          <Text class={`flex-1 min-w-0 ${cellTextClass} text-foreground truncate`}>
+            {cell.text}
+          </Text>
+        </View>
+      ),
+    },
     {
       key: "quantity",
       title: `${t("investments.holdings.columns.quantity")}${sortArrow("quantity")}`,
-      width: 78,
+      width: colW(62),
       align: "end",
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
-          <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
+          <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
+            {cell.text}
+          </Text>
         </View>
       ),
     },
     {
       key: "cost",
       title: `${t("investments.holdings.columns.cost")}${sortArrow("cost_basis")}`,
-      width: 94,
+      width: colW(70),
       align: "end",
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
-          <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
+          <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
+            {cell.text}
+          </Text>
         </View>
       ),
     },
     {
       key: "price",
       title: t("investments.holdings.columns.price"),
-      width: 102,
+      width: colW(60),
       align: "end",
       renderCell: (cell) => {
         const row = pagedRows()[cell.row];
@@ -312,7 +345,7 @@ export function HoldingsOverview() {
         if (row.latestPriceCents !== null) {
           return (
             <View class="flex-1 flex-row items-center justify-end">
-              <Text class="text-[12px] tabular-nums text-foreground">
+              <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
                 {formatPrice(
                   row.latestPriceCents,
                   currencyByCode(row.latestPriceCurrencyCode ?? ""),
@@ -323,11 +356,11 @@ export function HoldingsOverview() {
         }
         return (
           <View class="flex-1 flex-row items-center justify-end gap-1">
-            <Text class="text-[12px] text-muted-foreground">-</Text>
+            <Text class={`${cellTextClass} text-muted-foreground`}>-</Text>
             <If when={row.priceChannel === "manual"}>
               <Button
                 testID={`missing-price-quote-${row.accountId}-${row.instrumentId}`}
-                class="h-5 px-1.5 rounded-[4px] hover:bg-accent items-center justify-center"
+                class="min-h-5 py-0.5 px-1.5 rounded-[4px] hover:bg-accent items-center justify-center"
                 onPress={() => {
                   quoteTarget.set({
                     id: row.instrumentId,
@@ -336,7 +369,7 @@ export function HoldingsOverview() {
                   });
                 }}
               >
-                <Text class="text-[11px] text-primary">
+                <Text class="text-[11px] text-primary whitespace-nowrap">
                   {t("investments.holdings.missingPrice.quote")}
                 </Text>
               </Button>
@@ -344,12 +377,12 @@ export function HoldingsOverview() {
             <If when={row.priceChannel === "quote" || row.priceChannel === "fund_nav"}>
               <Button
                 testID={`missing-price-sync-${row.accountId}-${row.instrumentId}`}
-                class="h-5 px-1.5 rounded-[4px] hover:bg-accent items-center justify-center"
+                class="min-h-5 py-0.5 px-1.5 rounded-[4px] hover:bg-accent items-center justify-center"
                 onPress={() => {
                   void runSync();
                 }}
               >
-                <Text class="text-[11px] text-primary">
+                <Text class="text-[11px] text-primary whitespace-nowrap">
                   {t("investments.holdings.missingPrice.sync")}
                 </Text>
               </Button>
@@ -361,38 +394,47 @@ export function HoldingsOverview() {
     {
       key: "navDate",
       title: `${t("investments.holdings.columns.navDate")}${sortArrow("nav_date")}`,
-      width: 90,
+      width: colW(76),
       align: "end",
+      renderCell: (cell) => (
+        <View class="flex-1 flex-row items-center justify-end">
+          <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
+            {cell.text}
+          </Text>
+        </View>
+      ),
     },
     {
       key: "marketValue",
       title: `${t("investments.holdings.columns.marketValue")}${sortArrow("market_value")}`,
-      width: 96,
+      width: colW(70),
       align: "end",
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
-          <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
+          <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
+            {cell.text}
+          </Text>
         </View>
       ),
     },
     {
       key: "unrealizedPnl",
       title: `${t("investments.holdings.columns.unrealizedPnl")}${sortArrow("unrealized_pnl")}`,
-      width: 98,
+      width: colW(72),
       align: "end",
       renderCell: (cell) => {
         const row = pagedRows()[cell.row];
         if (!row || row.unrealizedPnlCents === null) {
           return (
             <View class="flex-1 flex-row items-center justify-end">
-              <Text class="text-[12px] text-muted-foreground">-</Text>
+              <Text class={`${cellTextClass} text-muted-foreground`}>-</Text>
             </View>
           );
         }
         return (
           <View class="flex-1 flex-row items-center justify-end">
             <Text
-              class="text-[12px] font-medium tabular-nums"
+              class={`${cellTextClass} font-medium tabular-nums whitespace-nowrap`}
               style={{ color: pnlSemanticColor(row.unrealizedPnlCents, activeTheme()) }}
             >
               {formatAmountFixed(row.unrealizedPnlCents, currencyByCode(row.valueCurrencyCode))}
@@ -404,7 +446,7 @@ export function HoldingsOverview() {
     {
       key: "mwr",
       title: t("investments.holdings.columns.mwrShort"),
-      width: 88,
+      width: colW(58, 20),
       align: "end",
       renderCell: (cell) => {
         const row = pagedRows()[cell.row];
@@ -457,7 +499,7 @@ export function HoldingsOverview() {
       <If when={row.priceChannel === "manual"}>
         <Button
           testID={`missing-price-quote-${row.accountId}-${row.instrumentId}`}
-          class="h-7 px-2.5 rounded-[6px] border border-primary/40 bg-primary/10 items-center justify-center"
+          class="min-h-7 py-1 px-2.5 rounded-[6px] border border-primary/40 bg-primary/10 items-center justify-center"
           onPress={() => {
             quoteTarget.set({
               id: row.instrumentId,
@@ -474,7 +516,7 @@ export function HoldingsOverview() {
       <If when={row.priceChannel === "quote" || row.priceChannel === "fund_nav"}>
         <Button
           testID={`missing-price-sync-${row.accountId}-${row.instrumentId}`}
-          class="h-7 px-2.5 rounded-[6px] border border-primary/40 bg-primary/10 items-center justify-center"
+          class="min-h-7 py-1 px-2.5 rounded-[6px] border border-primary/40 bg-primary/10 items-center justify-center"
           onPress={() => {
             void runSync();
           }}
@@ -693,12 +735,12 @@ export function HoldingsOverview() {
           testID="holdings-pagination"
           class="px-3 py-2 border-t border-border/70 bg-background/50 flex-row flex-wrap items-center justify-between gap-2"
         >
-          <View class="flex-row items-center gap-2">
+          <View class="flex-row flex-wrap items-center gap-2">
             <Button
               testID="holdings-prev-page"
               disabled={currentPage() <= 1}
               class={`px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center ${
-                isMobileTier() ? "h-9" : "h-7"
+                isMobileTier() ? "min-h-9 py-1" : "min-h-7 py-1"
               }`}
               onPress={() => holdingsPage.set(Math.max(1, currentPage() - 1))}
             >
@@ -708,7 +750,7 @@ export function HoldingsOverview() {
             </Button>
             <Text
               testID="holdings-page-indicator"
-              class="text-[11px] text-foreground min-w-[76px] text-center tabular-nums"
+              class="text-[11px] text-foreground min-w-[76px] text-center tabular-nums whitespace-nowrap"
             >
               第 {currentPage()} / {pageCount()} 页
             </Text>
@@ -716,7 +758,7 @@ export function HoldingsOverview() {
               testID="holdings-next-page"
               disabled={currentPage() >= pageCount()}
               class={`px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 hover:bg-accent items-center justify-center ${
-                isMobileTier() ? "h-9" : "h-7"
+                isMobileTier() ? "min-h-9 py-1" : "min-h-7 py-1"
               }`}
               onPress={() => holdingsPage.set(Math.min(pageCount(), currentPage() + 1))}
             >
@@ -724,7 +766,10 @@ export function HoldingsOverview() {
                 {showShortcutHints() ? "下一页 ]" : "下一页"}
               </Text>
             </Button>
-            <Text testID="holdings-total" class="text-[11px] text-muted-foreground tabular-nums">
+            <Text
+              testID="holdings-total"
+              class="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap"
+            >
               {t("investments.ledger.total", { n: filteredRows().length })}
             </Text>
           </View>
@@ -734,7 +779,7 @@ export function HoldingsOverview() {
               {TX_PAGE_SIZE_OPTIONS.map((sz) => (
                 <Button
                   testID={`holdings-page-size-${sz}`}
-                  class={`h-6 px-2 rounded-[5px] border items-center justify-center ${
+                  class={`min-h-6 py-0.5 px-2 rounded-[5px] border items-center justify-center ${
                     holdingsPageSize() === sz
                       ? "border-primary/50 bg-primary/12"
                       : "border-border bg-card hover:bg-accent"
@@ -767,7 +812,7 @@ export function HoldingsOverview() {
         <Button
           testID="holdings-prev-page"
           disabled={currentPage() <= 1}
-          class="h-9 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center shrink-0"
+          class="min-h-9 py-1 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center shrink-0"
           onPress={() => holdingsPage.set(Math.max(1, currentPage() - 1))}
         >
           <Text class="text-[12px] text-foreground whitespace-nowrap">‹ 上一页</Text>
@@ -786,7 +831,7 @@ export function HoldingsOverview() {
         <Button
           testID="holdings-next-page"
           disabled={currentPage() >= pageCount()}
-          class="h-9 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center shrink-0"
+          class="min-h-9 py-1 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center shrink-0"
           onPress={() => holdingsPage.set(Math.min(pageCount(), currentPage() + 1))}
         >
           <Text class="text-[12px] text-foreground whitespace-nowrap">下一页 ›</Text>
@@ -802,7 +847,7 @@ export function HoldingsOverview() {
       </Text>
       <Button
         testID="holdings-empty-clear"
-        class="h-7 px-2.5 rounded-[6px] border border-border bg-secondary items-center justify-center"
+        class="min-h-7 py-1 px-2.5 rounded-[6px] border border-border bg-secondary items-center justify-center"
         onPress={() => {
           holdingsSearch.set("");
           holdingsAccountId.set(null);
@@ -848,7 +893,8 @@ export function HoldingsOverview() {
                     testID="holdings-search"
                     value={holdingsSearch()}
                     placeholder={t("investments.holdings.searchPlaceholder")}
-                    class="h-8 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
+                    class="min-h-8 py-1 rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
+                    style={{ width: Math.round(220 * scale()) }}
                     onChange={(e: { value?: string; text?: string }) => {
                       holdingsSearch.set(String(e.value ?? e.text ?? ""));
                       holdingsPage.set(1);
@@ -869,19 +915,21 @@ export function HoldingsOverview() {
                   <Button
                     testID="holdings-clear-filters"
                     disabled={!filtersActive()}
-                    class="h-8 px-2.5 rounded-[6px] hover:bg-accent disabled:opacity-40 items-center justify-center"
+                    class="min-h-8 py-1 px-2.5 rounded-[6px] hover:bg-accent disabled:opacity-40 items-center justify-center"
                     onPress={() => {
                       holdingsSearch.set("");
                       holdingsAccountId.set(null);
                       holdingsPage.set(1);
                     }}
                   >
-                    <Text class="text-[12px] text-primary">{t("transactions.filter.clear")}</Text>
+                    <Text class="text-[12px] text-primary whitespace-nowrap">
+                      {t("transactions.filter.clear")}
+                    </Text>
                   </Button>
                 </View>
 
-                <View class="flex-row items-center gap-2">
-                  {renderSortButtons("h-6")}
+                <View class="flex-row flex-wrap items-center gap-2">
+                  {renderSortButtons("min-h-6 py-0.5")}
                   {syncButton()}
                 </View>
               </View>
@@ -892,7 +940,7 @@ export function HoldingsOverview() {
                 testID="holdings-search"
                 value={holdingsSearch()}
                 placeholder={t("investments.holdings.searchPlaceholder")}
-                class="h-9 w-full rounded-[8px] border border-border/80 bg-background px-3 text-[13px] text-foreground placeholder:text-muted-foreground"
+                class="min-h-9 py-1 w-full rounded-[8px] border border-border/80 bg-background px-3 text-[13px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   holdingsSearch.set(String(e.value ?? e.text ?? ""));
                   holdingsPage.set(1);
@@ -914,7 +962,7 @@ export function HoldingsOverview() {
                 <Button
                   testID="holdings-clear-filters"
                   disabled={!filtersActive()}
-                  class="h-8 px-2.5 rounded-[6px] border border-border/70 bg-background active:bg-accent disabled:opacity-40 items-center justify-center shrink-0"
+                  class="min-h-8 py-1 px-2.5 rounded-[6px] border border-border/70 bg-background active:bg-accent disabled:opacity-40 items-center justify-center shrink-0"
                   onPress={() => {
                     holdingsSearch.set("");
                     holdingsAccountId.set(null);
@@ -926,7 +974,7 @@ export function HoldingsOverview() {
                   </Text>
                 </Button>
               </View>
-              {renderSortButtons("h-8")}
+              {renderSortButtons("min-h-8 py-1")}
             </View>
           </If>
 
@@ -975,18 +1023,19 @@ export function HoldingsOverview() {
                   testID="holdings-data-table"
                   columns={columns()}
                   data={tableData()}
-                  rowHeight={36}
-                  headerHeight={32}
+                  rowHeight={tableRowHeight()}
+                  headerHeight={tableHeaderHeight()}
+                  fontSize={12}
                   stripe
                   loading={loading() && rows().length === 0}
                   class="flex-1 min-h-0 h-full w-full"
                   classes={{
                     header: "bg-muted/60 border-b border-border/80",
-                    headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
+                    headerCell: "text-[11px] font-medium text-muted-foreground px-2",
                     row: "border-b border-border/40",
                     rowOdd: "bg-muted/25",
                     rowHover: "bg-accent/50",
-                    cell: "text-[12px] text-foreground px-2.5",
+                    cell: "text-[12px] text-foreground px-2",
                   }}
                   empty={renderEmptyNoMatch()}
                 />
@@ -1008,12 +1057,12 @@ export function HoldingsOverview() {
     <Button
       testID="holdings-sync-instrument-info"
       disabled={syncing()}
-      class="h-8 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center disabled:opacity-50"
+      class="min-h-8 py-1 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center disabled:opacity-50"
       onPress={() => {
         void runSync();
       }}
     >
-      <Text class="text-[12px] font-medium text-secondary-foreground">
+      <Text class="text-[12px] font-medium text-secondary-foreground whitespace-nowrap">
         {t("investments.holdings.sync")}
       </Text>
     </Button>

@@ -1394,3 +1394,149 @@ test("HoldingsOverview starts moneyWeightedReturnSummary concurrently before lis
   await app.press("id:investments-tab-holdings");
   await app.waitFor("id:holdings-data-table >> text:+15.50%");
 });
+
+function findLayoutNode(nodes: any[], testID: string): any {
+  for (const node of nodes) {
+    if (node.testID === testID) return node;
+    if (node.children) {
+      const hit = findLayoutNode(node.children, testID);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+function collectTextOverflows(node: any, out: string[] = []): string[] {
+  if (!node || !node.frame) return out;
+  const pr = node.frame.x + node.frame.width;
+  const pb = node.frame.y + node.frame.height;
+  for (const child of node.children ?? []) {
+    if (!child || !child.frame) continue;
+    if (child.type === "text" && node.frame.height > 0 && node.frame.height <= 44) {
+      if (
+        child.frame.height > node.frame.height + 1 ||
+        child.frame.y + child.frame.height > pb + 1.5
+      ) {
+        out.push(
+          `V:${node.testID ?? node.type}(h=${node.frame.height})<text(h=${child.frame.height})`,
+        );
+      }
+      if (
+        node.frame.width > 0 &&
+        (child.frame.width > node.frame.width + 1 || child.frame.x + child.frame.width > pr + 1.5)
+      ) {
+        out.push(
+          `H:${node.testID ?? node.type}(w=${node.frame.width})<text(w=${child.frame.width})`,
+        );
+      }
+    }
+    collectTextOverflows(child, out);
+  }
+  return out;
+}
+
+test("HoldingsOverview has no text overflow at enlarged fontScale on desktop and mobile", async () => {
+  const cases = [
+    { locale: "zh-Hans", fontScale: 1.0, width: 1600, height: 900 },
+    { locale: "zh-Hans", fontScale: 1.3, width: 1600, height: 900 },
+    { locale: "zh-Hans", fontScale: 1.5, width: 1600, height: 900 },
+    { locale: "zh-Hans", fontScale: 1.5, width: 1200, height: 760 },
+    { locale: "zh-Hans", fontScale: 1.5, width: 390, height: 844 },
+    { locale: "en", fontScale: 1.5, width: 1600, height: 900 },
+  ] as const;
+
+  for (const cfg of cases) {
+    resetAllState();
+    const mock = createInvestmentMock();
+    const baseNative = (mock.modules as Record<string, Record<string, unknown>>)["ledger-native"];
+    const modules = {
+      ...mock.modules,
+      "ledger-native": {
+        ...baseNative,
+        "LedgerInvestment.listHoldings": async () => [
+          {
+            id: "h1",
+            account_id: "inv1",
+            instrument_id: "i1",
+            quantity: 29135.22,
+            cost_basis_cents: 5330588,
+            cost_currency_code: "CNY",
+            latest_price_cents: 19153,
+            latest_price_currency_code: "CNY",
+            latest_nav_date: "2026-12-30",
+            market_value_cents: 5580269,
+            unrealized_pnl_cents: -1619098,
+            native_market_value_cents: 5580269,
+            native_unrealized_pnl_cents: -1619098,
+            updated_at: "2026-12-30T00:00:00Z",
+          },
+          {
+            id: "h2",
+            account_id: "inv1",
+            instrument_id: "i3",
+            quantity: 50,
+            cost_basis_cents: 500000,
+            cost_currency_code: "CNY",
+            latest_price_cents: null,
+            latest_price_currency_code: null,
+            latest_nav_date: null,
+            market_value_cents: null,
+            unrealized_pnl_cents: null,
+            native_market_value_cents: null,
+            native_unrealized_pnl_cents: null,
+            updated_at: "2026-12-30T00:00:00Z",
+          },
+        ],
+        "LedgerInvestment.moneyWeightedReturnSummary": async () => ({
+          by_instrument: [
+            {
+              account_id: "inv1",
+              instrument_id: "i1",
+              currency_code: "CNY",
+              basis: "cumulative",
+              rate: 0.1839,
+            },
+            {
+              account_id: "inv1",
+              instrument_id: "i3",
+              currency_code: "CNY",
+              basis: "annualized",
+              rate: null,
+            },
+          ],
+          by_account: [],
+          total: [],
+        }),
+      },
+    };
+    const app = await open("../../App.tsx", {
+      locale: cfg.locale,
+      clock: {},
+      platform: "linux",
+      width: cfg.width,
+      height: cfg.height,
+      colorScheme: "light",
+      fontScale: cfg.fontScale,
+      modules,
+    });
+    if (cfg.width < 600) {
+      await app.waitFor("id:mobile-shell");
+      await app.press("id:mobile-menu-btn");
+      await app.waitFor("id:mobile-nav-item-investments");
+      await app.press("id:mobile-nav-item-investments");
+    } else {
+      await app.waitFor("id:desktop-shell");
+      await app.press("id:nav-item-investments");
+    }
+    await app.waitFor("id:investments-tab-holdings");
+    await app.press("id:investments-tab-holdings");
+    if (cfg.width >= 600) {
+      await app.waitFor("id:holdings-data-table");
+      await app.waitFor("id:holding-link-i1");
+    } else {
+      await app.waitFor("id:holdings-mobile-list");
+    }
+    const view = findLayoutNode(app.layoutTree(), "view-investments");
+    expect(collectTextOverflows(view)).toEqual([]);
+  }
+});
