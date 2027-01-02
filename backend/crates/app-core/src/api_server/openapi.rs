@@ -8,7 +8,8 @@ use ledger_accounts::{
     AccountUpdateInput, BalanceCacheAudit, BalanceCacheDrift,
 };
 use ledger_budget::{
-    Budget, BudgetAnnualSummary, BudgetInput, BudgetPeriod, BudgetProgress, BudgetUpdateInput,
+    Budget, BudgetAnnualSummary, BudgetInput, BudgetPeriod, BudgetProgress, BudgetUnallocatedPool,
+    BudgetUpdateInput,
 };
 use ledger_categories::{Category, CategoryInput, CategoryUpdateInput};
 use ledger_currencies::Currency;
@@ -193,6 +194,7 @@ use super::handlers::stocks::StockLookup;
         BudgetInput,
         BudgetPeriod,
         BudgetProgress,
+        BudgetUnallocatedPool,
         BudgetUpdateInput,
         Category,
         CategoryInput,

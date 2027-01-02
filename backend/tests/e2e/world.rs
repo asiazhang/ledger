@@ -147,6 +147,7 @@ pub struct PolicyGroup {
 pub struct ReportGroup {
     pub last_overview: Option<DashboardOverview>,
     pub last_budget_progress: Vec<ledger_budget::BudgetProgress>,
+    pub last_budget_annual_summary: Option<ledger_budget::BudgetAnnualSummary>,
     pub last_merchant_shares: Vec<ledger_reports::MerchantShare>,
     pub last_monthly_summary: Vec<ledger_reports::MonthlySummary>,
     pub last_category_shares: Vec<ledger_reports::CategoryShare>,

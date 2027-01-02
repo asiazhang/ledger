@@ -954,6 +954,7 @@ fn annual_budget_total_annualizes_monthly_and_adds_yearly() {
     let conn = setup();
     let parent_id = first_expense_category_id(&conn);
     let child_id = first_expense_subcategory_id(&conn, &parent_id);
+    let yearly_id = other_top_expense_category_id(&conn, &parent_id);
     insert_budget(
         &conn,
         "budget-a1",
@@ -966,6 +967,14 @@ fn annual_budget_total_annualizes_monthly_and_adds_yearly() {
         &conn,
         "budget-a2",
         &child_id,
+        "monthly",
+        20000,
+        "2026-07-01",
+    );
+    insert_budget(
+        &conn,
+        "budget-a3",
+        &yearly_id,
         "yearly",
         120000,
         "2026-07-01",
@@ -973,8 +982,148 @@ fn annual_budget_total_annualizes_monthly_and_adds_yearly() {
     assert_eq!(
         annual_budget_total_cents(&conn).unwrap(),
         50000 * 12 + 120000,
-        "月预算 ×12 年化 + 年预算直接计入"
+        "父子并存只取父预算年化 + 独立年预算"
     );
+}
+
+#[test]
+fn annual_summary_envelope_branch_effective_totals_and_spent() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "env-p", "餐饮", None);
+    insert_expense_category(&conn, "env-c1", "外卖", Some("env-p"));
+    insert_expense_category(&conn, "env-c2", "聚餐", Some("env-p"));
+
+    create_budget(
+        &conn,
+        &budget_input("env-p", Some(BudgetPeriod::Monthly), 3000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("env-c1", Some(BudgetPeriod::Monthly), 1000),
+    )
+    .unwrap();
+    insert_expense_tx(&conn, "tx-env-c1", "env-c1", 800, "2026-07-02");
+    insert_expense_tx(&conn, "tx-env-p", "env-p", 500, "2026-07-03");
+    insert_expense_tx(&conn, "tx-env-c2", "env-c2", 400, "2026-07-04");
+
+    assert_eq!(annual_budget_total_cents(&conn).unwrap(), 36000);
+    let summary = budget_annual_summary(&conn, today()).unwrap();
+    assert_eq!(summary.annual_budget_total_cents, 36000);
+    assert_eq!(summary.spent_cents, 1700);
+    assert!(!summary.over_budget);
+}
+
+#[test]
+fn annual_summary_over_allocated_uses_parent_budget_as_branch_effective() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "ov-p", "餐饮", None);
+    insert_expense_category(&conn, "ov-a", "子A", Some("ov-p"));
+    insert_expense_category(&conn, "ov-b", "子B", Some("ov-p"));
+
+    create_budget(
+        &conn,
+        &budget_input("ov-p", Some(BudgetPeriod::Monthly), 3000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("ov-a", Some(BudgetPeriod::Monthly), 2000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("ov-b", Some(BudgetPeriod::Monthly), 1500),
+    )
+    .unwrap();
+    insert_expense_tx(&conn, "tx-ov-a", "ov-a", 1200, "2026-07-02");
+    insert_expense_tx(&conn, "tx-ov-b", "ov-b", 700, "2026-07-03");
+    insert_expense_tx(&conn, "tx-ov-p", "ov-p", 100, "2026-07-04");
+
+    assert_eq!(annual_budget_total_cents(&conn).unwrap(), 36000);
+    let summary = budget_annual_summary(&conn, today()).unwrap();
+    assert_eq!(summary.annual_budget_total_cents, 36000);
+    assert_eq!(summary.spent_cents, 2000);
+}
+
+#[test]
+fn annual_summary_unbudgeted_parent_counts_only_budgeted_children() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "up-p", "父无预算", None);
+    insert_expense_category(&conn, "up-a", "子A", Some("up-p"));
+    insert_expense_category(&conn, "up-b", "子B未设", Some("up-p"));
+
+    create_budget(
+        &conn,
+        &budget_input("up-a", Some(BudgetPeriod::Monthly), 1000),
+    )
+    .unwrap();
+    insert_expense_tx(&conn, "tx-up-a", "up-a", 600, "2026-07-02");
+    insert_expense_tx(&conn, "tx-up-p", "up-p", 500, "2026-07-03");
+    insert_expense_tx(&conn, "tx-up-b", "up-b", 400, "2026-07-04");
+
+    assert_eq!(annual_budget_total_cents(&conn).unwrap(), 12000);
+    let summary = budget_annual_summary(&conn, today()).unwrap();
+    assert_eq!(summary.annual_budget_total_cents, 12000);
+    assert_eq!(summary.spent_cents, 600);
+}
+
+#[test]
+fn annual_summary_deleted_parent_and_orphan_budget_count_as_standalone_branches() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "dp-p", "已删父", None);
+    insert_expense_category(&conn, "dp-a", "留存子A", Some("dp-p"));
+    insert_expense_category(&conn, "dp-b", "留存子B未设", Some("dp-p"));
+    insert_expense_category(&conn, "orph-c", "已删孤立分类", None);
+
+    create_budget(
+        &conn,
+        &budget_input("dp-a", Some(BudgetPeriod::Monthly), 1000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("orph-c", Some(BudgetPeriod::Yearly), 5000),
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE categories SET is_deleted=1 WHERE id IN ('dp-p', 'orph-c')",
+        [],
+    )
+    .unwrap();
+    insert_expense_tx(&conn, "tx-dp-a", "dp-a", 600, "2026-07-02");
+    insert_expense_tx(&conn, "tx-dp-b", "dp-b", 400, "2026-07-03");
+    insert_expense_tx(&conn, "tx-orph", "orph-c", 300, "2026-07-04");
+
+    assert_eq!(annual_budget_total_cents(&conn).unwrap(), 17000);
+    let summary = budget_annual_summary(&conn, today()).unwrap();
+    assert_eq!(summary.annual_budget_total_cents, 17000);
+    assert_eq!(summary.spent_cents, 900);
+}
+
+#[test]
+fn annual_summary_deleted_parent_with_orphan_budget_does_not_absorb_active_child() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "dpo-p", "已删父有预算", None);
+    insert_expense_category(&conn, "dpo-a", "活跃子有预算", Some("dpo-p"));
+    insert_expense_category(&conn, "dpo-b", "活跃子无预算", Some("dpo-p"));
+
+    insert_budget(&conn, "b-dpo-p", "dpo-p", "monthly", 3000, "2026-07-01");
+    insert_budget(&conn, "b-dpo-a", "dpo-a", "monthly", 1000, "2026-07-01");
+    conn.execute("UPDATE categories SET is_deleted=1 WHERE id='dpo-p'", [])
+        .unwrap();
+    insert_expense_tx(&conn, "tx-dpo-p", "dpo-p", 200, "2026-07-01");
+    insert_expense_tx(&conn, "tx-dpo-a", "dpo-a", 300, "2026-07-02");
+    insert_expense_tx(&conn, "tx-dpo-b", "dpo-b", 400, "2026-07-03");
+
+    assert_eq!(annual_budget_total_cents(&conn).unwrap(), 48000);
+    let summary = budget_annual_summary(&conn, today()).unwrap();
+    assert_eq!(summary.spent_cents, 500);
 }
 
 #[test]
@@ -1145,8 +1294,10 @@ fn annual_summary_for_past_year_dedups_parent_child_and_handles_empty_year() {
     insert_dummy_account(&conn);
     let parent_id = first_expense_category_id(&conn);
     let child_id = first_expense_subcategory_id(&conn, &parent_id);
+    let yearly_id = other_top_expense_category_id(&conn, &parent_id);
     insert_budget(&conn, "b-p", &parent_id, "monthly", 1000, "2026-07-01");
-    insert_budget(&conn, "b-c", &child_id, "yearly", 5000, "2026-07-01");
+    insert_budget(&conn, "b-c", &child_id, "monthly", 500, "2026-07-01");
+    insert_budget(&conn, "b-y", &yearly_id, "yearly", 5000, "2026-07-01");
     insert_expense_tx(&conn, "tx-25-c", &child_id, 18000, "2025-03-04");
     insert_expense_tx(&conn, "tx-26-c", &child_id, 4000, "2026-03-04");
 
@@ -1224,4 +1375,302 @@ fn budget_queries_avoid_correlated_subqueries_and_substr_date_filters() {
         annual_plan.contains("idx_transactions_category_covering"),
         "budget_annual_summary 应走分类覆盖索引: {annual_plan}"
     );
+}
+
+#[test]
+fn progress_reports_unallocated_pool_and_tree_metadata() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "tp-p", "餐饮", None);
+    insert_expense_category(&conn, "tp-c1", "外卖", Some("tp-p"));
+    insert_expense_category(&conn, "tp-c2", "聚餐", Some("tp-p"));
+    create_budget(
+        &conn,
+        &budget_input("tp-p", Some(BudgetPeriod::Monthly), 3000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("tp-c1", Some(BudgetPeriod::Monthly), 1000),
+    )
+    .unwrap();
+    insert_expense_tx(&conn, "tx-tp-c1", "tp-c1", 800, "2026-07-02");
+    insert_expense_tx(&conn, "tx-tp-p", "tp-p", 500, "2026-07-03");
+    insert_expense_tx(&conn, "tx-tp-c2", "tp-c2", 400, "2026-07-04");
+
+    let rows = budget_progress_rows(&conn, today()).unwrap();
+    assert_eq!(rows.len(), 2);
+
+    let parent = rows
+        .iter()
+        .find(|r| r.budget.category_id == "tp-p")
+        .unwrap();
+    assert_eq!(parent.parent_id, None);
+    assert_eq!(parent.parent_name, None);
+    assert_eq!(parent.target_cents, 3000);
+    assert_eq!(parent.spent_cents, 1700);
+    assert_eq!(parent.over_allocated_cents, 0);
+    let pool = parent.unallocated_pool.as_ref().unwrap();
+    assert_eq!(pool.target_cents, 2000);
+    assert_eq!(pool.spent_cents, 900);
+    assert!(!pool.over_budget);
+
+    let child = rows
+        .iter()
+        .find(|r| r.budget.category_id == "tp-c1")
+        .unwrap();
+    assert_eq!(child.parent_id.as_deref(), Some("tp-p"));
+    assert_eq!(child.parent_name.as_deref(), Some("餐饮"));
+    assert_eq!(child.target_cents, 1000);
+    assert_eq!(child.spent_cents, 800);
+    assert_eq!(child.over_allocated_cents, 0);
+    assert_eq!(child.unallocated_pool, None);
+}
+
+#[test]
+fn progress_reports_over_allocated_and_exact_allocation() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "oa-p", "超额父", None);
+    insert_expense_category(&conn, "oa-a", "超额子A", Some("oa-p"));
+    insert_expense_category(&conn, "oa-b", "超额子B", Some("oa-p"));
+    create_budget(
+        &conn,
+        &budget_input("oa-p", Some(BudgetPeriod::Monthly), 3000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("oa-a", Some(BudgetPeriod::Monthly), 2000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("oa-b", Some(BudgetPeriod::Monthly), 1500),
+    )
+    .unwrap();
+
+    insert_expense_category(&conn, "ex-p", "满额父", None);
+    insert_expense_category(&conn, "ex-a", "满额子A", Some("ex-p"));
+    insert_expense_category(&conn, "ex-b", "满额子B", Some("ex-p"));
+    create_budget(
+        &conn,
+        &budget_input("ex-p", Some(BudgetPeriod::Monthly), 3000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("ex-a", Some(BudgetPeriod::Monthly), 1500),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("ex-b", Some(BudgetPeriod::Monthly), 1500),
+    )
+    .unwrap();
+
+    let rows = budget_progress_rows(&conn, today()).unwrap();
+    let oa_parent = rows
+        .iter()
+        .find(|r| r.budget.category_id == "oa-p")
+        .unwrap();
+    assert_eq!(oa_parent.target_cents, 3000);
+    assert_eq!(oa_parent.over_allocated_cents, 500);
+    assert_eq!(oa_parent.unallocated_pool, None);
+
+    let ex_parent = rows
+        .iter()
+        .find(|r| r.budget.category_id == "ex-p")
+        .unwrap();
+    assert_eq!(ex_parent.target_cents, 3000);
+    assert_eq!(ex_parent.over_allocated_cents, 0);
+    assert_eq!(ex_parent.unallocated_pool, None);
+}
+
+#[test]
+fn progress_unallocated_pool_handles_refund_and_over_budget() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "pr-p", "餐饮", None);
+    insert_expense_category(&conn, "pr-c1", "外卖", Some("pr-p"));
+    insert_expense_category(&conn, "pr-c2", "聚餐", Some("pr-p"));
+    create_budget(
+        &conn,
+        &budget_input("pr-p", Some(BudgetPeriod::Monthly), 3000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("pr-c1", Some(BudgetPeriod::Monthly), 1000),
+    )
+    .unwrap();
+    insert_expense_tx(&conn, "tx-pr-c1", "pr-c1", 200, "2026-07-02");
+    insert_expense_tx(&conn, "tx-pr-p", "pr-p", 2500, "2026-07-03");
+    insert_tx(
+        &conn,
+        &TxRow {
+            id: "tx-pr-c2-ref",
+            kind: TransactionKind::Refund,
+            amount: 300,
+            category_id: "pr-c2".into(),
+            date: "2026-07-04",
+        },
+    );
+
+    let rows = budget_progress_rows(&conn, today()).unwrap();
+    let parent = rows
+        .iter()
+        .find(|r| r.budget.category_id == "pr-p")
+        .unwrap();
+    assert_eq!(parent.spent_cents, 2400);
+    assert!(!parent.over_budget);
+    let pool = parent.unallocated_pool.as_ref().unwrap();
+    assert_eq!(pool.target_cents, 2000);
+    assert_eq!(pool.spent_cents, 2200);
+    assert!(pool.over_budget);
+}
+
+#[test]
+fn progress_unbudgeted_parent_exposes_parent_info_without_synthetic_row() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "up2-p", "餐饮汇总", None);
+    insert_expense_category(&conn, "up2-a", "早餐", Some("up2-p"));
+    create_budget(
+        &conn,
+        &budget_input("up2-a", Some(BudgetPeriod::Monthly), 1000),
+    )
+    .unwrap();
+    insert_expense_tx(&conn, "tx-up2-a", "up2-a", 600, "2026-07-02");
+    insert_expense_tx(&conn, "tx-up2-p", "up2-p", 500, "2026-07-03");
+
+    let rows = budget_progress_rows(&conn, today()).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].budget.category_id, "up2-a");
+    assert_eq!(rows[0].parent_id.as_deref(), Some("up2-p"));
+    assert_eq!(rows[0].parent_name.as_deref(), Some("餐饮汇总"));
+    assert_eq!(rows[0].target_cents, 1000);
+    assert_eq!(rows[0].spent_cents, 600);
+}
+
+#[test]
+fn progress_past_year_computes_pool_and_over_allocated_in_annualized_target_units() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "py-p", "餐饮", None);
+    insert_expense_category(&conn, "py-c1", "外卖", Some("py-p"));
+    insert_expense_category(&conn, "py-c2", "聚餐", Some("py-p"));
+    create_budget(
+        &conn,
+        &budget_input("py-p", Some(BudgetPeriod::Monthly), 3000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("py-c1", Some(BudgetPeriod::Monthly), 1000),
+    )
+    .unwrap();
+    insert_expense_tx(&conn, "tx-py-c1", "py-c1", 8000, "2025-02-01");
+    insert_expense_tx(&conn, "tx-py-p", "py-p", 5000, "2025-03-01");
+    insert_expense_tx(&conn, "tx-py-c2", "py-c2", 4000, "2025-04-01");
+
+    insert_expense_category(&conn, "pyo-p", "交通", None);
+    insert_expense_category(&conn, "pyo-a", "打车", Some("pyo-p"));
+    insert_expense_category(&conn, "pyo-b", "地铁", Some("pyo-p"));
+    create_budget(
+        &conn,
+        &budget_input("pyo-p", Some(BudgetPeriod::Monthly), 3000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("pyo-a", Some(BudgetPeriod::Monthly), 2000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("pyo-b", Some(BudgetPeriod::Monthly), 1500),
+    )
+    .unwrap();
+
+    let rows = budget_progress_rows_for_year(&conn, today(), Some(2025)).unwrap();
+    let parent = rows
+        .iter()
+        .find(|r| r.budget.category_id == "py-p")
+        .unwrap();
+    assert_eq!(parent.budget.amount_cents, 3000);
+    assert_eq!(parent.target_cents, 36000);
+    assert_eq!(parent.spent_cents, 17000);
+    let pool = parent.unallocated_pool.as_ref().unwrap();
+    assert_eq!(pool.target_cents, 24000);
+    assert_eq!(pool.spent_cents, 9000);
+    assert!(!pool.over_budget);
+
+    let ov_parent = rows
+        .iter()
+        .find(|r| r.budget.category_id == "pyo-p")
+        .unwrap();
+    assert_eq!(ov_parent.budget.amount_cents, 3000);
+    assert_eq!(ov_parent.target_cents, 36000);
+    assert_eq!(ov_parent.over_allocated_cents, 6000);
+    assert_eq!(ov_parent.unallocated_pool, None);
+}
+
+#[test]
+fn progress_isolates_deleted_parent_and_keeps_deleted_child_history_under_active_parent() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "iso-dp", "已删父", None);
+    insert_expense_category(&conn, "iso-dc", "留存子", Some("iso-dp"));
+    insert_budget(&conn, "b-iso-dp", "iso-dp", "monthly", 3000, "2026-07-01");
+    insert_budget(&conn, "b-iso-dc", "iso-dc", "monthly", 1000, "2026-07-01");
+    conn.execute("UPDATE categories SET is_deleted=1 WHERE id='iso-dp'", [])
+        .unwrap();
+    insert_expense_tx(&conn, "tx-iso-dp", "iso-dp", 200, "2026-07-02");
+    insert_expense_tx(&conn, "tx-iso-dc", "iso-dc", 300, "2026-07-03");
+
+    insert_expense_category(&conn, "his-p", "活跃父", None);
+    insert_expense_category(&conn, "his-b", "预算子", Some("his-p"));
+    insert_expense_category(&conn, "his-del", "已删未设子", Some("his-p"));
+    create_budget(
+        &conn,
+        &budget_input("his-p", Some(BudgetPeriod::Monthly), 3000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("his-b", Some(BudgetPeriod::Monthly), 1000),
+    )
+    .unwrap();
+    insert_expense_tx(&conn, "tx-his-b", "his-b", 400, "2026-07-02");
+    insert_expense_tx(&conn, "tx-his-del", "his-del", 500, "2026-07-03");
+    conn.execute("UPDATE categories SET is_deleted=1 WHERE id='his-del'", [])
+        .unwrap();
+
+    let rows = budget_progress_rows(&conn, today()).unwrap();
+    let dp = rows
+        .iter()
+        .find(|r| r.budget.category_id == "iso-dp")
+        .unwrap();
+    assert_eq!(dp.parent_id, None);
+    assert_eq!(dp.spent_cents, 200);
+    assert_eq!(dp.over_allocated_cents, 0);
+    assert_eq!(dp.unallocated_pool, None);
+
+    let dc = rows
+        .iter()
+        .find(|r| r.budget.category_id == "iso-dc")
+        .unwrap();
+    assert_eq!(dc.parent_id, None);
+    assert_eq!(dc.parent_name, None);
+    assert_eq!(dc.spent_cents, 300);
+
+    let his_p = rows
+        .iter()
+        .find(|r| r.budget.category_id == "his-p")
+        .unwrap();
+    assert_eq!(his_p.spent_cents, 900);
+    let pool = his_p.unallocated_pool.as_ref().unwrap();
+    assert_eq!(pool.target_cents, 2000);
+    assert_eq!(pool.spent_cents, 500);
 }

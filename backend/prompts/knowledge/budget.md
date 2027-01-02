@@ -1,11 +1,11 @@
 # 预算
 
-> 前置：先读 `GET /api/v1/knowledge`（基座）。
+> 前置：`GET /api/v1/knowledge`。
 
-- **周期与唯一性**：`period` 为 `monthly`（缺省）或 `yearly`；仅支出（`expense`）分类可设预算，同一 `(category_id, period)` 仅允许一条未删除预算。
-- **更新边界**：`PUT /api/v1/budgets/{id}` 仅改金额与可选 `period`（缺省保持原值），不可变更 `category_id`。
-- **删除语义**：`DELETE /api/v1/budgets/{id}` 软删除且**不校验存在性**——对不存在或已删除的 ID 静默返回 `204 No Content`。需要确认目标是否存在时，先调 `GET /api/v1/budgets` 核对。
-- **进度与汇总口径**：
-  - `GET /api/v1/budgets/progress` 与 `GET /api/v1/budgets/annual-summary` 均支持可选查询参数 `year`（缺省为服务端本地当年；拒绝未来或非法年份，返回 400 `budget.year-in-future` / `budget.year-invalid`；无流水的历史年份返回 `spent_cents: 0`）。
-  - 当年视角下，`GET /api/v1/budgets/progress` 按服务端本地当前日期计算当月（`monthly`）或当年（`yearly`）净支出；往年视角下，以**当前未删除预算**回顾该自然年全年净支出，`monthly` 预算按 `amount_cents × 12` 折年对照全年。`BudgetProgress.budget.amount_cents` 始终保留真实月/年预算原值，`target_cents` 为当前视角对比上限（`over_budget = spent_cents > target_cents`）。聚合范围含预算所属分类及其**直接子分类**（`parent_id = budget.category_id`），不含更深层级。
-  - `GET /api/v1/budgets/annual-summary` 按目标年份汇总：`annual_budget_total_cents = Σ(monthly × 12) + Σ(yearly)`，`spent_cents` 为该年内命中任一已设预算分类或其直接子分类的净支出（按交易逐笔去重）。
+- **唯一与周期（两级信封树）**：`period` 为 `monthly`（缺省）或 `yearly`，仅支出分类可设；同一 `category_id` 限 1 条未删预算（`budget.duplicate-category`）；同分支（父/子/兄弟）周期须一致（`budget.period-mismatch`）；允许超额分配（`Σ子 > 父`）。
+- **更新与删除**：`PUT /api/v1/budgets/{id}` 仅改金额与可选 `period`，不可改 `category_id`。`DELETE` 软删除且不校验存在性，缺失 ID 静默返回 `204`。
+- **进度与汇总**：
+  - `GET /api/v1/budgets/progress` 与 `/annual-summary` 支持可选 `year`（缺省当年；未来/非法返 400 `budget.year-in-future` / `budget.year-invalid`；无流水返 `spent_cents: 0`）。
+  - `progress` 当年按当月/当年计算净支出，往年以当前未删预算回顾全年，`monthly` 按 `amount_cents × 12` 对照（`amount_cents` 留原值，`target_cents` 为上限，`over_budget = spent_cents > target_cents`），聚合含直接子分类。
+  - `progress` 仅含真实预算行，附：`parent_id`/`parent_name`（已删父的子与孤立预算为 `null`）；父有子且 `Σ子 > 父` 附 `over_allocated_cents`；父有子且 `父 > Σ子` 附 `unallocated_pool`（`target = 父 − Σ子`，`spent = 父自身 + 未设预算子类`）。均与 `target_cents` 同单位。
+  - `annual-summary` 按顶级分支有效预算年化求和（父有预算取父，无预算取 `Σ子`，孤立/已删父子独立），零双计；`spent_cents` 对齐同口径（父有预算含父+全部直接子类，无预算仅含已设预算子类）。

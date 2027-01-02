@@ -525,6 +525,130 @@ async fn budget_progress_and_annual_summary_aggregate_direct_children() {
 }
 
 #[tokio::test]
+async fn budget_envelope_tree_progress_and_summary_contract() {
+    let (app, _) = setup_app();
+    let account = create_account_via_api(&app, "信封现金").await;
+    let today = Local::now().date_naive();
+    let today_str = today.format("%Y-%m-%d").to_string();
+
+    let p_food = create_category_via_api(&app, r#"{"name":"餐饮信封","kind":"expense"}"#).await;
+    let c_takeout = create_category_via_api(
+        &app,
+        &format!(r#"{{"name":"外卖","kind":"expense","parent_id":"{p_food}"}}"#),
+    )
+    .await;
+    let c_dine = create_category_via_api(
+        &app,
+        &format!(r#"{{"name":"聚餐","kind":"expense","parent_id":"{p_food}"}}"#),
+    )
+    .await;
+    let p_over = create_category_via_api(&app, r#"{"name":"超额信封","kind":"expense"}"#).await;
+    let c_oa = create_category_via_api(
+        &app,
+        &format!(r#"{{"name":"超额子A","kind":"expense","parent_id":"{p_over}"}}"#),
+    )
+    .await;
+    let c_ob = create_category_via_api(
+        &app,
+        &format!(r#"{{"name":"超额子B","kind":"expense","parent_id":"{p_over}"}}"#),
+    )
+    .await;
+    let p_unb = create_category_via_api(&app, r#"{"name":"无预算父信封","kind":"expense"}"#).await;
+    let c_ub = create_category_via_api(
+        &app,
+        &format!(r#"{{"name":"有预算子项","kind":"expense","parent_id":"{p_unb}"}}"#),
+    )
+    .await;
+
+    for (cat, amount) in [
+        (&p_food, 3000),
+        (&c_takeout, 1000),
+        (&p_over, 3000),
+        (&c_oa, 2000),
+        (&c_ob, 1500),
+        (&c_ub, 1000),
+    ] {
+        let (status, _) = post_budget(
+            &app,
+            &format!(
+                r#"{{"category_id":"{cat}","period":"monthly","amount_cents":{amount},"start_date":"{today_str}"}}"#
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    let txs = [
+        format!(
+            r#"{{"kind":"expense","amount_cents":800,"currency_code":"CNY","account_id":"{account}","category_id":"{c_takeout}","date":"{today_str}"}}"#
+        ),
+        format!(
+            r#"{{"kind":"expense","amount_cents":500,"currency_code":"CNY","account_id":"{account}","category_id":"{p_food}","date":"{today_str}"}}"#
+        ),
+        format!(
+            r#"{{"kind":"expense","amount_cents":400,"currency_code":"CNY","account_id":"{account}","category_id":"{c_dine}","date":"{today_str}"}}"#
+        ),
+        format!(
+            r#"{{"kind":"expense","amount_cents":600,"currency_code":"CNY","account_id":"{account}","category_id":"{c_ub}","date":"{today_str}"}}"#
+        ),
+        format!(
+            r#"{{"kind":"expense","amount_cents":500,"currency_code":"CNY","account_id":"{account}","category_id":"{p_unb}","date":"{today_str}"}}"#
+        ),
+    ];
+    let refs: Vec<&str> = txs.iter().map(String::as_str).collect();
+    post_batch(&app, batch_body(&refs, None)).await;
+
+    let (status, progress) = get_json(&app, "/api/v1/budgets/progress").await;
+    assert_eq!(status, StatusCode::OK);
+    let rows = progress.as_array().unwrap();
+    assert_eq!(rows.len(), 6);
+
+    let food_row = rows
+        .iter()
+        .find(|r| r["budget"]["category_id"] == p_food)
+        .unwrap();
+    assert!(food_row["parent_id"].is_null());
+    assert_eq!(food_row["target_cents"], 3000);
+    assert_eq!(food_row["spent_cents"], 1700);
+    assert_eq!(food_row["over_allocated_cents"], 0);
+    assert_eq!(food_row["unallocated_pool"]["target_cents"], 2000);
+    assert_eq!(food_row["unallocated_pool"]["spent_cents"], 900);
+    assert_eq!(food_row["unallocated_pool"]["over_budget"], false);
+
+    let takeout_row = rows
+        .iter()
+        .find(|r| r["budget"]["category_id"] == c_takeout)
+        .unwrap();
+    assert_eq!(takeout_row["parent_id"], p_food);
+    assert_eq!(takeout_row["parent_name"], "餐饮信封");
+    assert!(takeout_row["unallocated_pool"].is_null());
+
+    let over_row = rows
+        .iter()
+        .find(|r| r["budget"]["category_id"] == p_over)
+        .unwrap();
+    assert_eq!(over_row["over_allocated_cents"], 500);
+    assert!(over_row["unallocated_pool"].is_null());
+
+    let ub_row = rows
+        .iter()
+        .find(|r| r["budget"]["category_id"] == c_ub)
+        .unwrap();
+    assert_eq!(ub_row["parent_id"], p_unb);
+    assert_eq!(ub_row["parent_name"], "无预算父信封");
+    assert_eq!(ub_row["spent_cents"], 600);
+
+    let (status, summary) = get_json(&app, "/api/v1/budgets/annual-summary").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        summary["annual_budget_total_cents"],
+        (3000 + 3000 + 1000) * 12
+    );
+    assert_eq!(summary["spent_cents"], 1700 + 600);
+    assert_eq!(summary["over_budget"], false);
+}
+
+#[tokio::test]
 async fn budget_endpoints_require_auth_and_respect_lock_gate() {
     let (app, _) = setup_app();
     for (method, uri) in [

@@ -4,7 +4,9 @@ use rusqlite::params;
 
 use ledger_budget::BudgetInput;
 use ledger_budget::BudgetPeriod;
-use ledger_budget::{budget_progress_rows, create_budget, delete_budget, update_budget};
+use ledger_budget::{
+    budget_annual_summary, budget_progress_rows, create_budget, delete_budget, update_budget,
+};
 use ledger_categories::{
     CategoryInput, CategoryUpdateInput, create_category, delete_category as delete_category_domain,
     list_categories as list_categories_domain, update_category as update_category_domain,
@@ -327,6 +329,65 @@ fn assert_category_gone(world: &mut LedgerWorld, name: String) {
 fn query_budget_progress(world: &mut LedgerWorld) {
     let today = scenario_today(world);
     world.report.last_budget_progress = budget_progress_rows(&world_conn!(world), today).unwrap();
+}
+
+#[when(expr = "查询年度预算汇总")]
+fn query_budget_annual_summary(world: &mut LedgerWorld) {
+    let today = scenario_today(world);
+    world.report.last_budget_annual_summary =
+        Some(budget_annual_summary(&world_conn!(world), today).unwrap());
+}
+
+#[then(expr = "年度总预算应为 {int}")]
+fn assert_annual_budget_total(world: &mut LedgerWorld, expected: i64) {
+    let summary = world
+        .report
+        .last_budget_annual_summary
+        .as_ref()
+        .expect("未查询年度预算汇总");
+    assert_eq!(summary.annual_budget_total_cents, expected);
+}
+
+#[then(expr = "年度预算已支出应为 {int}")]
+fn assert_annual_budget_spent(world: &mut LedgerWorld, expected: i64) {
+    let summary = world
+        .report
+        .last_budget_annual_summary
+        .as_ref()
+        .expect("未查询年度预算汇总");
+    assert_eq!(summary.spent_cents, expected);
+}
+
+#[then(expr = "分类 {string} 的未分配池目标应为 {int} 已支出应为 {int}")]
+fn assert_unallocated_pool(
+    world: &mut LedgerWorld,
+    name: String,
+    expected_target: i64,
+    expected_spent: i64,
+) {
+    let row = world
+        .report
+        .last_budget_progress
+        .iter()
+        .find(|p| p.category_name == name)
+        .unwrap_or_else(|| panic!("预算进度中不存在分类 '{}'", name));
+    let pool = row
+        .unallocated_pool
+        .as_ref()
+        .unwrap_or_else(|| panic!("分类 '{}' 不存在未分配池", name));
+    assert_eq!(pool.target_cents, expected_target);
+    assert_eq!(pool.spent_cents, expected_spent);
+}
+
+#[then(expr = "分类 {string} 的超额分配应为 {int}")]
+fn assert_over_allocated(world: &mut LedgerWorld, name: String, expected: i64) {
+    let row = world
+        .report
+        .last_budget_progress
+        .iter()
+        .find(|p| p.category_name == name)
+        .unwrap_or_else(|| panic!("预算进度中不存在分类 '{}'", name));
+    assert_eq!(row.over_allocated_cents, expected);
 }
 
 #[when(expr = "上一笔支出本月收到退款 {int}")]

@@ -196,3 +196,30 @@ fn investable_assets_missing_rate_raises_coded_error() {
         "缺汇率应报 fx.rate-missing，实际 {err:?}"
     );
 }
+
+#[test]
+fn financial_freedom_denominator_uses_branch_effective_budget() {
+    let conn = super::common::open();
+    let now = ledger_infra::db::now_iso();
+    let device_id = ledger_sync_protocol::device::device_id(&conn).unwrap();
+    conn.execute(
+        "INSERT INTO categories (id,name,kind,parent_id,icon,sort_order,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('ff-p','餐饮','expense',NULL,NULL,0,?1,?1,1,?2,0), \
+                ('ff-c','外卖','expense','ff-p',NULL,0,?1,?1,1,?2,0), \
+                ('ff-up','无预算父','expense',NULL,NULL,0,?1,?1,1,?2,0), \
+                ('ff-uc','有预算子','expense','ff-up',NULL,0,?1,?1,1,?2,0)",
+        rusqlite::params![now, device_id],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO budgets (id,category_id,period,amount_cents,start_date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('ff-bp','ff-p','monthly',3000,'2026-07-01',?1,?1,1,?2,0), \
+                ('ff-bc','ff-c','monthly',1000,'2026-07-01',?1,?1,1,?2,0), \
+                ('ff-buc','ff-uc','monthly',500,'2026-07-01',?1,?1,1,?2,0)",
+        rusqlite::params![now, device_id],
+    )
+    .unwrap();
+
+    let overview = query_financial_freedom(&conn).unwrap();
+    assert_eq!(overview.denominator_cents, 36_000 + 6_000);
+}

@@ -31,19 +31,41 @@ pub(crate) fn budget_progress_sql() -> String {
              SELECT tc.parent_id AS cat_id, cs.year_spent, cs.month_spent \
              FROM cat_spend cs \
              JOIN categories tc ON tc.id = cs.category_id \
+             JOIN categories tp ON tp.id = tc.parent_id AND tp.is_deleted = 0 \
              WHERE tc.parent_id IS NOT NULL AND tc.parent_id != tc.id \
          ), \
          rolled AS ( \
              SELECT cat_id, SUM(year_spent) AS year_spent, SUM(month_spent) AS month_spent \
              FROM cat_totals \
              GROUP BY cat_id \
+         ), \
+         child_budgets AS ( \
+             SELECT tc.parent_id AS parent_id, \
+                    COUNT(*) AS child_count, \
+                    SUM(CASE WHEN ?5 = 1 AND bc.period = 'monthly' THEN bc.amount_cents * 12 ELSE bc.amount_cents END) AS child_target_cents, \
+                    COALESCE(SUM(CASE WHEN ?5 = 1 OR bc.period = 'yearly' THEN r.year_spent ELSE r.month_spent END), 0) AS child_spent_cents \
+             FROM budgets bc \
+             JOIN categories tc ON tc.id = bc.category_id AND tc.is_deleted = 0 \
+             JOIN categories tp ON tp.id = tc.parent_id AND tp.is_deleted = 0 \
+             LEFT JOIN rolled r ON r.cat_id = bc.category_id \
+             WHERE bc.is_deleted = 0 \
+               AND tc.parent_id IS NOT NULL \
+               AND tc.parent_id != tc.id \
+             GROUP BY tc.parent_id \
          ) \
          SELECT b.id,b.category_id,b.period,b.amount_cents,b.start_date,b.created_at,b.updated_at,b.version,b.device_id,b.is_deleted,c.name, \
                 COALESCE(CASE WHEN ?5 = 1 OR b.period = 'yearly' THEN r.year_spent ELSE r.month_spent END, 0), \
-                CASE WHEN ?5 = 1 AND b.period = 'monthly' THEN b.amount_cents * 12 ELSE b.amount_cents END \
+                CASE WHEN ?5 = 1 AND b.period = 'monthly' THEN b.amount_cents * 12 ELSE b.amount_cents END, \
+                CASE WHEN c.is_deleted = 0 AND p.id IS NOT NULL AND c.parent_id != c.id THEN p.id ELSE NULL END, \
+                CASE WHEN c.is_deleted = 0 AND p.id IS NOT NULL AND c.parent_id != c.id THEN p.name ELSE NULL END, \
+                CASE WHEN c.is_deleted = 0 THEN COALESCE(cb.child_count, 0) ELSE 0 END, \
+                CASE WHEN c.is_deleted = 0 THEN COALESCE(cb.child_target_cents, 0) ELSE 0 END, \
+                CASE WHEN c.is_deleted = 0 THEN COALESCE(cb.child_spent_cents, 0) ELSE 0 END \
          FROM budgets b \
          LEFT JOIN categories c ON c.id = b.category_id \
+         LEFT JOIN categories p ON p.id = c.parent_id AND p.is_deleted = 0 \
          LEFT JOIN rolled r ON r.cat_id = b.category_id \
+         LEFT JOIN child_budgets cb ON cb.parent_id = b.category_id \
          WHERE b.is_deleted = 0 \
          ORDER BY b.created_at",
         expense_net = expense_net_expr("t"),

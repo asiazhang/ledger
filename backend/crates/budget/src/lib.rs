@@ -23,7 +23,8 @@ pub use command::BudgetCommand;
 pub use command::replay_command;
 pub use crud::{create_budget, delete_budget, get_budget, list_budgets, update_budget};
 pub use model::{
-    Budget, BudgetAnnualSummary, BudgetInput, BudgetPeriod, BudgetProgress, BudgetUpdateInput,
+    Budget, BudgetAnnualSummary, BudgetInput, BudgetPeriod, BudgetProgress, BudgetUnallocatedPool,
+    BudgetUpdateInput,
 };
 pub use progress::{budget_progress_rows, budget_progress_rows_for_year};
 

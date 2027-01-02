@@ -112,6 +112,14 @@ pub(crate) fn resolve_review_year(today: NaiveDate, year: Option<i32>) -> Result
     Ok(y)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct BudgetUnallocatedPool {
+    pub target_cents: i64,
+    pub spent_cents: i64,
+    pub over_budget: bool,
+}
+
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct BudgetProgress {
@@ -120,6 +128,10 @@ pub struct BudgetProgress {
     pub target_cents: i64,
     pub spent_cents: i64,
     pub over_budget: bool,
+    pub parent_id: Option<String>,
+    pub parent_name: Option<String>,
+    pub over_allocated_cents: i64,
+    pub unallocated_pool: Option<BudgetUnallocatedPool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -152,6 +164,31 @@ impl FromRow for BudgetProgress {
         let amount_cents: i64 = row.get(3)?;
         let spent_cents: i64 = row.get(11)?;
         let target_cents: i64 = row.get(12)?;
+        let parent_id: Option<String> = row.get(13)?;
+        let parent_name: Option<String> = row.get(14)?;
+        let child_count: i64 = row.get(15)?;
+        let child_target_cents: i64 = row.get(16)?;
+        let child_spent_cents: i64 = row.get(17)?;
+        let (over_allocated_cents, unallocated_pool) = if child_count > 0 {
+            if child_target_cents > target_cents {
+                (child_target_cents - target_cents, None)
+            } else if target_cents > child_target_cents {
+                let pool_target = target_cents - child_target_cents;
+                let pool_spent = spent_cents - child_spent_cents;
+                (
+                    0,
+                    Some(BudgetUnallocatedPool {
+                        target_cents: pool_target,
+                        spent_cents: pool_spent,
+                        over_budget: pool_spent > pool_target,
+                    }),
+                )
+            } else {
+                (0, None)
+            }
+        } else {
+            (0, None)
+        };
         Ok(BudgetProgress {
             budget: Budget {
                 id: row.get(0)?,
@@ -171,6 +208,10 @@ impl FromRow for BudgetProgress {
             target_cents,
             spent_cents,
             over_budget: spent_cents > target_cents,
+            parent_id,
+            parent_name,
+            over_allocated_cents,
+            unallocated_pool,
         })
     }
 }

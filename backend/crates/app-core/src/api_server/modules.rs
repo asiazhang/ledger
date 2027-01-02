@@ -539,6 +539,7 @@ const BUDGET_SCHEMAS: &[&str] = &[
     "BudgetInput",
     "BudgetPeriod",
     "BudgetProgress",
+    "BudgetUnallocatedPool",
     "BudgetUpdateInput",
 ];
 

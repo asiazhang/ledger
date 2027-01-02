@@ -38,15 +38,11 @@ pub async fn list_budgets_handler(
     path = "/api/v1/budgets",
     tag = "budgets",
     summary = "创建预算",
-    description = "为支出分类创建按月或按年预算（`period` 缺省为 `monthly`）。\
-                  同一 `category_id` 最多允许一条未删除预算（不论周期），重复返回 400（`budget.duplicate-category`）；\
-                  父分类、子分类或兄弟分类存在不同周期的未删除预算返回 400（`budget.period-mismatch`）；\
-                  允许超额分配（子预算之和大于父预算）；\
-                  非支出分类返回 400（`budget.category-not-expense`）；分类不存在返回 404（`budget.category-not-found`）。",
+    description = "创建支出分类预算（`period` 缺省 `monthly`）。同分类限 1 条（`budget.duplicate-category`）；同分支周期须一致（`budget.period-mismatch`）；允许超额分配。非支出 400（`budget.category-not-expense`），缺失分类 404（`budget.category-not-found`）。",
     request_body = BudgetInput,
     responses(
         (status = 201, description = "创建成功，返回预算 ID", body = String),
-        (status = 400, description = "参数错误（金额非正、非支出分类、同分类重复预算、同分支周期不一致）", body = ErrorResponse),
+        (status = 400, description = "参数错误", body = ErrorResponse),
         (status = 404, description = "分类不存在", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
@@ -72,16 +68,14 @@ pub async fn create_budget_handler(
     path = "/api/v1/budgets/{id}",
     tag = "budgets",
     summary = "更新预算",
-    description = "按 `id` 更新预算金额与可选周期（`period` 缺省保持原值）。\
-                  若目标周期与父分类、子分类或兄弟分类已有未删除预算周期不一致返回 400（`budget.period-mismatch`）。\
-                  不支持修改所属分类。不存在或已删除的 id 返回 404（`budget.not-found`）。成功返回 200 与更新后的完整预算。",
+    description = "更新金额与可选周期（缺省保持原值）；同分支周期冲突返 400（`budget.period-mismatch`）；不可改 `category_id`；缺失返 404（`budget.not-found`）。",
     request_body = BudgetUpdateInput,
     params(
         ("id" = String, Path, description = "预算 ID")
     ),
     responses(
         (status = 200, description = "更新后的完整预算", body = Budget),
-        (status = 400, description = "参数错误（金额非正、同分支周期不一致）", body = ErrorResponse),
+        (status = 400, description = "参数错误", body = ErrorResponse),
         (status = 404, description = "预算不存在", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
@@ -160,14 +154,11 @@ fn parse_year_param(raw: Option<&str>) -> Result<Option<i32>, AppError> {
     path = "/api/v1/budgets/progress",
     tag = "budgets",
     summary = "查询预算进度",
-    description = "缺省 `year` 时按服务端本地当天日期计算每条未删除预算在当前月（`monthly`）或当前年（`yearly`）的净支出进度。\
-                  传入历史年份 `year` 时，以当前未删除预算回顾该自然年全年净支出，`monthly` 预算按 `amount_cents * 12` 折年对照；\
-                  `budget.amount_cents` 始终保留原值，`target_cents` 为当前视角对比上限。\
-                  聚合口径含预算所属分类及其直接子分类（`parent_id = budget.category_id`），分类缺失时回退为 `\"未分类\"`。",
+    description = "当年按当月/当年计算净支出（含直接子类）；往年 `year` 按全年回顾且 `monthly` 以 `amount_cents*12` 为 `target_cents`（`amount_cents` 留原值）。仅返回真实预算行，附 `parent_id`/`parent_name`、`over_allocated_cents` 与 `unallocated_pool`（均与 `target_cents` 同单位）。",
     params(BudgetYearQuery),
     responses(
         (status = 200, description = "预算进度列表", body = [BudgetProgress]),
-        (status = 400, description = "参数错误（未来年份 `budget.year-in-future` 或非法年份 `budget.year-invalid`）", body = ErrorResponse),
+        (status = 400, description = "未来或非法年份", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
 )]
@@ -191,12 +182,11 @@ pub async fn budget_progress_handler(
     path = "/api/v1/budgets/annual-summary",
     tag = "budgets",
     summary = "查询年度预算汇总",
-    description = "按目标年份（缺省为服务端本地当年）汇总全部未删除预算的年度总额（`monthly * 12 + yearly`）与已支出金额。\
-                  `spent_cents` 统计该年内落在任一已设预算分类或其直接子分类下的净支出（按交易逐笔去重）。",
+    description = "按顶级分支有效预算年化求和（父有预算取父，无预算取 `Σ子`，孤立/已删父子独立），零双计。`spent_cents` 对齐同口径（父有预算含父+全部直接子类，无预算仅含已设预算子类）。",
     params(BudgetYearQuery),
     responses(
         (status = 200, description = "年度预算汇总", body = BudgetAnnualSummary),
-        (status = 400, description = "参数错误（未来年份 `budget.year-in-future` 或非法年份 `budget.year-invalid`）", body = ErrorResponse),
+        (status = 400, description = "未来或非法年份", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
 )]
