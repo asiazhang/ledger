@@ -377,6 +377,7 @@ async fn item_contract_flattens_item_with_daily_cost_schema() {
         assert!(obj.contains_key(field), "缺少展平字段 {field}: {obj:?}");
     }
     assert!(obj.contains_key("purchase_transaction_id?"));
+    assert!(obj.contains_key("category_id?"));
 }
 
 async fn update_tx(app: &Router, id: &str, body: &str) -> (StatusCode, Vec<u8>) {

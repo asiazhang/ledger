@@ -390,3 +390,42 @@ fn dispose_method_note_zero_residual_and_restore() {
     assert_eq!(item.disposal_method, None);
     assert_eq!(item.disposal_note, None);
 }
+
+#[test]
+fn list_items_exposes_source_transaction_category_id() {
+    let conn = conn();
+    let now = ledger_infra::db::now_iso();
+    conn.execute(
+        "INSERT INTO categories (id, name, kind, created_at, updated_at, version, device_id, is_deleted) \
+         VALUES ('cat-digital', '数码', 'expense', ?1, ?1, 1, 'd1', 0)",
+        [&now],
+    )
+    .unwrap();
+    let tx_id = seed_purchase_tx(&conn, "2026-01-01", 800_000, "CNY");
+    conn.execute(
+        "UPDATE transactions SET category_id='cat-digital' WHERE id=?1",
+        [&tx_id],
+    )
+    .unwrap();
+    create_item(
+        &conn,
+        ItemInput {
+            purchase_transaction_id: Some(tx_id.clone()),
+            ..input("相机", "2026-01-01", 800_000)
+        },
+        &mut || {},
+    )
+    .unwrap();
+
+    let rows = list_items(&conn).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].category_id.as_deref(), Some("cat-digital"));
+
+    conn.execute(
+        "UPDATE transactions SET category_id=NULL WHERE id=?1",
+        [&tx_id],
+    )
+    .unwrap();
+    let rows = list_items(&conn).unwrap();
+    assert_eq!(rows[0].category_id, None);
+}

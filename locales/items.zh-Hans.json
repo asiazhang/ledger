@@ -8,7 +8,7 @@
     "emptyGuide": "暂无物品：请在「交易」页右键一笔支出交易，选择“加入物品”创建。",
     "emptyGuideTouch": "暂无物品：请在「交易」页点击一笔支出交易行末尾的「⋯」菜单，选择“加入物品”创建。",
     "emptyFilterGuide": "当前筛选条件下暂无物品",
-    "searchPlaceholder": "搜索物品名称（名称/拼音）",
+    "searchPlaceholder": "搜索名称 / 分类 / 拼音",
     "statusFilterAria": "物品状态筛选",
     "filter": {
       "all": "全部 %{n}",
@@ -170,6 +170,17 @@
       "all": "全部",
       "inUse": "在用",
       "disposed": "已处置"
+    },
+    "metrics": {
+      "perDayUnit": "/天",
+      "dayUnit": "天",
+      "falling": "每天在降",
+      "frozen": "不再变化",
+      "breakEven": "已回本",
+      "residualShort": "残值 %{amount} · %{pct}%",
+      "durationYearsMonths": "≈ %{years}年%{months}个月",
+      "durationYears": "≈ %{years}年",
+      "durationMonths": "≈ %{months}个月"
     },
     "newButton": "新建物品",
     "guide": {

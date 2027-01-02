@@ -235,6 +235,8 @@ pub struct ItemDisposeInput {
 pub struct ItemWithDailyCost {
     #[serde(flatten)]
     pub item: Item,
+    #[serde(default)]
+    pub category_id: Option<String>,
     pub used_days: i64,
     pub numerator_cents: i64,
     pub per_day_cents: f64,

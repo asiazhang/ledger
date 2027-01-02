@@ -38,6 +38,7 @@ export interface ItemDisposeInput {
 }
 
 export interface ItemWithDailyCost extends Item {
+  category_id?: string | null;
   used_days: number;
   numerator_cents: number;
   per_day_cents: number;

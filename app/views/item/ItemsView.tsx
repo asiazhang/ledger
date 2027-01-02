@@ -1,4 +1,4 @@
-import { cleanup, computed, signal, Text, View } from "nsh";
+import { cleanup, computed, signal, Text, View, type InputRef } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerItem } from "../../api";
 import {
@@ -14,7 +14,7 @@ import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount, formatCount } from "../../money";
 import { currentPeriodValue, periodToDateRange, type PeriodUnit } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
-import { currencyByCode, subscribeLedgerChanged } from "../../state/referenceStore";
+import { categoryPath, currencyByCode, subscribeLedgerChanged } from "../../state/referenceStore";
 import {
   isMobileTier,
   isPhoneTier,
@@ -27,9 +27,10 @@ import {
   onGranularityShortcut,
   onItemStatusShortcut,
   onPeriodStepShortcut,
+  onSearchFocusShortcut,
 } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
-import type { ItemWithDailyCost } from "../../types";
+import type { ItemDisposalMethod, ItemWithDailyCost } from "../../types";
 import { ItemDisposeModal } from "./ItemDisposeModal";
 import { ItemGuideModal } from "./ItemGuideModal";
 
@@ -48,7 +49,12 @@ const STATUS_FILTER_SHORTCUT_HINT: Record<"all" | "in_use" | "disposed", string>
   disposed: "d",
 };
 
-const ITEM_STATUS_META: Record<"in_use" | "disposed", { badgeClass: string; textClass: string }> = {
+interface StatusBadgeMeta {
+  badgeClass: string;
+  textClass: string;
+}
+
+const ITEM_STATUS_META: Record<"in_use" | "disposed", StatusBadgeMeta> = {
   in_use: {
     badgeClass: "bg-success/12 border-success/30",
     textClass: "text-success",
@@ -58,6 +64,63 @@ const ITEM_STATUS_META: Record<"in_use" | "disposed", { badgeClass: string; text
     textClass: "text-muted-foreground",
   },
 };
+
+const DISPOSAL_METHOD_META: Record<ItemDisposalMethod, StatusBadgeMeta> = {
+  sold: {
+    badgeClass: "bg-info/12 border-info/30",
+    textClass: "text-info",
+  },
+  trade_in: {
+    badgeClass: "bg-chart-3/12 border-chart-3/30",
+    textClass: "text-chart-3",
+  },
+  gifted: {
+    badgeClass: "bg-warning/12 border-warning/30",
+    textClass: "text-warning",
+  },
+  scrapped: ITEM_STATUS_META.disposed,
+  lost: {
+    badgeClass: "bg-destructive/12 border-destructive/30",
+    textClass: "text-destructive",
+  },
+};
+
+function itemStatusBadgeMeta(item: ItemWithDailyCost | undefined): StatusBadgeMeta {
+  if (!item) return ITEM_STATUS_META.disposed;
+  if (item.status === "in_use") return ITEM_STATUS_META.in_use;
+  return item.disposal_method
+    ? DISPOSAL_METHOD_META[item.disposal_method]
+    : ITEM_STATUS_META.disposed;
+}
+
+function usedDurationLabel(days: number): string | null {
+  if (days < 30) return null;
+  let years = Math.floor(days / 365);
+  let months = Math.floor((days % 365) / 30);
+  if (months >= 12) {
+    years += 1;
+    months = 0;
+  }
+  if (years > 0 && months > 0) {
+    return t("items.metrics.durationYearsMonths", { years, months });
+  }
+  if (years > 0) {
+    return t("items.metrics.durationYears", { years });
+  }
+  return t("items.metrics.durationMonths", { months: Math.max(1, months) });
+}
+
+function usedDaysProgress(days: number): { ratio: number; barClass: string } {
+  const safeDays = Math.max(0, days);
+  if (safeDays < 90) {
+    return { ratio: Math.max(0.06, safeDays / 365), barClass: "bg-info" };
+  }
+  if (safeDays < 365) {
+    return { ratio: Math.min(1, safeDays / 365), barClass: "bg-primary" };
+  }
+  const rem = safeDays % 365;
+  return { ratio: rem === 0 ? 1 : Math.max(0.08, rem / 365), barClass: "bg-success" };
+}
 
 interface ItemRow {
   id: string;
@@ -83,6 +146,7 @@ export function ItemsView() {
   const deleteTarget = signal<ItemWithDailyCost | null>(null);
   const guideOpen = signal(false);
   const saving = signal(false);
+  let searchInputRef: InputRef | undefined;
 
   const load = async () => {
     loading.set(true);
@@ -103,7 +167,7 @@ export function ItemsView() {
     () => {
       void load();
     },
-    { scopes: ["items", "transactions", "currencies"] },
+    { scopes: ["items", "transactions", "currencies", "categories"] },
   );
   const reloadAfterWrite = () => {
     ledgerSub.markRefreshed();
@@ -121,14 +185,25 @@ export function ItemsView() {
     const cur = periodValue() ?? currentPeriodValue(unit);
     periodValue.set(stepPeriodValue(unit, cur, dir === "next" ? 1 : -1));
   });
+  const offSearchFocus = onSearchFocusShortcut(() => {
+    searchInputRef?.focus();
+  });
   const offEscape = onEscapeShortcut(() => {
-    if (periodValue() !== null) periodValue.set(null);
+    if (periodValue() !== null) {
+      periodValue.set(null);
+      return;
+    }
+    if (searchTerm().length > 0) {
+      searchTerm.set("");
+    }
+    searchInputRef?.blur();
   });
   cleanup(() => {
     ledgerSub.unsubscribe();
     offStatusShortcut();
     offGranularity();
     offStep();
+    offSearchFocus();
     offEscape();
   });
 
@@ -141,7 +216,7 @@ export function ItemsView() {
       if (filter === "disposed" && it.status !== "disposed") return false;
       if (from && it.purchase_date < from) return false;
       if (to && it.purchase_date > to) return false;
-      return !term || matchLabel(term, it.name);
+      return !term || matchLabel(term, it.name) || matchLabel(term, categoryPath(it.category_id));
     });
   });
 
@@ -185,15 +260,40 @@ export function ItemsView() {
   };
 
   const columns = (): DataTableColumn[] => [
-    { key: "name", title: t("items.columns.name"), width: 180 },
-    { key: "purchase_date", title: t("items.columns.purchaseDate"), width: 110 },
+    {
+      key: "name",
+      title: t("items.columns.name"),
+      width: 176,
+      renderCell: (cell) => {
+        const raw = filteredItems()[cell.row];
+        if (!raw) return <View />;
+        const catLabel = categoryPath(raw.category_id);
+        return (
+          <View
+            testID={`item-name-${cell.row}`}
+            class="flex-1 justify-center items-start gap-0.5 py-0.5 min-w-0"
+          >
+            <Text class="text-[12px] font-medium text-foreground truncate w-full">{cell.text}</Text>
+            <If when={catLabel.length > 0}>
+              <View
+                testID={`item-category-${cell.row}`}
+                class="rounded-[4px] bg-muted/75 px-1.5 h-[16px] justify-center max-w-full"
+              >
+                <Text class="text-[10px] text-muted-foreground truncate">{catLabel}</Text>
+              </View>
+            </If>
+          </View>
+        );
+      },
+    },
+    { key: "purchase_date", title: t("items.columns.purchaseDate"), width: 102 },
     {
       key: "status",
       title: t("items.columns.status"),
-      width: 184,
+      width: 174,
       renderCell: (cell) => {
         const raw = filteredItems()[cell.row];
-        const meta = raw ? ITEM_STATUS_META[raw.status] : ITEM_STATUS_META.disposed;
+        const meta = itemStatusBadgeMeta(raw);
         return (
           <View class="flex-1 flex-row items-center justify-start">
             <View
@@ -208,13 +308,137 @@ export function ItemsView() {
         );
       },
     },
-    { key: "total_cost", title: t("items.columns.totalCost"), width: 110, align: "end" },
-    { key: "used_days", title: t("items.columns.usedDays"), width: 90, align: "end" },
-    { key: "per_day", title: t("items.columns.perDayCost"), width: 110, align: "end" },
+    {
+      key: "total_cost",
+      title: t("items.columns.totalCost"),
+      width: 148,
+      align: "end",
+      renderCell: (cell) => {
+        const raw = filteredItems()[cell.row];
+        if (!raw) return <View />;
+        const residual = raw.residual_value_cents ?? 0;
+        const hasResidual = residual > 0;
+        const ratio =
+          hasResidual && raw.total_cost_cents > 0
+            ? Math.min(1, residual / raw.total_cost_cents)
+            : 0;
+        const pct = Math.round(ratio * 100);
+        const cur = currencyByCode(raw.currency_code);
+        const barCls = residual >= raw.total_cost_cents ? "bg-success" : "bg-info";
+        return (
+          <View
+            testID={`item-total-cost-${cell.row}`}
+            class="flex-1 justify-center items-end gap-0.5 py-0.5"
+          >
+            <Text class="text-[12px] font-medium text-foreground tabular-nums whitespace-nowrap">
+              {cell.text}
+            </Text>
+            <If when={hasResidual}>
+              <Text class="text-[10px] text-muted-foreground tabular-nums whitespace-nowrap">
+                {t("items.metrics.residualShort", {
+                  amount: formatAmount(residual, cur),
+                  pct: String(pct),
+                })}
+              </Text>
+              <View
+                testID={`item-residual-bar-${cell.row}`}
+                class="h-[3px] w-full rounded-full bg-muted overflow-hidden"
+              >
+                <View class={`h-full rounded-full ${barCls}`} style={{ width: `${pct}%` }} />
+              </View>
+            </If>
+          </View>
+        );
+      },
+    },
+    {
+      key: "used_days",
+      title: t("items.columns.usedDays"),
+      width: 116,
+      align: "end",
+      renderCell: (cell) => {
+        const raw = filteredItems()[cell.row];
+        if (!raw) return <View />;
+        const duration = usedDurationLabel(raw.used_days);
+        const prog = usedDaysProgress(raw.used_days);
+        return (
+          <View
+            testID={`item-used-days-${cell.row}`}
+            class="flex-1 justify-center items-end gap-0.5 py-0.5"
+          >
+            <View class="flex-row items-baseline justify-end gap-0.5">
+              <Text class="text-[12px] font-medium text-foreground tabular-nums whitespace-nowrap">
+                {cell.text}
+              </Text>
+              <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                {t("items.metrics.dayUnit")}
+              </Text>
+            </View>
+            <If when={duration !== null}>
+              <Text class="text-[10px] text-muted-foreground tabular-nums whitespace-nowrap">
+                {duration}
+              </Text>
+            </If>
+            <View
+              testID={`item-used-days-bar-${cell.row}`}
+              class="h-[3px] w-full rounded-full bg-muted overflow-hidden"
+            >
+              <View
+                class={`h-full rounded-full ${prog.barClass}`}
+                style={{ width: `${Math.round(prog.ratio * 100)}%` }}
+              />
+            </View>
+          </View>
+        );
+      },
+    },
+    {
+      key: "per_day",
+      title: t("items.columns.perDayCost"),
+      width: 122,
+      align: "end",
+      renderCell: (cell) => {
+        const raw = filteredItems()[cell.row];
+        if (!raw) return <View />;
+        const isBreakEven = raw.per_day_cents === 0;
+        const isInUse = raw.status === "in_use";
+        const valueCls = isBreakEven
+          ? "text-success"
+          : isInUse
+            ? "text-primary"
+            : "text-foreground";
+        const subCls = isBreakEven
+          ? "text-success"
+          : isInUse
+            ? "text-primary/80"
+            : "text-muted-foreground";
+        const subText = isBreakEven
+          ? t("items.metrics.breakEven")
+          : isInUse
+            ? t("items.metrics.falling")
+            : t("items.metrics.frozen");
+        return (
+          <View
+            testID={`item-per-day-${cell.row}`}
+            class="flex-1 justify-center items-end gap-0.5 py-0.5"
+          >
+            <View class="flex-row items-baseline justify-end gap-0.5">
+              <Text class={`text-[13px] font-semibold tabular-nums whitespace-nowrap ${valueCls}`}>
+                {cell.text}
+              </Text>
+              <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                {t("items.metrics.perDayUnit")}
+              </Text>
+            </View>
+            <Text class={`text-[10px] whitespace-nowrap ${subCls}`}>{subText}</Text>
+          </View>
+        );
+      },
+    },
     {
       key: "actions",
       title: t("items.columns.actions"),
-      width: 220,
+      width: 212,
       renderCell: (cell) => {
         const raw = filteredItems()[cell.row];
         if (!raw) return <View />;
@@ -263,105 +487,256 @@ export function ItemsView() {
 
   return (
     <View testID="items-view" class="flex-1 min-h-0 gap-3 pb-4">
-      <View class="rounded-[12px] border border-border bg-card p-3 gap-2.5">
-        <View
-          class={
-            isMobileTier()
-              ? "w-full min-w-0 flex-row flex-wrap items-center gap-2"
-              : "flex-row flex-wrap items-center justify-between gap-2"
+      <View class="rounded-[12px] border border-border bg-card p-3 gap-2">
+        <If
+          when={!isMobileTier()}
+          else={
+            <View class="gap-2">
+              <View class="w-full min-w-0 flex-row flex-wrap items-center gap-2">
+                <View class="w-full min-w-0 flex-row items-center gap-2">
+                  <View class="shrink-0 h-8 flex-row items-center rounded-[6px] border border-border/80 bg-background p-0.5">
+                    {(
+                      [
+                        { id: "month", label: "月", shortcut: "m" },
+                        { id: "quarter", label: "季", shortcut: "q" },
+                        { id: "year", label: "年", shortcut: "y" },
+                      ] as { id: PeriodUnit; label: string; shortcut: string }[]
+                    ).map((u) => (
+                      <Button
+                        testID={`items-unit-${u.id}`}
+                        class={`rounded-[4px] px-2.5 h-[26px] flex-row items-center justify-center gap-1 ${
+                          periodUnit() === u.id ? "bg-primary" : "active:bg-accent"
+                        }`}
+                        onPress={() => {
+                          periodUnit.set(u.id);
+                          periodValue.set(currentPeriodValue(u.id));
+                        }}
+                      >
+                        <Text
+                          class={`text-[12px] whitespace-nowrap ${
+                            periodUnit() === u.id
+                              ? "text-primary-foreground font-medium"
+                              : "text-foreground"
+                          }`}
+                        >
+                          {u.label}
+                        </Text>
+                      </Button>
+                    ))}
+                  </View>
+
+                  <View class="flex-1 min-w-0">
+                    <UnifiedPeriodPicker
+                      mode={periodUnit()}
+                      name="items-period"
+                      value={periodValue}
+                      onChange={(v) => periodValue.set(v)}
+                      showStepper
+                      inputTestID="items-period-input"
+                    />
+                  </View>
+                </View>
+
+                <If when={periodValue() !== null}>
+                  <Button
+                    testID="items-period-clear"
+                    class="h-7 px-2.5 rounded-[6px] border border-border bg-background active:bg-accent flex-row items-center justify-center"
+                    onPress={() => periodValue.set(null)}
+                  >
+                    <Text class="text-[11px] text-foreground whitespace-nowrap">
+                      {t("items.statusFilter.all")}
+                    </Text>
+                  </Button>
+                </If>
+              </View>
+
+              <View class="flex-row flex-wrap items-center justify-between gap-2">
+                <View class="flex-row flex-wrap items-center gap-2">
+                  <View class="w-[180px]">
+                    <Input
+                      testID="items-search"
+                      value={searchTerm()}
+                      class={inputCls}
+                      onChange={(e: { value?: string; text?: string }) =>
+                        searchTerm.set(String(e.value ?? e.text ?? ""))
+                      }
+                      placeholder={t("items.searchPlaceholder")}
+                    />
+                  </View>
+                  <View class="shrink-0 h-8 flex-row items-center rounded-[6px] border border-border/80 bg-background p-0.5">
+                    <Each of={["all", "in_use", "disposed"] as const} key={(s) => s}>
+                      {(s) => {
+                        const active = () => statusFilter() === s();
+                        return (
+                          <Button
+                            testID={`items-status-filter-${s()}`}
+                            class={`rounded-[4px] px-2 h-[26px] flex-row items-center justify-center ${
+                              active() ? "bg-primary/15" : "active:bg-accent"
+                            }`}
+                            onPress={() => statusFilter.set(s())}
+                          >
+                            <Text
+                              class={`text-[11px] whitespace-nowrap ${
+                                active() ? "text-primary font-medium" : "text-foreground"
+                              }`}
+                            >
+                              {t(STATUS_FILTER_LABEL_KEY[s()] as TranslationKey)}
+                            </Text>
+                          </Button>
+                        );
+                      }}
+                    </Each>
+                  </View>
+                </View>
+
+                <View class="flex-row items-center gap-2">
+                  <Button
+                    testID="items-guide-btn"
+                    class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent flex-row items-center justify-center gap-1.5"
+                    onPress={() => guideOpen.set(true)}
+                  >
+                    <ActionIcon name="help" tone="muted" size={13} />
+                    <Text class="text-[12px] text-foreground whitespace-nowrap">
+                      {t("items.guide.button")}
+                    </Text>
+                  </Button>
+                  <Button
+                    testID="items-go-transactions-btn"
+                    class="h-8 px-3.5 rounded-[6px] bg-primary active:bg-primary/90 items-center justify-center"
+                    onPress={() => navigate("transactions")}
+                  >
+                    <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                      {t("items.goTransactions")}
+                    </Text>
+                  </Button>
+                </View>
+              </View>
+            </View>
           }
         >
-          <View
-            class={
-              isMobileTier()
-                ? "w-full min-w-0 flex-row items-center gap-2"
-                : "flex-row flex-wrap items-center gap-2"
-            }
-          >
-            <View class="shrink-0 flex-row rounded-[6px] border border-border/80 bg-background p-0.5">
-              {(
-                [
-                  { id: "month", label: "月", shortcut: "m" },
-                  { id: "quarter", label: "季", shortcut: "q" },
-                  { id: "year", label: "年", shortcut: "y" },
-                ] as { id: PeriodUnit; label: string; shortcut: string }[]
-              ).map((u) => (
-                <Button
-                  testID={`items-unit-${u.id}`}
-                  class={`rounded-[4px] px-2.5 h-7 flex-row items-center justify-center gap-1 ${
-                    periodUnit() === u.id ? "bg-primary" : "hover:bg-accent"
-                  }`}
-                  onPress={() => {
-                    periodUnit.set(u.id);
-                    periodValue.set(currentPeriodValue(u.id));
-                  }}
-                >
-                  <Text
-                    class={`text-[12px] whitespace-nowrap ${
-                      periodUnit() === u.id
-                        ? "text-primary-foreground font-medium"
-                        : "text-foreground"
+          <View class="flex-row flex-wrap items-center justify-between gap-2">
+            <View class="flex-1 min-w-0 flex-row flex-wrap items-center content-center gap-2">
+              <View class="shrink-0 h-8 flex-row items-center rounded-[6px] border border-border/80 bg-background p-0.5">
+                {(
+                  [
+                    { id: "month", label: "月", shortcut: "m" },
+                    { id: "quarter", label: "季", shortcut: "q" },
+                    { id: "year", label: "年", shortcut: "y" },
+                  ] as { id: PeriodUnit; label: string; shortcut: string }[]
+                ).map((u) => (
+                  <Button
+                    testID={`items-unit-${u.id}`}
+                    class={`rounded-[4px] px-2 h-[26px] flex-row items-center justify-center gap-1 ${
+                      periodUnit() === u.id ? "bg-primary" : "hover:bg-accent"
                     }`}
+                    onPress={() => {
+                      periodUnit.set(u.id);
+                      periodValue.set(currentPeriodValue(u.id));
+                    }}
                   >
-                    {u.label}
-                  </Text>
-                  <If when={showShortcutHints()}>
                     <Text
-                      class={`text-[10px] whitespace-nowrap ${
+                      class={`text-[12px] whitespace-nowrap ${
                         periodUnit() === u.id
-                          ? "text-primary-foreground/75"
-                          : "text-muted-foreground"
+                          ? "text-primary-foreground font-medium"
+                          : "text-foreground"
                       }`}
                     >
-                      {u.shortcut}
+                      {u.label}
                     </Text>
+                    <If when={showShortcutHints()}>
+                      <Text
+                        class={`text-[10px] whitespace-nowrap ${
+                          periodUnit() === u.id
+                            ? "text-primary-foreground/75"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {u.shortcut}
+                      </Text>
+                    </If>
+                  </Button>
+                ))}
+              </View>
+
+              <View class="w-[192px] shrink-0">
+                <UnifiedPeriodPicker
+                  mode={periodUnit()}
+                  name="items-period"
+                  value={periodValue}
+                  onChange={(v) => periodValue.set(v)}
+                  showStepper
+                  stepShortcutHints={showShortcutHints() ? [",", "."] : undefined}
+                  inputTestID="items-period-input"
+                />
+              </View>
+
+              <If when={periodValue() !== null}>
+                <Button
+                  testID="items-period-clear"
+                  class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1 shrink-0"
+                  onPress={() => periodValue.set(null)}
+                >
+                  <Text class="text-[12px] text-foreground whitespace-nowrap">
+                    {t("items.statusFilter.all")}
+                  </Text>
+                  <If when={showShortcutHints()}>
+                    <Text class="text-[10px] text-muted-foreground">Esc</Text>
                   </If>
                 </Button>
-              ))}
+              </If>
+
+              <View class="w-[180px] shrink-0">
+                <Input
+                  ref={(el) => {
+                    searchInputRef = el;
+                  }}
+                  testID="items-search"
+                  value={searchTerm()}
+                  class={inputCls}
+                  onChange={(e: { value?: string; text?: string }) =>
+                    searchTerm.set(String(e.value ?? e.text ?? ""))
+                  }
+                  placeholder={t("items.searchPlaceholder")}
+                />
+              </View>
+
+              <View class="shrink-0 h-8 flex-row items-center rounded-[6px] border border-border/80 bg-background p-0.5">
+                <Each of={["all", "in_use", "disposed"] as const} key={(s) => s}>
+                  {(s) => {
+                    const active = () => statusFilter() === s();
+                    const hintKey = () => STATUS_FILTER_SHORTCUT_HINT[s()];
+                    return (
+                      <Button
+                        testID={`items-status-filter-${s()}`}
+                        class={`rounded-[4px] px-2 h-[26px] flex-row items-center justify-center gap-1 ${
+                          active() ? "bg-primary/15" : "hover:bg-accent"
+                        }`}
+                        onPress={() => statusFilter.set(s())}
+                      >
+                        <Text
+                          class={`text-[11px] whitespace-nowrap ${
+                            active() ? "text-primary font-medium" : "text-foreground"
+                          }`}
+                        >
+                          {t(STATUS_FILTER_LABEL_KEY[s()] as TranslationKey)}
+                        </Text>
+                        <If when={showShortcutHints()}>
+                          <Text
+                            class={`text-[10px] whitespace-nowrap ${
+                              active() ? "text-primary/75" : "text-muted-foreground"
+                            }`}
+                          >
+                            {hintKey()}
+                          </Text>
+                        </If>
+                      </Button>
+                    );
+                  }}
+                </Each>
+              </View>
             </View>
 
-            <View class={isMobileTier() ? "flex-1 min-w-0" : "w-[208px]"}>
-              <UnifiedPeriodPicker
-                mode={periodUnit()}
-                name="items-period"
-                value={periodValue}
-                onChange={(v) => periodValue.set(v)}
-                showStepper
-                stepShortcutHints={showShortcutHints() ? [",", "."] : undefined}
-                inputTestID="items-period-input"
-              />
-            </View>
-
-            <If when={!isMobileTier() && periodValue() !== null}>
-              <Button
-                testID="items-period-clear"
-                class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1"
-                onPress={() => periodValue.set(null)}
-              >
-                <Text class="text-[12px] text-foreground whitespace-nowrap">
-                  {t("items.statusFilter.all")}
-                </Text>
-                <If when={showShortcutHints()}>
-                  <Text class="text-[10px] text-muted-foreground">Esc</Text>
-                </If>
-              </Button>
-            </If>
-          </View>
-
-          <If when={isMobileTier() && periodValue() !== null}>
-            <Button
-              testID="items-period-clear"
-              class="h-7 px-2.5 rounded-[6px] border border-border bg-background active:bg-accent flex-row items-center justify-center"
-              onPress={() => periodValue.set(null)}
-            >
-              <Text class="text-[11px] text-foreground whitespace-nowrap">
-                {t("items.statusFilter.all")}
-              </Text>
-            </Button>
-          </If>
-
-          <If when={!isMobileTier()}>
-            <View class="flex-row items-center gap-2">
+            <View class="shrink-0 flex-row items-center gap-2">
               <Button
                 testID="items-guide-btn"
                 class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1.5"
@@ -382,84 +757,8 @@ export function ItemsView() {
                 </Text>
               </Button>
             </View>
-          </If>
-        </View>
-
-        <View class="flex-row flex-wrap items-center justify-between gap-2">
-          <View class="flex-row flex-wrap items-center gap-2">
-            <View class="w-[220px]">
-              <Input
-                testID="items-search"
-                value={searchTerm()}
-                class={inputCls}
-                onChange={(e: { value?: string; text?: string }) =>
-                  searchTerm.set(String(e.value ?? e.text ?? ""))
-                }
-                placeholder={t("items.searchPlaceholder")}
-              />
-            </View>
-            <View class="flex-row items-center gap-1">
-              <Each of={["all", "in_use", "disposed"] as const} key={(s) => s}>
-                {(s) => {
-                  const active = () => statusFilter() === s();
-                  const hintKey = () => STATUS_FILTER_SHORTCUT_HINT[s()];
-                  return (
-                    <Button
-                      testID={`items-status-filter-${s()}`}
-                      class={`h-7 px-2.5 rounded-[5px] border flex-row items-center justify-center gap-1 ${
-                        active()
-                          ? "border-primary/50 bg-primary/15"
-                          : "border-border bg-background hover:bg-accent"
-                      }`}
-                      onPress={() => statusFilter.set(s())}
-                    >
-                      <Text
-                        class={`text-[11px] whitespace-nowrap ${
-                          active() ? "text-primary font-medium" : "text-foreground"
-                        }`}
-                      >
-                        {t(STATUS_FILTER_LABEL_KEY[s()] as TranslationKey)}
-                      </Text>
-                      <If when={showShortcutHints()}>
-                        <Text
-                          class={`text-[10px] whitespace-nowrap ${
-                            active() ? "text-primary/75" : "text-muted-foreground"
-                          }`}
-                        >
-                          {hintKey()}
-                        </Text>
-                      </If>
-                    </Button>
-                  );
-                }}
-              </Each>
-            </View>
           </View>
-
-          <If when={isMobileTier()}>
-            <View class="flex-row items-center gap-2">
-              <Button
-                testID="items-guide-btn"
-                class="h-8 px-3 rounded-[6px] border border-border bg-card active:bg-accent flex-row items-center justify-center gap-1.5"
-                onPress={() => guideOpen.set(true)}
-              >
-                <ActionIcon name="help" tone="muted" size={13} />
-                <Text class="text-[12px] text-foreground whitespace-nowrap">
-                  {t("items.guide.button")}
-                </Text>
-              </Button>
-              <Button
-                testID="items-go-transactions-btn"
-                class="h-8 px-3.5 rounded-[6px] bg-primary active:bg-primary/90 items-center justify-center"
-                onPress={() => navigate("transactions")}
-              >
-                <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-                  {t("items.goTransactions")}
-                </Text>
-              </Button>
-            </View>
-          </If>
-        </View>
+        </If>
       </View>
 
       <If when={loadError() !== null}>
@@ -472,7 +771,7 @@ export function ItemsView() {
         <ScrollableDataTable
           columns={columns()}
           data={rows()}
-          rowHeight={36}
+          rowHeight={46}
           headerHeight={32}
           stripe
           loading={loading()}

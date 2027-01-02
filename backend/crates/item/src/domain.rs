@@ -10,7 +10,7 @@ use super::model::{
     Item, ItemDailyCost, ItemDisposeInput, ItemInput, ItemSourceDisplay, ItemStatus,
     ItemWithDailyCost,
 };
-use ledger_infra::db::query::{query_all, query_one};
+use ledger_infra::db::query::{FromRow, query_all, query_one};
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::db::{new_uuid, now_iso};
 use ledger_infra::error::{AppError, Result};
@@ -37,20 +37,38 @@ fn get_item_by_purchase_tx(conn: &Connection, tx_id: &str) -> Result<Option<Item
     )
 }
 
+struct ItemListRow {
+    item: Item,
+    category_id: Option<String>,
+}
+
+impl FromRow for ItemListRow {
+    fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
+        Ok(Self {
+            item: Item::from_row(row)?,
+            category_id: row.get("category_id")?,
+        })
+    }
+}
+
 pub fn list_items(conn: &Connection) -> Result<Vec<ItemWithDailyCost>> {
-    let items: Vec<Item> = query_all(
+    let rows: Vec<ItemListRow> = query_all(
         conn,
-        "SELECT id,name,purchase_date,total_cost_cents,currency_code,cost_native_cents,status, \
-         disposal_date,residual_value_cents,disposal_method,disposal_note,purchase_transaction_id,note,created_at,updated_at,version,device_id,is_deleted \
-         FROM items WHERE is_deleted=0 ORDER BY created_at, id",
+        "SELECT i.id,i.name,i.purchase_date,i.total_cost_cents,i.currency_code,i.cost_native_cents,i.status, \
+         i.disposal_date,i.residual_value_cents,i.disposal_method,i.disposal_note,i.purchase_transaction_id, \
+         i.note,i.created_at,i.updated_at,i.version,i.device_id,i.is_deleted,t.category_id \
+         FROM items i \
+         LEFT JOIN transactions t ON t.id = i.purchase_transaction_id AND t.is_deleted = 0 \
+         WHERE i.is_deleted = 0 \
+         ORDER BY i.created_at, i.id",
         [],
     )?;
-    items
-        .into_iter()
-        .map(|item| {
-            let usage = daily_usage(&item)?;
+    rows.into_iter()
+        .map(|entry| {
+            let usage = daily_usage(&entry.item)?;
             Ok(ItemWithDailyCost {
-                item,
+                item: entry.item,
+                category_id: entry.category_id,
                 used_days: usage.days,
                 numerator_cents: usage.numerator_cents,
                 per_day_cents: usage.per_day_cents,

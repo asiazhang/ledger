@@ -8,7 +8,7 @@
     "emptyGuide": "No items yet: right-click an expense transaction on the Transactions page and choose \"Add to Items\" to create one.",
     "emptyGuideTouch": "No items yet: tap the \"⋯\" menu at the end of an expense transaction row on the Transactions page and choose \"Add to Items\" to create one.",
     "emptyFilterGuide": "No items match the current filter",
-    "searchPlaceholder": "Search items (name/pinyin)",
+    "searchPlaceholder": "Search name/category",
     "statusFilterAria": "Filter items by status",
     "filter": {
       "all": "All %{n}",
@@ -170,6 +170,17 @@
       "all": "All",
       "inUse": "In use",
       "disposed": "Disposed"
+    },
+    "metrics": {
+      "perDayUnit": "/d",
+      "dayUnit": "d",
+      "falling": "Dropping daily",
+      "frozen": "Fixed",
+      "breakEven": "Break-even",
+      "residualShort": "Res. %{amount} · %{pct}%",
+      "durationYearsMonths": "≈ %{years}y %{months}m",
+      "durationYears": "≈ %{years}y",
+      "durationMonths": "≈ %{months}m"
     },
     "newButton": "New Item",
     "guide": {
