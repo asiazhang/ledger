@@ -2,6 +2,32 @@ use serde::{Deserialize, Serialize};
 
 use crate::amount::TransactionKind;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum SortDirection {
+    Asc,
+    Desc,
+}
+
+impl SortDirection {
+    pub const fn sql(self) -> &'static str {
+        match self {
+            Self::Asc => "ASC",
+            Self::Desc => "DESC",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum TransactionSortBy {
+    Date,
+    Kind,
+    Amount,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TransactionListFilter {
     pub from: Option<String>,
@@ -24,6 +50,10 @@ pub struct TransactionListFilter {
     pub page: Option<usize>,
     pub page_size: Option<usize>,
     pub hide_investment_related: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_by: Option<TransactionSortBy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_dir: Option<SortDirection>,
 }
 
 fn deserialize_kind_set<'de, D>(

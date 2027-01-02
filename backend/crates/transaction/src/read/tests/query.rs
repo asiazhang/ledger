@@ -1050,3 +1050,63 @@ fn list_transactions_filter_by_policy_id_returns_matching_active_rows() {
     .unwrap();
     assert_eq!(empty.total, 0);
 }
+
+#[test]
+fn list_transactions_supports_sort_by_date_kind_and_amount() {
+    let conn = crate::tests::common::open_wired();
+    test_support::seed_account(&conn, "acc-sort", "活期", "cash", "CNY", 0);
+    let tx_old = create_transaction_internal(
+        &conn,
+        make_input("acc-sort", TransactionKind::Income, 5000, "2026-01-01"),
+    )
+    .unwrap()
+    .id;
+    let tx_mid = create_transaction_internal(
+        &conn,
+        make_input("acc-sort", TransactionKind::Expense, 12000, "2026-01-10"),
+    )
+    .unwrap()
+    .id;
+    let mut refund_input = make_input("acc-sort", TransactionKind::Refund, 2000, "2026-01-20");
+    refund_input.refund_of_transaction_id = Some(tx_mid.clone());
+    let tx_new = create_transaction_internal(&conn, refund_input)
+        .unwrap()
+        .id;
+
+    let ids_of = |sort_by, sort_dir| -> Vec<String> {
+        list_transactions_internal(
+            &conn,
+            &TransactionListFilter {
+                sort_by,
+                sort_dir,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|t| t.id)
+        .collect()
+    };
+
+    assert_eq!(
+        ids_of(None, None),
+        vec![tx_new.clone(), tx_mid.clone(), tx_old.clone()]
+    );
+    assert_eq!(
+        ids_of(Some(TransactionSortBy::Date), Some(SortDirection::Asc),),
+        vec![tx_old.clone(), tx_mid.clone(), tx_new.clone()]
+    );
+    assert_eq!(
+        ids_of(Some(TransactionSortBy::Amount), Some(SortDirection::Desc),),
+        vec![tx_mid.clone(), tx_old.clone(), tx_new.clone()]
+    );
+    assert_eq!(
+        ids_of(Some(TransactionSortBy::Amount), Some(SortDirection::Asc),),
+        vec![tx_new.clone(), tx_old.clone(), tx_mid.clone()]
+    );
+    assert_eq!(
+        ids_of(Some(TransactionSortBy::Kind), Some(SortDirection::Asc),),
+        vec![tx_mid, tx_old, tx_new]
+    );
+}

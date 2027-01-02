@@ -8,7 +8,7 @@ use super::fund::{FUND_MARKET, reject_non_unknown_fund_market};
 use super::market::Market;
 use super::model::{
     Holding, Instrument, InstrumentInput, InstrumentListFilter, InstrumentListResult,
-    InstrumentType, MANUAL_SOURCE, MarketPrice, MarketPriceInput,
+    InstrumentSortBy, InstrumentType, MANUAL_SOURCE, MarketPrice, MarketPriceInput,
 };
 use super::predicates::INVESTED_EXISTS;
 use super::prices::{MarketPriceWrite, upsert_market_price};
@@ -18,6 +18,7 @@ use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::db::{new_uuid, now_iso};
 use ledger_infra::error::{AppError, Result};
 use ledger_sync_protocol::device::device_id;
+use ledger_transaction::SortDirection;
 use ledger_transaction::amount;
 use ledger_transaction::shared::search_text::{split_terms, term_matches_text};
 
@@ -271,13 +272,34 @@ pub fn list_instruments(
         format!(" WHERE {}", conditions.join(" AND "))
     };
 
+    let order_clause = match filter.sort_by {
+        None | Some(InstrumentSortBy::Symbol) => {
+            let dir = filter.sort_dir.unwrap_or(SortDirection::Asc).sql();
+            format!("ORDER BY i.symbol {dir}, i.id ASC")
+        }
+        Some(InstrumentSortBy::Name) => {
+            let dir = filter.sort_dir.unwrap_or(SortDirection::Asc).sql();
+            format!("ORDER BY (i.name IS NULL OR i.name = '') ASC, i.name {dir}, i.symbol ASC")
+        }
+        Some(InstrumentSortBy::Price) => {
+            let dir = filter.sort_dir.unwrap_or(SortDirection::Desc).sql();
+            format!("ORDER BY (p.price_cents IS NULL) ASC, p.price_cents {dir}, i.symbol ASC")
+        }
+        Some(InstrumentSortBy::Market) => {
+            let dir = filter.sort_dir.unwrap_or(SortDirection::Asc).sql();
+            format!(
+                "ORDER BY (i.market IS NULL OR i.market = '') ASC, i.market {dir}, i.symbol ASC"
+            )
+        }
+    };
+
     let params_ref: Vec<&dyn rusqlite::ToSql> = params.iter().map(|b| b.as_ref()).collect();
     let select_sql = |limit_clause: &str| {
         format!(
             "SELECT {} \
              FROM instruments i \
              LEFT JOIN market_prices p ON p.instrument_id = i.id \
-             {where_clause} ORDER BY i.symbol{limit_clause}",
+             {where_clause} {order_clause}{limit_clause}",
             instrument_row_projection(only_invested)
         )
     };
@@ -286,7 +308,11 @@ pub fn list_instruments(
 
     let anchor_page_in_sql_branch = match filter.anchor_id.as_deref() {
         Some(anchor_id) => {
-            let id_sql = format!("SELECT i.id FROM instruments i{where_clause} ORDER BY i.symbol");
+            let id_sql = format!(
+                "SELECT i.id FROM instruments i \
+                 LEFT JOIN market_prices p ON p.instrument_id = i.id \
+                 {where_clause} {order_clause}"
+            );
             let mut located = None;
             let mut stmt = conn.prepare(&id_sql)?;
             let rows = stmt.query_map(params_ref.as_slice(), |r| r.get::<_, String>(0))?;

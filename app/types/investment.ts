@@ -64,6 +64,10 @@ export interface InstrumentInput {
   market?: MarketType | null;
 }
 
+export type InstrumentSortBy = "symbol" | "name" | "price" | "market";
+
+export type InvestmentTransactionSortBy = "date" | "kind" | "quantity" | "amount" | "price" | "fee";
+
 export interface InstrumentListFilter {
   search?: string | null;
   market?: MarketType | null;
@@ -72,6 +76,8 @@ export interface InstrumentListFilter {
   page?: number;
   page_size?: number;
   anchor_id?: string | null;
+  sort_by?: InstrumentSortBy | null;
+  sort_dir?: "asc" | "desc" | null;
 }
 
 export interface InstrumentListResult {
@@ -193,6 +199,8 @@ export interface InvestmentTransactionListFilter {
   to?: string | null;
   page?: number;
   page_size?: number;
+  sort_by?: InvestmentTransactionSortBy | null;
+  sort_dir?: "asc" | "desc" | null;
 }
 
 export interface InvestmentTransactionListResult {

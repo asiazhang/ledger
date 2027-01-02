@@ -21,11 +21,11 @@ mod model;
 
 pub use model::{
     ConvertFields, CreateTransactionResult, DeleteTransactionResult, NormalizedTransaction,
-    OrderAccountContribution, SecurityOrigin, Transaction, TransactionBatchInput,
+    OrderAccountContribution, SecurityOrigin, SortDirection, Transaction, TransactionBatchInput,
     TransactionFunding, TransactionFundingInput, TransactionInput, TransactionListFilter,
     TransactionListResult, TransactionOrderSummary, TransactionPurchase, TransactionPurchaseInput,
-    TransactionSearchResult, TransactionSearchSummary, TransactionSource, TransactionSourceKind,
-    TransactionSourceStatus, UpdateTransactionInput,
+    TransactionSearchResult, TransactionSearchSummary, TransactionSortBy, TransactionSource,
+    TransactionSourceKind, TransactionSourceStatus, UpdateTransactionInput,
 };
 
 pub use amount::{

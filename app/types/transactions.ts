@@ -147,6 +147,10 @@ export interface TransactionInput {
 
 export type UpdateTransactionInput = Omit<TransactionInput, "idempotency_key">;
 
+export type SortDirection = "asc" | "desc";
+
+export type TransactionSortBy = "date" | "kind" | "amount";
+
 export interface TransactionListFilter {
   from?: string | null;
   to?: string | null;
@@ -163,6 +167,8 @@ export interface TransactionListFilter {
   page?: number;
   page_size?: number;
   hide_investment_related?: boolean | null;
+  sort_by?: TransactionSortBy | null;
+  sort_dir?: SortDirection | null;
 }
 
 export interface TransactionListResult {

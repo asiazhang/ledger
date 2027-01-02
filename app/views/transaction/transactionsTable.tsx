@@ -204,11 +204,12 @@ export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTa
     });
   }
   cols.push(
-    { key: "date", title: "日期", width: 96, fixed: "left" },
+    { key: "date", title: "日期", width: 96, fixed: "left", sortable: true },
     {
       key: "kind",
       title: "类型",
       width: 84,
+      sortable: true,
       renderCell: (cell) => {
         const tx = opts.rows()[cell.row];
         const meta = tx ? KIND_META[tx.kind] : undefined;
@@ -236,6 +237,7 @@ export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTa
       title: "金额",
       width: 108,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
         const tx = opts.rows()[cell.row];
         const meta = tx ? KIND_META[tx.kind] : undefined;

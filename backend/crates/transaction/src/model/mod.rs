@@ -4,7 +4,7 @@ mod normalized;
 mod order;
 mod transaction;
 
-pub use filter::TransactionListFilter;
+pub use filter::{SortDirection, TransactionListFilter, TransactionSortBy};
 pub use input::{
     CreateTransactionResult, DeleteTransactionResult, SecurityOrigin, TransactionBatchInput,
     TransactionFundingInput, TransactionInput, TransactionPurchaseInput, UpdateTransactionInput,

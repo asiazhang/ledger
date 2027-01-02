@@ -205,6 +205,8 @@ pub(crate) fn probe_market_dataset(conn: &Connection) -> Result<MarketProbe, Str
             page: Some(1),
             page_size: Some(500),
             anchor_id: None,
+            sort_by: None,
+            sort_dir: None,
         },
     )
     .map_err(|e| e.to_string())?;

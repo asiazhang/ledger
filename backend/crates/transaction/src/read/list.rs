@@ -2,8 +2,8 @@ use rusqlite::Connection;
 
 use crate::amount::{expense_net_expr, income_net_expr};
 use crate::model::{
-    ROW_COLUMNS, Transaction, TransactionListFilter, TransactionListResult,
-    TransactionSearchSummary,
+    ROW_COLUMNS, SortDirection, Transaction, TransactionListFilter, TransactionListResult,
+    TransactionSearchSummary, TransactionSortBy,
 };
 use crate::read::funding::attach_fundings;
 use crate::read::purchase::attach_purchases;
@@ -131,8 +131,23 @@ pub fn list_transactions_internal(
             sell_cents,
         };
 
+        let order_clause = match filter.sort_by {
+            None | Some(TransactionSortBy::Date) => {
+                let dir = filter.sort_dir.unwrap_or(SortDirection::Desc).sql();
+                format!("ORDER BY date {dir}, created_at {dir}, id {dir}")
+            }
+            Some(TransactionSortBy::Kind) => {
+                let dir = filter.sort_dir.unwrap_or(SortDirection::Asc).sql();
+                format!("ORDER BY kind {dir}, date DESC, created_at DESC, id DESC")
+            }
+            Some(TransactionSortBy::Amount) => {
+                let dir = filter.sort_dir.unwrap_or(SortDirection::Desc).sql();
+                format!("ORDER BY amount_native_cents {dir}, date DESC, created_at DESC, id DESC")
+            }
+        };
+
         let mut sql = format!(
-            "SELECT {} FROM transactions {where_clause} ORDER BY date DESC, created_at DESC, id DESC",
+            "SELECT {} FROM transactions {where_clause} {order_clause}",
             ROW_COLUMNS.join(",")
         );
         if let Some(page_size) = filter.page_size {

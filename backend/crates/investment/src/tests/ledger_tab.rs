@@ -481,3 +481,80 @@ fn page_and_total_share_one_snapshot() {
         "注入写应整体落在快照之外（否则口径断言空转）"
     );
 }
+
+#[test]
+fn list_investment_transactions_supports_sort_by_columns() {
+    let conn = open();
+    seed_account(&conn, "acc-s", "投资户", "investment", "CNY", 0);
+    seed_instrument(&conn, "inst-s", "AAPL", "苹果", "CNY", "nasdaq");
+
+    let mut buy_small = make_buy_input("acc-s", "inst-s", 1.0, 100_000, 100);
+    buy_small.currency_code = "CNY".into();
+    buy_small.date = "2026-01-05".into();
+    let id_small = create_transaction_internal(&conn, buy_small).unwrap().id;
+
+    let mut buy_big = make_buy_input("acc-s", "inst-s", 5.0, 300_000, 500);
+    buy_big.currency_code = "CNY".into();
+    buy_big.date = "2026-01-10".into();
+    let id_big = create_transaction_internal(&conn, buy_big).unwrap().id;
+
+    let mut div = make_dividend_input("acc-s", "inst-s", 500, "CNY");
+    div.date = "2026-01-15".into();
+    let id_div = create_transaction_internal(&conn, div).unwrap().id;
+
+    let ids_of = |sort_by, sort_dir| -> Vec<String> {
+        list_investment_transactions(
+            &conn,
+            &InvestmentTransactionListFilter {
+                sort_by,
+                sort_dir,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|r| r.id)
+        .collect()
+    };
+
+    assert_eq!(
+        ids_of(None, None),
+        vec![id_div.clone(), id_big.clone(), id_small.clone()]
+    );
+    assert_eq!(
+        ids_of(
+            Some(crate::InvestmentTransactionSortBy::Date),
+            Some(ledger_transaction::SortDirection::Asc),
+        ),
+        vec![id_small.clone(), id_big.clone(), id_div.clone()]
+    );
+    assert_eq!(
+        ids_of(
+            Some(crate::InvestmentTransactionSortBy::Amount),
+            Some(ledger_transaction::SortDirection::Desc),
+        ),
+        vec![id_big.clone(), id_small.clone(), id_div.clone()]
+    );
+    assert_eq!(
+        ids_of(
+            Some(crate::InvestmentTransactionSortBy::Quantity),
+            Some(ledger_transaction::SortDirection::Asc),
+        ),
+        vec![id_small.clone(), id_big.clone(), id_div.clone()]
+    );
+    assert_eq!(
+        ids_of(
+            Some(crate::InvestmentTransactionSortBy::Price),
+            Some(ledger_transaction::SortDirection::Desc),
+        ),
+        vec![id_big.clone(), id_small.clone(), id_div.clone()]
+    );
+    assert_eq!(
+        ids_of(
+            Some(crate::InvestmentTransactionSortBy::Fee),
+            Some(ledger_transaction::SortDirection::Asc),
+        ),
+        vec![id_div, id_small, id_big]
+    );
+}

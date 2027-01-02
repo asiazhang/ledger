@@ -1,5 +1,5 @@
 import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
-import { Button, type DataTableColumn } from "nsh/base";
+import { Button, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../../api";
 import { t } from "nsh/i18n";
 import { formatAmountFixed, formatPrice, formatQuantity } from "../../money";
@@ -8,6 +8,7 @@ import type {
   InvestmentTransactionListFilter,
   InvestmentTransactionListResult,
   InvestmentTransactionRow,
+  InvestmentTransactionSortBy,
   TransactionKind,
   TransactionTrade,
 } from "../../types";
@@ -76,6 +77,7 @@ export function InvestmentLedgerTab() {
   const total = signal(0);
   const loading = signal(false);
   const error = signal<string | null>(null);
+  const tableSort = signal<DataTableSort | null>({ key: "date", direction: "descending" });
 
   const createKind = signal<"buy" | "sell" | null>(null);
   const editingTrade = signal<{ row: InvestmentTransactionRow; trade: TransactionTrade } | null>(
@@ -102,6 +104,19 @@ export function InvestmentLedgerTab() {
       const { from, to } = periodToDateRange(ledgerFilterUnit(), ledgerFilterPeriod());
       if (from) filter.from = from;
       if (to) filter.to = to;
+      const sort = tableSort();
+      if (
+        sort &&
+        (sort.key === "date" ||
+          sort.key === "kind" ||
+          sort.key === "quantity" ||
+          sort.key === "amount" ||
+          sort.key === "price" ||
+          sort.key === "fee")
+      ) {
+        filter.sort_by = sort.key as InvestmentTransactionSortBy;
+        filter.sort_dir = sort.direction === "ascending" ? "asc" : "desc";
+      }
       const res = (await LedgerInvestment.listInvestmentTransactions(
         filter,
       )) as InvestmentTransactionListResult;
@@ -129,6 +144,7 @@ export function InvestmentLedgerTab() {
     ledgerInstrumentId();
     ledgerFilterUnit();
     ledgerFilterPeriod();
+    tableSort();
     const seq = ++loadSeq;
     queueMicrotask(() => {
       if (mounted && seq === loadSeq) void load(seq);
@@ -258,11 +274,12 @@ export function InvestmentLedgerTab() {
   const pageCount = () => Math.max(1, Math.ceil(total() / ledgerPageSize()));
 
   const columns: DataTableColumn[] = [
-    { key: "date", title: t("investments.ledger.columns.date"), width: 100 },
+    { key: "date", title: t("investments.ledger.columns.date"), width: 100, sortable: true },
     {
       key: "kind",
       title: t("investments.ledger.columns.kind"),
       width: 78,
+      sortable: true,
       renderCell: (cell) => {
         const row = rows()[cell.row];
         if (!row) return <View />;
@@ -288,6 +305,7 @@ export function InvestmentLedgerTab() {
       title: t("investments.ledger.columns.quantity"),
       width: 120,
       align: "end",
+      sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
           <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
@@ -299,6 +317,7 @@ export function InvestmentLedgerTab() {
       title: t("investments.ledger.columns.amount"),
       width: 115,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
         const row = rows()[cell.row];
         if (!row) return <View />;
@@ -319,6 +338,7 @@ export function InvestmentLedgerTab() {
       title: t("investments.ledger.columns.price"),
       width: 100,
       align: "end",
+      sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
           <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
@@ -330,6 +350,7 @@ export function InvestmentLedgerTab() {
       title: t("investments.ledger.columns.fee"),
       width: 85,
       align: "end",
+      sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
           <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
@@ -917,6 +938,11 @@ export function InvestmentLedgerTab() {
               testID="investment-ledger-table"
               columns={columns}
               data={tableData()}
+              sort={tableSort()}
+              onSortChange={(e) => {
+                tableSort.set(e.sort);
+                ledgerPage.set(1);
+              }}
               rowHeight={36}
               headerHeight={32}
               stripe

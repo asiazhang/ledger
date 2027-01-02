@@ -46,12 +46,13 @@ mod model;
 pub use model::{
     AccountPnl, AddFundResult, AddStockInstrumentResult, CumulativePnlNativeTotal,
     CurrencyCumulativePnl, CurrencyHoldingTotals, FinancialFreedomOverview, Holding, Instrument,
-    InstrumentInput, InstrumentListFilter, InstrumentListResult, InstrumentSourceDisplay,
-    InstrumentType, InvestmentConvertFields, InvestmentOverview, InvestmentSplitFields,
-    InvestmentTradeFields, InvestmentTransactionListFilter, InvestmentTransactionListResult,
-    InvestmentTransactionRow, MANUAL_SOURCE, ManualPriceInput, ManualPriceResult, MarketPrice,
-    MarketPriceInput, PnlFilter, PortfolioTrendPoint, PortfolioValueTrend, RealizedPnlSummary,
-    TransactionConvert, TransactionSplit, TransactionTrade, TrendRange, YearPnl,
+    InstrumentInput, InstrumentListFilter, InstrumentListResult, InstrumentSortBy,
+    InstrumentSourceDisplay, InstrumentType, InvestmentConvertFields, InvestmentOverview,
+    InvestmentSplitFields, InvestmentTradeFields, InvestmentTransactionListFilter,
+    InvestmentTransactionListResult, InvestmentTransactionRow, InvestmentTransactionSortBy,
+    MANUAL_SOURCE, ManualPriceInput, ManualPriceResult, MarketPrice, MarketPriceInput, PnlFilter,
+    PortfolioTrendPoint, PortfolioValueTrend, RealizedPnlSummary, TransactionConvert,
+    TransactionSplit, TransactionTrade, TrendRange, YearPnl,
 };
 
 pub use backfill::{TrendBackfillState, TrendBackfillStatus};

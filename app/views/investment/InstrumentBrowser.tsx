@@ -1,5 +1,5 @@
 import { cleanup, signal, Text, View } from "nsh";
-import { Button, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerInvestment, LedgerSync, createLatestWins } from "../../api";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatPrice } from "../../money";
@@ -10,6 +10,7 @@ import {
   MARKET_TYPES,
   type Instrument,
   type InstrumentListResult,
+  type InstrumentSortBy,
   type MarketType,
 } from "../../types";
 import { AppDialog, ModalCard, ScrollableDataTable, SingleSelect } from "../../components";
@@ -43,6 +44,7 @@ export function InstrumentBrowser() {
   const composing = signal(false);
   const market = signal<string>("");
   const onlyInvested = signal(loadOnlyInvestedPref());
+  const tableSort = signal<DataTableSort | null>({ key: "symbol", direction: "ascending" });
   const loading = signal(false);
   const error = signal<string | null>(null);
   const syncing = signal(false);
@@ -71,6 +73,16 @@ export function InstrumentBrowser() {
     const seq = ++requestSeq;
     loading.set(true);
     try {
+      const sort = tableSort();
+      const sortBy =
+        sort &&
+        (sort.key === "symbol" ||
+          sort.key === "name" ||
+          sort.key === "price" ||
+          sort.key === "market")
+          ? (sort.key as InstrumentSortBy)
+          : null;
+      const sortDir = sortBy ? (sort?.direction === "ascending" ? "asc" : "desc") : null;
       const outcome = await latestLoad.run(
         () =>
           LedgerInvestment.listInstruments({
@@ -79,6 +91,8 @@ export function InstrumentBrowser() {
             only_invested: onlyInvested() ? true : null,
             page: page(),
             page_size: PAGE_SIZE,
+            sort_by: sortBy,
+            sort_dir: sortDir,
           }) as Promise<InstrumentListResult>,
       );
       if (!mounted || outcome.stale || seq !== requestSeq) return;
@@ -197,21 +211,28 @@ export function InstrumentBrowser() {
   ];
 
   const columns: DataTableColumn[] = [
-    { key: "symbol", title: t("investments.browser.columns.symbol"), width: 88 },
-    { key: "name", title: t("investments.browser.columns.name"), width: 140, grow: 1 },
+    { key: "symbol", title: t("investments.browser.columns.symbol"), width: 88, sortable: true },
+    {
+      key: "name",
+      title: t("investments.browser.columns.name"),
+      width: 140,
+      grow: 1,
+      sortable: true,
+    },
     { key: "priceChannel", title: t("investments.browser.columns.priceSource"), width: 76 },
     {
       key: "price",
       title: t("investments.browser.columns.price"),
       width: 90,
       align: "end",
+      sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
           <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
         </View>
       ),
     },
-    { key: "market", title: t("investments.browser.columns.market"), width: 64 },
+    { key: "market", title: t("investments.browser.columns.market"), width: 64, sortable: true },
     { key: "type", title: t("investments.browser.columns.type"), width: 62 },
     { key: "currency", title: t("investments.browser.columns.currency"), width: 56 },
     {
@@ -687,6 +708,12 @@ export function InstrumentBrowser() {
               testID="instruments-data-table"
               columns={columns}
               data={tableData()}
+              sort={tableSort()}
+              onSortChange={(e) => {
+                tableSort.set(e.sort);
+                page.set(1);
+                void load();
+              }}
               rowHeight={36}
               headerHeight={32}
               stripe

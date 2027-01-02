@@ -35,6 +35,8 @@ fn list_instruments_pagination_and_search() {
         page: None,
         page_size: Some(2),
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 5);
@@ -50,6 +52,8 @@ fn list_instruments_pagination_and_search() {
         page: Some(2),
         page_size: Some(2),
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.items.len(), 2);
@@ -63,6 +67,8 @@ fn list_instruments_pagination_and_search() {
         page: None,
         page_size: None,
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 1);
@@ -76,6 +82,8 @@ fn list_instruments_pagination_and_search() {
         page: None,
         page_size: None,
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 1);
@@ -89,6 +97,8 @@ fn list_instruments_pagination_and_search() {
         page: None,
         page_size: None,
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 3);
@@ -102,6 +112,8 @@ fn list_instruments_pagination_and_search() {
         page: Some(2),
         page_size: Some(1),
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 2);
@@ -153,6 +165,8 @@ fn search_all(conn: &Connection, search: &str) -> InstrumentListResult {
             page: None,
             page_size: None,
             anchor_id: None,
+            sort_by: None,
+            sort_dir: None,
         },
     )
     .unwrap()
@@ -275,6 +289,8 @@ fn list_instruments_only_invested_filter() {
         page: None,
         page_size: None,
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 1);
@@ -290,6 +306,8 @@ fn list_instruments_only_invested_filter() {
         page: None,
         page_size: None,
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 0);
@@ -303,6 +321,8 @@ fn list_instruments_only_invested_filter() {
         page: None,
         page_size: None,
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 1);
@@ -316,6 +336,8 @@ fn list_instruments_only_invested_filter() {
         page: Some(2),
         page_size: Some(1),
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 1);
@@ -329,6 +351,8 @@ fn list_instruments_only_invested_filter() {
         page: None,
         page_size: None,
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 3);
@@ -376,6 +400,8 @@ fn list_instruments_invested_excludes_soft_deleted_accounts() {
         page: None,
         page_size: None,
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     let result = super::crud::list_instruments(&conn, &filter).unwrap();
     assert_eq!(result.total, 0);
@@ -539,4 +565,67 @@ fn anchor_id_not_in_result_set_falls_back_to_plain_page() {
     assert_eq!(result.anchor_page, None);
     assert_eq!(result.total, 0);
     assert!(result.items.is_empty());
+}
+
+#[test]
+fn list_instruments_supports_sort_by_symbol_name_price_and_market() {
+    let conn = super::common::open();
+    seed_instrument(&conn, "i-b", "BBB", "Alpha", "CNY", "sz");
+    seed_instrument(&conn, "i-a", "AAA", "Gamma", "CNY", "sh");
+    seed_instrument(&conn, "i-c", "CCC", "Beta", "CNY", "hk");
+    ledger_test_support::seed_market_price(&conn, "i-b", 200, "CNY");
+    ledger_test_support::seed_market_price(&conn, "i-c", 500, "CNY");
+
+    let syms_of = |sort_by, sort_dir| -> Vec<String> {
+        super::crud::list_instruments(
+            &conn,
+            &InstrumentListFilter {
+                sort_by,
+                sort_dir,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|i| i.symbol)
+        .collect()
+    };
+
+    assert_eq!(syms_of(None, None), vec!["AAA", "BBB", "CCC"]);
+    assert_eq!(
+        syms_of(
+            Some(crate::InstrumentSortBy::Symbol),
+            Some(ledger_transaction::SortDirection::Desc),
+        ),
+        vec!["CCC", "BBB", "AAA"]
+    );
+    assert_eq!(
+        syms_of(
+            Some(crate::InstrumentSortBy::Market),
+            Some(ledger_transaction::SortDirection::Asc),
+        ),
+        vec!["CCC", "AAA", "BBB"]
+    );
+    assert_eq!(
+        syms_of(
+            Some(crate::InstrumentSortBy::Price),
+            Some(ledger_transaction::SortDirection::Desc),
+        ),
+        vec!["CCC", "BBB", "AAA"]
+    );
+    assert_eq!(
+        syms_of(
+            Some(crate::InstrumentSortBy::Price),
+            Some(ledger_transaction::SortDirection::Asc),
+        ),
+        vec!["BBB", "CCC", "AAA"]
+    );
+    assert_eq!(
+        syms_of(
+            Some(crate::InstrumentSortBy::Name),
+            Some(ledger_transaction::SortDirection::Asc),
+        ),
+        vec!["BBB", "CCC", "AAA"]
+    );
 }

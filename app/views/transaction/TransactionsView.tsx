@@ -1,7 +1,8 @@
 import { cleanup, computed, effect, signal, Text, View, windowSize } from "nsh";
-import { Button, DataTable, type DataTableRef } from "nsh/base";
+import { Button, DataTable, type DataTableRef, type DataTableSort } from "nsh/base";
 import { LedgerTransactions } from "../../api";
 import { ActionIcon } from "../../components";
+import { DEFAULT_DATA_TABLE_SORT_CLASSES } from "../../components/ScrollableDataTable";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
 import { formatAmount } from "../../money";
 import { t } from "nsh/i18n";
@@ -11,6 +12,7 @@ import type {
   TransactionListFilter,
   TransactionListResult,
   TransactionSearchSummary,
+  TransactionSortBy,
 } from "../../types";
 import {
   MAIN_LIST_KINDS,
@@ -76,6 +78,7 @@ export function TransactionsView() {
   const summary = signal<TransactionSearchSummary>(EMPTY_SUMMARY);
   const loading = signal(false);
   const loadError = signal<string | null>(null);
+  const tableSort = signal<DataTableSort | null>({ key: "date", direction: "descending" });
 
   const formOpen = signal(false);
   const formEditing = signal<Transaction | null>(null);
@@ -185,6 +188,11 @@ export function TransactionsView() {
     if (catId === UNCATEGORIZED_ONLY) filter.uncategorized_only = true;
     else if (catId) filter.category_id = catId;
     if (txHideInvestmentRelated()) filter.hide_investment_related = true;
+    const sort = tableSort();
+    if (sort && (sort.key === "date" || sort.key === "kind" || sort.key === "amount")) {
+      filter.sort_by = sort.key as TransactionSortBy;
+      filter.sort_dir = sort.direction === "ascending" ? "asc" : "desc";
+    }
     return filter;
   };
 
@@ -264,6 +272,7 @@ export function TransactionsView() {
     txFilterCategoryId();
     txFilterKinds();
     txHideInvestmentRelated();
+    tableSort();
     txPage();
     txPageSize();
     txRefreshTick();
@@ -628,6 +637,11 @@ export function TransactionsView() {
                   testID="tx-data-table"
                   columns={columns()}
                   data={tableRows()}
+                  sort={tableSort()}
+                  onSortChange={(e) => {
+                    tableSort.set(e.sort);
+                    txPage.set(1);
+                  }}
                   rowHeight={36}
                   headerHeight={32}
                   stripe
@@ -635,6 +649,7 @@ export function TransactionsView() {
                   accessibilityLabel="交易列表"
                   class="flex-1 min-h-0 h-full w-full"
                   classes={{
+                    ...DEFAULT_DATA_TABLE_SORT_CLASSES,
                     header: "bg-muted/60 border-b border-border/80",
                     headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
                     row: "border-b border-border/40",

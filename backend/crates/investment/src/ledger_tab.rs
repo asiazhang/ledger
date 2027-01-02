@@ -2,10 +2,12 @@ use rusqlite::Connection;
 
 use super::model::{
     InvestmentTransactionListFilter, InvestmentTransactionListResult, InvestmentTransactionRow,
+    InvestmentTransactionSortBy,
 };
 use ledger_infra::db::query::query_all;
 use ledger_infra::db::tx_scope::ensure_transaction;
 use ledger_infra::error::Result;
+use ledger_transaction::SortDirection;
 use ledger_transaction::amount::TransactionKind;
 
 const LEDGER_TAB_KINDS: [TransactionKind; 5] = [
@@ -70,13 +72,48 @@ pub fn list_investment_transactions(
             |r| r.get(0),
         )?;
 
+        let order_clause = match filter.sort_by {
+            None | Some(InvestmentTransactionSortBy::Date) => {
+                let dir = filter.sort_dir.unwrap_or(SortDirection::Desc).sql();
+                format!("ORDER BY t.date {dir}, t.created_at {dir}, t.id {dir}")
+            }
+            Some(InvestmentTransactionSortBy::Kind) => {
+                let dir = filter.sort_dir.unwrap_or(SortDirection::Asc).sql();
+                format!("ORDER BY t.kind {dir}, t.date DESC, t.created_at DESC, t.id DESC")
+            }
+            Some(InvestmentTransactionSortBy::Quantity) => {
+                let dir = filter.sort_dir.unwrap_or(SortDirection::Desc).sql();
+                format!(
+                    "ORDER BY (st.quantity IS NULL) ASC, st.quantity {dir}, t.date DESC, t.id DESC"
+                )
+            }
+            Some(InvestmentTransactionSortBy::Amount) => {
+                let dir = filter.sort_dir.unwrap_or(SortDirection::Desc).sql();
+                format!(
+                    "ORDER BY t.amount_native_cents {dir}, t.date DESC, t.created_at DESC, t.id DESC"
+                )
+            }
+            Some(InvestmentTransactionSortBy::Price) => {
+                let dir = filter.sort_dir.unwrap_or(SortDirection::Desc).sql();
+                format!(
+                    "ORDER BY (st.price_cents IS NULL) ASC, st.price_cents {dir}, t.date DESC, t.id DESC"
+                )
+            }
+            Some(InvestmentTransactionSortBy::Fee) => {
+                let dir = filter.sort_dir.unwrap_or(SortDirection::Desc).sql();
+                format!(
+                    "ORDER BY (st.fee_cents IS NULL) ASC, st.fee_cents {dir}, t.date DESC, t.id DESC"
+                )
+            }
+        };
+
         let mut sql = format!(
             "SELECT {ROW_COLUMNS} \
              FROM transactions t \
              JOIN security_transactions st ON st.transaction_id = t.id \
              JOIN instruments i ON i.id = st.instrument_id \
              LEFT JOIN instruments ti ON ti.id = st.to_instrument_id \
-             {where_clause} ORDER BY t.date DESC, t.created_at DESC, t.id DESC"
+             {where_clause} {order_clause}"
         );
         if let Some(page_size) = filter.page_size {
             let page_size = i64::try_from(page_size.max(1)).unwrap_or(i64::MAX);

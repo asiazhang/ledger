@@ -110,6 +110,30 @@ pub struct InstrumentInput {
     pub market: Option<String>,
 }
 
+use ledger_transaction::SortDirection;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum InstrumentSortBy {
+    Symbol,
+    Name,
+    Price,
+    Market,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum InvestmentTransactionSortBy {
+    Date,
+    Kind,
+    Quantity,
+    Amount,
+    Price,
+    Fee,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct InstrumentListFilter {
     pub search: Option<String>,
@@ -120,6 +144,10 @@ pub struct InstrumentListFilter {
     pub page: Option<usize>,
     pub page_size: Option<usize>,
     pub anchor_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_by: Option<InstrumentSortBy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_dir: Option<SortDirection>,
 }
 
 #[derive(Debug, Serialize)]
@@ -252,6 +280,10 @@ pub struct InvestmentTransactionListFilter {
     pub to: Option<String>,
     pub page: Option<usize>,
     pub page_size: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_by: Option<InvestmentTransactionSortBy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_dir: Option<SortDirection>,
 }
 
 #[derive(Debug, Serialize)]

@@ -64,6 +64,8 @@ pub async fn search_instruments_handler(
         page: Some(1),
         page_size: Some(limit as usize),
         anchor_id: None,
+        sort_by: None,
+        sort_dir: None,
     };
     read_entry("GET /api/v1/instruments", read.0, move |conn| {
         Ok(Json(ledger_investment::list_instruments(conn, &filter)?))

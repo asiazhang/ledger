@@ -92,7 +92,9 @@ fn enforce_http_page_bounds(
         ("kinds" = Option<Vec<TransactionKind>>, Query, description = "交易类型集合过滤（唯一类型维度，手动多选与下钻共用）：逗号分隔单参数如 expense,refund（同时承担单值与多值，取代原单值 kind 参数），命中 kind IN (...)；与其余维度 AND 组合，非法值 4xx"),
         ("limit" = Option<i64>, Query, description = "取前 N 条，须在 0 到 100 之间，超范围报 400；与 page_size 互斥，仅携 limit 时按 limit 截取"),
         ("page" = Option<usize>, Query, description = "页码，从 1 开始，默认 1"),
-        ("page_size" = Option<usize>, Query, description = "每页条数，上限 100，超过报 400 码化错误；缺省等价 page_size=100（total 恒返回）")
+        ("page_size" = Option<usize>, Query, description = "每页条数，上限 100，超过报 400 码化错误；缺省等价 page_size=100（total 恒返回）"),
+        ("sort_by" = Option<String>, Query, description = "排序字段（可选）：date / kind / amount（amount 按本位币折算额 amount_native_cents 排序）；缺省按日期倒序稳定排序"),
+        ("sort_dir" = Option<String>, Query, description = "排序方向（可选）：asc / desc；缺省随 sort_by（date/amount 为 desc，kind 为 asc）")
     ),
     responses(
         (status = 200, description = "交易分页结果 {items, total, summary}", body = TransactionListResult),
