@@ -150,6 +150,9 @@ export function ManualPriceModal(props: {
             onChange={(e: { value?: string; text?: string }) => {
               priceText.set(String(e.value ?? e.text ?? ""));
             }}
+            onSubmit={() => {
+              void submit();
+            }}
           />
         </Field>
 

@@ -92,6 +92,9 @@ export function EditInstrumentModal(props: {
             onChange={(e: { value?: string; text?: string }) => {
               name.set(String(e.value ?? e.text ?? ""));
             }}
+            onSubmit={() => {
+              void submit();
+            }}
           />
         </Field>
 
