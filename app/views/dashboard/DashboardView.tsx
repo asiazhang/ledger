@@ -1,12 +1,7 @@
 import { cleanup, locale, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t, type TranslationKey } from "nsh/i18n";
-import {
-  AMOUNT_PRIVACY_MASK,
-  amountPrivacyEnabled,
-  formatAmount,
-  formatPercentValue,
-} from "../../money";
+import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
 import { defaultCurrency } from "../../state/appStore";
 import { isFeatureClosed } from "../../state/featureToggles";
 import { currencyByCode } from "../../state/referenceStore";
@@ -28,6 +23,8 @@ import {
   computeFreedomProgress,
   computeFreedomStage,
   computeMonthlyMetrics,
+  computeNetWorthTrendDelta,
+  computeYearTimeProgress,
   scheduledKindLabelKey,
   scheduledTabByKind,
   shortMonthDay,
@@ -61,6 +58,24 @@ export function DashboardView() {
       ? currencyByCode(savingsData()!.nativeCurrency)
       : amountCurrency();
 
+  const overviewCurrency = () =>
+    overviewData() ? currencyByCode(overviewData()!.native_currency) : amountCurrency();
+  const sheetCurrency = () =>
+    sheetData() ? currencyByCode(sheetData()!.native_currency) : overviewCurrency();
+  const trendDelta = () => computeNetWorthTrendDelta(controller.trend.data()?.points ?? []);
+  const yearElapsedPercent = () => computeYearTimeProgress();
+  const signedDeltaText = (cents: number, currency = amountCurrency()) => {
+    const formatted = formatAmount(cents, currency);
+    if (masked() || cents <= 0) return formatted;
+    return `+${formatted}`;
+  };
+  const deltaTextClass = (cents: number, invert = false) => {
+    if (masked() || cents === 0) return "text-muted-foreground";
+    const positive = cents > 0;
+    const good = invert ? !positive : positive;
+    return good ? "text-success" : "text-destructive";
+  };
+
   const monthlyLoaded = () => controller.monthly.data() !== null;
   const monthlyMetrics = () =>
     computeMonthlyMetrics(
@@ -68,6 +83,11 @@ export function DashboardView() {
       controller.prevMonth.data()?.month ?? null,
     );
   const showMonthlyPrev = () => monthlyLoaded() && monthlyMetrics().hasPrevData && !masked();
+  const monthlySavingsRate = () => {
+    const m = monthlyMetrics();
+    if (!monthlyLoaded() || m.incomeCents <= 0) return null;
+    return Math.round((m.balanceCents / m.incomeCents) * 100);
+  };
 
   const budgetMetrics = () => computeBudgetMetrics(budgetData(), masked());
   const freedomStage = () => computeFreedomStage(freedomData());
@@ -80,10 +100,13 @@ export function DashboardView() {
   ];
 
   const monthlyTitle = () => {
-    const now = new Date();
+    const parts = range().monthKey.split("-");
+    const monthNum = Number(parts[1] ?? "1");
     const month = locale().startsWith("zh")
-      ? `${now.getMonth() + 1}月`
-      : new Intl.DateTimeFormat("en", { month: "short" }).format(now);
+      ? `${monthNum}月`
+      : new Intl.DateTimeFormat("en", { month: "short" }).format(
+          new Date(range().year, monthNum - 1, 1),
+        );
     return t("dashboard.titles.monthlyWithMonth", { month });
   };
   const budgetTitle = () => t("dashboard.titles.budgetWithYear", { year: range().year });
@@ -146,7 +169,7 @@ export function DashboardView() {
                   testID="net-worth-card"
                   class="flex-1"
                   title={
-                    <>
+                    <View class="flex-row flex-wrap items-center gap-1.5 min-w-0">
                       <Text class="text-[14px] font-semibold text-card-foreground">
                         {t("dashboard.netWorth.label")}
                       </Text>
@@ -156,7 +179,25 @@ export function DashboardView() {
                         ariaLabel={t("dashboard.netWorth.tooltipAria")}
                         testID="net-worth-info"
                       />
-                    </>
+                      <If when={!masked() && trendDelta() !== null}>
+                        <StageBadge
+                          testID="net-worth-trend-delta"
+                          tone={
+                            trendDelta()!.deltaCents > 0
+                              ? "success"
+                              : trendDelta()!.deltaCents < 0
+                                ? "error"
+                                : "neutral"
+                          }
+                          label={t("dashboard.netWorthCard.trendDelta", {
+                            delta:
+                              trendDelta()!.percent !== null
+                                ? `${trendDelta()!.percent! > 0 ? "+" : ""}${trendDelta()!.percent}%`
+                                : signedDeltaText(trendDelta()!.deltaCents, overviewCurrency()),
+                          })}
+                        />
+                      </If>
+                    </View>
                   }
                   extra={
                     <DrillLink
@@ -168,6 +209,16 @@ export function DashboardView() {
                     />
                   }
                 >
+                  <If when={controller.overview.error() !== null}>
+                    <SlotAlert
+                      message={controller.overview.error() ?? ""}
+                      onRetry={() => {
+                        void controller.overview.refresh();
+                      }}
+                      retryTestID="net-worth-overview-retry"
+                    />
+                  </If>
+
                   <If when={controller.overview.loading() && overviewData() === null}>
                     <SlotSkeleton testID="net-worth-skeleton" rows={2} />
                   </If>
@@ -182,10 +233,7 @@ export function DashboardView() {
                             : "text-card-foreground"
                         }`}
                       >
-                        {formatAmount(
-                          overviewData()!.net_worth_cents,
-                          currencyByCode(overviewData()!.native_currency),
-                        )}
+                        {formatAmount(overviewData()!.net_worth_cents, overviewCurrency())}
                       </Text>
                       <View
                         testID="net-worth-legs"
@@ -193,23 +241,20 @@ export function DashboardView() {
                       >
                         <Text class="text-[12px] tabular-nums text-muted-foreground">
                           {t("reports.netWorthTrend.accounts")}{" "}
-                          {formatAmount(
-                            overviewData()!.accounts_balance_cents,
-                            currencyByCode(overviewData()!.native_currency),
-                          )}
+                          {formatAmount(overviewData()!.accounts_balance_cents, overviewCurrency())}
                         </Text>
                         <Text class="text-[12px] tabular-nums text-muted-foreground">
                           {t("reports.netWorthTrend.holdings")}{" "}
                           {formatAmount(
                             overviewData()!.holdings_market_value_cents,
-                            currencyByCode(overviewData()!.native_currency),
+                            overviewCurrency(),
                           )}
                         </Text>
                         <Text class="text-[12px] tabular-nums text-muted-foreground">
                           {t("reports.netWorthTrend.physicalAssets")}{" "}
                           {formatAmount(
                             overviewData()!.physical_assets_value_cents,
-                            currencyByCode(overviewData()!.native_currency),
+                            overviewCurrency(),
                           )}
                         </Text>
                       </View>
@@ -217,7 +262,10 @@ export function DashboardView() {
                   </If>
 
                   <If when={sheetData() !== null}>
-                    <View testID="net-worth-composition" class="flex-row flex-wrap gap-8 pt-1">
+                    <View
+                      testID="net-worth-composition"
+                      class="flex-row flex-wrap gap-8 border-t border-border/60 pt-2.5"
+                    >
                       <View class="gap-0.5">
                         <Text class="text-[12px] text-muted-foreground">
                           {t("dashboard.netWorthCard.totalAssets")}
@@ -226,10 +274,7 @@ export function DashboardView() {
                           testID="net-worth-total-assets"
                           class="text-[20px] font-semibold tabular-nums text-card-foreground"
                         >
-                          {formatAmount(
-                            sheetData()!.total_assets_cents,
-                            currencyByCode(sheetData()!.native_currency),
-                          )}
+                          {formatAmount(sheetData()!.total_assets_cents, sheetCurrency())}
                         </Text>
                       </View>
                       <View class="gap-0.5">
@@ -244,10 +289,7 @@ export function DashboardView() {
                               : "text-card-foreground"
                           }`}
                         >
-                          {formatAmount(
-                            sheetData()!.total_liabilities_cents,
-                            currencyByCode(sheetData()!.native_currency),
-                          )}
+                          {formatAmount(sheetData()!.total_liabilities_cents, sheetCurrency())}
                         </Text>
                       </View>
                     </View>
@@ -263,16 +305,6 @@ export function DashboardView() {
                       }}
                     />
                   </If>
-
-                  <If when={controller.overview.error() !== null}>
-                    <SlotAlert
-                      message={controller.overview.error() ?? ""}
-                      onRetry={() => {
-                        void controller.overview.refresh();
-                      }}
-                      retryTestID="net-worth-overview-retry"
-                    />
-                  </If>
                 </DashboardCard>
               </View>
 
@@ -282,7 +314,7 @@ export function DashboardView() {
                   class="flex-1"
                   bodyClass="flex-1 justify-center"
                   title={
-                    <>
+                    <View class="flex-row flex-wrap items-center gap-1.5 min-w-0">
                       <Text
                         testID="monthly-card-title"
                         class="text-[14px] font-semibold text-card-foreground"
@@ -295,7 +327,22 @@ export function DashboardView() {
                         ariaLabel={t("dashboard.monthly.noteTipAria")}
                         testID="monthly-info"
                       />
-                    </>
+                      <If when={!masked() && monthlySavingsRate() !== null}>
+                        <StageBadge
+                          testID="monthly-savings-rate-badge"
+                          tone={
+                            monthlySavingsRate()! > 0
+                              ? "success"
+                              : monthlySavingsRate()! < 0
+                                ? "error"
+                                : "neutral"
+                          }
+                          label={t("dashboard.monthly.savingsRate", {
+                            rate: formatPercentValue(monthlySavingsRate()!),
+                          })}
+                        />
+                      </If>
+                    </View>
                   }
                   extra={
                     <DrillLink
@@ -347,10 +394,10 @@ export function DashboardView() {
                       <If when={showMonthlyPrev()}>
                         <Text
                           testID="monthly-income-vs-prev"
-                          class="text-[12px] tabular-nums text-muted-foreground"
+                          class={`text-[12px] tabular-nums ${deltaTextClass(monthlyMetrics().incomeDeltaCents)}`}
                         >
                           {t("dashboard.monthlyPrev.vsPrevMonth", {
-                            amount: formatAmount(
+                            amount: signedDeltaText(
                               monthlyMetrics().incomeDeltaCents,
                               amountCurrency(),
                             ),
@@ -380,10 +427,10 @@ export function DashboardView() {
                       <If when={showMonthlyPrev()}>
                         <Text
                           testID="monthly-net-expense-vs-prev"
-                          class="text-[12px] tabular-nums text-muted-foreground"
+                          class={`text-[12px] tabular-nums ${deltaTextClass(monthlyMetrics().netExpenseDeltaCents, true)}`}
                         >
                           {t("dashboard.monthlyPrev.vsPrevMonth", {
-                            amount: formatAmount(
+                            amount: signedDeltaText(
                               monthlyMetrics().netExpenseDeltaCents,
                               amountCurrency(),
                             ),
@@ -417,10 +464,10 @@ export function DashboardView() {
                       <If when={showMonthlyPrev()}>
                         <Text
                           testID="monthly-net-vs-prev"
-                          class="text-[12px] tabular-nums text-muted-foreground"
+                          class={`text-[12px] tabular-nums ${deltaTextClass(monthlyMetrics().balanceDeltaCents)}`}
                         >
                           {t("dashboard.monthlyPrev.vsPrevMonth", {
-                            amount: formatAmount(
+                            amount: signedDeltaText(
                               monthlyMetrics().balanceDeltaCents,
                               amountCurrency(),
                             ),
@@ -436,9 +483,20 @@ export function DashboardView() {
                   class="flex-1"
                   bodyClass="flex-1 justify-center"
                   title={
-                    <Text class="text-[14px] font-semibold text-card-foreground">
-                      {t("dashboard.investment.title")}
-                    </Text>
+                    <View class="flex-row flex-wrap items-center gap-1.5 min-w-0">
+                      <Text class="text-[14px] font-semibold text-card-foreground">
+                        {t("dashboard.investment.title")}
+                      </Text>
+                      <If when={controller.portfolio.rows().length > 0}>
+                        <StageBadge
+                          testID="investment-count-badge"
+                          tone="neutral"
+                          label={t("dashboard.investment.holdingCount", {
+                            count: controller.portfolio.rows().length,
+                          })}
+                        />
+                      </If>
+                    </View>
                   }
                   extra={
                     <DrillLink
@@ -491,6 +549,7 @@ export function DashboardView() {
                       unrealizedPnl={controller.portfolio.unrealizedPnl}
                       cumulativePnl={controller.portfolio.cumulativePnl}
                       nativeCurrency={controller.portfolio.nativeCurrency}
+                      fallbackCurrency={() => overviewData()?.native_currency ?? defaultCurrency()}
                       onRetry={() => {
                         void controller.portfolio.refresh();
                       }}
@@ -505,9 +564,17 @@ export function DashboardView() {
                 testID="dashboard-budget-card"
                 class="flex-1 min-w-[260px]"
                 title={
-                  <Text class="text-[14px] font-semibold text-card-foreground">
-                    {budgetTitle()}
-                  </Text>
+                  <View class="flex-row flex-wrap items-center gap-1.5 min-w-0">
+                    <Text class="text-[14px] font-semibold text-card-foreground">
+                      {budgetTitle()}
+                    </Text>
+                    <InfoTip
+                      name="dashboard-budget"
+                      text={t("budget.summary.note")}
+                      ariaLabel={t("dashboard.budgetGuide.noteTipAria")}
+                      testID="dashboard-budget-info"
+                    />
+                  </View>
                 }
                 extra={
                   <>
@@ -576,17 +643,6 @@ export function DashboardView() {
                     <View testID="dashboard-budget-numbers" class="flex-row flex-wrap gap-8">
                       <View class="gap-0.5">
                         <Text class="text-[12px] text-muted-foreground">
-                          {t("budget.summary.annualTotal")}
-                        </Text>
-                        <Text
-                          testID="dashboard-budget-total"
-                          class="text-[20px] font-semibold tabular-nums text-card-foreground"
-                        >
-                          {formatAmount(budgetData()!.annual_budget_total_cents, amountCurrency())}
-                        </Text>
-                      </View>
-                      <View class="gap-0.5">
-                        <Text class="text-[12px] text-muted-foreground">
                           {t("budget.summary.spent")}
                         </Text>
                         <Text
@@ -600,6 +656,17 @@ export function DashboardView() {
                           {formatAmount(budgetData()!.spent_cents, amountCurrency())}
                         </Text>
                       </View>
+                      <View class="gap-0.5">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("budget.summary.annualTotal")}
+                        </Text>
+                        <Text
+                          testID="dashboard-budget-total"
+                          class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                        >
+                          {formatAmount(budgetData()!.annual_budget_total_cents, amountCurrency())}
+                        </Text>
+                      </View>
                     </View>
 
                     <View class="flex-row items-center gap-2">
@@ -610,35 +677,47 @@ export function DashboardView() {
                       />
                       <Text
                         testID="dashboard-budget-percentage"
-                        class="text-[12px] tabular-nums text-muted-foreground"
+                        class={`text-[12px] font-medium tabular-nums ${
+                          masked()
+                            ? "text-muted-foreground"
+                            : budgetData()!.over_budget
+                              ? "text-destructive"
+                              : "text-primary"
+                        }`}
                       >
                         {formatPercentValue(budgetMetrics().rawPercentage)}
                       </Text>
                     </View>
 
                     <If when={!masked()}>
-                      <Text
-                        testID="dashboard-budget-remaining"
-                        class={`text-[12px] tabular-nums ${
-                          budgetData()!.over_budget ? "text-destructive" : "text-muted-foreground"
-                        }`}
-                      >
-                        {budgetData()!.over_budget
-                          ? t("budget.summary.overBy", {
-                              amount: formatAmount(budgetMetrics().overByCents, amountCurrency()),
-                            })
-                          : t("budget.summary.remaining", {
-                              amount: formatAmount(
-                                budgetMetrics().remainingCents,
-                                amountCurrency(),
-                              ),
-                            })}
-                      </Text>
+                      <View class="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <Text
+                          testID="dashboard-budget-remaining"
+                          class={`text-[12px] tabular-nums ${
+                            budgetData()!.over_budget ? "text-destructive" : "text-muted-foreground"
+                          }`}
+                        >
+                          {budgetData()!.over_budget
+                            ? t("budget.summary.overBy", {
+                                amount: formatAmount(budgetMetrics().overByCents, amountCurrency()),
+                              })
+                            : t("budget.summary.remaining", {
+                                amount: formatAmount(
+                                  budgetMetrics().remainingCents,
+                                  amountCurrency(),
+                                ),
+                              })}
+                        </Text>
+                        <Text
+                          testID="dashboard-budget-year-elapsed"
+                          class="text-[12px] tabular-nums text-muted-foreground"
+                        >
+                          {`· ${t("dashboard.budgetGuide.yearElapsed", {
+                            percent: formatPercentValue(yearElapsedPercent()),
+                          })}`}
+                        </Text>
+                      </View>
                     </If>
-
-                    <Text class="text-[12px] text-muted-foreground">
-                      {t("budget.summary.note")}
-                    </Text>
                   </View>
                 </If>
               </DashboardCard>
@@ -728,14 +807,16 @@ export function DashboardView() {
                         amount: formatAmount(freedomData()!.denominator_cents, freedomCurrency()),
                       })}
                     </Text>
-                    <Text
-                      testID="financial-freedom-coverage"
-                      class="text-[12px] tabular-nums text-muted-foreground"
-                    >
-                      {t("dashboard.freedom.coverageYears", {
-                        years: masked() ? AMOUNT_PRIVACY_MASK : freedomData()!.coverage_years,
-                      })}
-                    </Text>
+                    <If when={!masked()}>
+                      <Text
+                        testID="financial-freedom-coverage"
+                        class="text-[12px] tabular-nums text-muted-foreground"
+                      >
+                        {t("dashboard.freedom.coverageYears", {
+                          years: freedomData()!.coverage_years,
+                        })}
+                      </Text>
+                    </If>
                   </View>
                 </If>
               </DashboardCard>
@@ -787,7 +868,7 @@ export function DashboardView() {
                     testID="dashboard-scheduled-link"
                     label={t("dashboard.scheduledReminders.viewPlans")}
                     onPress={() => {
-                      navigate("subscriptions");
+                      navigate(scheduledData()?.defaultTab ?? "subscriptions");
                     }}
                   />
                 }
@@ -874,6 +955,37 @@ export function DashboardView() {
                       </If>
                     </View>
 
+                    <If
+                      when={
+                        scheduledData()!.failedCount > 0 &&
+                        scheduledData()!.firstFailedPlan !== null
+                      }
+                    >
+                      <Button
+                        testID="dashboard-scheduled-failed-alert"
+                        class="w-full rounded-[8px] border border-destructive/30 bg-destructive/10 px-2.5 py-2 flex-row items-center justify-between gap-2 hover:bg-destructive/15"
+                        onPress={() => {
+                          const target = scheduledData()!.firstFailedPlan!;
+                          navigate(scheduledTabByKind(target.kind), {
+                            focus: target.planId,
+                          });
+                        }}
+                      >
+                        <Text class="text-[12px] font-medium text-destructive truncate flex-1 text-left">
+                          {t("dashboard.scheduledReminders.failedAlert", {
+                            name:
+                              scheduledData()!.firstFailedPlan!.note ??
+                              t(
+                                scheduledKindLabelKey(
+                                  scheduledData()!.firstFailedPlan!.kind,
+                                ) as TranslationKey,
+                              ),
+                            count: scheduledData()!.failedCount,
+                          })}
+                        </Text>
+                      </Button>
+                    </If>
+
                     <View class="border-t border-border/60 pt-2.5 gap-1.5">
                       <Text class="text-[12px] font-medium text-muted-foreground">
                         {t("dashboard.scheduledReminders.upcomingTitle")}
@@ -947,6 +1059,13 @@ export function DashboardView() {
                                           scheduledKindLabelKey(item.kind) as TranslationKey,
                                         )}`}
                                       </Text>
+                                      <If when={!masked() && item.failedCount > 0}>
+                                        <Text class="text-[11px] font-medium text-destructive shrink-0">
+                                          {`· ${t("dashboard.scheduledReminders.failedCount", {
+                                            count: item.failedCount,
+                                          })}`}
+                                        </Text>
+                                      </If>
                                     </View>
                                   </View>
                                   <View class="shrink-0 flex-row items-center gap-1.5">
@@ -1184,29 +1303,42 @@ export function DashboardView() {
                                       ? t("dashboard.savingsSummary.statusBehind")
                                       : t("dashboard.savingsSummary.statusOnTrack");
                               const metaText = () => {
+                                const parts: string[] = [];
                                 if (
                                   !masked() &&
                                   item.tone === "behind" &&
                                   item.paceDeltaCents !== null
                                 ) {
-                                  return t("dashboard.savingsSummary.shortPerMonth", {
-                                    amount: formatAmount(
-                                      Math.abs(item.paceDeltaCents),
-                                      itemCurrency(),
-                                    ),
-                                  });
+                                  parts.push(
+                                    t("dashboard.savingsSummary.shortPerMonth", {
+                                      amount: formatAmount(
+                                        Math.abs(item.paceDeltaCents),
+                                        itemCurrency(),
+                                      ),
+                                    }),
+                                  );
                                 }
                                 if (item.deadline) {
-                                  return t("dashboard.savingsSummary.deadline", {
-                                    date: item.deadline,
-                                  });
+                                  parts.push(
+                                    t("dashboard.savingsSummary.deadline", {
+                                      date: item.deadline,
+                                    }),
+                                  );
+                                } else if (!masked() && !item.achieved && item.etaMonth) {
+                                  parts.push(
+                                    t("dashboard.savingsSummary.etaMonth", {
+                                      month: item.etaMonth,
+                                    }),
+                                  );
                                 }
-                                if (!masked() && !item.achieved && item.etaMonth) {
-                                  return t("dashboard.savingsSummary.etaMonth", {
-                                    month: item.etaMonth,
-                                  });
+                                if (!masked() && item.unpricedHoldingsCount > 0) {
+                                  parts.push(
+                                    t("dashboard.savingsSummary.unpricedHoldings", {
+                                      count: item.unpricedHoldingsCount,
+                                    }),
+                                  );
                                 }
-                                return "";
+                                return parts.join(" · ");
                               };
 
                               return (
@@ -1236,18 +1368,16 @@ export function DashboardView() {
                                       />
                                     </View>
                                     <View class="flex-row items-center gap-1 min-w-0">
-                                      <Text
-                                        class={`text-[11px] tabular-nums shrink-0 ${
-                                          masked() ? "text-muted-foreground" : statusTextClass
-                                        }`}
-                                      >
-                                        {masked()
-                                          ? t("dashboard.savingsSummary.statusOnTrack")
-                                          : statusLabel}
-                                      </Text>
+                                      <If when={!masked()}>
+                                        <Text
+                                          class={`text-[11px] tabular-nums shrink-0 ${statusTextClass}`}
+                                        >
+                                          {statusLabel}
+                                        </Text>
+                                      </If>
                                       <If when={metaText().length > 0}>
                                         <Text class="flex-1 min-w-0 text-left text-[11px] tabular-nums text-muted-foreground truncate">
-                                          {`· ${metaText()}`}
+                                          {masked() ? metaText() : `· ${metaText()}`}
                                         </Text>
                                       </If>
                                     </View>

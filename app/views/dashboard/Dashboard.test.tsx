@@ -17,7 +17,9 @@ import {
   computeFreedomProgress,
   computeFreedomStage,
   computeMonthlyMetrics,
+  computeNetWorthTrendDelta,
   computeSavingsGoalAggregate,
+  computeYearTimeProgress,
   monthRangeOffset,
   recentTrendRange,
   rowStatCardValues,
@@ -466,7 +468,11 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
   expect(legacyTrendCalls).toBe(0);
 
   expect(app.texts("id:net-worth-value")).toEqual(["¥52,0000"]);
+  expect(app.shows("id:net-worth-trend-delta")).toBe(true);
   expect(app.texts("id:monthly-card-title")).toEqual([`本月收支 · ${new Date().getMonth() + 1}月`]);
+  expect(app.texts("id:monthly-savings-rate-badge")).toEqual(["结余率 60%"]);
+  expect(app.texts("id:monthly-income-vs-prev")[0]).toContain("+");
+  expect(app.shows("id:investment-count-badge")).toBe(true);
   expect(app.texts("id:net-worth-total-assets")).toEqual(["¥56,0000"]);
   expect(app.texts("id:net-worth-total-liabilities")).toEqual(["¥4,0000"]);
   expect(app.shows("id:net-worth-trend-missing")).toBe(true);
@@ -478,12 +484,16 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
     "1 只持仓因缺现价未计入。",
   ]);
   expect(app.texts("id:dashboard-budget-percentage")).toEqual(["80%"]);
+  expect(app.shows("id:dashboard-budget-year-elapsed")).toBe(true);
+  expect(app.shows("id:dashboard-scheduled-failed-alert")).toBe(true);
   expect(app.texts("id:financial-freedom-ratio")).toEqual(["42.5%"]);
   expect(app.texts("id:dashboard-savings-percent")).toEqual(["45%"]);
 
   await app.press("id:privacy-toggle-btn");
   await app.waitFor("id:net-worth-trend-masked");
   expect(app.texts("id:net-worth-value")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.shows("id:net-worth-trend-delta")).toBe(false);
+  expect(app.shows("id:monthly-savings-rate-badge")).toBe(false);
   expect(app.texts("id:net-worth-total-assets")).toEqual([AMOUNT_PRIVACY_MASK]);
   expect(app.texts("id:net-worth-total-liabilities")).toEqual([AMOUNT_PRIVACY_MASK]);
   expect(app.shows("id:net-worth-trend-chart")).toBe(false);
@@ -496,9 +506,10 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
   expect(app.texts("id:dashboard-budget-percentage")).toEqual([AMOUNT_PRIVACY_MASK]);
   expect(app.shows("id:dashboard-budget-stage")).toBe(false);
   expect(app.shows("id:dashboard-budget-remaining")).toBe(false);
+  expect(app.shows("id:dashboard-budget-year-elapsed")).toBe(false);
   expect(app.texts("id:financial-freedom-ratio")).toEqual([AMOUNT_PRIVACY_MASK]);
   expect(app.shows("id:financial-freedom-stage")).toBe(false);
-  expect(app.texts("id:financial-freedom-coverage")).toEqual(["可覆盖 •••• 年"]);
+  expect(app.shows("id:financial-freedom-coverage")).toBe(false);
   expect(app.texts("id:dashboard-savings-percent")).toEqual([AMOUNT_PRIVACY_MASK]);
 
   await app.press("id:privacy-toggle-btn");
@@ -723,6 +734,9 @@ test("clicking dashboard scheduled upcoming item opens scheduled view without re
   await app.press("id:dashboard-scheduled-upcoming-s1");
   await app.waitFor("id:scheduled-view-subscriptions");
   await app.waitFor("id:spend-this-month");
+  await app.waitFor("id:scheduled-plan-detail-modal");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:scheduled-plan-detail-modal"));
   await new Promise((r) => setTimeout(r, 80));
 
   expect(listCalls - listBeforeClick).toBe(1);
@@ -1403,7 +1417,7 @@ test("dashboard savings goals card aligns with scheduled card structure, priorit
       eta_month: null,
       required_monthly_cents: null,
       pace_delta_cents: null,
-      unpriced_holdings_count: 0,
+      unpriced_holdings_count: 2,
       excluded_account_ids: [],
     },
     {
@@ -1424,7 +1438,7 @@ test("dashboard savings goals card aligns with scheduled card structure, priorit
       eta_month: "2027-06",
       required_monthly_cents: null,
       pace_delta_cents: null,
-      unpriced_holdings_count: 0,
+      unpriced_holdings_count: 2,
       excluded_account_ids: [],
     },
     {
@@ -1466,7 +1480,7 @@ test("dashboard savings goals card aligns with scheduled card structure, priorit
       eta_month: null,
       required_monthly_cents: null,
       pace_delta_cents: null,
-      unpriced_holdings_count: 0,
+      unpriced_holdings_count: 2,
       excluded_account_ids: [],
     },
   ];
@@ -1502,6 +1516,10 @@ test("dashboard savings goals card aligns with scheduled card structure, priorit
   const behindText = app.texts("id:dashboard-savings-goal-g-behind").join(" ");
   expect(behindText).toContain("节奏偏慢");
   expect(behindText).toContain("差 ¥2000/月");
+  expect(behindText).toContain("截止 2028-01-01");
+
+  const onTrackText = app.texts("id:dashboard-savings-goal-g-ontrack").join(" ");
+  expect(onTrackText).toContain("2 只持仓缺价");
 
   await app.press("id:privacy-toggle-btn");
   await app.waitUntil(() => !app.shows("id:dashboard-savings-achieved-badge"));
@@ -1510,5 +1528,159 @@ test("dashboard savings goals card aligns with scheduled card structure, priorit
   expect(app.texts("id:dashboard-savings-percent")).toEqual([AMOUNT_PRIVACY_MASK]);
   const maskedBehindText = app.texts("id:dashboard-savings-goal-g-behind").join(" ");
   expect(maskedBehindText).not.toContain("节奏偏慢");
+  expect(maskedBehindText).not.toContain("稳步推进");
   expect(maskedBehindText).not.toContain("/月");
+  const maskedOnTrackText = app.texts("id:dashboard-savings-goal-g-ontrack").join(" ");
+  expect(maskedOnTrackText).not.toContain("稳步推进");
+  expect(maskedOnTrackText).not.toContain("缺价");
+});
+
+test("dashboard helpers compute trend delta, year progress, and scheduled defaults; fallback currency and focus work", async () => {
+  expect(computeNetWorthTrendDelta([])).toBeNull();
+  expect(
+    computeNetWorthTrendDelta([
+      {
+        date: "2026-01-31",
+        accounts_balance_cents: 10000,
+        holdings_market_value_cents: 0,
+        physical_assets_value_cents: 0,
+        net_worth_cents: 10000,
+        missing_price_count: 0,
+        missing_fx_count: 0,
+        is_current_anchor: false,
+      },
+      {
+        date: "2026-12-31",
+        accounts_balance_cents: 12500,
+        holdings_market_value_cents: 0,
+        physical_assets_value_cents: 0,
+        net_worth_cents: 12500,
+        missing_price_count: 0,
+        missing_fx_count: 0,
+        is_current_anchor: true,
+      },
+    ]),
+  ).toEqual({ deltaCents: 2500, percent: 25 });
+
+  expect(computeYearTimeProgress("2027-01-01")).toBe(0);
+  expect(computeYearTimeProgress("2027-12-31")).toBe(100);
+
+  const scheduledOnlyInstallment = summarizeScheduled(
+    [
+      {
+        core: {
+          id: "inst-1",
+          kind: "installment",
+          status: "active",
+          is_deleted: false,
+          account_id: "a1",
+          amount_cents: 50000,
+          currency_code: "CNY",
+          recurrence_type: "monthly",
+          recurrence_interval: 1,
+          start_date: "2026-01-01",
+          end_date: null,
+          note: "MacBook 分期",
+          created_at: "",
+          updated_at: "",
+        },
+        failed_occurrences: 2,
+        next_pending_occurrence: {
+          scheduled_date: "2027-01-05",
+          amount_cents: 50000,
+        },
+      } as any,
+    ],
+    {
+      native_currency: "CNY",
+      this_month_native_cents: 0,
+      this_year_native_cents: 0,
+      projected_month_native_cents: 0,
+      projected_year_native_cents: 0,
+      months: [],
+      rows: [],
+    },
+    "2027-01-02",
+  );
+  expect(scheduledOnlyInstallment.defaultTab).toBe("installments");
+  expect(scheduledOnlyInstallment.firstFailedPlan?.planId).toBe("inst-1");
+  expect(scheduledOnlyInstallment.upcoming[0]?.failedCount).toBe(2);
+
+  resetAllState();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    platform: "linux",
+    width: 1280,
+    height: 900,
+    colorScheme: "light",
+    modules: createDashboardModules({
+      "LedgerInvestment.cumulativePnlNativeTotal": async () => {
+        throw new Error("cumulative failed");
+      },
+      "LedgerScheduled.listScheduledTransactions": async () => [
+        {
+          core: {
+            id: "inst-focus",
+            kind: "installment",
+            status: "active",
+            is_deleted: false,
+            account_id: "a1",
+            amount_cents: 50000,
+            currency_code: "CNY",
+            recurrence_type: "monthly",
+            recurrence_interval: 1,
+            start_date: "2026-01-01",
+            end_date: null,
+            note: "手机分期",
+            created_at: "",
+            updated_at: "",
+          },
+          total_occurrences: 12,
+          completed_occurrences: 2,
+          completed_amount_cents: 100000,
+          total_amount_cents: 600000,
+          failed_occurrences: 1,
+          next_pending_occurrence: {
+            id: "occ-1",
+            scheduled_date: "2027-01-05",
+            amount_cents: 50000,
+            status: "pending",
+          },
+        },
+      ],
+      "LedgerScheduled.getScheduledTransactionDetail": async () => ({
+        plan: {
+          core: {
+            id: "inst-focus",
+            kind: "installment",
+            status: "active",
+            is_deleted: false,
+            account_id: "a1",
+            amount_cents: 50000,
+            currency_code: "CNY",
+            recurrence_type: "monthly",
+            recurrence_interval: 1,
+            start_date: "2026-01-01",
+            end_date: null,
+            note: "手机分期",
+            created_at: "",
+            updated_at: "",
+          },
+          total_occurrences: 12,
+          completed_occurrences: 2,
+          completed_amount_cents: 100000,
+          total_amount_cents: 600000,
+          failed_occurrences: 1,
+          next_pending_occurrence: null,
+        },
+        occurrences: [],
+      }),
+    }),
+  });
+
+  await app.waitFor("id:dashboard-total-market-value-value");
+  expect(app.texts("id:dashboard-total-market-value-value")).toEqual(["¥30,0000"]);
+  await app.waitFor("id:dashboard-scheduled-failed-alert");
+  await app.press("id:dashboard-scheduled-failed-alert");
+  await app.waitFor("id:scheduled-plan-detail-modal");
 });

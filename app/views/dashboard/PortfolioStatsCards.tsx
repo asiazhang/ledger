@@ -20,6 +20,7 @@ export function PortfolioStatsCards(props: {
   unrealizedPnl: () => StatCardValue;
   cumulativePnl: () => StatCardValue;
   nativeCurrency: () => string | null;
+  fallbackCurrency?: () => string | null;
   testIdPrefix: string;
   fixedDecimals?: boolean;
   onRetry?: () => void;
@@ -48,7 +49,7 @@ export function PortfolioStatsCards(props: {
     },
   ];
 
-  const currency = () => currencyByCode(props.nativeCurrency() ?? "");
+  const currency = () => currencyByCode(props.nativeCurrency() ?? props.fallbackCurrency?.() ?? "");
   const formatStat = (cents: number) =>
     props.fixedDecimals ? formatAmountFixed(cents, currency()) : formatAmount(cents, currency());
 

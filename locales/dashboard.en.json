@@ -11,12 +11,14 @@
       "income": "Income",
       "netExpense": "Net Expense",
       "net": "Net",
+      "savingsRate": "Savings %{rate}",
       "note": "Net expense is offset by this month's refunds; income excludes sale proceeds.",
       "noteTip": "Net expense = expenses − refunds; net = income − net expense (excludes investment trades).",
       "noteTipAria": "Monthly summary details"
     },
     "investment": {
       "title": "Investment Overview",
+      "holdingCount": "%{count} holdings",
       "empty": "No holdings",
       "mappingTruncated": "Instrument mapping may be incomplete: invested instruments exceed the fetch limit, so only part of them were loaded."
     },
@@ -54,6 +56,7 @@
       "dueTomorrow": "Tomorrow",
       "moreUpcoming": "%{count} more due soon ›",
       "failedCount": "%{count} failed",
+      "failedAlert": "%{name} · %{count} failed ›",
       "empty": "No active scheduled plans",
       "kindSubscription": "Subscription",
       "kindInstallment": "Installment",
@@ -78,6 +81,7 @@
       "deadline": "Due %{date}",
       "etaMonth": "Est. %{month}",
       "shortPerMonth": "%{amount}/mo short",
+      "unpricedHoldings": "%{count} unpriced holding(s)",
       "empty": "No savings goals in progress"
     },
     "drill": {
@@ -91,11 +95,14 @@
       "budgetWithYear": "This Year's Budget · %{year}"
     },
     "budgetGuide": {
-      "hint": "No annual budget set yet — set one to see this year's budget and spending progress."
+      "hint": "No annual budget set yet — set one to see this year's budget and spending progress.",
+      "yearElapsed": "%{percent} of year elapsed",
+      "noteTipAria": "Annual budget definition"
     },
     "netWorthCard": {
       "totalAssets": "Total Assets",
       "totalLiabilities": "Total Liabilities",
+      "trendDelta": "12m %{delta}",
       "trendEmpty": "No recent net worth trend data yet",
       "trendMissing": "Historical gaps: %{prices} missing-price · %{fx} missing-FX samples skipped",
       "trendAria": "Recent net worth trend chart with %{count} sample points"

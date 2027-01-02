@@ -11,12 +11,14 @@
       "income": "收入",
       "netExpense": "净支出",
       "net": "结余",
+      "savingsRate": "结余率 %{rate}",
       "note": "净支出已抵减本月退款；收入不含卖出回款。",
       "noteTip": "净支出 = 支出 − 退款；结余 = 收入 − 净支出（不含投资买卖）。",
       "noteTipAria": "本月收支口径说明"
     },
     "investment": {
       "title": "投资概览",
+      "holdingCount": "%{count} 只持仓",
       "empty": "暂无持仓",
       "mappingTruncated": "持仓标的映射可能不完整：已投资标的数量超过前端取数上限，仅取了部分标的。"
     },
@@ -54,6 +56,7 @@
       "dueTomorrow": "明天",
       "moreUpcoming": "还有 %{count} 条待到期 ›",
       "failedCount": "%{count} 期失败",
+      "failedAlert": "%{name} · %{count} 期执行失败 ›",
       "empty": "暂无活跃定时计划",
       "kindSubscription": "订阅",
       "kindInstallment": "分期",
@@ -78,6 +81,7 @@
       "deadline": "截止 %{date}",
       "etaMonth": "预计 %{month}",
       "shortPerMonth": "差 %{amount}/月",
+      "unpricedHoldings": "%{count} 只持仓缺价",
       "empty": "暂无进行中攒钱目标"
     },
     "drill": {
@@ -91,11 +95,14 @@
       "budgetWithYear": "本年度预算 · %{year}"
     },
     "budgetGuide": {
-      "hint": "未设置年度预算，设置后即可查看本年度预算与支出进度。"
+      "hint": "未设置年度预算，设置后即可查看本年度预算与支出进度。",
+      "yearElapsed": "今年已过 %{percent}",
+      "noteTipAria": "本年度预算口径说明"
     },
     "netWorthCard": {
       "totalAssets": "总资产",
       "totalLiabilities": "总负债",
+      "trendDelta": "近 12 月 %{delta}",
       "trendEmpty": "暂无净资产走势数据",
       "trendMissing": "历史缺料：缺价 %{prices} 个 · 缺汇率 %{fx} 个采样已跳过",
       "trendAria": "近期净资产走势图，共 %{count} 个采样点"

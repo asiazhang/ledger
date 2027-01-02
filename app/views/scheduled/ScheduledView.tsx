@@ -1,4 +1,4 @@
-import { cleanup, computed, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Progress, type DataTableColumn } from "nsh/base";
 import { LedgerReports, LedgerScheduled } from "../../api";
 import {
@@ -24,7 +24,7 @@ import {
   subscribeLedgerChanged,
 } from "../../state/referenceStore";
 import { isMobileTier, isTouchUi, showShortcutHints } from "../../state/responsive";
-import { currentRoute } from "../../state/router";
+import { currentRoute, setRouteQuery } from "../../state/router";
 import { bindViewShortcuts, GUIDE_SHORTCUT } from "../../state/shortcuts";
 import type {
   ReportDateRange,
@@ -79,6 +79,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   const spendOverview = signal<SubscriptionSpendOverview | null>(null);
   const loading = signal(false);
   const loadError = signal<string | null>(null);
+  const plansLoaded = signal(false);
   const refreshTick = signal(0);
 
   const isPastYear = () => selectedYear() < currentYear;
@@ -168,6 +169,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         (await LedgerScheduled.listScheduledTransactions()) as ScheduledTransactionWithExt[];
       if (!mounted) return;
       plans.set(list);
+      plansLoaded.set(true);
       refreshTick.set(refreshTick() + 1);
     } catch (err) {
       if (!mounted) return;
@@ -190,6 +192,21 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   if (activeKind() === "subscription") {
     void loadDateRange();
   }
+
+  effect(() => {
+    const focusId = currentRoute().query?.focus;
+    if (!focusId || !plansLoaded()) return;
+    if (!isOnScheduledTabRoute(activeKind(), activeTab(), activeTab())) return;
+    const matched = plans().find((p) => p.core.id === focusId && p.core.kind === activeKind());
+    queueMicrotask(() => {
+      if (!mounted) return;
+      if (currentRoute().query?.focus !== focusId) return;
+      if (matched) {
+        detailPlanId.set(matched.core.id);
+      }
+      setRouteQuery({ focus: undefined });
+    });
+  });
 
   const ledgerSub = subscribeLedgerChanged(
     () => {

@@ -12,6 +12,7 @@ import type {
   InstrumentPriceChannel,
   InstrumentType,
   MonthlySummary,
+  NetWorthTrendPoint,
   SavingsGoalProgress,
   ScheduledKind,
   ScheduledTransactionWithExt,
@@ -253,6 +254,32 @@ export interface ScheduledKindCount {
   count: number;
 }
 
+export interface NetWorthTrendDelta {
+  deltaCents: number;
+  percent: number | null;
+}
+
+export function computeNetWorthTrendDelta(points: NetWorthTrendPoint[]): NetWorthTrendDelta | null {
+  if (points.length < 2) return null;
+  const first = points[0].net_worth_cents;
+  const last = points[points.length - 1].net_worth_cents;
+  const deltaCents = last - first;
+  const percent = first > 0 ? Math.round((deltaCents / first) * 1000) / 10 : null;
+  return { deltaCents, percent };
+}
+
+export function computeYearTimeProgress(today: string = todayStr()): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today.trim());
+  const date = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+  const year = date.getFullYear();
+  const start = new Date(year, 0, 1).getTime();
+  const end = new Date(year + 1, 0, 1).getTime();
+  const elapsedDays = Math.floor((date.getTime() - start) / 86_400_000) + 1;
+  const totalDays = Math.round((end - start) / 86_400_000);
+  if (totalDays <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((elapsedDays / totalDays) * 100)));
+}
+
 export interface ScheduledUpcomingOccurrence {
   planId: string;
   date: string;
@@ -262,6 +289,14 @@ export interface ScheduledUpcomingOccurrence {
   currencyCode: string;
   overdueDays: number;
   daysUntil: number;
+  failedCount: number;
+}
+
+export interface ScheduledFailedPlanRef {
+  planId: string;
+  kind: ScheduledKind;
+  note: string | null;
+  count: number;
 }
 
 export function shortMonthDay(isoDate: string): string {
@@ -272,6 +307,8 @@ export function shortMonthDay(isoDate: string): string {
 export interface ScheduledSummary {
   activeCount: number;
   failedCount: number;
+  firstFailedPlan: ScheduledFailedPlanRef | null;
+  defaultTab: "subscriptions" | "installments" | "transfers";
   breakdown: ScheduledKindCount[];
   thisMonthCents: number;
   projectedMonthCents: number;
@@ -304,10 +341,20 @@ export function summarizeScheduled(
 ): ScheduledSummary {
   const active = plans.filter((plan) => plan.core.status === "active" && !plan.core.is_deleted);
   const failedCount = active.reduce((sum, plan) => sum + (plan.failed_occurrences ?? 0), 0);
+  const failedPlan = active.find((plan) => (plan.failed_occurrences ?? 0) > 0) ?? null;
+  const firstFailedPlan: ScheduledFailedPlanRef | null = failedPlan
+    ? {
+        planId: failedPlan.core.id,
+        kind: failedPlan.core.kind,
+        note: failedPlan.core.note,
+        count: failedPlan.failed_occurrences ?? 0,
+      }
+    : null;
   const breakdown = KIND_ORDER.map((kind) => ({
     kind,
     count: active.filter((plan) => plan.core.kind === kind).length,
   })).filter((entry) => entry.count > 0);
+  const defaultTab = breakdown.length > 0 ? scheduledTabByKind(breakdown[0].kind) : "subscriptions";
   const windowEnd = dayOffsetStr(today, UPCOMING_WINDOW_DAYS) ?? today;
   const upcoming: ScheduledUpcomingOccurrence[] = [];
   for (const plan of active) {
@@ -323,12 +370,15 @@ export function summarizeScheduled(
       currencyCode: plan.core.currency_code,
       overdueDays: diff < 0 ? -diff : 0,
       daysUntil: diff,
+      failedCount: plan.failed_occurrences ?? 0,
     });
   }
   upcoming.sort((a, b) => a.date.localeCompare(b.date));
   return {
     activeCount: active.length,
     failedCount,
+    firstFailedPlan,
+    defaultTab,
     breakdown,
     thisMonthCents: overview.this_month_native_cents,
     projectedMonthCents: overview.projected_month_native_cents,
