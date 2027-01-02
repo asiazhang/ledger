@@ -183,6 +183,17 @@ export function HoldingsOverview() {
     }
   };
 
+  const mwrMap = computed(() => {
+    const map = new Map<
+      string,
+      { basis: MoneyWeightedReturnSummary["by_instrument"][number]["basis"]; rate: number | null }
+    >();
+    for (const r of mwr()?.by_instrument ?? []) {
+      map.set(`${r.account_id}|${r.instrument_id}`, { basis: r.basis, rate: r.rate });
+    }
+    return map;
+  });
+
   const filteredRows = computed(() =>
     sortHoldings(
       filterHoldings(rows(), {
@@ -190,6 +201,7 @@ export function HoldingsOverview() {
         accountId: holdingsAccountId(),
       }),
       holdingsSorter(),
+      mwrMap(),
     ),
   );
 
@@ -203,16 +215,6 @@ export function HoldingsOverview() {
   });
 
   const statCards = computed(() => rowStatCardValues(filteredRows()));
-  const mwrMap = computed(() => {
-    const map = new Map<
-      string,
-      { basis: MoneyWeightedReturnSummary["by_instrument"][number]["basis"]; rate: number | null }
-    >();
-    for (const r of mwr()?.by_instrument ?? []) {
-      map.set(`${r.account_id}|${r.instrument_id}`, { basis: r.basis, rate: r.rate });
-    }
-    return map;
-  });
   const cumulativeStat = () => ({
     cents: cumulative()?.cents ?? null,
     missingPriceCount: 0,
@@ -233,6 +235,7 @@ export function HoldingsOverview() {
     navDate: "nav_date",
     marketValue: "market_value",
     unrealizedPnl: "unrealized_pnl",
+    mwr: "mwr",
   };
   const KEY_BY_SORT_COLUMN: Record<HoldingsSortColumn, string> = {
     quantity: "quantity",
@@ -240,6 +243,7 @@ export function HoldingsOverview() {
     nav_date: "navDate",
     market_value: "marketValue",
     unrealized_pnl: "unrealizedPnl",
+    mwr: "mwr",
   };
 
   const tableSort = (): DataTableSort | null => {
@@ -493,8 +497,9 @@ export function HoldingsOverview() {
     {
       key: "mwr",
       title: t("investments.holdings.columns.mwrShort"),
-      width: colW(58, 20),
+      width: colW(66, 24),
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
         const row = pagedRows()[cell.row];
         if (!row) return <View />;

@@ -1229,6 +1229,24 @@ test("HoldingsOverview fills desktop viewport height and aligns pagination with 
   await app.waitUntil(
     () => app.layout("id:holding-link-i1")!.y < app.layout("id:holding-link-i3")!.y,
   );
+
+  expect(app.shows("id:sort:mwr")).toBe(true);
+  const mwrMap = new Map<string, { rate: number | null }>([
+    ["a1|i1", { rate: 0.05 }],
+    ["a1|i2", { rate: 0.2 }],
+    ["a1|i3", { rate: null }],
+  ]);
+  const sampleRows = [
+    { accountId: "a1", instrumentId: "i1", symbol: "A" },
+    { accountId: "a1", instrumentId: "i3", symbol: "C" },
+    { accountId: "a1", instrumentId: "i2", symbol: "B" },
+  ] as any[];
+  expect(
+    sortHoldings(sampleRows, { columnKey: "mwr", order: "ascend" }, mwrMap).map((r) => r.symbol),
+  ).toEqual(["A", "B", "C"]);
+  expect(
+    sortHoldings(sampleRows, { columnKey: "mwr", order: "descend" }, mwrMap).map((r) => r.symbol),
+  ).toEqual(["B", "A", "C"]);
 });
 
 test("InstrumentBrowser debounces search and keeps latest response on out-of-order resolution", async () => {

@@ -24,7 +24,8 @@ export type HoldingsSortColumn =
   | "cost_basis"
   | "nav_date"
   | "market_value"
-  | "unrealized_pnl";
+  | "unrealized_pnl"
+  | "mwr";
 
 export type SortOrder = "ascend" | "descend";
 
@@ -326,6 +327,7 @@ export function filterHoldings(
 export function sortHoldings(
   rows: readonly PortfolioRow[],
   sorter: HoldingsSorter | null,
+  mwrByKey?: ReadonlyMap<string, { rate: number | null }>,
 ): PortfolioRow[] {
   const sorted = [...rows];
   if (sorter === null) {
@@ -345,6 +347,12 @@ export function sortHoldings(
         return nullsLast(a.marketValueCents, b.marketValueCents, (x, y) => (x - y) * dir);
       case "unrealized_pnl":
         return nullsLast(a.unrealizedPnlCents, b.unrealizedPnlCents, (x, y) => (x - y) * dir);
+      case "mwr":
+        return nullsLast(
+          mwrByKey?.get(`${a.accountId}|${a.instrumentId}`)?.rate ?? null,
+          mwrByKey?.get(`${b.accountId}|${b.instrumentId}`)?.rate ?? null,
+          (x, y) => (x - y) * dir,
+        );
     }
   });
 }
