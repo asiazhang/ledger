@@ -1,4 +1,4 @@
-import { cleanup, effect, signal, Text, View, windowSize } from "nsh";
+import { cleanup, computed, effect, signal, Text, View, windowSize } from "nsh";
 import { Button, DataTable, type DataTableRef } from "nsh/base";
 import { LedgerTransactions } from "../../api";
 import { ActionIcon } from "../../components";
@@ -470,9 +470,9 @@ export function TransactionsView() {
     txPage.set(1);
   };
 
-  const tableRows = () => buildTransactionTableRows(rows(), selectedIds());
+  const tableRows = computed(() => buildTransactionTableRows(rows(), selectedIds()));
 
-  const columns = () =>
+  const columns = computed(() =>
     buildTransactionColumns({
       rows,
       batchMode,
@@ -481,7 +481,8 @@ export function TransactionsView() {
       onApplyAccountDrill: applyAccountDrill,
       onApplyMerchantDrill: applyMerchantDrill,
       onOpenRowMenu: openRowMenu,
-    });
+    }),
+  );
 
   const hasFilters = () =>
     txFilterAccountId() !== null ||

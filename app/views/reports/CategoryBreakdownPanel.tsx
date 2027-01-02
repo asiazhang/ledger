@@ -1,4 +1,4 @@
-import { signal, Text, View } from "nsh";
+import { computed, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
 import { t } from "nsh/i18n";
@@ -45,13 +45,13 @@ export function CategoryBreakdownPanel(props: {
   const currency = () => currencyByCode(baseCurrency());
   const symbol = () => currency()?.symbol ?? "¥";
 
-  const drilledRoot = () => {
+  const drilledRoot = computed(() => {
     const id = props.drilledRootId();
     if (!id) return null;
     return categories().find((c) => c.id === id) ?? null;
-  };
+  });
 
-  const bars = (): CategoryBar[] => {
+  const bars = computed<CategoryBar[]>(() => {
     const cats = categories();
     const root = drilledRoot();
     const current = root
@@ -71,21 +71,21 @@ export function CategoryBreakdownPanel(props: {
         )
       : categoryBars(props.priorShares(), cats);
     return mergeCategoryBarsWithPrior(current, prior);
-  };
+  });
 
-  const total = () => categoryBarTotal(bars());
+  const total = computed(() => categoryBarTotal(bars()));
 
-  const xMax = () => {
+  const xMax = computed(() => {
     let m = 0;
     for (const b of bars()) {
       if (b.value > m) m = b.value;
       if (b.priorValue > m) m = b.priorValue;
     }
     return niceAxisMax(m, 1.38);
-  };
+  });
 
-  const xDomain = (): [number, number] => [0, xMax()];
-  const xTicks = () => linearTicks(xDomain(), 4);
+  const xDomain = computed<[number, number]>(() => [0, xMax()]);
+  const xTicks = computed(() => linearTicks(xDomain(), 4));
   const chartHeight = () => Math.max(200, Math.max(6, bars().length) * 34);
   const marginLeft = () => (isPhoneTier() ? 64 : isTabletPortraitTier() ? 80 : 96);
   const marginRight = () => (isPhoneTier() ? 12 : isTabletPortraitTier() ? 20 : 28);

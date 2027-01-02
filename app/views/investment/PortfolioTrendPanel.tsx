@@ -1,4 +1,4 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Area, Grid, Line, Plot, PlotAxis } from "nsh/base/plot";
 import { LedgerInvestment } from "../../api";
@@ -95,22 +95,24 @@ export function PortfolioTrendPanel() {
     ledgerSub.unsubscribe();
   });
 
-  const chartPoints = () => toTrendChartPoints(trendData()?.points ?? []);
-  const validValues = () =>
+  const chartPoints = computed(() => toTrendChartPoints(trendData()?.points ?? []));
+  const validValues = computed(() =>
     chartPoints()
       .map((p) => p.value)
-      .filter((v): v is number => v !== null);
-  const plotData = () =>
-    chartPoints().filter((p): p is { date: string; value: number } => p.value !== null);
+      .filter((v): v is number => v !== null),
+  );
+  const plotData = computed(() =>
+    chartPoints().filter((p): p is { date: string; value: number } => p.value !== null),
+  );
 
   const isDark = () => isDarkColorScheme();
   const masked = () => amountPrivacyEnabled();
   const palette = () => chartPalette(isDark());
   const currency = () => currencyByCode(trendData()?.currency_code ?? "");
-  const domain = (): [number, number] => signedLinearDomain(validValues(), 0.14);
-  const ticks = () => linearTicks(domain(), 4);
+  const domain = computed<[number, number]>(() => signedLinearDomain(validValues(), 0.14));
+  const ticks = computed(() => linearTicks(domain(), 4));
 
-  const labelIndexes = () => {
+  const labelIndexes = computed(() => {
     const pts = plotData();
     if (pts.length <= 2) return pts.map((_, idx) => idx);
     if (pts.length <= 6) return pts.map((_, idx) => idx);
@@ -119,7 +121,7 @@ export function PortfolioTrendPanel() {
     for (let i = 0; i < pts.length; i += step) out.push(i);
     if (out[out.length - 1] !== pts.length - 1) out.push(pts.length - 1);
     return out;
-  };
+  });
 
   const currencyCaption = () => {
     const code = trendData()?.currency_code;

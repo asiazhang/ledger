@@ -1353,3 +1353,80 @@ test("TransactionsView adds an expense transaction to items via row menu and pre
   await app.press("id:tx-menu-add-item");
   expect(app.shows("id:add-item-modal")).toBe(false);
 });
+
+test("TransactionsView memoized columns, rows, and filter items react to reference updates and locale", async () => {
+  resetAllState();
+  const mock = createCoreBackendMock();
+  const latte = mock.txs.find((t) => t.id === "tx1");
+  if (latte) latte.date = todayIsoDate();
+  const native = mock.modules["ledger-native"] as Record<string, unknown>;
+  const origListMerchants = native["LedgerMerchants.listMerchants"] as () => Promise<Merchant[]>;
+  let merchantName = "星巴克";
+  let eventSeq = 1;
+  let emitEvents:
+    | ((batch: {
+        seq: number;
+        events: Array<{ seq: number; event: string; payload?: unknown }>;
+      }) => void)
+    | null = null;
+  native["LedgerRuntime.latestEventSeq"] = () => eventSeq;
+  native["LedgerRuntime.waitEvents"] = () =>
+    new Promise((resolve) => {
+      emitEvents = resolve as typeof emitEvents;
+    });
+  native["LedgerMerchants.listMerchants"] = async () => {
+    const list = await origListMerchants();
+    return list.map((m) => (m.id === "m1" ? { ...m, name: merchantName } : m));
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("transactions") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.waitFor("id:view-transactions");
+  await app.waitFor("text:星巴克");
+  await app.waitFor("text:商户");
+  await app.waitFor("text:支出");
+  await app.waitUntil(() => emitEvents !== null);
+
+  merchantName = "星巴克臻选";
+  eventSeq += 1;
+  const resolveRefEvent = emitEvents!;
+  emitEvents = null;
+  resolveRefEvent({
+    seq: eventSeq,
+    events: [{ seq: eventSeq, event: "ledger:changed", payload: { kinds: ["merchants"] } }],
+  });
+  await app.waitFor("text:星巴克臻选");
+
+  resetAllState();
+  const enApp = await open("../App.tsx", {
+    locale: "en",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    storage: {
+      last_route_name: JSON.stringify("transactions"),
+      locale_setting: JSON.stringify("en"),
+    },
+    modules: mock.modules,
+  });
+
+  await enApp.waitFor("id:desktop-shell");
+  await enApp.waitFor("id:view-transactions");
+  await enApp.waitFor("text:Merchant");
+  await enApp.waitFor("text:Expense");
+
+  await enApp.press("id:tx-filter-category");
+  await enApp.waitFor("text:Uncategorized");
+});

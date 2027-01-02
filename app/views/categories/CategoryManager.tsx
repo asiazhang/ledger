@@ -1,4 +1,4 @@
-import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, Scroll, signal, Text, View } from "nsh";
 import { Button, Input, Tab, Tabs } from "nsh/base";
 import { LedgerCategories } from "../../api";
 import {
@@ -212,13 +212,14 @@ export function CategoryManagerPanel() {
     unbindShortcuts();
   });
 
-  const rootItems = () =>
+  const rootItems = computed(() =>
     categories()
       .filter((c) => !c.is_deleted && c.kind === activeKind() && c.parent_id === null)
       .sort((a, b) => a.sort_order - b.sort_order)
-      .map((c) => ({ value: c.id, title: c.name }));
+      .map((c) => ({ value: c.id, title: c.name })),
+  );
 
-  const treeNodes = () => {
+  const treeNodes = computed(() => {
     const nodes = buildCategoryTreeNodes(categories(), activeKind());
     const q = searchTerm().trim();
     if (!q) return nodes;
@@ -233,7 +234,7 @@ export function CategoryManagerPanel() {
         };
       })
       .filter((n): n is NonNullable<typeof n> => n !== null);
-  };
+  });
 
   const toggleExpand = (id: string) => {
     const next = new Set(collapsedIds());

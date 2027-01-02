@@ -194,7 +194,8 @@ export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTa
                 </If>
               }
               onChange={() => {
-                opts.onToggleSelectRow(tx.id);
+                const current = opts.rows()[cell.row];
+                if (current) opts.onToggleSelectRow(current.id);
               }}
             />
           </View>
@@ -293,7 +294,8 @@ export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTa
                 fullText={fromName}
                 active={fromActive}
                 onPress={() => {
-                  if (fromId) opts.onApplyAccountDrill(fromId);
+                  const current = opts.rows()[cell.row];
+                  if (current?.account_id) opts.onApplyAccountDrill(current.account_id);
                 }}
               />
             </If>
@@ -306,7 +308,10 @@ export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTa
                 fullText={toName ?? ""}
                 active={toActive}
                 onPress={() => {
-                  if (toId) opts.onApplyAccountDrill(toId);
+                  const current = opts.rows()[cell.row];
+                  if (current?.kind === "transfer" && current.to_account_id) {
+                    opts.onApplyAccountDrill(current.to_account_id);
+                  }
                 }}
               />
             </If>
@@ -348,7 +353,8 @@ export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTa
                 fullText={name}
                 active={active}
                 onPress={() => {
-                  if (mid) opts.onApplyMerchantDrill(mid);
+                  const current = opts.rows()[cell.row];
+                  if (current?.merchant_id) opts.onApplyMerchantDrill(current.merchant_id);
                 }}
               />
             </If>
@@ -375,9 +381,11 @@ export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTa
               accessibilityLabel={t("transactions.menu.detail")}
               class="w-7 h-7 rounded-[6px] items-center justify-center hover:bg-accent"
               onPress={() => {
+                const current = opts.rows()[cell.row];
+                if (!current) return;
                 const size = windowSize();
                 opts.onOpenRowMenu(
-                  tx,
+                  current,
                   size.width - 212,
                   Math.min(size.height - 260, 140 + cell.row * 34),
                 );

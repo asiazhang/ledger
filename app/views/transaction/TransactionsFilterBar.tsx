@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { computed, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { ActionIcon, PinyinCombobox, UnifiedPeriodPicker } from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
@@ -52,12 +52,13 @@ export function TransactionsFilterBar(props: TransactionsFilterBarProps) {
       title: a.is_archived ? `${a.name}（已归档）` : a.name,
     }));
 
-  const merchantItems = () =>
+  const merchantItems = computed(() =>
     [...merchants()]
       .sort((a, b) => a.name.localeCompare(b.name, "zh"))
-      .map((m) => ({ value: m.id, title: m.name }));
+      .map((m) => ({ value: m.id, title: m.name })),
+  );
 
-  const categoryFilterItems = () => {
+  const categoryFilterItems = computed(() => {
     const list = categories().filter((c) => !c.is_deleted);
     const parentName = new Map(list.filter((c) => c.parent_id === null).map((c) => [c.id, c.name]));
     return [
@@ -72,7 +73,7 @@ export function TransactionsFilterBar(props: TransactionsFilterBarProps) {
           };
         }),
     ];
-  };
+  });
 
   const baseCur = () => currencyByCode(baseCurrency());
 

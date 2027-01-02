@@ -1,4 +1,4 @@
-import { locale, Scroll, Text, View } from "nsh";
+import { computed, locale, Scroll, Text, View } from "nsh";
 import { Button, Tab, Tabs } from "nsh/base";
 import { isAvailable as isDesktopAvailable, Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -175,12 +175,12 @@ export function Sidebar() {
   const collapsed = () => sidebarCollapsed();
   const widthClass = () =>
     collapsed() ? "w-[56px]" : locale().startsWith("en") ? "w-[224px]" : "w-[196px]";
-  const shortcutMap = () => {
+  const shortcutMap = computed(() => {
     const list = deriveViewShortcuts(sidebarGroupOrders(), closedFeatures());
     const map = new Map<string, string | null>();
     for (const item of list) map.set(item.name, item.key);
     return map;
-  };
+  });
 
   return (
     <View

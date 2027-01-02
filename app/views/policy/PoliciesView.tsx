@@ -115,11 +115,11 @@ export function PoliciesView() {
   const coverageCurrency = signal(baseCurrency());
   const note = signal("");
 
-  const statsById = () => {
+  const statsById = computed(() => {
     const map = new Map<string, PolicyStats>();
     for (const s of statsList()) map.set(s.policy_id, s);
     return map;
-  };
+  });
 
   const load = async () => {
     loading.set(true);
