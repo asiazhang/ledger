@@ -2149,6 +2149,12 @@ test("ItemGuideModal opens from ItemsView, shows live item example, and closes w
   expect(formulaText).toContain("你的当前物品");
   expect(formulaText).toContain("MacBook Pro");
   expect(formulaText).toContain("500");
+  const itemCard = app.layout("id:item-guide-modal-card");
+  const itemFooter = app.layout("id:item-guide-footer-close");
+  expect(itemCard).not.toBeNull();
+  expect(itemFooter).not.toBeNull();
+  expect(itemFooter!.clipped).toBe(false);
+  expect(itemFooter!.y + itemFooter!.height).toBeLessThanOrEqual(itemCard!.y + itemCard!.height);
 
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:item-guide-modal"));
@@ -2806,6 +2812,14 @@ test("PolicyGuideModal opens from PoliciesView, shows live policy example, and c
   expect(overviewText).toContain("¥50,0000");
   expect(overviewText).toContain("¥1,2000");
   expect(overviewText).toContain("¥2000");
+  const policyCard = app.layout("id:policy-guide-modal-card");
+  const policyFooter = app.layout("id:policy-guide-footer-close");
+  expect(policyCard).not.toBeNull();
+  expect(policyFooter).not.toBeNull();
+  expect(policyFooter!.clipped).toBe(false);
+  expect(policyFooter!.y + policyFooter!.height).toBeLessThanOrEqual(
+    policyCard!.y + policyCard!.height,
+  );
 
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:policy-guide-modal"));
