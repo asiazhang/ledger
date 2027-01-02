@@ -1,7 +1,14 @@
-import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
-import { Button, type DataTableColumn } from "nsh/base";
+import { cleanup, computed, effect, Scroll, signal, Text, View } from "nsh";
+import { Button, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerScheduled } from "../../api";
-import { AppDialog, ModalCard, ScrollableDataTable } from "../../components";
+import {
+  AppDialog,
+  ModalCard,
+  ScrollableDataTable,
+  compareNullableNumber,
+  compareNullableText,
+  sortRows,
+} from "../../components";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
@@ -25,6 +32,12 @@ interface OccurrenceRow {
   amount: string;
   status: string;
   actions: string;
+}
+
+interface SortableOccurrenceItem {
+  occ: ScheduledTransactionDetail["occurrences"][number];
+  principalCents: number | null;
+  interestCents: number | null;
 }
 
 export function PlanDetailModal(props: {
@@ -157,46 +170,91 @@ export function PlanDetailModal(props: {
     const d = detail();
     if (!d) return [];
     const cur = currencyByCode(d.core.currency_code);
+    return sortedOccurrences().map(({ occ: o, principalCents, interestCents }) => ({
+      id: o.id,
+      scheduled_date: o.scheduled_date,
+      principal: principalCents !== null ? formatAmount(principalCents, cur) : "—",
+      interest: interestCents !== null ? formatAmount(interestCents, cur) : "—",
+      amount: formatAmount(o.amount_cents, cur),
+      status: t(`scheduled.occurrenceStatus.${o.status}`),
+      actions: "",
+    }));
+  };
+
+  const tableSort = signal<DataTableSort | null>(null);
+  const occurrenceItems = computed<SortableOccurrenceItem[]>(() => {
+    const d = detail();
+    if (!d) return [];
     const ext = installmentExt();
     const split = installmentSplit();
-    return d.occurrences.map((o, idx) => {
+    return d.occurrences.map((occ, idx) => {
       const isLast = ext !== null && idx === d.occurrences.length - 1;
       return {
-        id: o.id,
-        scheduled_date: o.scheduled_date,
-        principal: split
-          ? formatAmount(isLast ? split.lastPrincipalCents : split.perPrincipalCents, cur)
-          : "—",
-        interest: split
-          ? formatAmount(isLast ? split.lastInterestCents : split.perInterestCents, cur)
-          : "—",
-        amount: formatAmount(o.amount_cents, cur),
-        status: t(`scheduled.occurrenceStatus.${o.status}`),
-        actions: "",
+        occ,
+        principalCents: split
+          ? isLast
+            ? split.lastPrincipalCents
+            : split.perPrincipalCents
+          : null,
+        interestCents: split ? (isLast ? split.lastInterestCents : split.perInterestCents) : null,
       };
     });
-  };
+  });
+
+  const sortedOccurrences = computed(() =>
+    sortRows(occurrenceItems(), tableSort(), {
+      scheduled_date: (a, b, dir) =>
+        compareNullableText(a.occ.scheduled_date, b.occ.scheduled_date, dir),
+      principal: (a, b, dir) => compareNullableNumber(a.principalCents, b.principalCents, dir),
+      interest: (a, b, dir) => compareNullableNumber(a.interestCents, b.interestCents, dir),
+      amount: (a, b, dir) => compareNullableNumber(a.occ.amount_cents, b.occ.amount_cents, dir),
+      status: (a, b, dir) =>
+        compareNullableText(
+          t(`scheduled.occurrenceStatus.${a.occ.status}`),
+          t(`scheduled.occurrenceStatus.${b.occ.status}`),
+          dir,
+        ),
+    }),
+  );
 
   const columns = (): DataTableColumn[] => {
     const baseCols: DataTableColumn[] = [
-      { key: "scheduled_date", title: t("scheduled.column.date"), width: 112 },
+      { key: "scheduled_date", title: t("scheduled.column.date"), width: 112, sortable: true },
     ];
     if (hasInstallmentInterest()) {
       baseCols.push(
-        { key: "principal", title: t("scheduled.column.principal"), width: 96, align: "end" },
-        { key: "interest", title: t("scheduled.column.interest"), width: 88, align: "end" },
+        {
+          key: "principal",
+          title: t("scheduled.column.principal"),
+          width: 96,
+          align: "end",
+          sortable: true,
+        },
+        {
+          key: "interest",
+          title: t("scheduled.column.interest"),
+          width: 88,
+          align: "end",
+          sortable: true,
+        },
       );
     }
     baseCols.push(
-      { key: "amount", title: t("scheduled.column.amount"), width: 108, align: "end" },
-      { key: "status", title: t("scheduled.column.status"), width: 100 },
+      {
+        key: "amount",
+        title: t("scheduled.column.amount"),
+        width: 108,
+        align: "end",
+        sortable: true,
+      },
+      { key: "status", title: t("scheduled.column.status"), width: 100, sortable: true },
       {
         key: "actions",
         title: t("scheduled.column.actions"),
         width: 100,
         align: "end",
         renderCell: (cell) => {
-          const raw = detail()?.occurrences[cell.row];
+          const raw = sortedOccurrences()[cell.row]?.occ;
           if (!raw || (raw.status !== "pending" && raw.status !== "failed")) {
             return (
               <View class="flex-1 flex-row items-center justify-end">
@@ -298,8 +356,11 @@ export function PlanDetailModal(props: {
               </View>
               <View class="h-[280px]">
                 <ScrollableDataTable
+                  testID="scheduled-plan-detail-table"
                   columns={columns()}
                   data={rows()}
+                  sort={tableSort()}
+                  onSortChange={(e) => tableSort.set(e.sort)}
                   rowHeight={36}
                   headerHeight={32}
                   stripe

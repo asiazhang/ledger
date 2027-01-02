@@ -802,6 +802,13 @@ test("accounts and merchants views support create, adjust, archive, credit profi
   await app.waitUntil(() => !app.shows("id:account-adjust-dialog"));
   expect(mock.accounts.find((r) => r.account.id === "a1")?.balance_cents).toBe(510000);
 
+  await app.press("id:accounts-data-table >> text:余额");
+  await app.waitUntil(() => {
+    const a1 = app.layout("id:account-view-a1")?.y;
+    const a3 = app.layout("id:account-view-a3")?.y;
+    return a1 !== undefined && a3 !== undefined && a1 !== a3;
+  });
+
   await app.press("id:accounts-archived-toggle");
   await app.waitFor("id:accounts-archived-table");
 

@@ -1,5 +1,5 @@
-import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
-import { Button, Progress, type DataTableColumn } from "nsh/base";
+import { cleanup, computed, effect, Scroll, signal, Text, View } from "nsh";
+import { Button, Progress, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerBudget, LedgerReports } from "../../api";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
@@ -20,6 +20,9 @@ import {
   MoneyInput,
   PinyinCombobox,
   ScrollableDataTable,
+  compareNullableNumber,
+  compareNullableText,
+  sortRows,
 } from "../../components";
 import { DashboardCard, InfoTip, SlotAlert } from "../dashboard/DashboardParts";
 import { activeBookId, onBookReset, onBookSwitched } from "../../state/bookStore";
@@ -91,6 +94,7 @@ export function BudgetView() {
   const dateRange = signal<ReportDateRange | null>(null);
   const list = signal<BudgetProgress[]>(initialSnapshot?.list ?? []);
   const summary = signal<BudgetAnnualSummary | null>(initialSnapshot?.summary ?? null);
+  const tableSort = signal<DataTableSort | null>(null);
   const loading = signal(false);
   const loadError = signal<string | null>(null);
 
@@ -363,6 +367,23 @@ export function BudgetView() {
     });
   };
 
+  const budgetSortComparators = {
+    category: (a: BudgetProgress, b: BudgetProgress, dir: number) =>
+      compareNullableText(displayCategoryName(a), displayCategoryName(b), dir),
+    period: (a: BudgetProgress, b: BudgetProgress, dir: number) =>
+      compareNullableText(a.budget.period, b.budget.period, dir),
+    target: (a: BudgetProgress, b: BudgetProgress, dir: number) =>
+      compareNullableNumber(a.target_cents, b.target_cents, dir),
+    spent: (a: BudgetProgress, b: BudgetProgress, dir: number) =>
+      compareNullableNumber(a.spent_cents, b.spent_cents, dir),
+    remaining: (a: BudgetProgress, b: BudgetProgress, dir: number) =>
+      compareNullableNumber(a.target_cents - a.spent_cents, b.target_cents - b.spent_cents, dir),
+    progress: (a: BudgetProgress, b: BudgetProgress, dir: number) =>
+      compareNullableNumber(budgetActualPercent(a), budgetActualPercent(b), dir),
+  };
+
+  const sortedList = computed(() => sortRows(list(), tableSort(), budgetSortComparators));
+
   const columns = (): DataTableColumn[] => {
     const masked = amountPrivacyEnabled();
     const cols: DataTableColumn[] = [
@@ -371,8 +392,9 @@ export function BudgetView() {
         title: t("budget.list.colCategory"),
         width: 180,
         grow: 1,
+        sortable: true,
         renderCell: (cell) => {
-          const row = list()[cell.row];
+          const row = sortedList()[cell.row];
           if (!row) return <View />;
           const dotClass = masked
             ? "bg-muted-foreground/45"
@@ -400,8 +422,9 @@ export function BudgetView() {
         key: "period",
         title: t("budget.list.colPeriod"),
         width: 148,
+        sortable: true,
         renderCell: (cell) => {
-          const row = list()[cell.row];
+          const row = sortedList()[cell.row];
           if (!row) return <View />;
           const sub = isLoadedPastYear() ? pastPeriodLabel(row) : elapsedDaysText(row);
           const isMonthly = row.budget.period === "monthly";
@@ -434,6 +457,7 @@ export function BudgetView() {
         title: t("budget.list.colAmount"),
         width: 118,
         align: "end",
+        sortable: true,
         renderCell: (cell) => (
           <View class="flex-1 flex-row items-center justify-end">
             <Text class="text-[12px] font-medium tabular-nums text-foreground">{cell.text}</Text>
@@ -445,8 +469,9 @@ export function BudgetView() {
         title: t("budget.list.colSpent"),
         width: 118,
         align: "end",
+        sortable: true,
         renderCell: (cell) => {
-          const row = list()[cell.row];
+          const row = sortedList()[cell.row];
           if (!row) return <View />;
           return (
             <View class="flex-1 flex-row items-center justify-end">
@@ -472,8 +497,9 @@ export function BudgetView() {
         title: t("budget.list.colRemaining"),
         width: 118,
         align: "end",
+        sortable: true,
         renderCell: (cell) => {
-          const row = list()[cell.row];
+          const row = sortedList()[cell.row];
           if (!row) return <View />;
           const leftCents = row.target_cents - row.spent_cents;
           const over = !masked && leftCents < 0;
@@ -494,8 +520,9 @@ export function BudgetView() {
         key: "progress",
         title: t("budget.list.colProgress"),
         width: 168,
+        sortable: true,
         renderCell: (cell) => {
-          const row = list()[cell.row];
+          const row = sortedList()[cell.row];
           if (!row) return <View />;
           const barPct = masked ? 0 : budgetProgressPercent(row);
           return (
@@ -529,7 +556,7 @@ export function BudgetView() {
         width: 148,
         align: "end",
         renderCell: (cell) => {
-          const row = list()[cell.row];
+          const row = sortedList()[cell.row];
           if (!row) return <View />;
           const menuOpen = () => openMenuBudgetId() === row.budget.id;
           const closeMenu = () => {
@@ -601,7 +628,7 @@ export function BudgetView() {
   };
 
   const tableData = () =>
-    list().map((row) => ({
+    sortedList().map((row) => ({
       id: row.budget.id,
       category: "",
       period: "",
@@ -880,6 +907,8 @@ export function BudgetView() {
                 testID="budget-data-table"
                 columns={columns()}
                 data={tableData()}
+                sort={tableSort()}
+                onSortChange={(e) => tableSort.set(e.sort)}
                 rowHeight={44}
                 headerHeight={32}
                 stripe

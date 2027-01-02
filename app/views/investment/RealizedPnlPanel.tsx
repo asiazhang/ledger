@@ -1,5 +1,5 @@
 import { cleanup, computed, signal, Text, View } from "nsh";
-import { Button, type DataTableColumn } from "nsh/base";
+import { Button, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerInvestment } from "../../api";
 import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
@@ -11,7 +11,13 @@ import type {
   RealizedPnlSummary,
   YearPnl,
 } from "../../types";
-import { ScrollableDataTable, SingleSelect } from "../../components";
+import {
+  ScrollableDataTable,
+  SingleSelect,
+  compareNullableNumber,
+  compareNullableText,
+  sortRows,
+} from "../../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
 import {
@@ -54,6 +60,9 @@ export function RealizedPnlPanel() {
   const mwrError = signal<string | null>(null);
 
   const selectedAccountId = signal<string | null>(null);
+  const yearSort = signal<DataTableSort | null>({ key: "year", direction: "descending" });
+  const accountSort = signal<DataTableSort | null>(null);
+  const mwrSort = signal<DataTableSort | null>(null);
 
   let mounted = true;
   let pnlSeq = 0;
@@ -132,10 +141,21 @@ export function RealizedPnlPanel() {
     ...selectableInvestmentAccounts(accounts()).map((a) => ({ value: a.id, title: a.name })),
   ];
 
-  const yearRows = computed(() =>
-    [...(summary()?.by_year ?? [])].sort((a, b) => Number(b.year) - Number(a.year)),
+  const yearRows = computed(() => {
+    const base = [...(summary()?.by_year ?? [])];
+    const sort = yearSort();
+    if (!sort) return base.sort((a, b) => Number(b.year) - Number(a.year));
+    return sortRows(base, sort, {
+      year: (a, b, dir) => compareNullableNumber(Number(a.year), Number(b.year), dir),
+      gain: (a, b, dir) => compareNullableNumber(a.realized_gain_cents, b.realized_gain_cents, dir),
+    });
+  });
+  const accountRows = computed(() =>
+    sortRows(summary()?.by_account ?? [], accountSort(), {
+      account_name: (a, b, dir) => compareNullableText(a.account_name, b.account_name, dir),
+      gain: (a, b, dir) => compareNullableNumber(a.realized_gain_cents, b.realized_gain_cents, dir),
+    }),
   );
-  const accountRows = computed(() => summary()?.by_account ?? []);
 
   const pagedYearRows = computed(() => {
     const all = yearRows();
@@ -157,15 +177,23 @@ export function RealizedPnlPanel() {
     const data = mwr();
     if (!data) return [];
     const filterAcct = selectedAccountId();
-    const byAcct: MwrRow[] = data.by_account
-      .filter((a) => !filterAcct || a.account_id === filterAcct)
-      .map((a) => ({
-        scope: a.account_name,
-        currency_code: a.currency_code,
-        basis: a.basis,
-        rate: a.rate,
-        testid: `mwr-account-${a.account_id}`,
-      }));
+    const byAcct: MwrRow[] = sortRows(
+      data.by_account
+        .filter((a) => !filterAcct || a.account_id === filterAcct)
+        .map((a) => ({
+          scope: a.account_name,
+          currency_code: a.currency_code,
+          basis: a.basis,
+          rate: a.rate,
+          testid: `mwr-account-${a.account_id}`,
+        })),
+      mwrSort(),
+      {
+        scope: (a, b, dir) => compareNullableText(a.scope, b.scope, dir),
+        currency_code: (a, b, dir) => compareNullableText(a.currency_code, b.currency_code, dir),
+        rate: (a, b, dir) => compareNullableNumber(a.rate, b.rate, dir),
+      },
+    );
     const totals: MwrRow[] = data.total.map((g) => ({
       scope: t("investments.pnl.total"),
       currency_code: g.currency_code,
@@ -225,13 +253,14 @@ export function RealizedPnlPanel() {
   };
 
   const yearColumns: DataTableColumn[] = [
-    { key: "year", title: t("investments.pnl.columns.year"), width: 100 },
+    { key: "year", title: t("investments.pnl.columns.year"), width: 100, sortable: true },
     {
       key: "gain",
       title: t("investments.pnl.columns.realizedGain"),
       width: 240,
       grow: 1,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
         const row = pagedYearRows()[cell.row];
         return row ? renderPnlValueCell(row) : <View />;
@@ -240,13 +269,20 @@ export function RealizedPnlPanel() {
   ];
 
   const accountColumns: DataTableColumn[] = [
-    { key: "account_name", title: t("investments.pnl.columns.account"), width: 160, grow: 1 },
+    {
+      key: "account_name",
+      title: t("investments.pnl.columns.account"),
+      width: 160,
+      grow: 1,
+      sortable: true,
+    },
     {
       key: "gain",
       title: t("investments.pnl.columns.realizedGain"),
       width: 240,
       grow: 1,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
         const row = pagedAccountRows()[cell.row];
         return row ? renderPnlValueCell(row) : <View />;
@@ -255,13 +291,25 @@ export function RealizedPnlPanel() {
   ];
 
   const mwrColumns: DataTableColumn[] = [
-    { key: "scope", title: t("investments.pnl.columns.account"), width: 180, grow: 1 },
-    { key: "currency_code", title: t("investments.pnl.columns.currency"), width: 100 },
+    {
+      key: "scope",
+      title: t("investments.pnl.columns.account"),
+      width: 180,
+      grow: 1,
+      sortable: true,
+    },
+    {
+      key: "currency_code",
+      title: t("investments.pnl.columns.currency"),
+      width: 100,
+      sortable: true,
+    },
     {
       key: "rate",
       title: t("investments.pnl.columns.mwr"),
       width: 140,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
         const row = mwrRows()[cell.row];
         if (!row) return <View />;
@@ -451,6 +499,11 @@ export function RealizedPnlPanel() {
                     testID="pnl-year-table"
                     columns={yearColumns}
                     data={pagedYearRows().map((r) => ({ id: r.year, year: r.year, gain: "" }))}
+                    sort={yearSort()}
+                    onSortChange={(e) => {
+                      yearSort.set(e.sort);
+                      pnlYearPage.set(1);
+                    }}
                     rowHeight={46}
                     headerHeight={32}
                     class="w-full"
@@ -521,6 +574,11 @@ export function RealizedPnlPanel() {
                       account_name: r.account_name,
                       gain: "",
                     }))}
+                    sort={accountSort()}
+                    onSortChange={(e) => {
+                      accountSort.set(e.sort);
+                      pnlAccountPage.set(1);
+                    }}
                     rowHeight={46}
                     headerHeight={32}
                     class="w-full"
@@ -625,6 +683,8 @@ export function RealizedPnlPanel() {
                         currency_code: r.currency_code,
                         rate: "",
                       }))}
+                      sort={mwrSort()}
+                      onSortChange={(e) => mwrSort.set(e.sort)}
                       rowHeight={36}
                       headerHeight={32}
                       class="w-full"

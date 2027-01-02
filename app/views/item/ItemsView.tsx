@@ -1,5 +1,5 @@
 import { cleanup, computed, signal, Text, View, type InputRef } from "nsh";
-import { Button, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerItem } from "../../api";
 import {
   ActionIcon,
@@ -7,7 +7,10 @@ import {
   ModalCard,
   ScrollableDataTable,
   UnifiedPeriodPicker,
+  compareNullableNumber,
+  compareNullableText,
   matchLabel,
+  sortRows,
 } from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
 import { t, type TranslationKey } from "nsh/i18n";
@@ -133,6 +136,7 @@ export function ItemsView() {
   const loadError = signal<string | null>(null);
   const searchTerm = signal("");
   const statusFilter = signal<"all" | "in_use" | "disposed">("all");
+  const tableSort = signal<DataTableSort | null>(null);
   const periodUnit = signal<PeriodUnit>("month");
   const periodValue = signal<string | null>(null);
 
@@ -219,8 +223,26 @@ export function ItemsView() {
     });
   });
 
+  const itemSortComparators = {
+    name: (a: ItemWithDailyCost, b: ItemWithDailyCost, dir: number) =>
+      compareNullableText(a.name, b.name, dir),
+    purchase_date: (a: ItemWithDailyCost, b: ItemWithDailyCost, dir: number) =>
+      compareNullableText(a.purchase_date, b.purchase_date, dir),
+    status: (a: ItemWithDailyCost, b: ItemWithDailyCost, dir: number) =>
+      compareNullableText(a.status, b.status, dir) ||
+      compareNullableText(a.disposal_date, b.disposal_date, dir),
+    total_cost: (a: ItemWithDailyCost, b: ItemWithDailyCost, dir: number) =>
+      compareNullableNumber(a.total_cost_cents, b.total_cost_cents, dir),
+    used_days: (a: ItemWithDailyCost, b: ItemWithDailyCost, dir: number) =>
+      compareNullableNumber(a.used_days, b.used_days, dir),
+    per_day: (a: ItemWithDailyCost, b: ItemWithDailyCost, dir: number) =>
+      compareNullableNumber(a.per_day_cents, b.per_day_cents, dir),
+  };
+
+  const sortedItems = computed(() => sortRows(filteredItems(), tableSort(), itemSortComparators));
+
   const rows = (): ItemRow[] =>
-    filteredItems().map((it) => {
+    sortedItems().map((it) => {
       const cur = currencyByCode(it.currency_code);
       return {
         id: it.id,
@@ -263,8 +285,9 @@ export function ItemsView() {
       key: "name",
       title: t("items.columns.name"),
       width: 176,
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredItems()[cell.row];
+        const raw = sortedItems()[cell.row];
         if (!raw) return <View />;
         const catLabel = categoryPath(raw.category_id);
         return (
@@ -285,13 +308,19 @@ export function ItemsView() {
         );
       },
     },
-    { key: "purchase_date", title: t("items.columns.purchaseDate"), width: 102 },
+    {
+      key: "purchase_date",
+      title: t("items.columns.purchaseDate"),
+      width: 102,
+      sortable: true,
+    },
     {
       key: "status",
       title: t("items.columns.status"),
       width: 174,
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredItems()[cell.row];
+        const raw = sortedItems()[cell.row];
         const meta = itemStatusBadgeMeta(raw);
         return (
           <View class="flex-1 flex-row items-center justify-start">
@@ -312,8 +341,9 @@ export function ItemsView() {
       title: t("items.columns.totalCost"),
       width: 148,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredItems()[cell.row];
+        const raw = sortedItems()[cell.row];
         if (!raw) return <View />;
         const residual = raw.residual_value_cents ?? 0;
         const hasResidual = residual > 0;
@@ -355,8 +385,9 @@ export function ItemsView() {
       title: t("items.columns.usedDays"),
       width: 116,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredItems()[cell.row];
+        const raw = sortedItems()[cell.row];
         if (!raw) return <View />;
         const duration = usedDurationLabel(raw.used_days);
         const prog = usedDaysProgress(raw.used_days);
@@ -396,8 +427,9 @@ export function ItemsView() {
       title: t("items.columns.perDayCost"),
       width: 122,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredItems()[cell.row];
+        const raw = sortedItems()[cell.row];
         if (!raw) return <View />;
         const isBreakEven = raw.per_day_cents === 0;
         const isInUse = raw.status === "in_use";
@@ -439,7 +471,7 @@ export function ItemsView() {
       title: t("items.columns.actions"),
       width: 212,
       renderCell: (cell) => {
-        const raw = filteredItems()[cell.row];
+        const raw = sortedItems()[cell.row];
         if (!raw) return <View />;
         return (
           <View class="flex-1 flex-row items-center gap-1">
@@ -772,8 +804,11 @@ export function ItemsView() {
 
       <View class="flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden">
         <ScrollableDataTable
+          testID="items-data-table"
           columns={columns()}
           data={rows()}
+          sort={tableSort()}
+          onSortChange={(e) => tableSort.set(e.sort)}
           rowHeight={46}
           headerHeight={32}
           stripe

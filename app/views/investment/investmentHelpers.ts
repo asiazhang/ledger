@@ -19,8 +19,12 @@ export type InvestmentsTab = "overview" | "pnl" | "holdings" | "ledger" | "instr
 export type TrendRangePreset = "1m" | "3m" | "1y" | "3y" | "5y" | "all";
 
 export type HoldingsSortColumn =
+  | "symbol"
+  | "name"
+  | "account"
   | "quantity"
   | "cost_basis"
+  | "price"
   | "nav_date"
   | "market_value"
   | "unrealized_pnl"
@@ -300,10 +304,26 @@ export function sortHoldings(
   const dir = sorter.order === "descend" ? -1 : 1;
   return sorted.sort((a, b) => {
     switch (sorter.columnKey) {
+      case "symbol":
+        return nullsLast(a.symbol, b.symbol, (x, y) => x.localeCompare(y) * dir);
+      case "name":
+        return nullsLast(
+          a.instrumentName,
+          b.instrumentName,
+          (x, y) => x.localeCompare(y, "zh-Hans-CN") * dir,
+        );
+      case "account":
+        return nullsLast(
+          a.accountName,
+          b.accountName,
+          (x, y) => x.localeCompare(y, "zh-Hans-CN") * dir,
+        );
       case "quantity":
         return nullsLast(a.quantity, b.quantity, (x, y) => (x - y) * dir);
       case "cost_basis":
         return nullsLast(a.costBasisCents, b.costBasisCents, (x, y) => (x - y) * dir);
+      case "price":
+        return nullsLast(a.latestPriceCents, b.latestPriceCents, (x, y) => (x - y) * dir);
       case "nav_date":
         return nullsLast(a.latestNavDate, b.latestNavDate, (x, y) => x.localeCompare(y) * dir);
       case "market_value":

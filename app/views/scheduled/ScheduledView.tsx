@@ -1,5 +1,5 @@
 import { cleanup, computed, effect, Scroll, signal, Text, View } from "nsh";
-import { Button, Progress, type DataTableColumn } from "nsh/base";
+import { Button, Progress, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerReports, LedgerScheduled } from "../../api";
 import {
   ActionIcon,
@@ -8,6 +8,9 @@ import {
   ScrollableDataTable,
   stepPeriodValue,
   UnifiedPeriodPicker,
+  compareNullableNumber,
+  compareNullableText,
+  sortRows,
 } from "../../components";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
 import {
@@ -82,6 +85,15 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   const loadError = signal<string | null>(null);
   const plansLoaded = signal(false);
   const refreshTick = signal(0);
+  const sortByTab = signal<Record<string, DataTableSort | null>>({
+    subscriptions: null,
+    installments: null,
+    transfers: null,
+  });
+  const activeSort = () => sortByTab()[activeTab()] ?? null;
+  const setActiveSort = (next: DataTableSort | null) => {
+    sortByTab.set({ ...sortByTab(), [activeTab()]: next });
+  };
 
   const isPastYear = () => selectedYear() < currentYear;
   const earliestYear = () =>
@@ -281,8 +293,53 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   const spendRowByPlanId = (planId: string): SubscriptionSpendRow | undefined =>
     spendRowMap().get(planId);
 
+  const planSortComparators = {
+    label: (a: ScheduledTransactionWithExt, b: ScheduledTransactionWithExt, dir: number) =>
+      compareNullableText(planLabel(a), planLabel(b), dir),
+    account: (a: ScheduledTransactionWithExt, b: ScheduledTransactionWithExt, dir: number) =>
+      compareNullableText(
+        accountById(a.core.account_id)?.name ?? a.core.account_id,
+        accountById(b.core.account_id)?.name ?? b.core.account_id,
+        dir,
+      ),
+    to_account: (a: ScheduledTransactionWithExt, b: ScheduledTransactionWithExt, dir: number) =>
+      compareNullableText(
+        a.to_account_id ? (accountById(a.to_account_id)?.name ?? a.to_account_id) : null,
+        b.to_account_id ? (accountById(b.to_account_id)?.name ?? b.to_account_id) : null,
+        dir,
+      ),
+    amount: (a: ScheduledTransactionWithExt, b: ScheduledTransactionWithExt, dir: number) =>
+      compareNullableNumber(a.core.amount_cents, b.core.amount_cents, dir),
+    total_amount: (a: ScheduledTransactionWithExt, b: ScheduledTransactionWithExt, dir: number) =>
+      compareNullableNumber(a.total_amount_cents, b.total_amount_cents, dir),
+    this_year_spent: (
+      a: ScheduledTransactionWithExt,
+      b: ScheduledTransactionWithExt,
+      dir: number,
+    ) => {
+      if (activeTab() === "transfers") {
+        return compareNullableNumber(a.completed_amount_cents, b.completed_amount_cents, dir);
+      }
+      return compareNullableNumber(
+        spendRowByPlanId(a.core.id)?.this_year_native_cents ?? null,
+        spendRowByPlanId(b.core.id)?.this_year_native_cents ?? null,
+        dir,
+      );
+    },
+    next_charge: (a: ScheduledTransactionWithExt, b: ScheduledTransactionWithExt, dir: number) =>
+      compareNullableText(
+        a.next_pending_occurrence?.scheduled_date ?? null,
+        b.next_pending_occurrence?.scheduled_date ?? null,
+        dir,
+      ),
+    status: (a: ScheduledTransactionWithExt, b: ScheduledTransactionWithExt, dir: number) =>
+      compareNullableText(statusLabel(a.core.status), statusLabel(b.core.status), dir),
+  };
+
+  const sortedPlans = computed(() => sortRows(filteredPlans(), activeSort(), planSortComparators));
+
   const tableRows = (): PlanTableRow[] =>
-    filteredPlans().map((p) => {
+    sortedPlans().map((p) => {
       const cur = currencyByCode(p.core.currency_code);
       const nativeCur = spendOverview()?.native_currency
         ? currencyByCode(spendOverview()!.native_currency)
@@ -355,7 +412,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   });
 
   const renderInstallmentNameProgressCell = (cell: { row: number }) => {
-    const raw = filteredPlans()[cell.row];
+    const raw = sortedPlans()[cell.row];
     if (!raw) return <View />;
     const text = installmentProgressText(raw);
     const catLabel = categoryPath(raw.core.category_id);
@@ -427,7 +484,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   };
 
   const renderInstallmentTotalCell = (cell: { row: number }) => {
-    const raw = filteredPlans()[cell.row];
+    const raw = sortedPlans()[cell.row];
     if (!raw) return <View />;
     if (raw.total_amount_cents === null) {
       return (
@@ -455,7 +512,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   };
 
   const renderInstallmentNextDateCell = (cell: { row: number }) => {
-    const raw = filteredPlans()[cell.row];
+    const raw = sortedPlans()[cell.row];
     if (!raw) return <View />;
     const nextDate = raw.next_pending_occurrence?.scheduled_date;
     if (!nextDate) {
@@ -525,7 +582,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   });
 
   const renderTransferNameCell = (cell: { row: number }) => {
-    const raw = filteredPlans()[cell.row];
+    const raw = sortedPlans()[cell.row];
     if (!raw) return <View />;
     const label = planLabel(raw);
     const isFixed = raw.total_occurrences !== null;
@@ -592,7 +649,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   };
 
   const renderTransferExecutedCell = (cell: { row: number }) => {
-    const raw = filteredPlans()[cell.row];
+    const raw = sortedPlans()[cell.row];
     if (!raw) return <View />;
     const cur = currencyByCode(raw.core.currency_code);
     const periodText =
@@ -618,7 +675,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   };
 
   const renderTransferAmountCell = (cell: { row: number }) => {
-    const raw = filteredPlans()[cell.row];
+    const raw = sortedPlans()[cell.row];
     if (!raw) return <View />;
     const cur = currencyByCode(raw.core.currency_code);
     const cycleText = recurrenceLabel(raw.core.recurrence_type, raw.core.recurrence_interval);
@@ -658,7 +715,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       title: t("scheduled.column.actions"),
       width: isTouchUi() ? 156 : 138,
       renderCell: (cell) => {
-        const raw = filteredPlans()[cell.row];
+        const raw = sortedPlans()[cell.row];
         if (!raw) return <View />;
         return (
           <View class="flex-1 flex-row items-center gap-0.5">
@@ -704,8 +761,9 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         key: "status",
         title: t("scheduled.column.status"),
         width: 92,
+        sortable: true,
         renderCell: (cell) => {
-          const raw = filteredPlans()[cell.row];
+          const raw = sortedPlans()[cell.row];
           if (!raw) return <View />;
           return (
             <View class="flex-1 justify-center items-start gap-1 min-w-0">
@@ -735,14 +793,16 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           title: t("scheduled.column.installmentProgress"),
           width: 280,
           grow: 1,
+          sortable: true,
           renderCell: renderInstallmentNameProgressCell,
         },
-        { key: "account", title: t("scheduled.column.account"), width: 136 },
+        { key: "account", title: t("scheduled.column.account"), width: 136, sortable: true },
         {
           key: "amount",
           title: t("scheduled.form.perPeriod"),
           width: 116,
           align: "end",
+          sortable: true,
           renderCell: (cell) => (
             <View class="flex-1 h-full flex-row items-center justify-end pr-2">
               <Text class="text-[13px] font-semibold tabular-nums text-foreground whitespace-nowrap">
@@ -756,12 +816,14 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           title: t("scheduled.column.totalAmount"),
           width: 132,
           align: "end",
+          sortable: true,
           renderCell: renderInstallmentTotalCell,
         },
         {
           key: "next_charge",
           title: t("scheduled.column.nextCharge"),
           width: 128,
+          sortable: true,
           renderCell: renderInstallmentNextDateCell,
         },
         installmentStatusCol,
@@ -774,8 +836,9 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         key: "status",
         title: t("scheduled.column.status"),
         width: 96,
+        sortable: true,
         renderCell: (cell) => {
-          const raw = filteredPlans()[cell.row];
+          const raw = sortedPlans()[cell.row];
           if (!raw) return <View />;
           return (
             <View class="flex-1 h-full justify-center items-start gap-1 min-w-0">
@@ -805,12 +868,14 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           title: t("scheduled.tab.transfers"),
           width: 240,
           grow: 1,
+          sortable: true,
           renderCell: renderTransferNameCell,
         },
         {
           key: "account",
           title: t("scheduled.column.fromAccount"),
           width: 152,
+          sortable: true,
           renderCell: (cell) => (
             <View class="flex-1 h-full flex-row items-center justify-between gap-2 min-w-0">
               <Text class="text-[12px] text-foreground truncate min-w-0 flex-1">{cell.text}</Text>
@@ -822,6 +887,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           key: "to_account",
           title: t("scheduled.column.toAccount"),
           width: 140,
+          sortable: true,
           renderCell: (cell) => (
             <View class="flex-1 h-full flex-row items-center min-w-0">
               <Text class="text-[12px] text-foreground truncate min-w-0">{cell.text}</Text>
@@ -833,6 +899,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           title: t("scheduled.column.amount"),
           width: 108,
           align: "end",
+          sortable: true,
           renderCell: renderTransferAmountCell,
         },
         {
@@ -840,12 +907,14 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           title: t("scheduled.column.transferred"),
           width: 112,
           align: "end",
+          sortable: true,
           renderCell: renderTransferExecutedCell,
         },
         {
           key: "next_charge",
           title: t("scheduled.column.nextTransfer"),
           width: 124,
+          sortable: true,
           renderCell: renderInstallmentNextDateCell,
         },
         transferStatusCol,
@@ -857,8 +926,9 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       key: "status",
       title: t("scheduled.column.status"),
       width: 112,
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredPlans()[cell.row];
+        const raw = sortedPlans()[cell.row];
         if (!raw) return <View />;
         const spendRow = spendRowByPlanId(raw.core.id);
         const zeroExec =
@@ -900,8 +970,9 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         title: t("scheduled.column.subscription"),
         width: 220,
         grow: 1,
+        sortable: true,
         renderCell: (cell) => {
-          const raw = filteredPlans()[cell.row];
+          const raw = sortedPlans()[cell.row];
           if (!raw) return <View />;
           const label = planLabel(raw);
           const catLabel = categoryPath(raw.core.category_id);
@@ -938,14 +1009,15 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           );
         },
       },
-      { key: "account", title: t("scheduled.column.account"), width: 132 },
+      { key: "account", title: t("scheduled.column.account"), width: 132, sortable: true },
       {
         key: "amount",
         title: t("scheduled.column.amount"),
         width: 112,
         align: "end",
+        sortable: true,
         renderCell: (cell) => {
-          const raw = filteredPlans()[cell.row];
+          const raw = sortedPlans()[cell.row];
           if (!raw) return <View />;
           const cur = currencyByCode(raw.core.currency_code);
           const cycleText = recurrenceLabel(raw.core.recurrence_type, raw.core.recurrence_interval);
@@ -980,6 +1052,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           : t("scheduled.spend.thisYearShort"),
         width: 108,
         align: "end",
+        sortable: true,
         renderCell: (cell) => (
           <View class="flex-1 h-full flex-row items-center justify-end pr-3">
             <Text class="text-[12px] font-medium tabular-nums text-foreground whitespace-nowrap">
@@ -992,6 +1065,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         key: "next_charge",
         title: t("scheduled.column.nextCharge"),
         width: 128,
+        sortable: true,
         renderCell: renderInstallmentNextDateCell,
       },
       subscriptionStatusCol,
@@ -1663,8 +1737,11 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
 
           <View class="flex-1 min-h-[220px] rounded-[12px] border border-border bg-card overflow-hidden">
             <ScrollableDataTable
+              testID="scheduled-data-table"
               columns={columns()}
               data={tableRows()}
+              sort={activeSort()}
+              onSortChange={(e) => setActiveSort(e.sort)}
               rowHeight={rowHeight()}
               headerHeight={32}
               stripe

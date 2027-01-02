@@ -1,5 +1,5 @@
 import { cleanup, computed, effect, Scroll, signal, Text, View } from "nsh";
-import { Button, Progress, Tooltip, type DataTableColumn } from "nsh/base";
+import { Button, Progress, Tooltip, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerLoan } from "../../api";
 import {
   ActionIcon,
@@ -7,6 +7,9 @@ import {
   ModalCard,
   ScrollableDataTable,
   SingleSelect,
+  compareNullableNumber,
+  compareNullableText,
+  sortRows,
 } from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
@@ -64,6 +67,7 @@ export function LoanDetailView() {
   const loading = signal(false);
   const loadError = signal<string | null>(null);
   const occFilter = signal<OccurrenceFilter>("all");
+  const occSort = signal<DataTableSort | null>(null);
   const occPage = signal(1);
   const newPaymentAccountId = signal("");
 
@@ -237,13 +241,34 @@ export function LoanDetailView() {
     return f === "all" ? list : list.filter((o) => o.status === f);
   });
 
-  const totalPages = computed(() =>
-    Math.max(1, Math.ceil(filteredOccurrences().length / PAGE_SIZE)),
+  const sortedOccurrences = computed(() =>
+    sortRows(filteredOccurrences(), occSort(), {
+      period: (a, b, dir) => compareNullableNumber(a.period_number, b.period_number, dir),
+      due_date: (a, b, dir) => compareNullableText(a.due_date, b.due_date, dir),
+      planned_payment: (a, b, dir) =>
+        compareNullableNumber(a.planned_payment_cents, b.planned_payment_cents, dir),
+      planned_principal: (a, b, dir) =>
+        compareNullableNumber(a.planned_principal_cents, b.planned_principal_cents, dir),
+      planned_interest: (a, b, dir) =>
+        compareNullableNumber(a.planned_interest_cents, b.planned_interest_cents, dir),
+      actual_payment: (a, b, dir) =>
+        compareNullableNumber(a.actual_payment_cents, b.actual_payment_cents, dir),
+      actual_interest: (a, b, dir) =>
+        compareNullableNumber(a.actual_interest_cents, b.actual_interest_cents, dir),
+      status: (a, b, dir) =>
+        compareNullableText(
+          t(`loans.occurrenceStatus.${a.status}`),
+          t(`loans.occurrenceStatus.${b.status}`),
+          dir,
+        ),
+    }),
   );
+
+  const totalPages = computed(() => Math.max(1, Math.ceil(sortedOccurrences().length / PAGE_SIZE)));
 
   const pageOccurrences = computed(() => {
     const start = (occPage() - 1) * PAGE_SIZE;
-    return filteredOccurrences().slice(start, start + PAGE_SIZE);
+    return sortedOccurrences().slice(start, start + PAGE_SIZE);
   });
 
   const pageRows = (): OccRow[] =>
@@ -306,11 +331,12 @@ export function LoanDetailView() {
     }));
 
   const columns = (): DataTableColumn[] => [
-    { key: "period", title: t("loans.occurrenceColumns.period"), width: 60 },
+    { key: "period", title: t("loans.occurrenceColumns.period"), width: 60, sortable: true },
     {
       key: "due_date",
       title: t("loans.occurrenceColumns.dueDate"),
       width: 140,
+      sortable: true,
       renderCell: (cell) => {
         const occ = pageOccurrences()[cell.row];
         if (!occ) return <View />;
@@ -356,24 +382,28 @@ export function LoanDetailView() {
       title: t("loans.occurrenceColumns.plannedPayment"),
       width: 112,
       align: "end",
+      sortable: true,
     },
     {
       key: "planned_principal",
       title: t("loans.occurrenceColumns.plannedPrincipal"),
       width: 112,
       align: "end",
+      sortable: true,
     },
     {
       key: "planned_interest",
       title: t("loans.occurrenceColumns.plannedInterest"),
       width: 108,
       align: "end",
+      sortable: true,
     },
     {
       key: "actual_payment",
       title: t("loans.occurrenceColumns.actualPayment"),
       width: 112,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
         const occ = pageOccurrences()[cell.row];
         if (!occ) return <View />;
@@ -398,11 +428,13 @@ export function LoanDetailView() {
       title: t("loans.occurrenceColumns.actualInterest"),
       width: 108,
       align: "end",
+      sortable: true,
     },
     {
       key: "status",
       title: t("loans.occurrenceColumns.status"),
       width: 150,
+      sortable: true,
       renderCell: (cell) => {
         const occ = pageOccurrences()[cell.row];
         if (!occ) return <View />;
@@ -977,8 +1009,14 @@ export function LoanDetailView() {
                 >
                   <View class="w-full" style={{ height: tableHeight() }}>
                     <ScrollableDataTable
+                      testID="loan-occurrences-table"
                       columns={columns()}
                       data={pageRows()}
+                      sort={occSort()}
+                      onSortChange={(e) => {
+                        occSort.set(e.sort);
+                        occPage.set(1);
+                      }}
                       rowHeight={tableRowHeight()}
                       headerHeight={tableHeaderHeight}
                       stripe

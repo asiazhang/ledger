@@ -1,5 +1,5 @@
 import { cleanup, computed, linkedSignal, signal, Text, View } from "nsh";
-import { Button, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerAccounts, LedgerTransactions } from "../../api";
 import {
   ActionIcon,
@@ -11,6 +11,9 @@ import {
   ScrollableDataTable,
   SingleSelect,
   UnifiedPeriodPicker,
+  compareNullableNumber,
+  compareNullableText,
+  sortRows,
 } from "../../components";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
@@ -148,6 +151,8 @@ export function AccountsView() {
   const filterGroup = signal<AccountCategoryGroup>("all");
   const filterType = signal<string>("");
   const filterCurrency = signal<string>("");
+  const activeSort = signal<DataTableSort | null>(null);
+  const archivedSort = signal<DataTableSort | null>(null);
   const archivedExpanded = signal(false);
   const openMenuAccountId = signal<string | null>(null);
   let searchInputRef: { focus: () => void; blur: () => void } | null = null;
@@ -253,6 +258,35 @@ export function AccountsView() {
     if (group === "liabilities") return base.filter((r) => LIABILITY_TYPES.has(r.account.type));
     return base;
   });
+
+  const accountSortComparators = {
+    name: (a: AccountBalance, b: AccountBalance, dir: number) =>
+      compareNullableText(a.account.name, b.account.name, dir),
+    type: (a: AccountBalance, b: AccountBalance, dir: number) =>
+      compareNullableText(
+        t(`accounts.type.${a.account.type}`),
+        t(`accounts.type.${b.account.type}`),
+        dir,
+      ),
+    currency: (a: AccountBalance, b: AccountBalance, dir: number) =>
+      compareNullableText(a.account.currency_code, b.account.currency_code, dir),
+    balance: (a: AccountBalance, b: AccountBalance, dir: number) =>
+      compareNullableNumber(a.balance_cents, b.balance_cents, dir),
+    utilization: (a: AccountBalance, b: AccountBalance, dir: number) =>
+      compareNullableNumber(
+        creditProfile(a.account, a.balance_cents)?.utilizationPercent ?? null,
+        creditProfile(b.account, b.balance_cents)?.utilizationPercent ?? null,
+        dir,
+      ),
+  };
+
+  const sortedActiveRows = computed(() =>
+    sortRows(filteredRows(), activeSort(), accountSortComparators),
+  );
+
+  const sortedArchivedRows = computed(() =>
+    sortRows(archivedRows(), archivedSort(), accountSortComparators),
+  );
 
   const typeOptions = () =>
     ALL_ACCOUNT_TYPES.map((k) => ({ value: k, title: t(`accounts.type.${k}`) }));
@@ -486,6 +520,7 @@ export function AccountsView() {
       title: t("accounts.list.colName"),
       width: 220,
       grow: 1,
+      sortable: true,
       renderCell: (cell) => {
         const row = rowsProvider()[cell.row];
         if (!row) return <View />;
@@ -516,6 +551,7 @@ export function AccountsView() {
       key: "type",
       title: t("accounts.list.colType"),
       width: 96,
+      sortable: true,
       renderCell: (cell) => {
         const row = rowsProvider()[cell.row];
         if (!row) return <View />;
@@ -538,12 +574,13 @@ export function AccountsView() {
         );
       },
     },
-    { key: "currency", title: t("accounts.list.colCurrency"), width: 64 },
+    { key: "currency", title: t("accounts.list.colCurrency"), width: 64, sortable: true },
     {
       key: "balance",
       title: t("accounts.list.colBalance"),
       width: 140,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
         const row = rowsProvider()[cell.row];
         const neg = !masked() && (row?.balance_cents ?? 0) < 0;
@@ -565,6 +602,7 @@ export function AccountsView() {
       title: t("accounts.list.colUtilization"),
       width: 132,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
         const row = rowsProvider()[cell.row];
         const cp = row ? creditProfile(row.account, row.balance_cents) : null;
@@ -970,8 +1008,10 @@ export function AccountsView() {
 
         <ScrollableDataTable
           testID="accounts-data-table"
-          columns={buildColumns(filteredRows, false)}
-          data={toTableData(filteredRows())}
+          columns={buildColumns(sortedActiveRows, false)}
+          data={toTableData(sortedActiveRows())}
+          sort={activeSort()}
+          onSortChange={(e) => activeSort.set(e.sort)}
           rowHeight={44}
           headerHeight={32}
           stripe
@@ -1019,8 +1059,10 @@ export function AccountsView() {
             <View class="h-[196px] border-t border-border/70">
               <ScrollableDataTable
                 testID="accounts-archived-table"
-                columns={buildColumns(archivedRows, true)}
-                data={toTableData(archivedRows())}
+                columns={buildColumns(sortedArchivedRows, true)}
+                data={toTableData(sortedArchivedRows())}
+                sort={archivedSort()}
+                onSortChange={(e) => archivedSort.set(e.sort)}
                 rowHeight={44}
                 headerHeight={32}
                 class="h-full w-full"

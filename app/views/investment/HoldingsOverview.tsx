@@ -205,16 +205,24 @@ export function HoldingsOverview() {
   ];
 
   const SORT_COLUMN_BY_KEY: Record<string, HoldingsSortColumn> = {
+    symbol: "symbol",
+    name: "name",
+    account: "account",
     quantity: "quantity",
     cost: "cost_basis",
+    price: "price",
     navDate: "nav_date",
     marketValue: "market_value",
     unrealizedPnl: "unrealized_pnl",
     mwr: "mwr",
   };
   const KEY_BY_SORT_COLUMN: Record<HoldingsSortColumn, string> = {
+    symbol: "symbol",
+    name: "name",
+    account: "account",
     quantity: "quantity",
     cost_basis: "cost",
+    price: "price",
     nav_date: "navDate",
     market_value: "marketValue",
     unrealized_pnl: "unrealizedPnl",
@@ -280,6 +288,7 @@ export function HoldingsOverview() {
       key: "symbol",
       title: t("investments.holdings.columns.symbol"),
       width: colW(66, 20),
+      sortable: true,
       renderCell: (cell) => {
         const row = pagedRows()[cell.row];
         if (!row) return <View />;
@@ -309,6 +318,7 @@ export function HoldingsOverview() {
       title: t("investments.holdings.columns.name"),
       width: colW(140),
       grow: 1,
+      sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center min-w-0">
           <Text class={`flex-1 min-w-0 ${cellTextClass} text-foreground truncate`}>
@@ -321,6 +331,7 @@ export function HoldingsOverview() {
       key: "account",
       title: t("investments.holdings.columns.account"),
       width: colW(72),
+      sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center min-w-0">
           <Text class={`flex-1 min-w-0 ${cellTextClass} text-foreground truncate`}>
@@ -362,6 +373,7 @@ export function HoldingsOverview() {
       title: t("investments.holdings.columns.price"),
       width: colW(60),
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
         const row = pagedRows()[cell.row];
         if (!row) return <View />;

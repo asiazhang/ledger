@@ -1,11 +1,19 @@
 import { cleanup, computed, Scroll, signal, Text, View } from "nsh";
-import { Button, Progress, type DataTableColumn } from "nsh/base";
+import { Button, Progress, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerSavingsGoal } from "../../api";
 import { errorCodeOf } from "../../errors";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmountFixed, formatPercentValue } from "../../money";
 import type { SavingsGoal, SavingsGoalProgress } from "../../types";
-import { ActionIcon, AppDialog, ModalCard, ScrollableDataTable } from "../../components";
+import {
+  ActionIcon,
+  AppDialog,
+  ModalCard,
+  ScrollableDataTable,
+  compareNullableNumber,
+  compareNullableText,
+  sortRows,
+} from "../../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { todayIsoDate } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
@@ -33,6 +41,8 @@ export function SavingsGoalsView() {
   const editingGoal = signal<SavingsGoal | null>(null);
   const guideOpen = signal(false);
   const archivedExpanded = signal(false);
+  const activeSort = signal<DataTableSort | null>(null);
+  const archivedSort = signal<DataTableSort | null>(null);
   const lastCreatedName = signal<string | null>(null);
   const deleteTarget = signal<SavingsGoal | null>(null);
   const busyId = signal<string | null>(null);
@@ -82,6 +92,30 @@ export function SavingsGoalsView() {
 
   const activeGoals = computed(() => goals().filter((g) => g.goal.status === "active"));
   const archivedGoals = computed(() => goals().filter((g) => g.goal.status === "archived"));
+  const goalStatusRank = (row: SavingsGoalProgress, today: string) =>
+    isGoalOverdue(row, today) ? 2 : row.achieved ? 0 : 1;
+  const goalSortComparators = {
+    name: (a: SavingsGoalProgress, b: SavingsGoalProgress, dir: number) =>
+      compareNullableText(a.goal.name, b.goal.name, dir),
+    target: (a: SavingsGoalProgress, b: SavingsGoalProgress, dir: number) =>
+      compareNullableNumber(a.goal.target_amount_cents, b.goal.target_amount_cents, dir),
+    saved: (a: SavingsGoalProgress, b: SavingsGoalProgress, dir: number) =>
+      compareNullableNumber(a.saved_cents, b.saved_cents, dir),
+    remaining: (a: SavingsGoalProgress, b: SavingsGoalProgress, dir: number) =>
+      compareNullableNumber(a.remaining_cents, b.remaining_cents, dir),
+    deadline: (a: SavingsGoalProgress, b: SavingsGoalProgress, dir: number) =>
+      compareNullableText(a.goal.deadline, b.goal.deadline, dir),
+    status: (a: SavingsGoalProgress, b: SavingsGoalProgress, dir: number) => {
+      const today = todayIsoDate();
+      return compareNullableNumber(goalStatusRank(a, today), goalStatusRank(b, today), dir);
+    },
+  };
+  const sortedActiveGoals = computed(() =>
+    sortRows(activeGoals(), activeSort(), goalSortComparators),
+  );
+  const sortedArchivedGoals = computed(() =>
+    sortRows(archivedGoals(), archivedSort(), goalSortComparators),
+  );
   const activeSummary = computed(() => computeActiveGoalsSummary(activeGoals()));
   const showScheduledShortcut = () => !isFeatureClosed("scheduled");
 
@@ -262,13 +296,13 @@ export function SavingsGoalsView() {
     const today = todayIsoDate();
     const showStatusCol = activeGoals().some((row) => isGoalOverdue(row, today) || row.achieved);
     const cols: DataTableColumn[] = [
-      { key: "name", title: t("savingsGoals.columns.name"), width: 140, grow: 1 },
+      { key: "name", title: t("savingsGoals.columns.name"), width: 140, grow: 1, sortable: true },
       {
         key: "accounts",
         title: t("savingsGoals.columns.accounts"),
         width: 132,
         renderCell: (cell) => {
-          const row = activeGoals()[cell.row];
+          const row = sortedActiveGoals()[cell.row];
           return row ? renderAccountsCell(row, false) : <View />;
         },
       },
@@ -277,6 +311,7 @@ export function SavingsGoalsView() {
         title: t("savingsGoals.columns.target"),
         width: 96,
         align: "end",
+        sortable: true,
         renderCell: (cell) => (
           <View class="flex-1 flex-row items-center justify-end">
             <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
@@ -288,8 +323,9 @@ export function SavingsGoalsView() {
         title: t("savingsGoals.columns.saved"),
         width: 108,
         align: "end",
+        sortable: true,
         renderCell: (cell) => {
-          const row = activeGoals()[cell.row];
+          const row = sortedActiveGoals()[cell.row];
           return row ? renderSavedCell(row) : <View />;
         },
       },
@@ -298,6 +334,7 @@ export function SavingsGoalsView() {
         title: t("savingsGoals.columns.remaining"),
         width: 96,
         align: "end",
+        sortable: true,
         renderCell: (cell) => (
           <View class="flex-1 flex-row items-center justify-end">
             <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
@@ -309,7 +346,7 @@ export function SavingsGoalsView() {
         title: t("savingsGoals.columns.projection"),
         width: 152,
         renderCell: (cell) => {
-          const row = activeGoals()[cell.row];
+          const row = sortedActiveGoals()[cell.row];
           if (!row) return <View />;
           const lines = buildGoalProjectionLines(row, currencyByCode(row.currency_code));
           return (
@@ -336,15 +373,16 @@ export function SavingsGoalsView() {
           );
         },
       },
-      { key: "deadline", title: t("savingsGoals.columns.deadline"), width: 88 },
+      { key: "deadline", title: t("savingsGoals.columns.deadline"), width: 88, sortable: true },
     ];
     if (showStatusCol) {
       cols.push({
         key: "status",
         title: t("savingsGoals.columns.status"),
         width: 72,
+        sortable: true,
         renderCell: (cell) => {
-          const row = activeGoals()[cell.row];
+          const row = sortedActiveGoals()[cell.row];
           return row ? renderStatusCell(row, true) : <View />;
         },
       });
@@ -354,7 +392,7 @@ export function SavingsGoalsView() {
       title: t("savingsGoals.columns.actions"),
       width: isTouchUi() ? 156 : 138,
       renderCell: (cell) => {
-        const row = activeGoals()[cell.row];
+        const row = sortedActiveGoals()[cell.row];
         if (!row) return <View />;
         const busy = () => busyId() === row.goal.id;
         return (
@@ -392,13 +430,13 @@ export function SavingsGoalsView() {
   };
 
   const archivedColumns = (): DataTableColumn[] => [
-    { key: "name", title: t("savingsGoals.columns.name"), width: 160, grow: 1 },
+    { key: "name", title: t("savingsGoals.columns.name"), width: 160, grow: 1, sortable: true },
     {
       key: "accounts",
       title: t("savingsGoals.columns.accounts"),
       width: 180,
       renderCell: (cell) => {
-        const row = archivedGoals()[cell.row];
+        const row = sortedArchivedGoals()[cell.row];
         return row ? renderAccountsCell(row, true) : <View />;
       },
     },
@@ -407,6 +445,7 @@ export function SavingsGoalsView() {
       title: t("savingsGoals.columns.target"),
       width: 112,
       align: "end",
+      sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
           <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
@@ -418,18 +457,20 @@ export function SavingsGoalsView() {
       title: t("savingsGoals.columns.saved"),
       width: 120,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
-        const row = archivedGoals()[cell.row];
+        const row = sortedArchivedGoals()[cell.row];
         return row ? renderSavedCell(row) : <View />;
       },
     },
-    { key: "deadline", title: t("savingsGoals.columns.deadline"), width: 96 },
+    { key: "deadline", title: t("savingsGoals.columns.deadline"), width: 96, sortable: true },
     {
       key: "status",
       title: t("savingsGoals.columns.status"),
       width: 88,
+      sortable: true,
       renderCell: (cell) => {
-        const row = archivedGoals()[cell.row];
+        const row = sortedArchivedGoals()[cell.row];
         return row ? renderStatusCell(row, false) : <View />;
       },
     },
@@ -438,7 +479,7 @@ export function SavingsGoalsView() {
       title: t("savingsGoals.columns.actions"),
       width: isTouchUi() ? 160 : 140,
       renderCell: (cell) => {
-        const row = archivedGoals()[cell.row];
+        const row = sortedArchivedGoals()[cell.row];
         if (!row) return <View />;
         const busy = () => busyId() === row.goal.id;
         return (
@@ -1065,7 +1106,9 @@ export function SavingsGoalsView() {
                       <ScrollableDataTable
                         testID="savings-goals-table"
                         columns={activeColumns()}
-                        data={toRows(activeGoals())}
+                        data={toRows(sortedActiveGoals())}
+                        sort={activeSort()}
+                        onSortChange={(e) => activeSort.set(e.sort)}
                         rowHeight={56}
                         headerHeight={32}
                         stripe
@@ -1187,7 +1230,9 @@ export function SavingsGoalsView() {
                             <ScrollableDataTable
                               testID="savings-goals-archived-table"
                               columns={archivedColumns()}
-                              data={toRows(archivedGoals())}
+                              data={toRows(sortedArchivedGoals())}
+                              sort={archivedSort()}
+                              onSortChange={(e) => archivedSort.set(e.sort)}
                               rowHeight={48}
                               headerHeight={32}
                               class="w-full"

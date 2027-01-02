@@ -1,5 +1,5 @@
 import { cleanup, computed, effect, signal, Text, View, type InputRef } from "nsh";
-import { Button, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerPolicy } from "../../api";
 import {
   ActionIcon,
@@ -9,7 +9,10 @@ import {
   MoneyInput,
   ScrollableDataTable,
   SingleSelect,
+  compareNullableNumber,
+  compareNullableText,
   matchLabel,
+  sortRows,
 } from "../../components";
 import { t } from "nsh/i18n";
 import { formatAmount, formatCount } from "../../money";
@@ -67,6 +70,7 @@ export function PoliciesView() {
   const loadError = signal<string | null>(null);
   const searchTerm = signal("");
   const statusFilter = signal<"all" | "active" | "expired">("all");
+  const tableSort = signal<DataTableSort | null>(null);
 
   const formOpen = signal(false);
   const editing = signal<Policy | null>(null);
@@ -232,9 +236,40 @@ export function PoliciesView() {
     });
   });
 
+  const policySortComparators = {
+    product: (a: Policy, b: Policy, dir: number) =>
+      compareNullableText(a.product_name, b.product_name, dir),
+    period: (a: Policy, b: Policy, dir: number) =>
+      compareNullableText(a.start_date, b.start_date, dir),
+    expiry: (a: Policy, b: Policy, dir: number) => {
+      const aExp = isPolicyExpired(a, statsById().get(a.id)) ? 1 : 0;
+      const bExp = isPolicyExpired(b, statsById().get(b.id)) ? 1 : 0;
+      if (aExp !== bExp) return (aExp - bExp) * dir;
+      return compareNullableNumber(daysUntilPolicyExpiry(a), daysUntilPolicyExpiry(b), dir);
+    },
+    coverage: (a: Policy, b: Policy, dir: number) =>
+      compareNullableNumber(a.coverage_amount_cents, b.coverage_amount_cents, dir),
+    paid: (a: Policy, b: Policy, dir: number) =>
+      compareNullableNumber(
+        statsById().get(a.id)?.total_paid_native_cents ?? null,
+        statsById().get(b.id)?.total_paid_native_cents ?? null,
+        dir,
+      ),
+    inflow: (a: Policy, b: Policy, dir: number) =>
+      compareNullableNumber(
+        statsById().get(a.id)?.total_inflow_native_cents ?? null,
+        statsById().get(b.id)?.total_inflow_native_cents ?? null,
+        dir,
+      ),
+  };
+
+  const sortedPolicies = computed(() =>
+    sortRows(filteredPolicies(), tableSort(), policySortComparators),
+  );
+
   const rows = (): PolicyRow[] => {
     const map = statsById();
-    return filteredPolicies().map((p) => {
+    return sortedPolicies().map((p) => {
       const stats = map.get(p.id);
       const exp = isPolicyExpired(p, stats);
       const days = daysUntilPolicyExpiry(p);
@@ -328,8 +363,9 @@ export function PoliciesView() {
       key: "product",
       title: t("policies.columns.productName"),
       width: 240,
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredPolicies()[cell.row];
+        const raw = sortedPolicies()[cell.row];
         if (!raw) return <View />;
         const insName = insurerById(raw.insurer_id)?.name ?? "—";
         return (
@@ -359,8 +395,9 @@ export function PoliciesView() {
       key: "period",
       title: t("policies.columns.period"),
       width: 210,
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredPolicies()[cell.row];
+        const raw = sortedPolicies()[cell.row];
         if (!raw) return <View />;
         const prog = policyPeriodProgress(raw, statsById().get(raw.id));
         const pct = prog ? Math.round(prog.ratio * 100) : 0;
@@ -404,8 +441,9 @@ export function PoliciesView() {
       key: "expiry",
       title: t("policies.columns.expiry"),
       width: 112,
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredPolicies()[cell.row];
+        const raw = sortedPolicies()[cell.row];
         if (!raw) return <View />;
         const exp = isPolicyExpired(raw, statsById().get(raw.id));
         const days = daysUntilPolicyExpiry(raw);
@@ -435,8 +473,9 @@ export function PoliciesView() {
       title: t("policies.columns.coverage"),
       width: 132,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredPolicies()[cell.row];
+        const raw = sortedPolicies()[cell.row];
         if (!raw) return <View />;
         const hasCoverage =
           raw.coverage_amount_cents !== null && raw.coverage_currency_code !== null;
@@ -466,8 +505,9 @@ export function PoliciesView() {
       title: t("policies.columns.paid"),
       width: 120,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredPolicies()[cell.row];
+        const raw = sortedPolicies()[cell.row];
         if (!raw) return <View />;
         const stats = statsById().get(raw.id);
         const hasPaid = (stats?.total_paid_native_cents ?? 0) > 0;
@@ -500,8 +540,9 @@ export function PoliciesView() {
       title: t("policies.columns.inflow"),
       width: 120,
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
-        const raw = filteredPolicies()[cell.row];
+        const raw = sortedPolicies()[cell.row];
         if (!raw) return <View />;
         const stats = statsById().get(raw.id);
         const hasInflow = (stats?.total_inflow_native_cents ?? 0) > 0;
@@ -534,7 +575,7 @@ export function PoliciesView() {
       title: t("policies.columns.actions"),
       width: 162,
       renderCell: (cell) => {
-        const raw = filteredPolicies()[cell.row];
+        const raw = sortedPolicies()[cell.row];
         if (!raw) return <View />;
         return (
           <View class="flex-1 flex-row items-center gap-1">
@@ -693,6 +734,8 @@ export function PoliciesView() {
           testID="policies-data-table"
           columns={columns()}
           data={rows()}
+          sort={tableSort()}
+          onSortChange={(e) => tableSort.set(e.sort)}
           rowHeight={52}
           headerHeight={32}
           stripe
