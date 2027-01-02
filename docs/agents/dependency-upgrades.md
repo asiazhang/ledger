@@ -58,7 +58,7 @@
 
 ## CHANGELOG
 
-用户可见变化（运行时依赖、产物互通性）**必记**。纯 devDependency 与传递依赖刷新按 Keep a Changelog 字面纪律本可不记；本仓沿用 `#495` 先例记一条极简条目，保留审计痕迹。
+仅用户可见变化（运行时依赖、产物互通性、可见行为或升级步骤）记入 `CHANGELOG.md`；纯 devDependency、构建/守门工具与内部传递依赖刷新不对用户暴露，不记入 `CHANGELOG.md`（审计痕迹由分层 git commit 与 hold 台账承载）。
 
 ## 提交与交付
 
