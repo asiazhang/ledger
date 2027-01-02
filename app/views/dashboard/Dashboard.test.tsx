@@ -1724,6 +1724,10 @@ test("dashboard helpers compute trend delta, year progress, and scheduled defaul
       target_cents: 10000,
       spent_cents: 2000,
       over_budget: false,
+      parent_id: null,
+      parent_name: null,
+      over_allocated_cents: 0,
+      unallocated_pool: null,
     },
     {
       budget: {
@@ -1742,6 +1746,10 @@ test("dashboard helpers compute trend delta, year progress, and scheduled defaul
       target_cents: 10000,
       spent_cents: 8500,
       over_budget: false,
+      parent_id: null,
+      parent_name: null,
+      over_allocated_cents: 0,
+      unallocated_pool: null,
     },
     {
       budget: {
@@ -1760,6 +1768,10 @@ test("dashboard helpers compute trend delta, year progress, and scheduled defaul
       target_cents: 10000,
       spent_cents: 13000,
       over_budget: true,
+      parent_id: null,
+      parent_name: null,
+      over_allocated_cents: 0,
+      unallocated_pool: null,
     },
   ]);
   expect(budgetAgg.overCount).toBe(1);

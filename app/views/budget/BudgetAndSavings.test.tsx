@@ -18,6 +18,9 @@ import {
   budgetActualPercent,
   budgetPeriodProgress,
   budgetProgressPercent,
+  buildBudgetTreeRows,
+  buildExpenseCategoryOptions,
+  resolveBranchPeriodConstraint,
   resolveEarliestBudgetYear,
 } from "./budgetHelpers";
 import {
@@ -129,6 +132,10 @@ function createPlanningMock() {
       target_cents: 300000,
       spent_cents: 180000,
       over_budget: false,
+      parent_id: null,
+      parent_name: null,
+      over_allocated_cents: 0,
+      unallocated_pool: null,
     },
   ];
 
@@ -265,6 +272,12 @@ function createPlanningMock() {
           target_cents: Number(input.amount_cents),
           spent_cents: 0,
           over_budget: false,
+          parent_id: cat?.parent_id ?? null,
+          parent_name: cat?.parent_id
+            ? (categories.find((p) => p.id === cat.parent_id)?.name ?? null)
+            : null,
+          over_allocated_cents: 0,
+          unallocated_pool: null,
         });
         return id;
       },
@@ -802,4 +815,388 @@ test("BudgetView Escape closes guide modal first and returns to current year whe
 
   await app.keyboard.press("escape");
   expect(app.texts("id:budget-year-label")[0]).toContain(String(initialYear));
+});
+
+test("budget tree helpers group envelope branches, derive parent summaries, and resolve branch period constraints", () => {
+  const mkCat = (id: string, name: string, parent_id: string | null, sort_order = 0): Category => ({
+    id,
+    name,
+    kind: "expense",
+    parent_id,
+    icon: null,
+    sort_order,
+    created_at: "2026-01-01T00:00:00Z",
+    version: 1,
+    device_id: "dev1",
+    updated_at: "2026-01-01T00:00:00Z",
+    is_deleted: false,
+  });
+  const mkBudget = (
+    id: string,
+    category_id: string,
+    category_name: string,
+    period: "monthly" | "yearly",
+    target_cents: number,
+    spent_cents: number,
+    overrides: Partial<BudgetProgress> = {},
+  ): BudgetProgress => ({
+    budget: {
+      id,
+      category_id,
+      period,
+      amount_cents: target_cents,
+      start_date: "2026-01-01",
+      created_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+      updated_at: "2026-01-01T00:00:00Z",
+      is_deleted: false,
+    },
+    category_name,
+    target_cents,
+    spent_cents,
+    over_budget: spent_cents > target_cents,
+    parent_id: null,
+    parent_name: null,
+    over_allocated_cents: 0,
+    unallocated_pool: null,
+    ...overrides,
+  });
+
+  const cats: Category[] = [
+    mkCat("dining", "餐饮", null, 0),
+    mkCat("takeout", "外卖", "dining", 0),
+    mkCat("party", "聚餐", "dining", 1),
+    mkCat("housing", "住房", null, 1),
+    mkCat("rent", "房租", "housing", 0),
+    mkCat("utility", "水电", "housing", 1),
+    mkCat("travel", "旅行", null, 2),
+  ];
+
+  const rows: BudgetProgress[] = [
+    mkBudget("b-dining", "dining", "餐饮", "monthly", 200000, 150000, {
+      unallocated_pool: { target_cents: 60000, spent_cents: 30000, over_budget: false },
+    }),
+    mkBudget("b-takeout", "takeout", "外卖", "monthly", 80000, 70000, {
+      parent_id: "dining",
+      parent_name: "餐饮",
+    }),
+    mkBudget("b-party", "party", "聚餐", "monthly", 60000, 50000, {
+      parent_id: "dining",
+      parent_name: "餐饮",
+    }),
+    mkBudget("b-rent", "rent", "房租", "yearly", 3600000, 1200000, {
+      parent_id: "housing",
+      parent_name: "住房",
+    }),
+    mkBudget("b-utility", "utility", "水电", "yearly", 600000, 200000, {
+      parent_id: "housing",
+      parent_name: "住房",
+    }),
+    mkBudget("b-travel", "travel", "旅行", "yearly", 1000000, 0),
+  ];
+
+  const expanded = buildBudgetTreeRows(rows, { collapsedIds: new Set(), sortDir: 1 });
+  expect(expanded.map((r) => `${r.kind}:${r.id}`)).toEqual([
+    "parent_summary:summary:housing",
+    "budget:b-rent",
+    "budget:b-utility",
+    "budget:b-travel",
+    "budget:b-dining",
+    "budget:b-takeout",
+    "budget:b-party",
+    "unallocated_pool:pool:dining",
+  ]);
+  const housingSummary = expanded.find((r) => r.id === "summary:housing");
+  expect(housingSummary?.kind).toBe("parent_summary");
+  expect(housingSummary?.targetCents).toBe(4200000);
+  expect(housingSummary?.spentCents).toBe(1400000);
+
+  const collapsed = buildBudgetTreeRows(rows, {
+    collapsedIds: new Set(["dining", "housing"]),
+    sortDir: 1,
+  });
+  expect(collapsed.map((r) => r.id)).toEqual(["summary:housing", "b-travel", "b-dining"]);
+
+  expect(resolveBranchPeriodConstraint("takeout", cats, [rows[0]!])).toEqual({
+    period: "monthly",
+    reason: "parent",
+  });
+  expect(resolveBranchPeriodConstraint("utility", cats, [rows[3]!])).toEqual({
+    period: "yearly",
+    reason: "sibling",
+  });
+  expect(resolveBranchPeriodConstraint("housing", cats, [rows[3]!])).toEqual({
+    period: "yearly",
+    reason: "child",
+  });
+  expect(resolveBranchPeriodConstraint("travel", cats, rows)).toBeNull();
+  expect(resolveBranchPeriodConstraint("dining", cats, [rows[0]!], "b-dining")).toBeNull();
+
+  const options = buildExpenseCategoryOptions(cats, new Set(["dining"]), "已设预算");
+  expect(options.find((o) => o.value === "dining")?.disabled).toBe(true);
+  expect(options.find((o) => o.value === "dining")?.title).toBe("餐饮 · 已设预算");
+  expect(options.find((o) => o.value === "takeout")?.disabled).toBeUndefined();
+});
+
+function createEnvelopeTreeMock() {
+  const mkCat = (
+    id: string,
+    name: string,
+    parent_id: string | null,
+    sort_order: number,
+    is_deleted = false,
+  ): Category => ({
+    id,
+    name,
+    kind: "expense",
+    parent_id,
+    icon: null,
+    sort_order,
+    created_at: "2026-01-01T00:00:00Z",
+    version: 1,
+    device_id: "dev1",
+    updated_at: "2026-01-01T00:00:00Z",
+    is_deleted,
+  });
+  const mkBudget = (
+    id: string,
+    category_id: string,
+    category_name: string,
+    period: "monthly" | "yearly",
+    target_cents: number,
+    spent_cents: number,
+    overrides: Partial<BudgetProgress> = {},
+  ): BudgetProgress => ({
+    budget: {
+      id,
+      category_id,
+      period,
+      amount_cents: target_cents,
+      start_date: "2026-01-01",
+      created_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+      updated_at: "2026-01-01T00:00:00Z",
+      is_deleted: false,
+    },
+    category_name,
+    target_cents,
+    spent_cents,
+    over_budget: spent_cents > target_cents,
+    parent_id: null,
+    parent_name: null,
+    over_allocated_cents: 0,
+    unallocated_pool: null,
+    ...overrides,
+  });
+
+  const categories: Category[] = [
+    mkCat("dining", "餐饮", null, 0),
+    mkCat("takeout", "外卖", "dining", 0),
+    mkCat("party", "聚餐", "dining", 1),
+    mkCat("drink", "饮品", "dining", 2),
+    mkCat("housing", "住房", null, 1),
+    mkCat("rent", "房租", "housing", 0),
+    mkCat("utility", "水电", "housing", 1),
+    mkCat("fun", "娱乐", null, 2),
+    mkCat("games", "游戏", "fun", 0),
+    mkCat("travel", "旅行", null, 3),
+    mkCat("oldcat", "旧分类", null, 4, true),
+  ];
+
+  const budgets: BudgetProgress[] = [
+    mkBudget("b-dining", "dining", "餐饮", "monthly", 200000, 150000, {
+      unallocated_pool: { target_cents: 60000, spent_cents: 30000, over_budget: false },
+    }),
+    mkBudget("b-takeout", "takeout", "外卖", "monthly", 80000, 70000, {
+      parent_id: "dining",
+      parent_name: "餐饮",
+    }),
+    mkBudget("b-party", "party", "聚餐", "monthly", 60000, 50000, {
+      parent_id: "dining",
+      parent_name: "餐饮",
+    }),
+    mkBudget("b-rent", "rent", "房租", "yearly", 3600000, 1200000, {
+      parent_id: "housing",
+      parent_name: "住房",
+    }),
+    mkBudget("b-fun", "fun", "娱乐", "monthly", 50000, 60000, {
+      over_allocated_cents: 30000,
+    }),
+    mkBudget("b-games", "games", "游戏", "monthly", 80000, 60000, {
+      parent_id: "fun",
+      parent_name: "娱乐",
+    }),
+    mkBudget("b-travel", "travel", "旅行", "yearly", 1000000, 100000),
+    mkBudget("b-old", "oldcat", "旧分类", "monthly", 20000, 0),
+  ];
+
+  const base = createPlanningMock();
+  return {
+    modules: {
+      "ledger-native": {
+        ...base.modules["ledger-native"],
+        "LedgerCategories.listCategories": async () => [...categories],
+        "LedgerBudget.budgetProgress": async () => [...budgets],
+        "LedgerBudget.budgetAnnualSummary": async () => ({
+          annual_budget_total_cents: 200000 * 12 + 3600000 + 50000 * 12 + 1000000 + 20000 * 12,
+          spent_cents: 150000 + 1200000 + 60000 + 100000,
+          over_budget: false,
+        }),
+      },
+    },
+  };
+}
+
+test("BudgetView renders collapsible envelope tree, unallocated pool, over-allocation warning, read-only parent summary, and flat sort", async () => {
+  resetAllState();
+  const mock = createEnvelopeTreeMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-budget");
+  await app.waitFor("id:budget-name-b-dining");
+  await app.waitFor("id:budget-unallocated-pool-dining");
+  await app.waitFor("id:budget-parent-summary-housing");
+  await app.waitFor("id:budget-over-allocated-b-fun");
+
+  expect(app.texts("id:budget-name-b-takeout")[0]).toBe("外卖");
+  expect(app.texts("id:budget-name-b-party")[0]).toBe("聚餐");
+  expect(app.texts("id:budget-unallocated-pool-dining").join(" ")).toContain("其他（未单列）");
+  expect(app.texts("id:budget-over-allocated-b-fun").join(" ")).toContain("超额分配");
+  expect(app.shows("id:budget-toggle-travel")).toBe(false);
+  expect(app.shows("id:budget-toggle-oldcat")).toBe(false);
+  expect(app.shows("text:分类已删")).toBe(true);
+  expect(app.shows("id:budget-edit-summary:housing")).toBe(false);
+  expect(app.shows("id:budget-more-summary:housing")).toBe(false);
+  expect(app.shows("id:budget-unallocated-pool-fun")).toBe(false);
+
+  expect(app.shows("id:budget-parent-summary-housing")).toBe(true);
+  expect(app.shows("id:budget-edit-summary:housing")).toBe(false);
+  expect(app.shows("id:budget-more-summary:housing")).toBe(false);
+  expect(app.shows("id:budget-spent-summary:housing")).toBe(false);
+  expect(app.shows("id:budget-edit-dialog")).toBe(false);
+  expect(app.shows("id:budget-delete-dialog")).toBe(false);
+
+  await app.press("id:budget-toggle-dining");
+  await app.waitUntil(() => !app.shows("id:budget-name-b-takeout"));
+  expect(app.shows("id:budget-name-b-party")).toBe(false);
+  expect(app.shows("id:budget-unallocated-pool-dining")).toBe(false);
+  await app.press("id:budget-toggle-dining");
+  await app.waitFor("id:budget-name-b-takeout");
+  await app.waitFor("id:budget-unallocated-pool-dining");
+
+  await app.press("id:budget-toggle-housing");
+  await app.waitUntil(() => !app.shows("id:budget-name-b-rent"));
+  await app.press("id:budget-toggle-housing");
+  await app.waitFor("id:budget-name-b-rent");
+
+  await app.press("id:sort:spent");
+  await app.waitUntil(() => !app.shows("id:budget-parent-summary-housing"));
+  expect(app.shows("id:budget-unallocated-pool-dining")).toBe(false);
+  expect(app.shows("id:budget-toggle-dining")).toBe(false);
+  expect(app.texts("id:budget-name-b-takeout")[0]).toBe("餐饮 > 外卖");
+
+  await app.press("id:sort:remaining");
+  await app.waitUntil(() => app.texts("id:budget-name-b-takeout")[0] === "餐饮 > 外卖");
+  expect(app.shows("id:budget-parent-summary-housing")).toBe(false);
+
+  await app.press("id:sort:progress");
+  await app.waitUntil(() => app.texts("id:budget-name-b-takeout")[0] === "餐饮 > 外卖");
+  expect(app.shows("id:budget-parent-summary-housing")).toBe(false);
+
+  await app.press("id:sort:category");
+  await app.waitFor("id:budget-parent-summary-housing");
+  await app.waitFor("id:budget-unallocated-pool-dining");
+  expect(app.texts("id:budget-name-b-takeout")[0]).toBe("外卖");
+});
+
+test("BudgetView mobile list shows envelope tree grouping and only opens actions for real budgets", async () => {
+  resetAllState();
+  const mock = createEnvelopeTreeMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "android",
+    width: 360,
+    height: 780,
+    safeArea: { top: 48, bottom: 34, left: 0, right: 0 },
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("budget") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:mobile-shell");
+  await app.waitFor("id:budget-mobile-list");
+  await app.waitFor("id:budget-mobile-card-b-dining");
+  await app.waitFor("id:budget-mobile-card-b-takeout");
+  await app.waitFor("id:budget-mobile-pool-dining");
+  await app.waitFor("id:budget-mobile-summary-housing");
+  await app.waitFor("id:budget-mobile-card-b-rent");
+  expect(app.shows("id:budget-toggle-dining")).toBe(false);
+
+  const diningBox = app.layout("id:budget-mobile-card-b-dining");
+  const takeoutBox = app.layout("id:budget-mobile-card-b-takeout");
+  const poolBox = app.layout("id:budget-mobile-pool-dining");
+  const summaryBox = app.layout("id:budget-mobile-summary-housing");
+  const rentBox = app.layout("id:budget-mobile-card-b-rent");
+  expect(diningBox!.y).toBeLessThan(takeoutBox!.y);
+  expect(takeoutBox!.y).toBeLessThan(poolBox!.y);
+  expect(summaryBox!.y).toBeLessThan(rentBox!.y);
+
+  await expect(app.press("id:budget-mobile-summary-housing")).rejects.toThrow();
+  expect(app.shows("id:budget-row-actions-dialog")).toBe(false);
+  await expect(app.press("id:budget-mobile-pool-dining")).rejects.toThrow();
+  expect(app.shows("id:budget-row-actions-dialog")).toBe(false);
+
+  await app.press("id:budget-mobile-card-b-takeout");
+  await app.waitFor("id:budget-row-actions-dialog");
+});
+
+test("BudgetView create and edit dialogs lock period to branch period and mark budgeted categories", async () => {
+  resetAllState();
+  const mock = createEnvelopeTreeMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-budget");
+  await app.waitFor("id:budget-name-b-dining");
+
+  await app.press("id:budget-edit-b-dining");
+  await app.waitFor("id:budget-edit-dialog");
+  await app.waitFor("id:budget-edit-branch-period-hint");
+  expect(app.texts("id:budget-edit-branch-period-hint").join(" ")).toContain("按月");
+  await expect(app.press("id:budget-edit-period-yearly")).rejects.toThrow("disabled");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:budget-edit-dialog"));
+
+  await app.press("id:budget-create-open");
+  await app.waitFor("id:budget-create-dialog");
+  await app.press("id:budget-create-category");
+  await app.waitFor("text:餐饮 · 已设预算");
+  await expect(app.press("text:餐饮 · 已设预算")).rejects.toThrow("disabled");
+  await app.type("id:budget-create-category", "水电");
+  await app.waitFor("text:住房 > 水电");
+  await app.press("text:住房 > 水电");
+  await app.waitFor("id:budget-branch-period-hint");
+  expect(app.texts("id:budget-branch-period-hint").join(" ")).toContain("按年");
+  await expect(app.press("id:budget-create-period-monthly")).rejects.toThrow("disabled");
+  expect(app.texts("id:budget-period-hint").join(" ")).toContain("按年预算");
 });

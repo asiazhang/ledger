@@ -25,12 +25,22 @@ export interface BudgetUpdateInput {
   period?: BudgetPeriod;
 }
 
+export interface BudgetUnallocatedPool {
+  target_cents: number;
+  spent_cents: number;
+  over_budget: boolean;
+}
+
 export interface BudgetProgress {
   budget: Budget;
   category_name: string;
   target_cents: number;
   spent_cents: number;
   over_budget: boolean;
+  parent_id: string | null;
+  parent_name: string | null;
+  over_allocated_cents: number;
+  unallocated_pool: BudgetUnallocatedPool | null;
 }
 
 export interface BudgetAnnualSummary {

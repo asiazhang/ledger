@@ -101,11 +101,14 @@ export function BudgetGuideModal(props: { open: () => boolean; onClose: () => vo
                   <Text class="text-[12px] font-semibold text-primary">
                     {t("budget.guide.parentNode")}
                   </Text>
-                  <Text class="text-[10px] text-primary/80">
+                  <Text class="text-[10px] text-primary/80 tabular-nums">
                     {t("budget.guide.parentNodeHint")}
                   </Text>
                 </View>
-                <View class="w-full flex-row gap-2.5">
+                <View class="w-full flex-row gap-1.5">
+                  <View class="flex-1 items-center">
+                    <View class="w-[1px] h-2.5 bg-border" />
+                  </View>
                   <View class="flex-1 items-center">
                     <View class="w-[1px] h-2.5 bg-border" />
                   </View>
@@ -113,8 +116,8 @@ export function BudgetGuideModal(props: { open: () => boolean; onClose: () => vo
                     <View class="w-[1px] h-2.5 bg-border" />
                   </View>
                 </View>
-                <View class="w-full flex-row gap-2.5">
-                  <View class="flex-1 min-w-0 rounded-[8px] border border-border/80 bg-card px-2.5 py-1.5 items-center gap-0.5">
+                <View class="w-full flex-row gap-1.5">
+                  <View class="flex-1 min-w-0 rounded-[8px] border border-border/80 bg-card px-2 py-1.5 items-center gap-0.5">
                     <Text class="text-[11px] font-medium text-foreground">
                       {t("budget.guide.childNodeA")}
                     </Text>
@@ -122,12 +125,20 @@ export function BudgetGuideModal(props: { open: () => boolean; onClose: () => vo
                       {t("budget.guide.childNodeAHint")}
                     </Text>
                   </View>
-                  <View class="flex-1 min-w-0 rounded-[8px] border border-border/80 bg-card px-2.5 py-1.5 items-center gap-0.5">
+                  <View class="flex-1 min-w-0 rounded-[8px] border border-border/80 bg-card px-2 py-1.5 items-center gap-0.5">
                     <Text class="text-[11px] font-medium text-foreground">
                       {t("budget.guide.childNodeB")}
                     </Text>
                     <Text class="text-[10px] text-muted-foreground tabular-nums">
                       {t("budget.guide.childNodeBHint")}
+                    </Text>
+                  </View>
+                  <View class="flex-1 min-w-0 rounded-[8px] border border-dashed border-border bg-muted/45 px-2 py-1.5 items-center gap-0.5">
+                    <Text class="text-[10px] font-medium text-muted-foreground text-center">
+                      {t("budget.guide.childNodePool")}
+                    </Text>
+                    <Text class="text-[10px] text-muted-foreground tabular-nums text-center">
+                      {t("budget.guide.childNodePoolHint")}
                     </Text>
                   </View>
                 </View>
@@ -142,8 +153,8 @@ export function BudgetGuideModal(props: { open: () => boolean; onClose: () => vo
                     {t("budget.guide.rowProgressDesc")}
                   </Text>
                 </View>
-                <View class="flex-1 min-w-0 rounded-[8px] bg-primary/10 px-2.5 py-2 gap-0.5">
-                  <Text class="text-[11px] font-semibold text-primary">
+                <View class="flex-1 min-w-0 rounded-[8px] bg-warning/10 border border-warning/25 px-2.5 py-2 gap-0.5">
+                  <Text class="text-[11px] font-semibold text-warning">
                     {t("budget.guide.summaryDedupTitle")}
                   </Text>
                   <Text class="text-[10px] text-muted-foreground leading-[14px]">

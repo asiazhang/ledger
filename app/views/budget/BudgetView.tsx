@@ -45,8 +45,12 @@ import {
   budgetActualPercent,
   budgetPeriodProgress,
   budgetProgressPercent,
+  buildBudgetTreeRows,
   buildExpenseCategoryOptions,
+  resolveBranchPeriodConstraint,
+  resolveBudgetPathName,
   resolveEarliestBudgetYear,
+  type BudgetDisplayRow,
 } from "./budgetHelpers";
 
 interface BudgetSnapshot {
@@ -114,6 +118,14 @@ export function BudgetView() {
   const deleteTarget = signal<BudgetProgress | null>(null);
   const deleting = signal(false);
   const openMenuBudgetId = signal<string | null>(null);
+  const collapsedParentIds = signal<ReadonlySet<string>>(new Set());
+
+  const toggleBranch = (parentId: string) => {
+    const next = new Set(collapsedParentIds());
+    if (next.has(parentId)) next.delete(parentId);
+    else next.add(parentId);
+    collapsedParentIds.set(next);
+  };
 
   const isPastYear = () => selectedYear() < currentYear;
   const isLoadedPastYear = () => loadedYear() < currentYear;
@@ -194,26 +206,40 @@ export function BudgetView() {
     ledgerSub.unsubscribe();
   });
 
+  const budgetedCategoryIds = () => new Set(list().map((row) => row.budget.category_id));
   const categoryOptions = () =>
-    buildExpenseCategoryOptions(categories()).map((opt) => ({
-      value: opt.value,
-      title: opt.label,
-    }));
+    buildExpenseCategoryOptions(
+      categories(),
+      budgetedCategoryIds(),
+      t("budget.create.alreadyBudgeted"),
+    );
   const isDeletedCategory = (row: BudgetProgress) =>
     categoryById(row.budget.category_id)?.is_deleted === true;
 
-  const displayCategoryName = (row: BudgetProgress) => {
-    const cat = categoryById(row.budget.category_id);
-    if (!cat) return row.category_name;
-    if (cat.parent_id) {
-      const parent = categoryById(cat.parent_id);
-      if (parent) return `${parent.name} > ${cat.name}`;
-    }
-    return cat.name;
+  const resolveCategoryName = (categoryId: string) => categoryById(categoryId)?.name;
+
+  const displayCategoryName = (row: BudgetProgress) =>
+    resolveBudgetPathName(row, resolveCategoryName);
+
+  const createBranchConstraint = () => {
+    const catId = createCategoryId();
+    return catId ? resolveBranchPeriodConstraint(catId, categories(), list()) : null;
   };
 
-  const elapsedDaysText = (row: BudgetProgress) => {
-    const prog = budgetPeriodProgress(row.budget.period, todayIsoDate());
+  const editBranchConstraint = () => {
+    const target = editTarget();
+    return target
+      ? resolveBranchPeriodConstraint(
+          target.budget.category_id,
+          categories(),
+          list(),
+          target.budget.id,
+        )
+      : null;
+  };
+
+  const elapsedDaysText = (period: BudgetPeriod) => {
+    const prog = budgetPeriodProgress(period, todayIsoDate());
     return prog
       ? t("budget.list.elapsedDays", {
           elapsed: String(prog.elapsedDays),
@@ -222,10 +248,8 @@ export function BudgetView() {
       : "";
   };
 
-  const pastPeriodLabel = (row: BudgetProgress) =>
-    row.budget.period === "monthly"
-      ? t("budget.list.periodAnnualized")
-      : t("budget.list.periodFullYear");
+  const pastPeriodLabel = (period: BudgetPeriod) =>
+    period === "monthly" ? t("budget.list.periodAnnualized") : t("budget.list.periodFullYear");
 
   const periodHintText = (period: BudgetPeriod) =>
     period === "yearly"
@@ -382,7 +406,45 @@ export function BudgetView() {
       compareNullableNumber(budgetActualPercent(a), budgetActualPercent(b), dir),
   };
 
-  const sortedList = computed(() => sortRows(list(), tableSort(), budgetSortComparators));
+  const isTreeMode = () => {
+    const sort = tableSort();
+    return sort === null || sort.key === "category";
+  };
+
+  const displayRows = computed<BudgetDisplayRow[]>(() => {
+    if (isTreeMode()) {
+      const sort = tableSort();
+      const sortDir: 1 | -1 = sort?.key === "category" && sort.direction === "descending" ? -1 : 1;
+      return buildBudgetTreeRows(list(), {
+        collapsedIds: collapsedParentIds(),
+        sortDir,
+        resolveCategoryName,
+      });
+    }
+    return sortRows(list(), tableSort(), budgetSortComparators).map((row) => ({
+      kind: "budget" as const,
+      id: row.budget.id,
+      row,
+      parentId: null,
+      isChild: false,
+      hasChildren: false,
+      isTreeParent: false,
+      displayName: displayCategoryName(row),
+      period: row.budget.period,
+      targetCents: row.target_cents,
+      spentCents: row.spent_cents,
+      overBudget: row.over_budget,
+      overAllocatedCents: row.over_allocated_cents,
+    }));
+  });
+
+  const mobileRows = computed<BudgetDisplayRow[]>(() =>
+    buildBudgetTreeRows(list(), {
+      collapsedIds: new Set(),
+      sortDir: 1,
+      resolveCategoryName,
+    }),
+  );
 
   const columns = (): DataTableColumn[] => {
     const masked = amountPrivacyEnabled();
@@ -390,12 +452,66 @@ export function BudgetView() {
       {
         key: "category",
         title: t("budget.list.colCategory"),
-        width: 180,
+        width: 220,
         grow: 1,
         sortable: true,
         renderCell: (cell) => {
-          const row = sortedList()[cell.row];
-          if (!row) return <View />;
+          const item = displayRows()[cell.row];
+          if (!item) return <View />;
+          if (item.kind === "parent_summary") {
+            const collapsed = collapsedParentIds().has(item.parentId);
+            const dotClass = masked
+              ? "bg-muted-foreground/45"
+              : item.overBudget
+                ? "bg-destructive"
+                : "bg-muted-foreground/60";
+            return (
+              <View
+                testID={`budget-parent-summary-${item.parentId}`}
+                class="flex-1 flex-row items-center gap-1.5 min-w-0"
+              >
+                <Button
+                  testID={`budget-toggle-${item.parentId}`}
+                  accessibilityLabel={
+                    collapsed ? t("budget.list.expandBranch") : t("budget.list.collapseBranch")
+                  }
+                  class="w-5 h-5 rounded-[4px] hover:bg-accent items-center justify-center shrink-0"
+                  onPress={() => toggleBranch(item.parentId)}
+                >
+                  <Text class="text-[11px] text-muted-foreground">{collapsed ? "▸" : "▾"}</Text>
+                </Button>
+                <View class={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
+                <Text class="text-[12px] font-medium text-foreground truncate">
+                  {item.displayName}
+                </Text>
+                <View class="px-1.5 h-5 rounded-full bg-muted border border-border/70 justify-center shrink-0">
+                  <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                    {t("budget.list.parentSummaryHint")}
+                  </Text>
+                </View>
+              </View>
+            );
+          }
+          if (item.kind === "unallocated_pool") {
+            return (
+              <View
+                testID={`budget-unallocated-pool-${item.parentId}`}
+                class="flex-1 flex-row items-center gap-1.5 min-w-0 pl-6"
+              >
+                <View class="w-1.5 h-1.5 rounded-full border border-muted-foreground/60 shrink-0" />
+                <Text class="text-[12px] text-muted-foreground truncate">
+                  {t("budget.list.unallocatedPool")}
+                </Text>
+                <View class="px-1.5 h-5 rounded-full bg-muted/60 border border-dashed border-border justify-center shrink-0">
+                  <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                    {t("budget.list.unallocatedPoolHint")}
+                  </Text>
+                </View>
+              </View>
+            );
+          }
+          const row = item.row;
+          const collapsed = item.parentId !== null && collapsedParentIds().has(item.parentId);
           const dotClass = masked
             ? "bg-muted-foreground/45"
             : isDeletedCategory(row)
@@ -404,13 +520,46 @@ export function BudgetView() {
                 ? "bg-destructive"
                 : "bg-success";
           return (
-            <View class="flex-1 flex-row items-center gap-2 min-w-0">
+            <View
+              class={`flex-1 flex-row items-center gap-1.5 min-w-0 ${item.isChild ? "pl-6" : ""}`}
+            >
+              <If when={item.isTreeParent && item.parentId !== null}>
+                <Button
+                  testID={`budget-toggle-${item.parentId!}`}
+                  accessibilityLabel={
+                    collapsed ? t("budget.list.expandBranch") : t("budget.list.collapseBranch")
+                  }
+                  class="w-5 h-5 rounded-[4px] hover:bg-accent items-center justify-center shrink-0"
+                  onPress={() => toggleBranch(item.parentId!)}
+                >
+                  <Text class="text-[11px] text-muted-foreground">{collapsed ? "▸" : "▾"}</Text>
+                </Button>
+              </If>
               <View class={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
-              <Text class="text-[12px] text-foreground truncate">{displayCategoryName(row)}</Text>
+              <Text
+                testID={`budget-name-${row.budget.id}`}
+                class={`text-[12px] truncate ${
+                  item.isTreeParent ? "font-medium text-foreground" : "text-foreground"
+                }`}
+              >
+                {item.displayName}
+              </Text>
               <If when={isDeletedCategory(row)}>
                 <View class="px-1.5 h-5 rounded-full bg-warning/15 border border-warning/30 justify-center shrink-0">
                   <Text class="text-[11px] text-warning whitespace-nowrap">
                     {t("budget.list.categoryDeleted")}
+                  </Text>
+                </View>
+              </If>
+              <If when={item.overAllocatedCents > 0}>
+                <View
+                  testID={`budget-over-allocated-${row.budget.id}`}
+                  class="px-1.5 h-5 rounded-full bg-warning/15 border border-warning/35 justify-center shrink-0"
+                >
+                  <Text class="text-[10px] font-medium text-warning whitespace-nowrap tabular-nums">
+                    {t("budget.list.overAllocated", {
+                      amount: formatAmount(item.overAllocatedCents, defaultCurrency()),
+                    })}
                   </Text>
                 </View>
               </If>
@@ -424,10 +573,21 @@ export function BudgetView() {
         width: 148,
         sortable: true,
         renderCell: (cell) => {
-          const row = sortedList()[cell.row];
-          if (!row) return <View />;
-          const sub = isLoadedPastYear() ? pastPeriodLabel(row) : elapsedDaysText(row);
-          const isMonthly = row.budget.period === "monthly";
+          const item = displayRows()[cell.row];
+          if (!item) return <View />;
+          if (item.kind === "unallocated_pool") {
+            return (
+              <View class="flex-1 justify-center min-w-0">
+                <Text class="text-[11px] text-muted-foreground">
+                  {t(`budget.period.${item.period}`)}
+                </Text>
+              </View>
+            );
+          }
+          const sub = isLoadedPastYear()
+            ? pastPeriodLabel(item.period)
+            : elapsedDaysText(item.period);
+          const isMonthly = item.period === "monthly";
           return (
             <View class="flex-1 justify-center gap-0.5 min-w-0">
               <View class="flex-row items-center">
@@ -441,7 +601,7 @@ export function BudgetView() {
                       isMonthly ? "text-info" : "text-primary"
                     }`}
                   >
-                    {t(`budget.period.${row.budget.period}`)}
+                    {t(`budget.period.${item.period}`)}
                   </Text>
                 </View>
               </View>
@@ -458,11 +618,21 @@ export function BudgetView() {
         width: 118,
         align: "end",
         sortable: true,
-        renderCell: (cell) => (
-          <View class="flex-1 flex-row items-center justify-end">
-            <Text class="text-[12px] font-medium tabular-nums text-foreground">{cell.text}</Text>
-          </View>
-        ),
+        renderCell: (cell) => {
+          const item = displayRows()[cell.row];
+          const muted = item?.kind !== "budget";
+          return (
+            <View class="flex-1 flex-row items-center justify-end">
+              <Text
+                class={`text-[12px] tabular-nums ${
+                  muted ? "text-muted-foreground" : "font-medium text-foreground"
+                }`}
+              >
+                {cell.text}
+              </Text>
+            </View>
+          );
+        },
       },
       {
         key: "spent",
@@ -471,8 +641,22 @@ export function BudgetView() {
         align: "end",
         sortable: true,
         renderCell: (cell) => {
-          const row = sortedList()[cell.row];
-          if (!row) return <View />;
+          const item = displayRows()[cell.row];
+          if (!item) return <View />;
+          if (item.kind !== "budget") {
+            return (
+              <View class="flex-1 flex-row items-center justify-end px-1.5">
+                <Text
+                  class={`text-[12px] tabular-nums whitespace-nowrap ${
+                    !masked && item.overBudget ? "text-destructive" : "text-muted-foreground"
+                  }`}
+                >
+                  {formatAmount(item.spentCents, defaultCurrency())}
+                </Text>
+              </View>
+            );
+          }
+          const row = item.row;
           return (
             <View class="flex-1 flex-row items-center justify-end">
               <Button
@@ -499,9 +683,9 @@ export function BudgetView() {
         align: "end",
         sortable: true,
         renderCell: (cell) => {
-          const row = sortedList()[cell.row];
-          if (!row) return <View />;
-          const leftCents = row.target_cents - row.spent_cents;
+          const item = displayRows()[cell.row];
+          if (!item) return <View />;
+          const leftCents = item.targetCents - item.spentCents;
           const over = !masked && leftCents < 0;
           return (
             <View class="flex-1 flex-row items-center justify-end">
@@ -522,9 +706,18 @@ export function BudgetView() {
         width: 168,
         sortable: true,
         renderCell: (cell) => {
-          const row = sortedList()[cell.row];
-          if (!row) return <View />;
-          const barPct = masked ? 0 : budgetProgressPercent(row);
+          const item = displayRows()[cell.row];
+          if (!item) return <View />;
+          const barPct = masked
+            ? 0
+            : budgetProgressPercent({
+                spent_cents: item.spentCents,
+                target_cents: item.targetCents,
+              });
+          const actualPct = budgetActualPercent({
+            spent_cents: item.spentCents,
+            target_cents: item.targetCents,
+          });
           return (
             <View class="flex-1 flex-row items-center gap-2">
               <Progress
@@ -533,18 +726,22 @@ export function BudgetView() {
                 class="flex-1"
                 trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
                 indicatorClass={`h-full rounded-full ${
-                  row.over_budget ? "bg-destructive" : "bg-primary"
+                  item.overBudget ? "bg-destructive" : "bg-primary"
                 }`}
               />
               <Text
-                testID={`budget-progress-percent-${row.budget.id}`}
+                testID={
+                  item.kind === "budget"
+                    ? `budget-progress-percent-${item.row.budget.id}`
+                    : undefined
+                }
                 class={`text-[11px] tabular-nums w-[38px] text-right whitespace-nowrap ${
-                  !masked && row.over_budget
+                  !masked && item.overBudget
                     ? "text-destructive font-medium"
                     : "text-muted-foreground"
                 }`}
               >
-                {formatPercentValue(budgetActualPercent(row))}
+                {formatPercentValue(actualPct)}
               </Text>
             </View>
           );
@@ -556,8 +753,9 @@ export function BudgetView() {
         width: 148,
         align: "end",
         renderCell: (cell) => {
-          const row = sortedList()[cell.row];
-          if (!row) return <View />;
+          const item = displayRows()[cell.row];
+          if (!item || item.kind !== "budget") return <View />;
+          const row = item.row;
           const menuOpen = () => openMenuBudgetId() === row.budget.id;
           const closeMenu = () => {
             if (openMenuBudgetId() === row.budget.id) openMenuBudgetId.set(null);
@@ -628,11 +826,11 @@ export function BudgetView() {
   };
 
   const tableData = () =>
-    sortedList().map((row) => ({
-      id: row.budget.id,
+    displayRows().map((item) => ({
+      id: item.id,
       category: "",
       period: "",
-      target: formatAmount(row.target_cents, defaultCurrency()),
+      target: formatAmount(item.targetCents, defaultCurrency()),
       spent: "",
       remaining: "",
       progress: "",
@@ -1153,73 +1351,174 @@ export function BudgetView() {
                 }
               >
                 <View testID="budget-mobile-list" class="border-t border-border/60">
-                  <Each of={list()} key={(row) => row.budget.id}>
-                    {(row) => {
+                  <Each of={mobileRows()} key={(item) => item.id}>
+                    {(item) => {
                       const barPct = () =>
-                        amountPrivacyEnabled() ? 0 : budgetProgressPercent(row());
+                        amountPrivacyEnabled()
+                          ? 0
+                          : budgetProgressPercent({
+                              spent_cents: item().spentCents,
+                              target_cents: item().targetCents,
+                            });
+                      const actualPct = () =>
+                        budgetActualPercent({
+                          spent_cents: item().spentCents,
+                          target_cents: item().targetCents,
+                        });
+                      const asBudget = () => {
+                        const v = item();
+                        return v.kind === "budget" ? v : null;
+                      };
+                      const readOnlyLabel = () => {
+                        const v = item();
+                        return v.kind === "parent_summary"
+                          ? v.displayName
+                          : t("budget.list.unallocatedPool");
+                      };
+                      const isPool = () => item().kind === "unallocated_pool";
                       return (
-                        <Button
-                          testID={`budget-mobile-card-${row().budget.id}`}
-                          class="w-full min-h-12 py-2.5 px-0.5 border-b border-border/50 flex-col items-stretch justify-center gap-1.5 active:bg-accent/50"
-                          onPress={() => actionTarget.set(row())}
-                        >
-                          <View class="flex-row items-center justify-between gap-2 min-w-0">
-                            <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
-                              <Text class="text-[13px] font-medium text-foreground truncate">
-                                {displayCategoryName(row())}
-                              </Text>
-                              <If when={row().budget.period === "yearly"}>
-                                <Text class="text-[10px] text-muted-foreground shrink-0">
-                                  {t("budget.period.yearly")}
-                                </Text>
-                              </If>
-                              <If when={isDeletedCategory(row())}>
-                                <Text class="text-[10px] text-warning shrink-0">
-                                  {t("budget.list.categoryDeleted")}
-                                </Text>
-                              </If>
-                              <If when={row().over_budget}>
-                                <Text class="text-[10px] font-medium text-destructive shrink-0">
-                                  {t("budget.status.over")}
-                                </Text>
-                              </If>
-                            </View>
-                            <View class="flex-row items-baseline gap-1 shrink-0">
-                              <Text
-                                class={`text-[12px] font-medium tabular-nums ${
-                                  row().over_budget ? "text-destructive" : "text-foreground"
-                                }`}
-                              >
-                                {formatAmount(row().spent_cents, defaultCurrency())}
-                              </Text>
-                              <Text class="text-[11px] text-muted-foreground tabular-nums">
-                                / {formatAmount(row().target_cents, defaultCurrency())}
-                              </Text>
-                            </View>
-                          </View>
-
-                          <View class="flex-row items-center gap-2 min-w-0">
-                            <Progress
-                              value={barPct()}
-                              accessibilityLabel={t("budget.list.colProgress")}
-                              class="flex-1 min-w-0"
-                              trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
-                              indicatorClass={`h-full rounded-full ${
-                                row().over_budget ? "bg-destructive" : "bg-success"
-                              }`}
-                            />
-                            <Text
-                              testID={`budget-progress-percent-${row().budget.id}`}
-                              class={`text-[11px] tabular-nums w-[36px] text-right shrink-0 ${
-                                row().over_budget
-                                  ? "text-destructive font-medium"
-                                  : "text-muted-foreground"
+                        <If
+                          when={asBudget() !== null}
+                          else={
+                            <View
+                              testID={
+                                isPool()
+                                  ? `budget-mobile-pool-${item().parentId}`
+                                  : `budget-mobile-summary-${item().parentId}`
+                              }
+                              class={`w-full min-h-12 py-2 border-b border-border/50 justify-center gap-1.5 ${
+                                isPool()
+                                  ? "pl-5 pr-0.5 border-l-2 border-l-border/70 bg-muted/20"
+                                  : "px-0.5 bg-muted/25"
                               }`}
                             >
-                              {formatPercentValue(budgetActualPercent(row()))}
-                            </Text>
-                          </View>
-                        </Button>
+                              <View class="flex-row items-center justify-between gap-2 min-w-0">
+                                <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
+                                  <Text class="text-[12px] font-medium text-muted-foreground truncate">
+                                    {readOnlyLabel()}
+                                  </Text>
+                                  <Text class="text-[10px] text-muted-foreground shrink-0">
+                                    {isPool()
+                                      ? t("budget.list.unallocatedPoolHint")
+                                      : t("budget.list.parentSummaryHint")}
+                                  </Text>
+                                </View>
+                                <View class="flex-row items-baseline gap-1 shrink-0">
+                                  <Text
+                                    class={`text-[12px] tabular-nums ${
+                                      item().overBudget
+                                        ? "text-destructive"
+                                        : "text-muted-foreground"
+                                    }`}
+                                  >
+                                    {formatAmount(item().spentCents, defaultCurrency())}
+                                  </Text>
+                                  <Text class="text-[11px] text-muted-foreground tabular-nums">
+                                    / {formatAmount(item().targetCents, defaultCurrency())}
+                                  </Text>
+                                </View>
+                              </View>
+                              <View class="flex-row items-center gap-2 min-w-0">
+                                <Progress
+                                  value={barPct()}
+                                  accessibilityLabel={t("budget.list.colProgress")}
+                                  class="flex-1 min-w-0"
+                                  trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
+                                  indicatorClass={`h-full rounded-full ${
+                                    item().overBudget ? "bg-destructive" : "bg-muted-foreground/60"
+                                  }`}
+                                />
+                                <Text
+                                  class={`text-[11px] tabular-nums w-[36px] text-right shrink-0 ${
+                                    item().overBudget ? "text-destructive" : "text-muted-foreground"
+                                  }`}
+                                >
+                                  {formatPercentValue(actualPct())}
+                                </Text>
+                              </View>
+                            </View>
+                          }
+                        >
+                          <Button
+                            testID={`budget-mobile-card-${asBudget()!.row.budget.id}`}
+                            class={`w-full min-h-12 py-2.5 border-b border-border/50 flex-col items-stretch justify-center gap-1.5 active:bg-accent/50 ${
+                              asBudget()!.isChild
+                                ? "pl-5 pr-0.5 border-l-2 border-l-border/70"
+                                : "px-0.5"
+                            }`}
+                            onPress={() => {
+                              const current = asBudget();
+                              if (current) actionTarget.set(current.row);
+                            }}
+                          >
+                            <View class="flex-row items-center justify-between gap-2 min-w-0">
+                              <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
+                                <Text class="text-[13px] font-medium text-foreground truncate">
+                                  {asBudget()!.displayName}
+                                </Text>
+                                <If when={item().period === "yearly"}>
+                                  <Text class="text-[10px] text-muted-foreground shrink-0">
+                                    {t("budget.period.yearly")}
+                                  </Text>
+                                </If>
+                                <If when={isDeletedCategory(asBudget()!.row)}>
+                                  <Text class="text-[10px] text-warning shrink-0">
+                                    {t("budget.list.categoryDeleted")}
+                                  </Text>
+                                </If>
+                                <If when={asBudget()!.overAllocatedCents > 0}>
+                                  <Text class="text-[10px] font-medium text-warning shrink-0 tabular-nums">
+                                    {t("budget.list.overAllocated", {
+                                      amount: formatAmount(
+                                        asBudget()!.overAllocatedCents,
+                                        defaultCurrency(),
+                                      ),
+                                    })}
+                                  </Text>
+                                </If>
+                                <If when={item().overBudget}>
+                                  <Text class="text-[10px] font-medium text-destructive shrink-0">
+                                    {t("budget.status.over")}
+                                  </Text>
+                                </If>
+                              </View>
+                              <View class="flex-row items-baseline gap-1 shrink-0">
+                                <Text
+                                  class={`text-[12px] font-medium tabular-nums ${
+                                    item().overBudget ? "text-destructive" : "text-foreground"
+                                  }`}
+                                >
+                                  {formatAmount(item().spentCents, defaultCurrency())}
+                                </Text>
+                                <Text class="text-[11px] text-muted-foreground tabular-nums">
+                                  / {formatAmount(item().targetCents, defaultCurrency())}
+                                </Text>
+                              </View>
+                            </View>
+
+                            <View class="flex-row items-center gap-2 min-w-0">
+                              <Progress
+                                value={barPct()}
+                                accessibilityLabel={t("budget.list.colProgress")}
+                                class="flex-1 min-w-0"
+                                trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
+                                indicatorClass={`h-full rounded-full ${
+                                  item().overBudget ? "bg-destructive" : "bg-success"
+                                }`}
+                              />
+                              <Text
+                                testID={`budget-progress-percent-${asBudget()!.row.budget.id}`}
+                                class={`text-[11px] tabular-nums w-[36px] text-right shrink-0 ${
+                                  item().overBudget
+                                    ? "text-destructive font-medium"
+                                    : "text-muted-foreground"
+                                }`}
+                              >
+                                {formatPercentValue(actualPct())}
+                              </Text>
+                            </View>
+                          </Button>
+                        </If>
                       );
                     }}
                   </Each>
@@ -1251,7 +1550,13 @@ export function BudgetView() {
                 value={createCategoryId}
                 placeholder={t("budget.create.categoryPlaceholder")}
                 cleanable
-                onChange={(v) => createCategoryId.set(v)}
+                onChange={(v) => {
+                  createCategoryId.set(v);
+                  if (v) {
+                    const constraint = resolveBranchPeriodConstraint(v, categories(), list());
+                    if (constraint) createPeriod.set(constraint.period);
+                  }
+                }}
               />
             </Field>
             <Field label={t("budget.create.period")}>
@@ -1260,10 +1565,15 @@ export function BudgetView() {
                   {(p) => {
                     const period = p();
                     const active = () => createPeriod() === period;
+                    const lockedOut = () => {
+                      const c = createBranchConstraint();
+                      return c !== null && c.period !== period;
+                    };
                     return (
                       <Button
                         testID={`budget-create-period-${period}`}
-                        class={`h-8 px-3 rounded-[6px] border items-center justify-center ${
+                        disabled={lockedOut()}
+                        class={`h-8 px-3 rounded-[6px] border items-center justify-center disabled:opacity-40 ${
                           active()
                             ? "border-primary bg-primary/12"
                             : "border-border bg-background hover:bg-accent"
@@ -1283,6 +1593,13 @@ export function BudgetView() {
                 </Each>
               </View>
             </Field>
+            <If when={createBranchConstraint() !== null}>
+              <Text testID="budget-branch-period-hint" class="text-[12px] text-warning">
+                {t("budget.create.branchPeriodLocked", {
+                  period: t(`budget.period.${createBranchConstraint()!.period}`),
+                })}
+              </Text>
+            </If>
             <Text testID="budget-period-hint" class="text-[12px] text-muted-foreground">
               {periodHintText(createPeriod())}
             </Text>
@@ -1356,7 +1673,9 @@ export function BudgetView() {
               <Text class="text-[12px] text-muted-foreground tabular-nums">
                 {(() => {
                   const row = actionTarget()!;
-                  const sub = isLoadedPastYear() ? pastPeriodLabel(row) : elapsedDaysText(row);
+                  const sub = isLoadedPastYear()
+                    ? pastPeriodLabel(row.budget.period)
+                    : elapsedDaysText(row.budget.period);
                   const period = t(`budget.period.${row.budget.period}`);
                   const amounts = t("budget.list.spentOfBudget", {
                     spent: formatAmount(row.spent_cents, defaultCurrency()),
@@ -1459,10 +1778,15 @@ export function BudgetView() {
                     {(p) => {
                       const period = p();
                       const active = () => editPeriod() === period;
+                      const lockedOut = () => {
+                        const c = editBranchConstraint();
+                        return c !== null && c.period !== period;
+                      };
                       return (
                         <Button
                           testID={`budget-edit-period-${period}`}
-                          class={`h-8 px-3 rounded-[6px] border items-center justify-center ${
+                          disabled={lockedOut()}
+                          class={`h-8 px-3 rounded-[6px] border items-center justify-center disabled:opacity-40 ${
                             active()
                               ? "border-primary bg-primary/12"
                               : "border-border bg-background hover:bg-accent"
@@ -1482,6 +1806,13 @@ export function BudgetView() {
                   </Each>
                 </View>
               </Field>
+              <If when={editBranchConstraint() !== null}>
+                <Text testID="budget-edit-branch-period-hint" class="text-[12px] text-warning">
+                  {t("budget.create.branchPeriodLocked", {
+                    period: t(`budget.period.${editBranchConstraint()!.period}`),
+                  })}
+                </Text>
+              </If>
               <Text testID="budget-period-hint-edit" class="text-[12px] text-muted-foreground">
                 {periodHintText(editPeriod())}
               </Text>
