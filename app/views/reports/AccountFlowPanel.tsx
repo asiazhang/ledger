@@ -1,9 +1,16 @@
-import { Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { computed, signal, Text, View } from "nsh";
+import { Button, type DataTableSort } from "nsh/base";
 import { t } from "nsh/i18n";
+import {
+  compareNullableNumber,
+  compareNullableText,
+  nextTableSort,
+  sortRows,
+} from "../../components";
 import { formatAmount } from "../../money";
 import { baseCurrency, currencyByCode } from "../../state/referenceStore";
 import { isPhoneTier } from "../../state/responsive";
+import { ReportSortHeader } from "./ReportSortHeader";
 import type { AccountFlowReport } from "../../types";
 
 export function AccountFlowPanel(props: {
@@ -11,7 +18,24 @@ export function AccountFlowPanel(props: {
   onDrilldown: (accountId: string) => void;
 }) {
   const currency = () => currencyByCode(baseCurrency());
-  const rows = () => props.report().rows;
+  const tableSort = signal<DataTableSort | null>(null);
+  const handleSort = (key: string, defaultDir: "ascending" | "descending") => {
+    tableSort.set(nextTableSort(tableSort(), key, defaultDir));
+  };
+  const rows = computed(() =>
+    sortRows(props.report().rows, tableSort(), {
+      account: (a, b, dir) => compareNullableText(a.account_name, b.account_name, dir),
+      income: (a, b, dir) => compareNullableNumber(a.income_cents, b.income_cents, dir),
+      expense: (a, b, dir) => compareNullableNumber(a.expense_cents, b.expense_cents, dir),
+      net: (a, b, dir) =>
+        compareNullableNumber(
+          a.income_cents - a.expense_cents,
+          b.income_cents - b.expense_cents,
+          dir,
+        ),
+      count: (a, b, dir) => compareNullableNumber(a.transaction_count, b.transaction_count, dir),
+    }),
+  );
 
   return (
     <View testID="account-flow-card" class="rounded-[12px] border border-border bg-card p-4 gap-3">
@@ -46,21 +70,51 @@ export function AccountFlowPanel(props: {
                   testID="account-flow-table-header"
                   class="flex-row items-center px-2 py-1.5 border-b border-border gap-2"
                 >
-                  <Text class="flex-1 min-w-0 text-[11px] font-medium text-muted-foreground truncate">
-                    {t("reports.accountFlow.columns.account")}
-                  </Text>
-                  <Text class="w-[90px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
-                    {t("reports.accountFlow.columns.income")}
-                  </Text>
-                  <Text class="w-[90px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
-                    {t("reports.accountFlow.columns.expense")}
-                  </Text>
-                  <Text class="w-[90px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
-                    {t("reports.accountFlow.columns.net")}
-                  </Text>
-                  <Text class="w-[44px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
-                    {t("reports.accountFlow.columns.count")}
-                  </Text>
+                  <ReportSortHeader
+                    testID="account-flow-sort-account"
+                    label={t("reports.accountFlow.columns.account")}
+                    columnKey="account"
+                    sort={tableSort}
+                    onSort={handleSort}
+                    defaultDirection="ascending"
+                    class="flex-1 min-w-0"
+                  />
+                  <ReportSortHeader
+                    testID="account-flow-sort-income"
+                    label={t("reports.accountFlow.columns.income")}
+                    columnKey="income"
+                    sort={tableSort}
+                    onSort={handleSort}
+                    align="end"
+                    class="w-[90px] shrink-0"
+                  />
+                  <ReportSortHeader
+                    testID="account-flow-sort-expense"
+                    label={t("reports.accountFlow.columns.expense")}
+                    columnKey="expense"
+                    sort={tableSort}
+                    onSort={handleSort}
+                    align="end"
+                    class="w-[90px] shrink-0"
+                  />
+                  <ReportSortHeader
+                    testID="account-flow-sort-net"
+                    label={t("reports.accountFlow.columns.net")}
+                    columnKey="net"
+                    sort={tableSort}
+                    onSort={handleSort}
+                    align="end"
+                    class="w-[90px] shrink-0"
+                  />
+                  <ReportSortHeader
+                    testID="account-flow-sort-count"
+                    label={t("reports.accountFlow.columns.count")}
+                    columnKey="count"
+                    sort={tableSort}
+                    onSort={handleSort}
+                    align="end"
+                    class="w-[44px] shrink-0"
+                  />
                 </View>
 
                 <Each of={rows()} key={(r) => r.account_id}>

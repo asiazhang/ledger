@@ -1,7 +1,13 @@
-import { signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { computed, signal, Text, View } from "nsh";
+import { Button, type DataTableSort } from "nsh/base";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
 import { t } from "nsh/i18n";
+import {
+  compareNullableNumber,
+  compareNullableText,
+  nextTableSort,
+  sortRows,
+} from "../../components";
 import { amountPrivacyEnabled, AMOUNT_PRIVACY_MASK, formatAmount } from "../../money";
 import { baseCurrency, currencyByCode } from "../../state/referenceStore";
 import { isPhoneTier } from "../../state/responsive";
@@ -17,6 +23,7 @@ import {
   softBarFill,
 } from "../../components/plot";
 import { monthTickLabel } from "./chartHelpers";
+import { ReportSortHeader } from "./ReportSortHeader";
 import type { FixedExpenseSourceRow, FixedVsVariableReport } from "../../types";
 
 export function FixedVsVariablePanel(props: {
@@ -24,6 +31,21 @@ export function FixedVsVariablePanel(props: {
   onDrilldown: (row: FixedExpenseSourceRow) => void;
 }) {
   const hoveredIndex = signal<number | null>(null);
+  const tableSort = signal<DataTableSort | null>({ key: "net", direction: "descending" });
+  const handleSort = (key: string, defaultDir: "ascending" | "descending") => {
+    tableSort.set(nextTableSort(tableSort(), key, defaultDir));
+  };
+  const sortedSources = computed(() =>
+    sortRows(props.report().sources, tableSort(), {
+      source: (a, b, dir) => compareNullableText(a.source_name, b.source_name, dir),
+      category: (a, b, dir) => compareNullableText(a.category_name, b.category_name, dir),
+      gross: (a, b, dir) =>
+        compareNullableNumber(a.gross_expense_cents, b.gross_expense_cents, dir),
+      refund: (a, b, dir) => compareNullableNumber(a.refund_cents, b.refund_cents, dir),
+      net: (a, b, dir) => compareNullableNumber(a.net_expense_cents, b.net_expense_cents, dir),
+      count: (a, b, dir) => compareNullableNumber(a.transaction_count, b.transaction_count, dir),
+    }),
+  );
   const currency = () => currencyByCode(baseCurrency());
   const symbol = () => currency()?.symbol ?? "¥";
 
@@ -229,27 +251,63 @@ export function FixedVsVariablePanel(props: {
                         testID="fixed-sources-header"
                         class="flex-row items-center px-2 py-1.5 border-b border-border gap-2"
                       >
-                        <Text class="flex-1 min-w-0 text-[11px] font-medium text-muted-foreground truncate">
-                          {t("reports.fixedVsVariable.columns.source")}
-                        </Text>
-                        <Text class="w-[72px] shrink-0 text-[11px] font-medium text-muted-foreground truncate">
-                          {t("reports.fixedVsVariable.columns.category")}
-                        </Text>
-                        <Text class="w-[80px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
-                          {t("reports.fixedVsVariable.columns.gross")}
-                        </Text>
-                        <Text class="w-[76px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
-                          {t("reports.fixedVsVariable.columns.refund")}
-                        </Text>
-                        <Text class="w-[80px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
-                          {t("reports.fixedVsVariable.columns.net")}
-                        </Text>
-                        <Text class="w-[36px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
-                          {t("reports.fixedVsVariable.columns.count")}
-                        </Text>
+                        <ReportSortHeader
+                          testID="fixed-sources-sort-source"
+                          label={t("reports.fixedVsVariable.columns.source")}
+                          columnKey="source"
+                          sort={tableSort}
+                          onSort={handleSort}
+                          defaultDirection="ascending"
+                          class="flex-1 min-w-0"
+                        />
+                        <ReportSortHeader
+                          testID="fixed-sources-sort-category"
+                          label={t("reports.fixedVsVariable.columns.category")}
+                          columnKey="category"
+                          sort={tableSort}
+                          onSort={handleSort}
+                          defaultDirection="ascending"
+                          class="w-[72px] shrink-0"
+                        />
+                        <ReportSortHeader
+                          testID="fixed-sources-sort-gross"
+                          label={t("reports.fixedVsVariable.columns.gross")}
+                          columnKey="gross"
+                          sort={tableSort}
+                          onSort={handleSort}
+                          align="end"
+                          class="w-[80px] shrink-0"
+                        />
+                        <ReportSortHeader
+                          testID="fixed-sources-sort-refund"
+                          label={t("reports.fixedVsVariable.columns.refund")}
+                          columnKey="refund"
+                          sort={tableSort}
+                          onSort={handleSort}
+                          align="end"
+                          class="w-[76px] shrink-0"
+                        />
+                        <ReportSortHeader
+                          testID="fixed-sources-sort-net"
+                          label={t("reports.fixedVsVariable.columns.net")}
+                          columnKey="net"
+                          sort={tableSort}
+                          onSort={handleSort}
+                          align="end"
+                          class="w-[80px] shrink-0"
+                        />
+                        <ReportSortHeader
+                          testID="fixed-sources-sort-count"
+                          label={t("reports.fixedVsVariable.columns.count")}
+                          columnKey="count"
+                          sort={tableSort}
+                          onSort={handleSort}
+                          align="end"
+                          class="w-[36px] shrink-0"
+                        />
                       </View>
                       <Each
-                        of={props.report().sources}
+                        of={sortedSources()}
                         key={(row) => `${row.source_kind}:${row.source_id}`}
                       >
                         {(row) => (

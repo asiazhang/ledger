@@ -648,11 +648,26 @@ test("ReportsView overview, breakdown, balance sheet, drilldowns, and privacy ma
   await app.waitFor("id:category-chip-c_salary");
 
   await app.press("id:merchant-topn-10");
+  await app.waitFor("id:merchant-sort-amount");
+  const merchantBefore1 = app.layout("id:merchant-row-m1")?.y ?? 0;
+  const merchantBefore2 = app.layout("id:merchant-row-m2")?.y ?? 0;
+  await app.press("id:merchant-sort-amount");
+  if (merchantBefore1 !== merchantBefore2) {
+    await app.waitUntil(() => {
+      const first = app.layout("id:merchant-row-m1")?.y ?? 0;
+      const second = app.layout("id:merchant-row-m2")?.y ?? 0;
+      return merchantBefore1 < merchantBefore2 ? first > second : first < second;
+    });
+  }
+  await app.press("id:merchant-sort-amount");
   await app.press("id:merchant-row-m1");
   await app.waitFor("id:view-transactions");
 
   await app.press("id:nav-item-reports");
   await app.waitFor("id:account-flow-row-a2");
+  await app.waitFor("id:account-flow-sort-income");
+  await app.press("id:account-flow-sort-income");
+  await app.waitUntil(() => app.shows("id:account-flow-row-a2"));
   await app.press("id:account-flow-row-a2");
   await app.waitFor("id:view-transactions");
 

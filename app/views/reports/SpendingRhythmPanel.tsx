@@ -1,7 +1,13 @@
-import { signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
+import { computed, signal, Text, View } from "nsh";
+import { Button, type DataTableSort } from "nsh/base";
 import { Bar, Grid, Plot, PlotAxis } from "nsh/base/plot";
 import { t, type TranslationKey } from "nsh/i18n";
+import {
+  compareNullableNumber,
+  compareNullableText,
+  nextTableSort,
+  sortRows,
+} from "../../components";
 import { amountPrivacyEnabled, formatAmount } from "../../money";
 import { baseCurrency, currencyByCode } from "../../state/referenceStore";
 import { isPhoneTier } from "../../state/responsive";
@@ -16,6 +22,7 @@ import {
   plotA11yLabel,
   softBarFill,
 } from "../../components/plot";
+import { ReportSortHeader } from "./ReportSortHeader";
 import { RHYTHM_TOP_N_OPTIONS, type RhythmWeekdayMode } from "./reportsSession";
 import type { SpendingRhythmReport, TopExpenseRow } from "../../types";
 
@@ -34,6 +41,18 @@ export function SpendingRhythmPanel(props: {
   onDrilldown: (row: TopExpenseRow) => void;
 }) {
   const hoveredIndex = signal<number | null>(null);
+  const tableSort = signal<DataTableSort | null>({ key: "amount", direction: "descending" });
+  const handleSort = (key: string, defaultDir: "ascending" | "descending") => {
+    tableSort.set(nextTableSort(tableSort(), key, defaultDir));
+  };
+  const sortedTopExpenses = computed(() =>
+    sortRows(props.report().top_expenses, tableSort(), {
+      date: (a, b, dir) => compareNullableText(a.date, b.date, dir),
+      category: (a, b, dir) => compareNullableText(a.category_name, b.category_name, dir),
+      merchant: (a, b, dir) => compareNullableText(a.merchant_name, b.merchant_name, dir),
+      amount: (a, b, dir) => compareNullableNumber(a.net_amount_cents, b.net_amount_cents, dir),
+    }),
+  );
   const currency = () => currencyByCode(baseCurrency());
   const symbol = () => currency()?.symbol ?? "¥";
 
@@ -279,23 +298,46 @@ export function SpendingRhythmPanel(props: {
                       testID="top-expense-table-header"
                       class="flex-row items-center px-2 py-1.5 border-b border-border gap-2"
                     >
-                      <Text class="w-[84px] shrink-0 text-[11px] font-medium text-muted-foreground">
-                        {t("reports.rhythm.columns.date")}
-                      </Text>
-                      <Text class="w-[88px] shrink-0 text-[11px] font-medium text-muted-foreground truncate">
-                        {t("reports.rhythm.columns.category")}
-                      </Text>
-                      <Text class="w-[88px] shrink-0 text-[11px] font-medium text-muted-foreground truncate">
-                        {t("reports.rhythm.columns.merchant")}
-                      </Text>
+                      <ReportSortHeader
+                        testID="top-expense-sort-date"
+                        label={t("reports.rhythm.columns.date")}
+                        columnKey="date"
+                        sort={tableSort}
+                        onSort={handleSort}
+                        class="w-[84px] shrink-0"
+                      />
+                      <ReportSortHeader
+                        testID="top-expense-sort-category"
+                        label={t("reports.rhythm.columns.category")}
+                        columnKey="category"
+                        sort={tableSort}
+                        onSort={handleSort}
+                        defaultDirection="ascending"
+                        class="w-[88px] shrink-0"
+                      />
+                      <ReportSortHeader
+                        testID="top-expense-sort-merchant"
+                        label={t("reports.rhythm.columns.merchant")}
+                        columnKey="merchant"
+                        sort={tableSort}
+                        onSort={handleSort}
+                        defaultDirection="ascending"
+                        class="w-[88px] shrink-0"
+                      />
                       <Text class="flex-1 min-w-0 text-[11px] font-medium text-muted-foreground truncate">
                         {t("reports.rhythm.columns.note")}
                       </Text>
-                      <Text class="w-[88px] shrink-0 text-right text-[11px] font-medium text-muted-foreground">
-                        {t("reports.rhythm.columns.amount")}
-                      </Text>
+                      <ReportSortHeader
+                        testID="top-expense-sort-amount"
+                        label={t("reports.rhythm.columns.amount")}
+                        columnKey="amount"
+                        sort={tableSort}
+                        onSort={handleSort}
+                        align="end"
+                        class="w-[88px] shrink-0"
+                      />
                     </View>
-                    <Each of={props.report().top_expenses} key={(r) => r.transaction_id}>
+                    <Each of={sortedTopExpenses()} key={(r) => r.transaction_id}>
                       {(row) => (
                         <Button
                           testID={`top-expense-row-${row().transaction_id}`}
