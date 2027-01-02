@@ -3371,6 +3371,16 @@ test("PhysicalAssetsView renders layered rows, unified toolbar, keyboard shortcu
   expect(app.shows("id:physical-asset-guide-scope")).toBe(true);
   expect(app.texts("id:physical-asset-guide-modal").join(" ")).toContain("自住房产");
   expect(app.texts("id:physical-asset-guide-chart").join(" ")).toContain("3 次真实估值记录");
+  const paGuideCard = app.layout("id:physical-asset-guide-modal-card");
+  const paGuideFooter = app.layout("id:physical-asset-guide-footer-close");
+  expect(paGuideCard).not.toBeNull();
+  expect(paGuideFooter).not.toBeNull();
+  expect(paGuideCard!.y).toBeGreaterThanOrEqual(0);
+  expect(paGuideCard!.y + paGuideCard!.height).toBeLessThanOrEqual(820);
+  expect(paGuideFooter!.clipped).toBe(false);
+  expect(paGuideFooter!.y + paGuideFooter!.height).toBeLessThanOrEqual(
+    paGuideCard!.y + paGuideCard!.height,
+  );
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:physical-asset-guide-modal"));
 

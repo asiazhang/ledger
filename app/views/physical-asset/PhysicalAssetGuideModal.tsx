@@ -1,4 +1,4 @@
-import { Canvas, Scroll, Text, View, type CanvasRenderingContext2D } from "nsh";
+import { Canvas, Scroll, Text, View, windowSize, type CanvasRenderingContext2D } from "nsh";
 import { Button } from "nsh/base";
 import { t, type TranslationKey } from "nsh/i18n";
 import { AppDialog, ModalCard, withAlpha } from "../../components";
@@ -220,7 +220,7 @@ export function PhysicalAssetGuideModal(props: PhysicalAssetGuideModalProps) {
         if (!next) props.onClose();
       }}
     >
-      <ModalCard testID="physical-asset-guide-modal-card" width={560} maxHeight={760}>
+      <ModalCard testID="physical-asset-guide-modal-card" width={560}>
         <View class="shrink-0 px-5 py-3.5 border-b border-border flex-row items-center justify-between gap-2">
           <Text class="text-[16px] font-semibold text-card-foreground">
             {t("physicalAssets.guide.title")}
@@ -235,7 +235,14 @@ export function PhysicalAssetGuideModal(props: PhysicalAssetGuideModalProps) {
           </Button>
         </View>
 
-        <Scroll class={isPhoneTier() ? "flex-1 min-h-0 px-4 py-3.5" : "min-h-0 px-5 py-4"}>
+        <Scroll
+          class={isPhoneTier() ? "flex-1 min-h-0 px-4 py-3.5" : "px-5 py-4"}
+          style={
+            isPhoneTier()
+              ? undefined
+              : { maxHeight: Math.max(240, Math.min(540, windowSize().height - 180)) }
+          }
+        >
           <View class="gap-3.5 pb-2">
             <View
               testID="physical-asset-guide-overview"
@@ -508,6 +515,7 @@ export function PhysicalAssetGuideModal(props: PhysicalAssetGuideModalProps) {
 
         <View class="shrink-0 px-4 py-3 border-t border-border flex-row justify-end">
           <Button
+            testID="physical-asset-guide-footer-close"
             class={
               isPhoneTier()
                 ? "w-full min-h-12 py-1 rounded-[8px] bg-primary items-center justify-center"
