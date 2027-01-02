@@ -9,6 +9,16 @@ export {
   sumDataTableColumnWidths,
   type ScrollableDataTableProps,
 } from "./ScrollableDataTable";
+export {
+  compareNullable,
+  compareNullableNumber,
+  compareNullableText,
+  compareText,
+  nextTableSort,
+  sortDirectionSign,
+  sortRows,
+  type SortDirection,
+} from "./tableSort";
 export { AppPopover, type AppPopoverProps } from "./AppPopover";
 export { AppSwitch, type AppSwitchProps } from "./AppSwitch";
 export { Field, type FieldStatus } from "./Field";
