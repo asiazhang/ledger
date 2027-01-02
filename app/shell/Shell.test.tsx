@@ -805,20 +805,32 @@ function collectSidebarLayoutIssues(sidebar: any, label: string): string[] {
 
   const privacyBtn = findLayoutNode(sidebar, "privacy-toggle-btn");
   const collapseBtn = findLayoutNode(sidebar, "sidebar-collapse-btn");
+  if (!privacyBtn?.frame) issues.push(`${label}: missing privacy-toggle-btn`);
+  if (!collapseBtn?.frame) issues.push(`${label}: missing sidebar-collapse-btn`);
   const headerTexts = collectTexts(sidebar.children?.[0]);
   if (headerTexts.length === 0) {
     issues.push(`${label}: missing header title text node`);
   }
   for (const title of headerTexts) {
-    if (rectsOverlap(title.frame, privacyBtn?.frame)) {
+    if (privacyBtn?.frame && rectsOverlap(title.frame, privacyBtn.frame)) {
       issues.push(
         `${label} OVERLAP:title(r=${(title.frame.x + title.frame.width).toFixed(1)})&privacy(x=${privacyBtn.frame.x.toFixed(1)})`,
       );
     }
-    if (rectsOverlap(title.frame, collapseBtn?.frame)) {
+    if (collapseBtn?.frame && rectsOverlap(title.frame, collapseBtn.frame)) {
       issues.push(`${label} OVERLAP:title&collapse`);
     }
   }
+
+  const checkTextOverlaps = (texts: any[], tag: string) => {
+    for (let i = 0; i < texts.length; i++) {
+      for (let j = i + 1; j < texts.length; j++) {
+        if (rectsOverlap(texts[i].frame, texts[j].frame)) {
+          issues.push(`${label} OVERLAP:${tag}`);
+        }
+      }
+    }
+  };
 
   const rowIds = [
     "nav-item-dashboard",
@@ -828,6 +840,7 @@ function collectSidebarLayoutIssues(sidebar: any, label: string): string[] {
     "nav-item-investments",
     "nav-item-physicalAssets",
     "nav-item-policies",
+    "nav-item-pension",
     "nav-item-reports",
     "nav-item-savingsGoals",
     "nav-item-search",
@@ -839,14 +852,7 @@ function collectSidebarLayoutIssues(sidebar: any, label: string): string[] {
   for (const id of rowIds) {
     const row = findLayoutNode(sidebar, id);
     if (!row) continue;
-    const texts = collectTexts(row);
-    for (let i = 0; i < texts.length; i++) {
-      for (let j = i + 1; j < texts.length; j++) {
-        if (rectsOverlap(texts[i].frame, texts[j].frame)) {
-          issues.push(`${label} OVERLAP:${id}`);
-        }
-      }
-    }
+    checkTextOverlaps(collectTexts(row), id);
   }
 
   const findParentOf = (node: any, targetID: string): any => {
@@ -861,14 +867,7 @@ function collectSidebarLayoutIssues(sidebar: any, label: string): string[] {
   for (const gid of groupIds) {
     const headerRow = findParentOf(sidebar, `group-more-${gid}`);
     if (!headerRow) continue;
-    const texts = collectTexts(headerRow);
-    for (let i = 0; i < texts.length; i++) {
-      for (let j = i + 1; j < texts.length; j++) {
-        if (rectsOverlap(texts[i].frame, texts[j].frame)) {
-          issues.push(`${label} OVERLAP:group-header-${gid}`);
-        }
-      }
-    }
+    checkTextOverlaps(collectTexts(headerRow), `group-header-${gid}`);
   }
 
   return issues;

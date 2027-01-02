@@ -185,7 +185,9 @@ export function Sidebar() {
   const sidebarWidth = () => {
     if (collapsed()) return 56;
     const scale = Math.max(1, fontScale());
-    return isEnLocale() ? Math.round(73 + 151 * scale) : Math.round(119 + 77 * scale);
+    const scaledWidth = (textWidth: number, chromeWidth: number) =>
+      Math.round(chromeWidth + textWidth * scale);
+    return isEnLocale() ? scaledWidth(151, 73) : scaledWidth(77, 119);
   };
   const shortcutMap = computed(() => {
     const list = deriveViewShortcuts(sidebarGroupOrders(), closedFeatures());
