@@ -501,13 +501,16 @@ export function InstrumentBrowser() {
       <If
         when={isPhoneTier()}
         else={
-          <View class="flex-row flex-wrap items-center justify-between gap-2">
+          <View
+            testID="instruments-top-bar"
+            class="rounded-[12px] border border-border bg-card px-4 py-3 flex-row flex-wrap items-center justify-between gap-2"
+          >
             <View class="flex-row flex-wrap items-center gap-2">
               <Input
                 testID="instruments-search"
                 value={search()}
                 placeholder={t("investments.browser.searchPlaceholder")}
-                class="h-8 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
+                class="min-h-8 py-1 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
                 onCompositionChange={handleSearchComposition}
                 onChange={handleSearchChange}
                 onSubmit={handleSearchSubmit}
@@ -528,7 +531,7 @@ export function InstrumentBrowser() {
               </View>
               <Button
                 testID="only-invested-switch"
-                class={`h-8 px-2.5 rounded-[6px] border items-center justify-center ${
+                class={`min-h-8 py-1 px-2.5 rounded-[6px] border items-center justify-center ${
                   onlyInvested()
                     ? "border-primary bg-primary/12"
                     : "border-border bg-background hover:bg-accent"
@@ -543,7 +546,7 @@ export function InstrumentBrowser() {
                 }}
               >
                 <Text
-                  class={`text-[12px] ${
+                  class={`text-[12px] whitespace-nowrap ${
                     onlyInvested() ? "text-primary font-medium" : "text-muted-foreground"
                   }`}
                 >
@@ -553,25 +556,25 @@ export function InstrumentBrowser() {
               </Button>
             </View>
 
-            <View class="flex-row items-center gap-2">
+            <View class="flex-row flex-wrap items-center gap-2">
               <Button
                 testID="add-instrument"
-                class="h-8 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
+                class="min-h-8 py-1 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
                 onPress={() => addOpen.set(true)}
               >
-                <Text class="text-[12px] text-secondary-foreground">
+                <Text class="text-[12px] text-secondary-foreground whitespace-nowrap">
                   {t("investments.browser.addInstrument")}
                 </Text>
               </Button>
               <Button
                 testID="sync-instrument-info"
                 disabled={syncing()}
-                class="h-8 px-3 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
+                class="min-h-8 py-1 px-3 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
                 onPress={() => {
                   void runSync();
                 }}
               >
-                <Text class="text-[12px] font-medium text-primary-foreground">
+                <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
                   {t("investments.browser.syncInstrumentInfo")}
                 </Text>
               </Button>

@@ -387,37 +387,53 @@ export function RealizedPnlPanel() {
 
   return (
     <View testID="realized-pnl-panel" class="gap-4 pb-4">
-      <View class={isMobileTier() ? "flex-col gap-2" : "flex-row flex-wrap items-center gap-2"}>
-        <View class={isMobileTier() ? "w-full min-w-0" : "w-[180px]"}>
-          <SingleSelect
-            name="pnl-account-filter"
-            triggerTestID="pnl-account-filter"
-            items={accountOptions()}
-            value={() => selectedAccountId() ?? ""}
-            onChange={(v) => {
-              selectedAccountId.set(v || null);
-              pnlYearPage.set(1);
-              pnlAccountPage.set(1);
-              void loadPnl();
-            }}
-          />
+      <View
+        testID="pnl-top-bar"
+        class={
+          isMobileTier()
+            ? "flex-col gap-2"
+            : "rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5"
+        }
+      >
+        <View class={isMobileTier() ? "flex-col gap-2" : "flex-row flex-wrap items-center gap-2"}>
+          <View class={isMobileTier() ? "w-full min-w-0" : "w-[180px]"}>
+            <SingleSelect
+              name="pnl-account-filter"
+              triggerTestID="pnl-account-filter"
+              items={accountOptions()}
+              value={() => selectedAccountId() ?? ""}
+              onChange={(v) => {
+                selectedAccountId.set(v || null);
+                pnlYearPage.set(1);
+                pnlAccountPage.set(1);
+                void loadPnl();
+              }}
+            />
+          </View>
+          <View class={isMobileTier() ? "w-full min-w-0" : "w-[240px]"}>
+            <PinyinCombobox
+              name="pnl-instrument-filter"
+              inputTestID="pnl-instrument-filter"
+              items={instrumentOptions()}
+              value={selectedInstrumentId}
+              placeholder={t("investments.pnl.filterInstrument")}
+              cleanable
+              onChange={(v) => {
+                selectedInstrumentId.set(v);
+                pnlYearPage.set(1);
+                pnlAccountPage.set(1);
+                void loadPnl();
+              }}
+            />
+          </View>
         </View>
-        <View class={isMobileTier() ? "w-full min-w-0" : "w-[240px]"}>
-          <PinyinCombobox
-            name="pnl-instrument-filter"
-            inputTestID="pnl-instrument-filter"
-            items={instrumentOptions()}
-            value={selectedInstrumentId}
-            placeholder={t("investments.pnl.filterInstrument")}
-            cleanable
-            onChange={(v) => {
-              selectedInstrumentId.set(v);
-              pnlYearPage.set(1);
-              pnlAccountPage.set(1);
-              void loadPnl();
-            }}
-          />
-        </View>
+        <If when={!isMobileTier() && summary() !== null}>
+          <View class="border-t border-border/50 pt-2">
+            <Text testID="pnl-calibration-note" class="text-[12px] text-muted-foreground">
+              {t("investments.pnl.calibrationNote")}
+            </Text>
+          </View>
+        </If>
       </View>
 
       <If when={error() !== null}>
@@ -436,12 +452,6 @@ export function RealizedPnlPanel() {
       </If>
 
       <If when={summary() !== null}>
-        <If when={!isMobileTier()}>
-          <Text testID="pnl-calibration-note" class="text-[12px] text-muted-foreground">
-            {t("investments.pnl.calibrationNote")}
-          </Text>
-        </If>
-
         <View class={isPhoneTier() ? "flex-col gap-4" : "flex-row flex-wrap gap-4"}>
           <View class={isPhoneTier() ? "w-full min-w-0" : "flex-1 min-w-[320px]"}>
             <DashboardCard

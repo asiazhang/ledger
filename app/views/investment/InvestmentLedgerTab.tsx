@@ -380,7 +380,7 @@ export function InvestmentLedgerTab() {
       actions: "",
     }));
 
-  const renderUnitButtons = (btnHeightClass: string, containerHeightClass = "h-8") => (
+  const renderUnitButtons = (btnHeightClass: string, containerHeightClass = "min-h-8") => (
     <View
       class={`flex-row items-center rounded-[6px] border border-border/80 bg-background p-0.5 shrink-0 ${containerHeightClass}`}
     >
@@ -482,7 +482,7 @@ export function InvestmentLedgerTab() {
     <If when={ledgerInstrumentId() !== null}>
       <View
         testID="ledger-instrument-chip"
-        class="h-7 px-2 rounded-full border border-primary/40 bg-primary/10 flex-row items-center gap-1 self-start"
+        class="min-h-8 py-1 px-2.5 rounded-full border border-primary/40 bg-primary/10 flex-row items-center gap-1 self-start"
       >
         <Text class="text-[11px] text-primary">
           {t("investments.ledger.instrumentFilter")}:{" "}
@@ -706,10 +706,13 @@ export function InvestmentLedgerTab() {
       <If
         when={isPhoneTier()}
         else={
-          <View class="gap-2">
+          <View
+            testID="ledger-top-bar"
+            class="rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5"
+          >
             <View class="flex-row flex-wrap items-center justify-between gap-2">
               <View class="flex-row flex-wrap items-center gap-2">
-                {renderUnitButtons("h-[26px]")}
+                {renderUnitButtons("min-h-[26px] py-0.5")}
 
                 <View class={isMobileTier() ? "flex-1 min-w-[160px]" : "w-[208px]"}>
                   <UnifiedPeriodPicker
@@ -730,7 +733,7 @@ export function InvestmentLedgerTab() {
                   <Button
                     testID="ledger-period-clear"
                     class={`px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1 ${
-                      isMobileTier() ? "h-9" : "h-8"
+                      isMobileTier() ? "min-h-9 py-1" : "min-h-8 py-1"
                     }`}
                     onPress={() => {
                       ledgerFilterPeriod.set(null);
@@ -745,11 +748,11 @@ export function InvestmentLedgerTab() {
                 </If>
               </View>
 
-              {renderCreateButtons("h-8")}
+              {renderCreateButtons("min-h-8 py-1")}
             </View>
 
             <View class="flex-row flex-wrap items-center gap-2">
-              {renderKindChips("h-7")}
+              {renderKindChips("min-h-8 py-1")}
 
               <View class="w-[160px]">
                 <SingleSelect
@@ -769,10 +772,12 @@ export function InvestmentLedgerTab() {
               <Button
                 testID="ledger-clear-filters"
                 disabled={!filtersActive()}
-                class="h-7 px-2 rounded-[6px] hover:bg-accent disabled:opacity-40 items-center justify-center"
+                class="min-h-8 py-1 px-2.5 rounded-[6px] hover:bg-accent disabled:opacity-40 items-center justify-center"
                 onPress={() => resetLedgerFilters()}
               >
-                <Text class="text-[12px] text-primary">{t("transactions.filter.clear")}</Text>
+                <Text class="text-[12px] text-primary whitespace-nowrap">
+                  {t("transactions.filter.clear")}
+                </Text>
               </Button>
             </View>
           </View>

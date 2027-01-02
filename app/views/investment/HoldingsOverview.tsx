@@ -887,50 +887,69 @@ export function HoldingsOverview() {
           <If
             when={isPhoneTier()}
             else={
-              <View class="flex-row flex-wrap items-center justify-between gap-2">
-                <View class="flex-row flex-wrap items-center gap-2">
-                  <Input
-                    testID="holdings-search"
-                    value={holdingsSearch()}
-                    placeholder={t("investments.holdings.searchPlaceholder")}
-                    class="min-h-8 py-1 rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
-                    style={{ width: Math.round(220 * scale()) }}
-                    onChange={(e: { value?: string; text?: string }) => {
-                      holdingsSearch.set(String(e.value ?? e.text ?? ""));
-                      holdingsPage.set(1);
-                    }}
-                  />
-                  <View class="w-[180px]">
-                    <SingleSelect
-                      name="holdings-account-filter"
-                      triggerTestID="holdings-account-filter"
-                      items={accountOptions()}
-                      value={() => holdingsAccountId() ?? ""}
-                      onChange={(v) => {
-                        holdingsAccountId.set(v || null);
+              <View
+                testID="holdings-top-bar"
+                class="rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5"
+              >
+                <View class="flex-row flex-wrap items-center justify-between gap-2">
+                  <View class="flex-row flex-wrap items-center gap-2">
+                    <Input
+                      testID="holdings-search"
+                      value={holdingsSearch()}
+                      placeholder={t("investments.holdings.searchPlaceholder")}
+                      class="min-h-8 py-1 rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
+                      style={{ width: Math.round(220 * scale()) }}
+                      onChange={(e: { value?: string; text?: string }) => {
+                        holdingsSearch.set(String(e.value ?? e.text ?? ""));
                         holdingsPage.set(1);
                       }}
                     />
+                    <View class="w-[180px]">
+                      <SingleSelect
+                        name="holdings-account-filter"
+                        triggerTestID="holdings-account-filter"
+                        items={accountOptions()}
+                        value={() => holdingsAccountId() ?? ""}
+                        onChange={(v) => {
+                          holdingsAccountId.set(v || null);
+                          holdingsPage.set(1);
+                        }}
+                      />
+                    </View>
+                    <Button
+                      testID="holdings-clear-filters"
+                      disabled={!filtersActive()}
+                      class="min-h-8 py-1 px-2.5 rounded-[6px] hover:bg-accent disabled:opacity-40 items-center justify-center"
+                      onPress={() => {
+                        holdingsSearch.set("");
+                        holdingsAccountId.set(null);
+                        holdingsPage.set(1);
+                      }}
+                    >
+                      <Text class="text-[12px] text-primary whitespace-nowrap">
+                        {t("transactions.filter.clear")}
+                      </Text>
+                    </Button>
                   </View>
-                  <Button
-                    testID="holdings-clear-filters"
-                    disabled={!filtersActive()}
-                    class="min-h-8 py-1 px-2.5 rounded-[6px] hover:bg-accent disabled:opacity-40 items-center justify-center"
-                    onPress={() => {
-                      holdingsSearch.set("");
-                      holdingsAccountId.set(null);
-                      holdingsPage.set(1);
-                    }}
-                  >
-                    <Text class="text-[12px] text-primary whitespace-nowrap">
-                      {t("transactions.filter.clear")}
-                    </Text>
-                  </Button>
+
+                  <View class="flex-row flex-wrap items-center gap-2">
+                    {renderSortButtons("min-h-8 py-1")}
+                    {syncButton()}
+                  </View>
                 </View>
 
-                <View class="flex-row flex-wrap items-center gap-2">
-                  {renderSortButtons("min-h-6 py-0.5")}
-                  {syncButton()}
+                <View class="border-t border-border/50 pt-2.5">
+                  <PortfolioStatsCards
+                    testIdPrefix="total-"
+                    marketValue={() => statCards().marketValue}
+                    unrealizedPnl={() => statCards().unrealizedPnl}
+                    cumulativePnl={cumulativeStat}
+                    nativeCurrency={() => cumulative()?.currencyCode ?? null}
+                    fixedDecimals
+                    onRetry={() => {
+                      void load();
+                    }}
+                  />
                 </View>
               </View>
             }
@@ -984,24 +1003,7 @@ export function HoldingsOverview() {
             </Text>
           </If>
 
-          <If
-            when={isPhoneTier()}
-            else={
-              <View class="rounded-[12px] border border-border bg-card px-4 py-3">
-                <PortfolioStatsCards
-                  testIdPrefix="total-"
-                  marketValue={() => statCards().marketValue}
-                  unrealizedPnl={() => statCards().unrealizedPnl}
-                  cumulativePnl={cumulativeStat}
-                  nativeCurrency={() => cumulative()?.currencyCode ?? null}
-                  fixedDecimals
-                  onRetry={() => {
-                    void load();
-                  }}
-                />
-              </View>
-            }
-          >
+          <If when={isPhoneTier()}>
             <PortfolioStatsCards
               testIdPrefix="total-"
               marketValue={() => statCards().marketValue}
