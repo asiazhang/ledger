@@ -1,4 +1,14 @@
-import { cleanup, computed, effect, signal, Text, View } from "nsh";
+import {
+  cleanup,
+  computed,
+  effect,
+  keymap,
+  platform,
+  signal,
+  Text,
+  View,
+  type InputRef,
+} from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerPolicy } from "../../api";
 import {
@@ -12,10 +22,16 @@ import {
   matchLabel,
 } from "../../components";
 import { t } from "nsh/i18n";
-import { formatAmount } from "../../money";
+import { formatAmount, formatCount } from "../../money";
 import { todayIsoDate } from "../../state/coreDomain";
+import { hasOpenOverlay } from "../../overlayRegistry";
 import { reportAppError } from "../../state/desktop";
-import { touchControlHeight } from "../../state/responsive";
+import { showShortcutHints, touchControlHeight } from "../../state/responsive";
+import {
+  onEscapeShortcut,
+  onItemStatusShortcut,
+  onSearchFocusShortcut,
+} from "../../state/shortcuts";
 import {
   baseCurrency,
   currencies,
@@ -53,6 +69,12 @@ interface PolicyRow {
 const inputCls =
   "h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground";
 
+const POLICY_STATUS_SHORTCUT_HINT: Record<"all" | "active" | "expired", string> = {
+  all: "a",
+  active: "u",
+  expired: "d",
+};
+
 export function PoliciesView() {
   const policies = signal<Policy[]>([]);
   const statsList = signal<PolicyStats[]>([]);
@@ -66,8 +88,18 @@ export function PoliciesView() {
   const deleting = signal<Policy | null>(null);
   const viewing = signal<Policy | null>(null);
   const insurersOpen = signal(currentRoute().query?.policyTab === "insurers");
+  const insurerInlineActive = signal(false);
   const guideOpen = signal(false);
   const saving = signal(false);
+  let searchInputRef: InputRef | undefined;
+
+  const policyCountByInsurer = computed(() => {
+    const counts = new Map<string, number>();
+    for (const p of policies()) {
+      counts.set(p.insurer_id, (counts.get(p.insurer_id) ?? 0) + 1);
+    }
+    return counts;
+  });
 
   const openInsurersModal = () => {
     insurersOpen.set(true);
@@ -134,9 +166,43 @@ export function PoliciesView() {
     ledgerSub.markRefreshed();
     return load();
   };
+  const offSearchFocus = onSearchFocusShortcut(() => {
+    searchInputRef?.focus();
+  });
+  const offStatusShortcut = onItemStatusShortcut((next) => {
+    if (next === "in_use") statusFilter.set("active");
+    else if (next === "disposed") statusFilter.set("expired");
+    else statusFilter.set("all");
+  });
+  const offEscape = onEscapeShortcut(() => {
+    if (searchTerm().length > 0) {
+      searchTerm.set("");
+    }
+    searchInputRef?.blur();
+  });
+  const unbindLocalKeys = platform.desktop
+    ? keymap.bind(
+        {
+          n: () => {
+            if (hasOpenOverlay()) return;
+            editing.set(null);
+            formOpen.set(true);
+          },
+          c: () => {
+            if (hasOpenOverlay()) return;
+            openInsurersModal();
+          },
+        },
+        { when: "notEditing" },
+      )
+    : undefined;
   cleanup(() => {
     mounted = false;
     ledgerSub.unsubscribe();
+    offSearchFocus();
+    offStatusShortcut();
+    offEscape();
+    unbindLocalKeys?.();
   });
 
   effect(() => {
@@ -285,17 +351,46 @@ export function PoliciesView() {
     currencies().map((c) => ({ title: `${c.code} · ${c.name}`, value: c.code }));
 
   const columns = (): DataTableColumn[] => [
-    { key: "insurer", title: t("policies.columns.insurer"), width: 120 },
-    { key: "product", title: t("policies.columns.productName"), width: 160 },
-    { key: "number", title: t("policies.columns.policyNumber"), width: 140 },
+    {
+      key: "product",
+      title: t("policies.columns.productName"),
+      width: 240,
+      renderCell: (cell) => {
+        const raw = filteredPolicies()[cell.row];
+        if (!raw) return <View />;
+        const insName = insurerById(raw.insurer_id)?.name ?? "—";
+        return (
+          <View
+            testID={`policy-product-${raw.id}`}
+            class="flex-1 justify-center items-start gap-1 py-0.5 min-w-0"
+          >
+            <Text class="text-[13px] font-semibold text-foreground truncate w-full">
+              {cell.text}
+            </Text>
+            <View class="flex-row items-center gap-1.5 min-w-0 w-full">
+              <View
+                testID={`policy-insurer-tag-${raw.id}`}
+                class="rounded-[4px] bg-muted/80 px-1.5 h-[16px] justify-center shrink-0 max-w-[112px]"
+              >
+                <Text class="text-[10px] text-muted-foreground truncate">{insName}</Text>
+              </View>
+              <Text class="text-[10px] text-muted-foreground tabular-nums truncate min-w-0 flex-1">
+                {raw.policy_number}
+              </Text>
+            </View>
+          </View>
+        );
+      },
+    },
     {
       key: "period",
       title: t("policies.columns.period"),
-      width: 175,
+      width: 210,
       renderCell: (cell) => {
         const raw = filteredPolicies()[cell.row];
         if (!raw) return <View />;
         const prog = policyPeriodProgress(raw, statsById().get(raw.id));
+        const pct = prog ? Math.round(prog.ratio * 100) : 0;
         const barCls = !prog
           ? ""
           : prog.expired
@@ -304,17 +399,28 @@ export function PoliciesView() {
               ? "bg-warning"
               : "bg-success";
         return (
-          <View class="flex-1 justify-center gap-1 py-0.5">
-            <Text class="text-[12px] text-foreground">{cell.text}</Text>
-            <If when={prog !== null}>
+          <View class="flex-1 justify-center gap-0.5 py-0.5 min-w-0">
+            <Text class="text-[12px] text-foreground tabular-nums whitespace-nowrap">
+              {cell.text}
+            </Text>
+            <If
+              when={prog !== null}
+              else={
+                <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                  {t("policies.row.lifetimeSub")}
+                </Text>
+              }
+            >
+              <Text class="text-[10px] text-muted-foreground tabular-nums whitespace-nowrap">
+                {prog?.expired
+                  ? t("policies.row.expiredFull")
+                  : t("policies.row.elapsedPct", { pct: String(pct) })}
+              </Text>
               <View
                 testID={`policy-period-progress-${raw.id}`}
                 class="h-[3px] w-full rounded-full bg-muted overflow-hidden"
               >
-                <View
-                  class={`h-full rounded-full ${barCls}`}
-                  style={{ width: `${Math.round((prog?.ratio ?? 0) * 100)}%` }}
-                />
+                <View class={`h-full rounded-full ${barCls}`} style={{ width: `${pct}%` }} />
               </View>
             </If>
           </View>
@@ -324,39 +430,94 @@ export function PoliciesView() {
     {
       key: "expiry",
       title: t("policies.columns.expiry"),
-      width: 95,
+      width: 112,
       renderCell: (cell) => {
         const raw = filteredPolicies()[cell.row];
         if (!raw) return <View />;
         const exp = isPolicyExpired(raw, statsById().get(raw.id));
         const days = daysUntilPolicyExpiry(raw);
         const soon = !exp && days !== null && days >= 0 && days <= 30;
-        const cls = exp
-          ? "bg-muted text-muted-foreground"
+        const badgeCls = exp
+          ? "bg-muted border-border"
           : soon
-            ? "bg-warning/15 text-warning"
-            : "bg-success/15 text-success";
+            ? "bg-warning/12 border-warning/30"
+            : "bg-success/12 border-success/30";
+        const textCls = exp ? "text-muted-foreground" : soon ? "text-warning" : "text-success";
         return (
           <View class="flex-1 flex-row items-center">
-            <View class={`rounded-[5px] px-1.5 py-0.5 ${cls}`}>
-              <Text class="text-[11px]">{cell.text}</Text>
+            <View
+              testID={`policy-status-badge-${raw.id}`}
+              class={`rounded-full border px-2 h-5 flex-row items-center justify-center shrink-0 ${badgeCls}`}
+            >
+              <Text class={`text-[11px] font-medium whitespace-nowrap ${textCls}`}>
+                {cell.text}
+              </Text>
             </View>
           </View>
         );
       },
     },
-    { key: "coverage", title: t("policies.columns.coverage"), width: 110, align: "end" },
     {
-      key: "paid",
-      title: t("policies.columns.paid"),
-      width: 100,
+      key: "coverage",
+      title: t("policies.columns.coverage"),
+      width: 132,
       align: "end",
       renderCell: (cell) => {
         const raw = filteredPolicies()[cell.row];
         if (!raw) return <View />;
+        const hasCoverage =
+          raw.coverage_amount_cents !== null && raw.coverage_currency_code !== null;
         return (
-          <Button class="flex-1 flex-row items-center justify-end" onPress={() => viewing.set(raw)}>
-            <Text class="text-[12px] text-foreground underline">{cell.text}</Text>
+          <View
+            testID={`policy-coverage-${raw.id}`}
+            class="flex-1 justify-center items-end gap-0.5 py-0.5"
+          >
+            <Text
+              class={`text-[13px] font-semibold tabular-nums whitespace-nowrap ${
+                hasCoverage ? "text-foreground" : "text-muted-foreground"
+              }`}
+            >
+              {cell.text}
+            </Text>
+            <If when={hasCoverage}>
+              <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                {t("policies.row.coverageSub", { code: raw.coverage_currency_code ?? "" })}
+              </Text>
+            </If>
+          </View>
+        );
+      },
+    },
+    {
+      key: "paid",
+      title: t("policies.columns.paid"),
+      width: 120,
+      align: "end",
+      renderCell: (cell) => {
+        const raw = filteredPolicies()[cell.row];
+        if (!raw) return <View />;
+        const stats = statsById().get(raw.id);
+        const hasPaid = (stats?.total_paid_native_cents ?? 0) > 0;
+        return (
+          <Button
+            testID={`policy-paid-${raw.id}`}
+            class="flex-1 justify-center items-end gap-0.5 py-0.5 px-1.5 rounded-[5px] hover:bg-accent/50"
+            onPress={() => viewing.set(raw)}
+          >
+            <Text
+              class={`text-[12px] font-medium tabular-nums whitespace-nowrap ${
+                hasPaid ? "text-foreground" : "text-muted-foreground"
+              }`}
+            >
+              {cell.text}
+            </Text>
+            <Text
+              class={`text-[10px] whitespace-nowrap ${
+                hasPaid ? "text-primary/80" : "text-muted-foreground"
+              }`}
+            >
+              {hasPaid ? t("policies.row.viewPaid") : t("policies.row.noPaid")}
+            </Text>
           </Button>
         );
       },
@@ -364,14 +525,33 @@ export function PoliciesView() {
     {
       key: "inflow",
       title: t("policies.columns.inflow"),
-      width: 100,
+      width: 120,
       align: "end",
       renderCell: (cell) => {
         const raw = filteredPolicies()[cell.row];
         if (!raw) return <View />;
+        const stats = statsById().get(raw.id);
+        const hasInflow = (stats?.total_inflow_native_cents ?? 0) > 0;
         return (
-          <Button class="flex-1 flex-row items-center justify-end" onPress={() => viewing.set(raw)}>
-            <Text class="text-[12px] text-foreground underline">{cell.text}</Text>
+          <Button
+            testID={`policy-inflow-${raw.id}`}
+            class="flex-1 justify-center items-end gap-0.5 py-0.5 px-1.5 rounded-[5px] hover:bg-accent/50"
+            onPress={() => viewing.set(raw)}
+          >
+            <Text
+              class={`text-[12px] font-medium tabular-nums whitespace-nowrap ${
+                hasInflow ? "text-success" : "text-muted-foreground"
+              }`}
+            >
+              {cell.text}
+            </Text>
+            <Text
+              class={`text-[10px] whitespace-nowrap ${
+                hasInflow ? "text-success/80" : "text-muted-foreground"
+              }`}
+            >
+              {hasInflow ? t("policies.row.viewInflow") : t("policies.row.noInflow")}
+            </Text>
           </Button>
         );
       },
@@ -379,7 +559,7 @@ export function PoliciesView() {
     {
       key: "actions",
       title: t("policies.columns.actions"),
-      width: 160,
+      width: 162,
       renderCell: (cell) => {
         const raw = filteredPolicies()[cell.row];
         if (!raw) return <View />;
@@ -419,6 +599,9 @@ export function PoliciesView() {
         <View class="flex-row flex-wrap items-center gap-2">
           <View class="w-[220px]">
             <Input
+              ref={(el) => {
+                searchInputRef = el;
+              }}
               testID="policy-search"
               value={searchTerm()}
               class={inputCls}
@@ -432,9 +615,11 @@ export function PoliciesView() {
             <Each of={["all", "active", "expired"] as const} key={(s) => s}>
               {(s) => {
                 const active = () => statusFilter() === s();
+                const hintKey = () => POLICY_STATUS_SHORTCUT_HINT[s()];
                 return (
                   <Button
-                    class={`h-7 px-2.5 rounded-[5px] border items-center justify-center ${
+                    testID={`policy-status-filter-${s()}`}
+                    class={`h-7 px-2.5 rounded-[5px] border flex-row items-center justify-center gap-1 ${
                       active()
                         ? "border-primary/50 bg-primary/15"
                         : "border-border bg-background hover:bg-accent"
@@ -448,6 +633,15 @@ export function PoliciesView() {
                     >
                       {t(`policies.statusFilter.${s()}`)}
                     </Text>
+                    <If when={showShortcutHints()}>
+                      <Text
+                        class={`text-[10px] whitespace-nowrap ${
+                          active() ? "text-primary/75" : "text-muted-foreground"
+                        }`}
+                      >
+                        {hintKey()}
+                      </Text>
+                    </If>
                   </Button>
                 );
               }}
@@ -473,24 +667,30 @@ export function PoliciesView() {
           </Button>
           <Button
             testID="policy-manage-insurers"
-            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center"
+            class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent flex-row items-center justify-center gap-1"
             onPress={openInsurersModal}
           >
             <Text class="text-[12px] text-foreground whitespace-nowrap">
               {t("policies.manageInsurers")}
             </Text>
+            <If when={showShortcutHints()}>
+              <Text class="text-[10px] text-muted-foreground">c</Text>
+            </If>
           </Button>
           <Button
             testID="policy-new"
-            class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 items-center justify-center"
+            class="h-8 px-3.5 rounded-[6px] bg-primary hover:bg-primary/90 flex-row items-center justify-center gap-1"
             onPress={() => {
               editing.set(null);
               formOpen.set(true);
             }}
           >
-            <Text class="text-[12px] font-medium text-primary-foreground">
+            <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
               {t("policies.newButton")}
             </Text>
+            <If when={showShortcutHints()}>
+              <Text class="text-[10px] text-primary-foreground/75">n</Text>
+            </If>
           </Button>
         </View>
       </View>
@@ -514,7 +714,7 @@ export function PoliciesView() {
           testID="policies-data-table"
           columns={columns()}
           data={rows()}
-          rowHeight={42}
+          rowHeight={52}
           headerHeight={32}
           stripe
           loading={loading()}
@@ -700,24 +900,38 @@ export function PoliciesView() {
         name="insurers-manager"
         testID="insurers-manager-modal"
         open={insurersOpen}
+        closeOnEscape={!insurerInlineActive()}
         onOpenChange={(next) => {
           if (!next) closeInsurersModal();
         }}
       >
-        <ModalCard testID="insurers-manager-modal-card" width={560} contentClass="p-5 gap-3">
-          <View class="flex-row items-center justify-between gap-2">
-            <Text class="text-[15px] font-semibold text-card-foreground">
-              {t("policies.manageInsurers")}
-            </Text>
+        <ModalCard testID="insurers-manager-modal-card" width={540} maxHeight={620}>
+          <View class="shrink-0 px-5 py-3 border-b border-border flex-row items-center justify-between gap-2">
+            <View class="flex-row items-baseline gap-2 min-w-0">
+              <Text class="text-[15px] font-semibold text-card-foreground whitespace-nowrap">
+                {t("policies.manageInsurers")}
+              </Text>
+              <Text
+                testID="insurers-manager-count"
+                class="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap"
+              >
+                {t("insurers.countLabel", { n: formatCount(insurers().length) })}
+              </Text>
+            </View>
             <Button
               testID="insurers-manager-close-btn"
-              class={`${touchControlHeight("h-7")} px-2.5 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center`}
+              accessibilityLabel={t("common.close")}
+              class={`${touchControlHeight("h-7")} w-7 rounded-[6px] items-center justify-center hover:bg-accent shrink-0`}
               onPress={closeInsurersModal}
             >
-              <Text class="text-[12px] text-foreground">{t("common.close")}</Text>
+              <Text class="text-[15px] text-muted-foreground">×</Text>
             </Button>
           </View>
-          <InsurerManager embedded />
+          <InsurerManager
+            embedded
+            policyCounts={policyCountByInsurer()}
+            onInlineActiveChange={(active) => insurerInlineActive.set(active)}
+          />
         </ModalCard>
       </AppDialog>
 

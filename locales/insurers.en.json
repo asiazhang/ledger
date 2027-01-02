@@ -1,13 +1,23 @@
 {
   "insurers": {
+    "addButton": "Add",
+    "addPlaceholder": "New insurer name, press Enter to add",
+    "clearSearch": "Clear search",
     "columns": {
       "actions": "Actions",
       "name": "Name"
     },
+    "confirmDeleteButton": "Confirm",
+    "countLabel": "%{n} total",
     "createTitle": "New Insurer",
     "deleteConfirm": "Delete this insurer? Linked policies still keep its name.",
+    "deleteConfirmUnused": "Delete \"%{name}\"?",
+    "deleteConfirmWithPolicies": "%{n} linked policies will keep this name.",
+    "duplicateHint": "An insurer with this name already exists",
     "editTitle": "Edit Insurer",
-    "emptyGuide": "No insurers yet. Use the button above to add one.",
+    "emptyGuide": "No insurers yet. Add one in the box above.",
+    "emptySearch": "No matching insurers found",
+    "filteredCount": "%{n} matched",
     "msg": {
       "created": "Insurer added",
       "deleted": "Insurer deleted",
@@ -15,6 +25,8 @@
       "updated": "Insurer updated"
     },
     "newButton": "New Insurer",
+    "policyCount": "%{n} policies",
+    "policyCountUnused": "Unused",
     "searchPlaceholder": "Search insurers"
   }
 }

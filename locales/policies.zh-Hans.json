@@ -14,9 +14,9 @@
       "paid": "累计已缴",
       "paidTip": "只数挂在本保单下的保费流水，按本位币折算；不含其他保单或非保单流水。",
       "paidTipAria": "累计已缴说明",
-      "inflow": "累计流入",
-      "inflowTip": "只数挂在本保单下的流入流水（如生存金、退保金），按本位币折算。",
-      "inflowTipAria": "累计流入说明",
+      "inflow": "理赔与返还",
+      "inflowTip": "只数挂在本保单下的收入流水（如理赔款、生存金、满期返还、退保金），按本位币折算。",
+      "inflowTipAria": "理赔与返还说明",
       "nextCharge": "下期扣款日",
       "actions": "操作",
       "insurer": "保险公司"
@@ -36,6 +36,16 @@
       "detail": "明细",
       "edit": "编辑",
       "delete": "删除"
+    },
+    "row": {
+      "elapsedPct": "已过 %{pct}%",
+      "expiredFull": "已期满",
+      "lifetimeSub": "长期/终身保障",
+      "coverageSub": "赔付上限 · %{code}",
+      "viewPaid": "查看流水 ›",
+      "noPaid": "暂无流水",
+      "viewInflow": "查看流水 ›",
+      "noInflow": "暂无记录"
     },
     "detail": {
       "nextChargeDate": "下次扣费日",
@@ -88,7 +98,7 @@
     },
     "stats": {
       "paid": "累计已缴保费",
-      "inflow": "累计现金流入",
+      "inflow": "理赔与返还",
       "nextCharge": "下期扣款日",
       "expiry": "到期状态"
     },
@@ -195,17 +205,17 @@
     "guide": {
       "button": "使用说明",
       "title": "保单使用说明",
-      "overviewTitle": "保额、保费与流入怎么区分",
+      "overviewTitle": "保额、保费与理赔返还怎么区分",
       "sourceLive": "你的当前保单",
       "sourceSample": "示例口径",
       "cardCoverage": "保额",
       "cardCoverageSub": "赔付上限",
       "cardPaid": "累计已缴",
       "cardPaidSub": "保费支出",
-      "cardInflow": "累计流入",
+      "cardInflow": "理赔与返还",
       "cardInflowSub": "收入流水",
       "liveResultLabel": "当前示例：%{name}",
-      "sampleResultLabel": "示例：保额 500,000、累计已缴 12,000、累计流入 2,000",
+      "sampleResultLabel": "示例：保额 500,000、累计已缴 12,000、理赔与返还 2,000",
       "statsMeta": "统计按本位币 %{currency} 折算 · 保额币种 %{coverageCurrency}",
       "statsMetaNoCoverage": "统计按本位币 %{currency} 折算 · 未设置保额",
       "overviewNote": "保额是保单约定的赔付上限，不等于累计已缴或现金价值；理赔、退保与满期返还按收入（income）统计，不会冲减保费支出。",
@@ -225,14 +235,14 @@
       "step3Title": "3. 筛选与维护",
       "step3Desc": "查状态/改档案/留痕",
       "insurerRule": "保司字典：点击「管理保险公司」在弹窗中维护独立字典，与消费商户严格分家，保费流水不挂商户。",
-      "statsRule": "统计口径：累计已缴（支出）与累计流入（收入）仅统计直挂本保单的有效流水，并按当前本位币折算；支持按险种、保单号或保司名称/拼音搜索。",
+      "statsRule": "统计口径：累计已缴（支出）与理赔返还（收入）仅统计直挂本保单的有效流水，并按当前本位币折算；支持按险种、保单号或保司名称/拼音搜索。",
       "deleteRule": "删除与留痕：删除保单仅从列表隐藏（软删），历史流水上的保单引用会保留以便对账。",
       "scopeTitle": "边界与不做什么",
       "scopeItems": {
         "netWorth": "不计入净资产（仅覆盖消费型保单，保额不作资产估值，不建返还型现金价值模型）",
         "inflowNotRefund": "理赔、退保与满期返还不作为退款（按收入 income 口径记录，避免冲减保费支出）",
         "noMerchant": "不与商户字典混用（保险公司独立维护，保费流水不关联商户）",
-        "noAggregate": "不做跨保单金额汇总（仅展示单份保单的保额、累计已缴与累计流入，顶部仅汇总份数与临期数）"
+        "noAggregate": "不做跨保单金额汇总（仅展示单份保单的保额、累计已缴与理赔返还，顶部仅汇总份数与临期数）"
       }
     }
   }

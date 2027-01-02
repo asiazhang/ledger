@@ -1,13 +1,23 @@
 {
   "insurers": {
+    "addButton": "添加",
+    "addPlaceholder": "输入新保险公司名称，回车添加",
+    "clearSearch": "清空搜索",
     "columns": {
       "actions": "操作",
       "name": "名称"
     },
+    "confirmDeleteButton": "确认删除",
+    "countLabel": "共 %{n} 家",
     "createTitle": "新建保险公司",
     "deleteConfirm": "确认删除该保险公司？相关保单仍会显示其名称。",
+    "deleteConfirmUnused": "确认删除「%{name}」？",
+    "deleteConfirmWithPolicies": "关联 %{n} 张保单，删除后仍保留原名称。",
+    "duplicateHint": "已存在同名保险公司",
     "editTitle": "编辑保险公司",
-    "emptyGuide": "暂无保险公司，点击右上角添加。",
+    "emptyGuide": "暂无保险公司，在上方输入框添加即可。",
+    "emptySearch": "未找到匹配的保险公司",
+    "filteredCount": "匹配 %{n} 家",
     "msg": {
       "created": "已添加保险公司",
       "deleted": "已删除保险公司",
@@ -15,6 +25,8 @@
       "updated": "已更新保险公司"
     },
     "newButton": "新建保司",
+    "policyCount": "%{n} 张保单",
+    "policyCountUnused": "未使用",
     "searchPlaceholder": "搜索保险公司（名称/拼音）"
   }
 }

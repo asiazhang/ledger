@@ -14,9 +14,9 @@
       "paid": "Total Paid",
       "paidTip": "Counts only premium transactions attached to this policy, converted to your base currency; other policies and non-policy transactions are excluded.",
       "paidTipAria": "Total paid details",
-      "inflow": "Total Inflow",
-      "inflowTip": "Counts only inflow transactions attached to this policy (e.g. survival benefits, surrender proceeds), converted to your base currency.",
-      "inflowTipAria": "Total inflow details",
+      "inflow": "Claims & Returns",
+      "inflowTip": "Counts only income transactions attached to this policy (e.g. claims, survival benefits, maturity payouts, surrender proceeds), converted to your base currency.",
+      "inflowTipAria": "Claims & returns details",
       "nextCharge": "Next Charge",
       "actions": "Actions",
       "insurer": "Insurance Company"
@@ -36,6 +36,16 @@
       "detail": "Details",
       "edit": "Edit",
       "delete": "Delete"
+    },
+    "row": {
+      "elapsedPct": "%{pct}% elapsed",
+      "expiredFull": "Term ended",
+      "lifetimeSub": "Lifetime cover",
+      "coverageSub": "Payout cap · %{code}",
+      "viewPaid": "View tx ›",
+      "noPaid": "No tx yet",
+      "viewInflow": "View tx ›",
+      "noInflow": "No records"
     },
     "detail": {
       "nextChargeDate": "Next charge date",
@@ -88,7 +98,7 @@
     },
     "stats": {
       "paid": "Total Paid",
-      "inflow": "Total Inflow",
+      "inflow": "Claims & Returns",
       "nextCharge": "Next Charge",
       "expiry": "Expiry"
     },
@@ -195,17 +205,17 @@
     "guide": {
       "button": "How it works",
       "title": "How Policies Work",
-      "overviewTitle": "Coverage, premiums, and inflows",
+      "overviewTitle": "Coverage, premiums, and claims & returns",
       "sourceLive": "Your current policy",
       "sourceSample": "Sample",
       "cardCoverage": "Coverage",
       "cardCoverageSub": "Payout cap",
       "cardPaid": "Total paid",
       "cardPaidSub": "Premium expense",
-      "cardInflow": "Total inflow",
+      "cardInflow": "Claims & returns",
       "cardInflowSub": "Income inflow",
       "liveResultLabel": "Current example: %{name}",
-      "sampleResultLabel": "Sample: coverage 500,000, paid 12,000, inflow 2,000",
+      "sampleResultLabel": "Sample: coverage 500,000, paid 12,000, claims & returns 2,000",
       "statsMeta": "Stats in base currency %{currency} · Coverage in %{coverageCurrency}",
       "statsMetaNoCoverage": "Stats in base currency %{currency} · No coverage set",
       "overviewNote": "Coverage is the payout cap, not total paid or cash value. Claims, surrenders, and maturity payouts are recorded as income and do not reduce premium expense.",
@@ -225,7 +235,7 @@
       "step3Title": "3. Filter & edit",
       "step3Desc": "Track status & history",
       "insurerRule": "Insurers: click \"Manage insurers\" to maintain a separate directory in a dialog. Premium transactions never attach a merchant.",
-      "statsRule": "Stats: Total Paid (expense) and Total Inflow (income) count only active transactions linked to the policy, converted to your base currency. Search supports product, policy no., and insurer (name/pinyin).",
+      "statsRule": "Stats: Total Paid (expense) and Claims & Returns (income) count only active transactions linked to the policy, converted to your base currency. Search supports product, policy no., and insurer (name/pinyin).",
       "deleteRule": "Deletion: deleting a policy hides it from the list (soft delete) while keeping policy references on historical transactions.",
       "scopeTitle": "Scope & what is excluded",
       "scopeItems": {
