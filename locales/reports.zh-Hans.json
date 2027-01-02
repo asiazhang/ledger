@@ -20,7 +20,7 @@
       "emptySide": "暂无项目",
       "archived": "已归档",
       "hiddenHolding": "隐藏账户持仓",
-      "hiddenHoldingNote": "含隐藏账户持仓市值 %{amount}（账户现金腿已排除，持仓腿按首页净资产口径保留）。",
+      "hiddenHoldingNote": "含隐藏账户持仓市值 %{amount}（已排除账户现金，仅保留持仓市值以与首页净资产口径一致）。",
       "unpricedNotice": "已跳过 %{count} 条未录价持仓，未计为零。",
       "holdingsSub": "含持仓 %{amount}",
       "cashSub": "现金 %{amount}",

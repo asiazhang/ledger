@@ -1,7 +1,6 @@
 import { activeBookId, onBookReset } from "../../state/bookStore";
 import { onGateLeaveReady } from "../../state/encryptionGate";
 import type {
-  Instrument,
   InvestmentOverview,
   MoneyWeightedReturnSummary,
   PortfolioValueTrend,
@@ -25,7 +24,6 @@ export interface InvestmentsCache {
   holdings: HoldingsSnapshot | null;
   pnlByFilter: Map<string, RealizedPnlSummary>;
   pnlMwr: MoneyWeightedReturnSummary | null;
-  pnlInstruments: Instrument[] | null;
 }
 
 function createEmptyCache(bookId: string | null): InvestmentsCache {
@@ -37,7 +35,6 @@ function createEmptyCache(bookId: string | null): InvestmentsCache {
     holdings: null,
     pnlByFilter: new Map(),
     pnlMwr: null,
-    pnlInstruments: null,
   };
 }
 

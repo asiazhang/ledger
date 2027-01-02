@@ -29,7 +29,7 @@
       "estimateTip": "Small differences from bank rounding or transition periods are fine — you can fine-tune the actual payment and interest on each repayment.",
       "autoTitle": "Handled automatically for you",
       "auto": {
-        "dualLeg": "Each repayment posts two legs: full payment transfer from your bank card + interest expense on the debt account",
+        "dualLeg": "Each repayment posts two entries: full payment transfer from your bank card + interest expense on the debt account",
         "balanceTrack": "Debt balance reflects net remaining principal only — future interest is never added upfront",
         "futureOnly": "Rate changes and prepayments only recalculate pending periods without rewriting history",
         "reconcile": "If a linked transaction is edited or deleted manually, the detail page flags it and offers one-click repair"
@@ -41,7 +41,7 @@
     "methodology": {
       "title": "How Loan Accounting Works",
       "visualTag": "Illustrative",
-      "dualTitle": "Why each repayment posts two legs",
+      "dualTitle": "Why each repayment posts two entries",
       "leg1Label": "Leg 1 · Transfer (full payment)",
       "leg1From": "Funding",
       "leg1To": "Debt",
@@ -68,7 +68,7 @@
       "orderPay": "Confirm: start from earliest pending period",
       "orderUndo": "Undo: start from latest paid period",
       "orderAdjustHint": "Small transition-month differences can be fine-tuned when confirming repayment.",
-      "orderReconcileHint": "If a leg is manually edited or deleted, the detail page flags it with one-click repair.",
+      "orderReconcileHint": "If one of the linked entries is manually edited or deleted, the detail page flags it with one-click repair.",
       "unsupportedTitle": "Not supported yet",
       "unsupportedNoPenalty": "Overdue penalty interest & compounding",
       "unsupportedNoDayCount": "Daily proration formulas (fine-tune during repricing months)",
@@ -87,7 +87,7 @@
         "order": "Strict order: confirm repayments from the earliest pending period, and undo from the latest paid period to keep balances consistent.",
         "adjust": "Fine-tuning: transition months don't use daily proration formulas — adjust actual payment/interest directly in the repayment modal.",
         "recalc": "Recalculation: rate changes and prepayments only recalculate pending periods. Interest-only loans support Reduce Payment only (not Shorten Term).",
-        "reconcile": "Reconciliation issues: manually editing or deleting a leg is never blocked or cascaded. The detail page flags mismatches with one-click repair options."
+        "reconcile": "Reconciliation issues: manually editing or deleting a linked entry is never blocked or cascaded. The detail page flags mismatches with one-click repair options."
       },
       "boundariesTitle": "4. Scope & boundaries (not included)",
       "boundaries": {
@@ -99,7 +99,7 @@
       "dualLeg": "Each repayment posts principal transfer and interest expense.",
       "futureOnly": "Rate changes and prepayments only recalc future periods.",
       "intro": "Bank-basis schedules reconciled against your ledger.",
-      "reconcile": "Missing legs or drifts are flagged with repair actions."
+      "reconcile": "Missing entries or drifts are flagged with repair actions."
     },
     "hints": {
       "mode": {
@@ -196,7 +196,7 @@
     "reconciliation": {
       "balanceDeviatesTitle": "Debt account balance deviates from pending principal",
       "balanceDeviatesDesc": "Debt balance %{debtBalance} · Pending principal %{pendingPrincipal} · Difference %{deviation}",
-      "revokeResidualFor": "Revoke residual legs back to pending (%{reason})"
+      "revokeResidualFor": "Revoke residual entries back to pending (%{reason})"
     },
     "occurrenceFilter": {
       "all": "All",
@@ -241,7 +241,7 @@
       "revoke": "Revoke",
       "confirm": "Confirm",
       "cancel": "Cancel",
-      "revokeResidual": "Revoke residual legs back to pending",
+      "revokeResidual": "Revoke residual entries back to pending",
       "preview": "Preview"
     },
     "create": {

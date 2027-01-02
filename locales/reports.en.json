@@ -20,7 +20,7 @@
       "emptySide": "No items",
       "archived": "Archived",
       "hiddenHolding": "Hidden account holding",
-      "hiddenHoldingNote": "Includes %{amount} of holdings in hidden accounts (cash leg excluded; holding leg retained to match Home Net Worth).",
+      "hiddenHoldingNote": "Includes %{amount} of holdings in hidden accounts (cash excluded; holdings retained to match Home Net Worth).",
       "unpricedNotice": "Skipped %{count} unpriced holding(s); not counted as zero.",
       "holdingsSub": "Holdings %{amount}",
       "cashSub": "Cash %{amount}",

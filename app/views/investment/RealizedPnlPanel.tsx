@@ -6,14 +6,12 @@ import { formatAmount } from "../../money";
 import { activeTheme, kindSemanticColor, pnlSemanticColor } from "../../theme";
 import type {
   AccountPnl,
-  Instrument,
-  InstrumentListResult,
   MoneyWeightedReturnSummary,
   MwrBasis,
   RealizedPnlSummary,
   YearPnl,
 } from "../../types";
-import { PinyinCombobox, ScrollableDataTable, SingleSelect } from "../../components";
+import { ScrollableDataTable, SingleSelect } from "../../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
 import {
@@ -25,7 +23,6 @@ import {
 import { isMobileTier, isPhoneTier } from "../../state/responsive";
 import {
   PNL_PAGE_SIZE,
-  instrumentDisplayLabel,
   pnlAccountPage,
   pnlYearPage,
   selectableInvestmentAccounts,
@@ -47,7 +44,7 @@ interface MwrRow {
 
 export function RealizedPnlPanel() {
   const initialCache = readInvestmentsCache();
-  const summary = signal<RealizedPnlSummary | null>(initialCache?.pnlByFilter.get("|") ?? null);
+  const summary = signal<RealizedPnlSummary | null>(initialCache?.pnlByFilter.get("") ?? null);
   const loading = signal(false);
   const error = signal<string | null>(null);
 
@@ -56,48 +53,24 @@ export function RealizedPnlPanel() {
   const mwrError = signal<string | null>(null);
 
   const selectedAccountId = signal<string | null>(null);
-  const selectedInstrumentId = signal<string | null>(null);
-  const instruments = signal<Instrument[]>(initialCache?.pnlInstruments ?? []);
 
   let mounted = true;
   let pnlSeq = 0;
   let mwrSeq = 0;
-  let instSeq = 0;
-
-  const loadInstruments = async () => {
-    const seq = ++instSeq;
-    const epoch = currentInvestmentsCacheEpoch();
-    try {
-      const res = (await LedgerInvestment.listInstruments({
-        only_invested: true,
-        page_size: 200,
-      })) as InstrumentListResult;
-      if (!mounted || seq !== instSeq) return;
-      instruments.set(res.items);
-      writeInvestmentsCache(epoch, (cache) => {
-        cache.pnlInstruments = res.items;
-      });
-    } catch {
-      if (!mounted || seq !== instSeq) return;
-      if (instruments().length === 0) instruments.set([]);
-    }
-  };
 
   const loadPnl = async () => {
     const seq = ++pnlSeq;
     const epoch = currentInvestmentsCacheEpoch();
     const acct = selectedAccountId();
-    const inst = selectedInstrumentId();
-    const filterKey = `${acct ?? ""}|${inst ?? ""}`;
+    const filterKey = acct ?? "";
     const cachedSummary = readInvestmentsCache()?.pnlByFilter.get(filterKey) ?? null;
     if (cachedSummary !== null) {
       summary.set(cachedSummary);
     }
     loading.set(true);
     try {
-      const filter: { account_id?: string | null; instrument_id?: string | null } = {};
+      const filter: { account_id?: string | null } = {};
       if (acct) filter.account_id = acct;
-      if (inst) filter.instrument_id = inst;
       const res = (await LedgerInvestment.realizedPnlSummary(filter)) as RealizedPnlSummary;
       if (!mounted || seq !== pnlSeq) return;
       summary.set(res);
@@ -135,7 +108,6 @@ export function RealizedPnlPanel() {
     }
   };
 
-  void loadInstruments();
   void loadPnl();
   void loadMwr();
 
@@ -158,12 +130,6 @@ export function RealizedPnlPanel() {
     { value: "", title: t("investments.pnl.filterAccount") },
     ...selectableInvestmentAccounts(accounts()).map((a) => ({ value: a.id, title: a.name })),
   ];
-
-  const instrumentOptions = () =>
-    instruments().map((i) => ({
-      value: i.id,
-      title: instrumentDisplayLabel(i.symbol, i.name),
-    }));
 
   const yearRows = computed(() =>
     [...(summary()?.by_year ?? [])].sort((a, b) => Number(b.year) - Number(a.year)),
@@ -404,22 +370,6 @@ export function RealizedPnlPanel() {
               value={() => selectedAccountId() ?? ""}
               onChange={(v) => {
                 selectedAccountId.set(v || null);
-                pnlYearPage.set(1);
-                pnlAccountPage.set(1);
-                void loadPnl();
-              }}
-            />
-          </View>
-          <View class={isMobileTier() ? "w-full min-w-0" : "w-[240px]"}>
-            <PinyinCombobox
-              name="pnl-instrument-filter"
-              inputTestID="pnl-instrument-filter"
-              items={instrumentOptions()}
-              value={selectedInstrumentId}
-              placeholder={t("investments.pnl.filterInstrument")}
-              cleanable
-              onChange={(v) => {
-                selectedInstrumentId.set(v);
                 pnlYearPage.set(1);
                 pnlAccountPage.set(1);
                 void loadPnl();
