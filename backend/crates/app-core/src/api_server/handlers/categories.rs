@@ -76,7 +76,7 @@ pub async fn create_category_handler(
     ),
     responses(
         (status = 200, description = "更新后的完整分类", body = Category),
-        (status = 400, description = "参数错误（如自引用、父分类类型不一致）", body = ErrorResponse),
+        (status = 400, description = "参数错误（如自引用、父分类类型不一致、移动导致同分支预算周期不一致 `category.budget-period-mismatch`）", body = ErrorResponse),
         (status = 404, description = "分类或父分类不存在", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )

@@ -6,8 +6,8 @@ use ledger_budget::BudgetInput;
 use ledger_budget::BudgetPeriod;
 use ledger_budget::{budget_progress_rows, create_budget, delete_budget, update_budget};
 use ledger_categories::{
-    CategoryInput, create_category, delete_category as delete_category_domain,
-    list_categories as list_categories_domain,
+    CategoryInput, CategoryUpdateInput, create_category, delete_category as delete_category_domain,
+    list_categories as list_categories_domain, update_category as update_category_domain,
 };
 use ledger_transaction::TransactionInput;
 use ledger_transaction::create_transaction_internal;
@@ -269,6 +269,21 @@ fn delete_budget_via_command(world: &mut LedgerWorld, name: String) {
 fn delete_category_via_command(world: &mut LedgerWorld, name: String) {
     let id = category_id_any(&world_conn!(world), &name);
     world.last_error = match world_write!(world, |conn| delete_category_domain(conn, &id)) {
+        Ok(_) => None,
+        Err(e) => Some(e.to_string()),
+    };
+}
+
+#[when(expr = "尝试将分类 {string} 移动到父分类 {string}")]
+fn move_category_via_command(world: &mut LedgerWorld, name: String, parent_name: String) {
+    let id = category_id_any(&world_conn!(world), &name);
+    let parent_id = category_id_any(&world_conn!(world), &parent_name);
+    let input = CategoryUpdateInput {
+        name: None,
+        icon: None,
+        parent_id: Some(Some(parent_id)),
+    };
+    world.last_error = match world_write!(world, |conn| update_category_domain(conn, &id, input)) {
         Ok(_) => None,
         Err(e) => Some(e.to_string()),
     };

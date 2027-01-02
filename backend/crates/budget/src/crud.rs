@@ -98,7 +98,8 @@ fn write_create(
     start_date: &str,
 ) -> Result<String> {
     validate_amount_and_category(conn, category_id, amount_cents)?;
-    reject_duplicate_period(conn, category_id, period, None)?;
+    reject_duplicate_category(conn, category_id)?;
+    reject_branch_period_mismatch(conn, category_id, period, None)?;
     let now = now_iso();
     conn.execute(
         "INSERT INTO budgets (id,category_id,period,amount_cents,start_date,created_at,updated_at,version,device_id,is_deleted) \
@@ -127,31 +128,56 @@ pub fn update_budget(
     })
 }
 
-fn reject_duplicate_period(
+fn reject_duplicate_category(conn: &Connection, category_id: &str) -> Result<()> {
+    let duplicate: Option<i64> = conn
+        .query_row(
+            "SELECT 1 FROM budgets WHERE category_id=?1 AND is_deleted=0 LIMIT 1",
+            rusqlite::params![category_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if duplicate.is_some() {
+        return Err(AppError::coded(
+            "budget.duplicate-category",
+            "该分类已存在预算，可编辑该预算的金额或周期",
+        ));
+    }
+    Ok(())
+}
+
+fn reject_branch_period_mismatch(
     conn: &Connection,
     category_id: &str,
     period: BudgetPeriod,
     exclude_id: Option<&str>,
 ) -> Result<()> {
-    let duplicate: Option<i64> = conn
+    let mismatch: Option<i64> = conn
         .query_row(
-            "SELECT 1 FROM budgets WHERE category_id=?1 AND period=?2 AND is_deleted=0 \
-             AND (?3 IS NULL OR id != ?3) LIMIT 1",
+            "WITH self_cat AS ( \
+                 SELECT id, parent_id FROM categories WHERE id=?1 AND is_deleted=0 \
+             ), \
+             branch_cats AS ( \
+                 SELECT p.id AS id FROM self_cat s JOIN categories p ON p.id = s.parent_id AND p.is_deleted=0 \
+                 UNION \
+                 SELECT id FROM categories WHERE parent_id=?1 AND is_deleted=0 \
+                 UNION \
+                 SELECT c.id FROM categories c \
+                 JOIN self_cat s ON s.parent_id IS NOT NULL AND c.parent_id = s.parent_id \
+                 WHERE c.id != ?1 AND c.is_deleted=0 \
+             ) \
+             SELECT 1 FROM budgets b \
+             JOIN branch_cats bc ON bc.id = b.category_id \
+             WHERE b.is_deleted=0 AND b.period != ?2 AND (?3 IS NULL OR b.id != ?3) \
+             LIMIT 1",
             rusqlite::params![category_id, period.to_string(), exclude_id],
             |r| r.get(0),
         )
         .optional()?;
-    if duplicate.is_some() {
-        return Err(match period {
-            BudgetPeriod::Monthly => AppError::coded(
-                "budget.duplicate-monthly",
-                "该分类已存在按月预算，可编辑该预算的金额",
-            ),
-            BudgetPeriod::Yearly => AppError::coded(
-                "budget.duplicate-yearly",
-                "该分类已存在按年预算，可编辑该预算的金额",
-            ),
-        });
+    if mismatch.is_some() {
+        return Err(AppError::coded(
+            "budget.period-mismatch",
+            "同一分支（父分类、子分类与兄弟分类）的预算周期必须一致",
+        ));
     }
     Ok(())
 }
@@ -174,7 +200,7 @@ fn write_update(
         })?;
     validate_amount_and_category(conn, &category_id, amount_cents)?;
     let target_period = period.unwrap_or(current_period);
-    reject_duplicate_period(conn, &category_id, target_period, Some(id))?;
+    reject_branch_period_mismatch(conn, &category_id, target_period, Some(id))?;
     conn.execute(
         "UPDATE budgets SET amount_cents=?2, period=?3, updated_at=?4, version=version+1, device_id=?5 WHERE id=?1",
         rusqlite::params![id, amount_cents, target_period.to_string(), now_iso(), device_id(conn)?],

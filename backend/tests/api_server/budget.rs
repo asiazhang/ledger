@@ -61,6 +61,24 @@ async fn delete_budget(app: &axum::Router, id: &str) -> (StatusCode, Vec<u8>) {
     (status, bytes)
 }
 
+async fn put_category(app: &axum::Router, id: &str, body: &str) -> (StatusCode, Vec<u8>) {
+    let response = app
+        .clone()
+        .oneshot(
+            authed_builder()
+                .method("PUT")
+                .uri(format!("/api/v1/categories/{id}"))
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_owned()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = body_to_bytes(response.into_body()).await;
+    (status, bytes)
+}
+
 #[tokio::test]
 async fn budget_crud_lifecycle_and_silent_delete_on_missing_id() {
     let (app, _) = setup_app();
@@ -129,7 +147,7 @@ async fn budget_crud_lifecycle_and_silent_delete_on_missing_id() {
 }
 
 #[tokio::test]
-async fn budget_validation_and_duplicate_period_rejection() {
+async fn budget_validation_and_branch_guard_rejection() {
     let (app, _) = setup_app();
     let expense_cat =
         create_category_via_api(&app, r#"{"name":"交通测试","kind":"expense"}"#).await;
@@ -174,64 +192,198 @@ async fn budget_validation_and_duplicate_period_rejection() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    let monthly_id: String = serde_json::from_slice(&body).unwrap();
+    let parent_budget_id: String = serde_json::from_slice(&body).unwrap();
+
+    for period in ["monthly", "yearly"] {
+        let (status, body) = post_budget(
+            &app,
+            &format!(
+                r#"{{"category_id":"{expense_cat}","period":"{period}","amount_cents":20000,"start_date":"2026-01-01"}}"#
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{period}");
+        let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(err["code"], "budget.duplicate-category", "{period}");
+    }
+
+    let child_a = create_category_via_api(
+        &app,
+        &format!(r#"{{"name":"打车测试","kind":"expense","parent_id":"{expense_cat}"}}"#),
+    )
+    .await;
+    let child_b = create_category_via_api(
+        &app,
+        &format!(r#"{{"name":"地铁测试","kind":"expense","parent_id":"{expense_cat}"}}"#),
+    )
+    .await;
 
     let (status, body) = post_budget(
         &app,
         &format!(
-            r#"{{"category_id":"{expense_cat}","period":"monthly","amount_cents":20000,"start_date":"2026-01-01"}}"#
+            r#"{{"category_id":"{child_a}","period":"yearly","amount_cents":120000,"start_date":"2026-01-01"}}"#
         ),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(err["code"], "budget.duplicate-monthly");
+    assert_eq!(err["code"], "budget.period-mismatch");
 
     let (status, body) = post_budget(
         &app,
         &format!(
-            r#"{{"category_id":"{expense_cat}","period":"yearly","amount_cents":120000,"start_date":"2026-01-01"}}"#
+            r#"{{"category_id":"{child_a}","period":"monthly","amount_cents":8000,"start_date":"2026-01-01"}}"#
         ),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    let yearly_id: String = serde_json::from_slice(&body).unwrap();
+    let child_a_budget_id: String = serde_json::from_slice(&body).unwrap();
 
+    let (status, _) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{child_b}","period":"monthly","amount_cents":7000,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, body) = put_budget(
+        &app,
+        &parent_budget_id,
+        r#"{"amount_cents":10000,"period":"yearly"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "budget.period-mismatch");
+
+    let (status, body) = put_budget(
+        &app,
+        &child_a_budget_id,
+        r#"{"amount_cents":8000,"period":"yearly"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "budget.period-mismatch");
+
+    let sib_parent = create_category_via_api(&app, r#"{"name":"无预算父","kind":"expense"}"#).await;
+    let sib_1 = create_category_via_api(
+        &app,
+        &format!(r#"{{"name":"兄弟甲","kind":"expense","parent_id":"{sib_parent}"}}"#),
+    )
+    .await;
+    let sib_2 = create_category_via_api(
+        &app,
+        &format!(r#"{{"name":"兄弟乙","kind":"expense","parent_id":"{sib_parent}"}}"#),
+    )
+    .await;
+    let (status, _) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{sib_1}","period":"monthly","amount_cents":5000,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
     let (status, body) = post_budget(
         &app,
         &format!(
-            r#"{{"category_id":"{expense_cat}","period":"yearly","amount_cents":130000,"start_date":"2026-01-01"}}"#
+            r#"{{"category_id":"{sib_2}","period":"yearly","amount_cents":60000,"start_date":"2026-01-01"}}"#
         ),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(err["code"], "budget.duplicate-yearly");
-
-    let (status, body) = put_budget(
-        &app,
-        &monthly_id,
-        r#"{"amount_cents":15000,"period":"yearly"}"#,
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(err["code"], "budget.duplicate-yearly");
-
-    let (status, body) = put_budget(
-        &app,
-        &yearly_id,
-        r#"{"amount_cents":15000,"period":"monthly"}"#,
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(err["code"], "budget.duplicate-monthly");
+    assert_eq!(err["code"], "budget.period-mismatch");
 
     let (status, body) = put_budget(&app, "missing-budget-id", r#"{"amount_cents":5000}"#).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(err["code"], "budget.not-found");
+}
+
+#[tokio::test]
+async fn category_move_rejects_budget_period_mismatch_and_keeps_parent() {
+    let (app, _) = setup_app();
+    let target_parent =
+        create_category_via_api(&app, r#"{"name":"月度父分支","kind":"expense"}"#).await;
+    let moved_self =
+        create_category_via_api(&app, r#"{"name":"年度独立分类","kind":"expense"}"#).await;
+
+    let (status, _) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{target_parent}","period":"monthly","amount_cents":10000,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{moved_self}","period":"yearly","amount_cents":120000,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, body) = put_category(
+        &app,
+        &moved_self,
+        &format!(r#"{{"parent_id":"{target_parent}"}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "category.budget-period-mismatch");
+
+    let (status, cats) = get_json(&app, "/api/v1/categories").await;
+    assert_eq!(status, StatusCode::OK);
+    let row = cats
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == moved_self)
+        .unwrap();
+    assert!(row["parent_id"].is_null());
+
+    let moved_parent =
+        create_category_via_api(&app, r#"{"name":"待移无预算父","kind":"expense"}"#).await;
+    let moved_child = create_category_via_api(
+        &app,
+        &format!(r#"{{"name":"待移年度子","kind":"expense","parent_id":"{moved_parent}"}}"#),
+    )
+    .await;
+    let (status, _) = post_budget(
+        &app,
+        &format!(
+            r#"{{"category_id":"{moved_child}","period":"yearly","amount_cents":50000,"start_date":"2026-01-01"}}"#
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, body) = put_category(
+        &app,
+        &moved_parent,
+        &format!(r#"{{"parent_id":"{target_parent}"}}"#),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let err: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["code"], "category.budget-period-mismatch");
+
+    let (status, cats) = get_json(&app, "/api/v1/categories").await;
+    assert_eq!(status, StatusCode::OK);
+    let parent_row = cats
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == moved_parent)
+        .unwrap();
+    assert!(parent_row["parent_id"].is_null());
 }
 
 #[tokio::test]

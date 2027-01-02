@@ -5,7 +5,7 @@ use super::model::{BudgetInput, BudgetPeriod};
 use crate::{
     BudgetCommand, annual_budget_total_cents, budget_annual_summary,
     budget_annual_summary_for_year, budget_progress_rows, budget_progress_rows_for_year,
-    create_budget, delete_budget, list_budgets, update_budget,
+    create_budget, delete_budget, list_budgets, replay_command, update_budget,
 };
 use ledger_infra::db::now_iso;
 use ledger_infra::error::{AppError, ErrClass};
@@ -223,19 +223,17 @@ fn create_budget_rejects_missing_category() {
 }
 
 #[test]
-fn create_budget_rejects_duplicate_monthly_and_keeps_original() {
+fn create_budget_rejects_duplicate_category_regardless_of_period() {
     let conn = setup();
     let cat_id = first_expense_category_id(&conn);
     insert_budget(&conn, "budget-dup", &cat_id, "monthly", 50000, "2026-07-01");
-    let err = create_budget(
-        &conn,
-        &budget_input(&cat_id, Some(BudgetPeriod::Monthly), 1000),
-    )
-    .unwrap_err();
-    assert!(
-        matches!(err, AppError::Coded { ref message, .. } if message == "该分类已存在按月预算，可编辑该预算的金额"),
-        "{err:?}"
-    );
+    for period in [BudgetPeriod::Monthly, BudgetPeriod::Yearly] {
+        let err = create_budget(&conn, &budget_input(&cat_id, Some(period), 1000)).unwrap_err();
+        assert!(
+            matches!(err, AppError::Coded { ref code, .. } if code == "budget.duplicate-category"),
+            "{period:?}: {err:?}"
+        );
+    }
     let (amount, start): (i64, String) = conn
         .query_row(
             "SELECT amount_cents,start_date FROM budgets WHERE id='budget-dup'",
@@ -249,7 +247,7 @@ fn create_budget_rejects_duplicate_monthly_and_keeps_original() {
 }
 
 #[test]
-fn create_budget_rejects_duplicate_yearly() {
+fn create_budget_rejects_duplicate_category_when_existing_is_yearly() {
     let conn = setup();
     let cat_id = first_expense_category_id(&conn);
     insert_budget(
@@ -260,13 +258,129 @@ fn create_budget_rejects_duplicate_yearly() {
         100000,
         "2026-01-01",
     );
+    for period in [BudgetPeriod::Monthly, BudgetPeriod::Yearly] {
+        let err = create_budget(&conn, &budget_input(&cat_id, Some(period), 1000)).unwrap_err();
+        assert!(
+            matches!(err, AppError::Coded { ref code, .. } if code == "budget.duplicate-category"),
+            "{period:?}: {err:?}"
+        );
+    }
+}
+
+fn insert_expense_category(conn: &Connection, id: &str, name: &str, parent_id: Option<&str>) {
+    let now = now_iso();
+    conn.execute(
+        "INSERT INTO categories (id,name,kind,parent_id,icon,sort_order,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES (?1,?2,'expense',?3,NULL,0,?4,?4,1,?5,0)",
+        rusqlite::params![id, name, parent_id, now, device_id(conn).unwrap()],
+    )
+    .unwrap();
+}
+
+#[test]
+fn create_budget_rejects_parent_child_period_mismatch() {
+    let conn = setup();
+    insert_expense_category(&conn, "p1", "父一", None);
+    insert_expense_category(&conn, "c1", "子一", Some("p1"));
+    create_budget(
+        &conn,
+        &budget_input("p1", Some(BudgetPeriod::Monthly), 10000),
+    )
+    .unwrap();
+    let err =
+        create_budget(&conn, &budget_input("c1", Some(BudgetPeriod::Yearly), 5000)).unwrap_err();
+    assert!(
+        matches!(err, AppError::Coded { ref code, .. } if code == "budget.period-mismatch"),
+        "{err:?}"
+    );
+
+    insert_expense_category(&conn, "p2", "父二", None);
+    insert_expense_category(&conn, "c2", "子二", Some("p2"));
+    create_budget(&conn, &budget_input("c2", Some(BudgetPeriod::Yearly), 5000)).unwrap();
     let err = create_budget(
         &conn,
-        &budget_input(&cat_id, Some(BudgetPeriod::Yearly), 1000),
+        &budget_input("p2", Some(BudgetPeriod::Monthly), 10000),
     )
     .unwrap_err();
     assert!(
-        matches!(err, AppError::Coded { ref message, .. } if message == "该分类已存在按年预算，可编辑该预算的金额"),
+        matches!(err, AppError::Coded { ref code, .. } if code == "budget.period-mismatch"),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn create_budget_rejects_sibling_period_mismatch_and_ignores_other_roots() {
+    let conn = setup();
+    insert_expense_category(&conn, "p-sib", "兄弟父", None);
+    insert_expense_category(&conn, "s1", "兄", Some("p-sib"));
+    insert_expense_category(&conn, "s2", "弟", Some("p-sib"));
+    insert_expense_category(&conn, "other-root", "另一根", None);
+
+    create_budget(
+        &conn,
+        &budget_input("s1", Some(BudgetPeriod::Monthly), 3000),
+    )
+    .unwrap();
+    let err =
+        create_budget(&conn, &budget_input("s2", Some(BudgetPeriod::Yearly), 4000)).unwrap_err();
+    assert!(
+        matches!(err, AppError::Coded { ref code, .. } if code == "budget.period-mismatch"),
+        "{err:?}"
+    );
+
+    create_budget(
+        &conn,
+        &budget_input("other-root", Some(BudgetPeriod::Yearly), 50000),
+    )
+    .unwrap();
+}
+
+#[test]
+fn create_budget_allows_same_period_over_allocation() {
+    let conn = setup();
+    insert_expense_category(&conn, "p-over", "超额父", None);
+    insert_expense_category(&conn, "c-over-1", "超额子1", Some("p-over"));
+    insert_expense_category(&conn, "c-over-2", "超额子2", Some("p-over"));
+
+    create_budget(
+        &conn,
+        &budget_input("p-over", Some(BudgetPeriod::Monthly), 10000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("c-over-1", Some(BudgetPeriod::Monthly), 8000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("c-over-2", Some(BudgetPeriod::Monthly), 7000),
+    )
+    .unwrap();
+    assert_eq!(budget_count(&conn), 3);
+}
+
+#[test]
+fn create_budget_rejects_sibling_period_mismatch_when_parent_deleted() {
+    let conn = setup();
+    insert_expense_category(&conn, "p-del", "已删父", None);
+    insert_expense_category(&conn, "s-del-1", "子甲", Some("p-del"));
+    insert_expense_category(&conn, "s-del-2", "子乙", Some("p-del"));
+    conn.execute("UPDATE categories SET is_deleted=1 WHERE id='p-del'", [])
+        .unwrap();
+
+    create_budget(
+        &conn,
+        &budget_input("s-del-1", Some(BudgetPeriod::Monthly), 3000),
+    )
+    .unwrap();
+    let err = create_budget(
+        &conn,
+        &budget_input("s-del-2", Some(BudgetPeriod::Yearly), 4000),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, AppError::Coded { ref code, .. } if code == "budget.period-mismatch"),
         "{err:?}"
     );
 }
@@ -443,49 +557,155 @@ fn update_budget_none_period_keeps_current_period() {
 }
 
 #[test]
-fn update_budget_rejects_conflicting_period_and_keeps_rows() {
+fn update_budget_rejects_conflicting_branch_period_and_keeps_rows() {
     let conn = setup();
-    let cat_id = first_expense_category_id(&conn);
+    insert_expense_category(&conn, "p-upd", "更新父", None);
+    insert_expense_category(&conn, "c-upd-1", "更新子1", Some("p-upd"));
+    insert_expense_category(&conn, "c-upd-2", "更新子2", Some("p-upd"));
     insert_budget(
         &conn,
-        "budget-conflict-m",
-        &cat_id,
+        "budget-upd-p",
+        "p-upd",
         "monthly",
         50000,
         "2026-07-01",
     );
     insert_budget(
         &conn,
-        "budget-conflict-y",
-        &cat_id,
-        "yearly",
-        100000,
-        "2026-01-01",
+        "budget-upd-c1",
+        "c-upd-1",
+        "monthly",
+        20000,
+        "2026-07-01",
     );
-    let err = update_budget(
+    insert_budget(
         &conn,
-        "budget-conflict-m",
-        50000,
-        Some(BudgetPeriod::Yearly),
-    )
-    .unwrap_err();
-    assert!(
-        matches!(err, AppError::Coded { ref message, .. } if message == "该分类已存在按年预算，可编辑该预算的金额"),
-        "{err:?}"
+        "budget-upd-c2",
+        "c-upd-2",
+        "monthly",
+        15000,
+        "2026-07-01",
     );
-    let rows: Vec<(String, i64)> = conn
+
+    for target_id in ["budget-upd-p", "budget-upd-c1", "budget-upd-c2"] {
+        let err = update_budget(&conn, target_id, 99999, Some(BudgetPeriod::Yearly)).unwrap_err();
+        assert!(
+            matches!(err, AppError::Coded { ref code, .. } if code == "budget.period-mismatch"),
+            "{target_id}: {err:?}"
+        );
+    }
+
+    let rows: Vec<(String, String, i64)> = conn
         .prepare(
-            "SELECT period,amount_cents FROM budgets WHERE id LIKE 'budget-conflict-%' ORDER BY id",
+            "SELECT id,period,amount_cents FROM budgets WHERE id LIKE 'budget-upd-%' ORDER BY id",
         )
         .unwrap()
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .unwrap()
         .collect::<Result<Vec<_>, _>>()
         .unwrap();
     assert_eq!(
         rows,
-        vec![("monthly".into(), 50000), ("yearly".into(), 100000)],
+        vec![
+            ("budget-upd-c1".into(), "monthly".into(), 20000),
+            ("budget-upd-c2".into(), "monthly".into(), 15000),
+            ("budget-upd-p".into(), "monthly".into(), 50000),
+        ],
         "被拒编辑不得改动任何一行"
+    );
+}
+
+#[test]
+fn update_budget_rejects_sibling_period_conflict_without_parent_budget() {
+    let conn = setup();
+    insert_expense_category(&conn, "p-sib-u", "无预算父", None);
+    insert_expense_category(&conn, "s-u-1", "兄弟1", Some("p-sib-u"));
+    insert_expense_category(&conn, "s-u-2", "兄弟2", Some("p-sib-u"));
+    insert_budget(&conn, "b-su-1", "s-u-1", "monthly", 20000, "2026-07-01");
+    insert_budget(&conn, "b-su-2", "s-u-2", "monthly", 15000, "2026-07-01");
+
+    let err = update_budget(&conn, "b-su-1", 25000, Some(BudgetPeriod::Yearly)).unwrap_err();
+    assert!(
+        matches!(err, AppError::Coded { ref code, .. } if code == "budget.period-mismatch"),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn replay_budget_commands_enforce_category_and_branch_guards() {
+    let conn = setup();
+    insert_expense_category(&conn, "p-rep", "重放父", None);
+    insert_expense_category(&conn, "c-rep-1", "重放子1", Some("p-rep"));
+    insert_expense_category(&conn, "c-rep-2", "重放子2", Some("p-rep"));
+
+    replay_command(
+        &conn,
+        &BudgetCommand::Create {
+            id: "rep-p".into(),
+            category_id: "p-rep".into(),
+            period: BudgetPeriod::Monthly,
+            amount_cents: 50000,
+            start_date: "2026-07-01".into(),
+        },
+    )
+    .unwrap();
+
+    let dup_err = replay_command(
+        &conn,
+        &BudgetCommand::Create {
+            id: "rep-p-dup".into(),
+            category_id: "p-rep".into(),
+            period: BudgetPeriod::Yearly,
+            amount_cents: 100000,
+            start_date: "2026-01-01".into(),
+        },
+    )
+    .unwrap_err();
+    assert!(
+        matches!(dup_err, AppError::Coded { ref code, .. } if code == "budget.duplicate-category"),
+        "{dup_err:?}"
+    );
+
+    let mismatch_err = replay_command(
+        &conn,
+        &BudgetCommand::Create {
+            id: "rep-c1-bad".into(),
+            category_id: "c-rep-1".into(),
+            period: BudgetPeriod::Yearly,
+            amount_cents: 20000,
+            start_date: "2026-01-01".into(),
+        },
+    )
+    .unwrap_err();
+    assert!(
+        matches!(mismatch_err, AppError::Coded { ref code, .. } if code == "budget.period-mismatch"),
+        "{mismatch_err:?}"
+    );
+
+    replay_command(
+        &conn,
+        &BudgetCommand::Create {
+            id: "rep-c1".into(),
+            category_id: "c-rep-1".into(),
+            period: BudgetPeriod::Monthly,
+            amount_cents: 20000,
+            start_date: "2026-07-01".into(),
+        },
+    )
+    .unwrap();
+
+    let upd_err = replay_command(
+        &conn,
+        &BudgetCommand::Update {
+            id: "rep-c1".into(),
+            amount_cents: 20000,
+            period: Some(BudgetPeriod::Yearly),
+        },
+    )
+    .unwrap_err();
+    assert!(
+        matches!(upd_err, AppError::Coded { ref code, .. } if code == "budget.period-mismatch"),
+        "{upd_err:?}"
     );
 }
 

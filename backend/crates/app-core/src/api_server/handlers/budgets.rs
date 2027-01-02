@@ -39,12 +39,14 @@ pub async fn list_budgets_handler(
     tag = "budgets",
     summary = "创建预算",
     description = "为支出分类创建按月或按年预算（`period` 缺省为 `monthly`）。\
-                  同一 `(category_id, period)` 只允许一条未删除预算，重复返回 400（`budget.duplicate-monthly` / `budget.duplicate-yearly`）；\
+                  同一 `category_id` 最多允许一条未删除预算（不论周期），重复返回 400（`budget.duplicate-category`）；\
+                  父分类、子分类或兄弟分类存在不同周期的未删除预算返回 400（`budget.period-mismatch`）；\
+                  允许超额分配（子预算之和大于父预算）；\
                   非支出分类返回 400（`budget.category-not-expense`）；分类不存在返回 404（`budget.category-not-found`）。",
     request_body = BudgetInput,
     responses(
         (status = 201, description = "创建成功，返回预算 ID", body = String),
-        (status = 400, description = "参数错误（金额非正、非支出分类、周期重复）", body = ErrorResponse),
+        (status = 400, description = "参数错误（金额非正、非支出分类、同分类重复预算、同分支周期不一致）", body = ErrorResponse),
         (status = 404, description = "分类不存在", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )
@@ -71,6 +73,7 @@ pub async fn create_budget_handler(
     tag = "budgets",
     summary = "更新预算",
     description = "按 `id` 更新预算金额与可选周期（`period` 缺省保持原值）。\
+                  若目标周期与父分类、子分类或兄弟分类已有未删除预算周期不一致返回 400（`budget.period-mismatch`）。\
                   不支持修改所属分类。不存在或已删除的 id 返回 404（`budget.not-found`）。成功返回 200 与更新后的完整预算。",
     request_body = BudgetUpdateInput,
     params(
@@ -78,7 +81,7 @@ pub async fn create_budget_handler(
     ),
     responses(
         (status = 200, description = "更新后的完整预算", body = Budget),
-        (status = 400, description = "参数错误（金额非正、周期重复）", body = ErrorResponse),
+        (status = 400, description = "参数错误（金额非正、同分支周期不一致）", body = ErrorResponse),
         (status = 404, description = "预算不存在", body = ErrorResponse),
         (status = 500, description = "数据库错误", body = ErrorResponse)
     )

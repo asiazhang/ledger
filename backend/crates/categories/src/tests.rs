@@ -104,10 +104,19 @@ fn insert_expense_category_row(
 }
 
 fn insert_budget_row(conn: &rusqlite::Connection, category_id: &str, is_deleted: i64) {
+    insert_budget_row_with_period(conn, category_id, "monthly", is_deleted);
+}
+
+fn insert_budget_row_with_period(
+    conn: &rusqlite::Connection,
+    category_id: &str,
+    period: &str,
+    is_deleted: i64,
+) {
     conn.execute(
         "INSERT INTO budgets (id,category_id,period,amount_cents,start_date,created_at,updated_at,version,device_id,is_deleted) \
-         VALUES (?1,?2,'monthly',50000,'2026-01-01',?3,?3,1,?4,?5)",
-        rusqlite::params![new_uuid(), category_id, now_iso(), device_id(conn).unwrap(), is_deleted],
+         VALUES (?1,?2,?3,50000,'2026-01-01',?4,?4,1,?5,?6)",
+        rusqlite::params![new_uuid(), category_id, period, now_iso(), device_id(conn).unwrap(), is_deleted],
     )
     .unwrap();
 }
@@ -325,6 +334,184 @@ fn parent_id_of(conn: &rusqlite::Connection, id: &str) -> Option<String> {
         |r| r.get(0),
     )
     .unwrap()
+}
+
+#[test]
+fn update_category_rejects_move_causing_parent_or_sibling_budget_period_mismatch() {
+    use super::model::CategoryUpdateInput;
+
+    let conn = setup();
+    let target_parent = insert_expense_category_row(&conn, "目标父", None);
+    let moved_self = insert_expense_category_row(&conn, "待移分类", None);
+    insert_budget_row_with_period(&conn, &target_parent, "monthly", 0);
+    insert_budget_row_with_period(&conn, &moved_self, "yearly", 0);
+
+    let err = super::update_category(
+        &conn,
+        &moved_self,
+        CategoryUpdateInput {
+            name: None,
+            icon: None,
+            parent_id: Some(Some(target_parent.clone())),
+        },
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, AppError::Coded { ref code, .. } if code == "category.budget-period-mismatch"),
+        "{err:?}"
+    );
+    assert_eq!(parent_id_of(&conn, &moved_self), None);
+
+    let sib_parent = insert_expense_category_row(&conn, "无预算目标父", None);
+    let existing_sib = insert_expense_category_row(&conn, "现有子", Some(&sib_parent));
+    insert_budget_row_with_period(&conn, &existing_sib, "monthly", 0);
+
+    let err = super::update_category(
+        &conn,
+        &moved_self,
+        CategoryUpdateInput {
+            name: None,
+            icon: None,
+            parent_id: Some(Some(sib_parent.clone())),
+        },
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, AppError::Coded { ref code, .. } if code == "category.budget-period-mismatch"),
+        "{err:?}"
+    );
+    assert_eq!(parent_id_of(&conn, &moved_self), None);
+}
+
+#[test]
+fn update_category_rejects_move_when_moving_categories_child_conflicts() {
+    use super::model::CategoryUpdateInput;
+
+    let conn = setup();
+    let target_parent = insert_expense_category_row(&conn, "目标父2", None);
+    insert_budget_row_with_period(&conn, &target_parent, "monthly", 0);
+
+    let moved_parent = insert_expense_category_row(&conn, "待移父", None);
+    let moved_child = insert_expense_category_row(&conn, "待移子", Some(&moved_parent));
+    insert_budget_row_with_period(&conn, &moved_child, "yearly", 0);
+
+    let err = super::update_category(
+        &conn,
+        &moved_parent,
+        CategoryUpdateInput {
+            name: None,
+            icon: None,
+            parent_id: Some(Some(target_parent.clone())),
+        },
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, AppError::Coded { ref code, .. } if code == "category.budget-period-mismatch"),
+        "{err:?}"
+    );
+    assert_eq!(parent_id_of(&conn, &moved_parent), None);
+
+    let sib_parent = insert_expense_category_row(&conn, "兄弟目标父", None);
+    let sib = insert_expense_category_row(&conn, "目标子", Some(&sib_parent));
+    insert_budget_row_with_period(&conn, &sib, "monthly", 0);
+
+    let err = super::update_category(
+        &conn,
+        &moved_parent,
+        CategoryUpdateInput {
+            name: None,
+            icon: None,
+            parent_id: Some(Some(sib_parent.clone())),
+        },
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, AppError::Coded { ref code, .. } if code == "category.budget-period-mismatch"),
+        "{err:?}"
+    );
+    assert_eq!(parent_id_of(&conn, &moved_parent), None);
+}
+
+#[test]
+fn update_category_allows_matching_period_and_soft_deleted_and_promote_moves() {
+    use super::model::CategoryUpdateInput;
+
+    let conn = setup();
+    let target_parent = insert_expense_category_row(&conn, "同周期父", None);
+    let moving_same = insert_expense_category_row(&conn, "同周期子", None);
+    let moving_deleted = insert_expense_category_row(&conn, "已删冲突子", None);
+    insert_budget_row_with_period(&conn, &target_parent, "monthly", 0);
+    insert_budget_row_with_period(&conn, &moving_same, "monthly", 0);
+    insert_budget_row_with_period(&conn, &moving_deleted, "yearly", 1);
+
+    super::update_category(
+        &conn,
+        &moving_same,
+        CategoryUpdateInput {
+            name: None,
+            icon: None,
+            parent_id: Some(Some(target_parent.clone())),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        parent_id_of(&conn, &moving_same).as_deref(),
+        Some(target_parent.as_str())
+    );
+
+    super::update_category(
+        &conn,
+        &moving_deleted,
+        CategoryUpdateInput {
+            name: None,
+            icon: None,
+            parent_id: Some(Some(target_parent.clone())),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        parent_id_of(&conn, &moving_deleted).as_deref(),
+        Some(target_parent.as_str())
+    );
+
+    super::update_category(
+        &conn,
+        &moving_same,
+        CategoryUpdateInput {
+            name: None,
+            icon: None,
+            parent_id: Some(None),
+        },
+    )
+    .unwrap();
+    assert_eq!(parent_id_of(&conn, &moving_same), None);
+}
+
+#[test]
+fn replay_update_category_enforces_branch_budget_period_guard() {
+    use super::command::CategoryCommand;
+
+    let conn = setup();
+    let target_parent = insert_expense_category_row(&conn, "重放父分类", None);
+    let moved = insert_expense_category_row(&conn, "重放待移分类", None);
+    insert_budget_row_with_period(&conn, &target_parent, "monthly", 0);
+    insert_budget_row_with_period(&conn, &moved, "yearly", 0);
+
+    let err = super::replay_command(
+        &conn,
+        &CategoryCommand::Update {
+            id: moved.clone(),
+            name: "重放待移分类".into(),
+            icon: None,
+            parent_id: Some(target_parent),
+        },
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, AppError::Coded { ref code, .. } if code == "category.budget-period-mismatch"),
+        "{err:?}"
+    );
+    assert_eq!(parent_id_of(&conn, &moved), None);
 }
 
 #[test]

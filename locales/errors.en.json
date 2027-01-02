@@ -77,7 +77,8 @@
       "self-parent": "a category cannot be its own parent",
       "parent-not-found": "parent category does not exist: %{0}",
       "parent-kind-mismatch": "parent category must have the same type",
-      "has-budget": "this category has budgets, delete them before deleting the category"
+      "has-budget": "this category has budgets, delete them before deleting the category",
+      "budget-period-mismatch": "moving this category would cause mismatched budget periods within the same branch (parent, children, and siblings); align those budget periods first"
     },
     "merchant": {
       "already-exists": "merchant already exists: %{0}",
@@ -339,8 +340,8 @@
       "amount-positive": "budget amount must be positive",
       "category-not-found": "category does not exist: %{0}",
       "category-not-expense": "budgets can only be set on expense categories (this category is %{0})",
-      "duplicate-monthly": "this category already has a monthly budget, edit that budget's amount instead",
-      "duplicate-yearly": "this category already has a yearly budget, edit that budget's amount instead",
+      "duplicate-category": "this category already has a budget; edit that budget's amount or period instead",
+      "period-mismatch": "budgets in the same branch (parent, children, and siblings) must use the same period",
       "not-found": "budget does not exist: %{0}",
       "period-unknown": "unknown budget period: %{0}",
       "year-invalid": "invalid budget year: %{0}",

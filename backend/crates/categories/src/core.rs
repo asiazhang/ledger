@@ -159,6 +159,42 @@ pub fn update_category(conn: &Connection, id: &str, input: CategoryUpdateInput) 
     })
 }
 
+fn reject_branch_budget_period_mismatch_on_move(
+    conn: &Connection,
+    category_id: &str,
+    new_parent_id: &str,
+) -> Result<()> {
+    let mismatch: Option<i64> = conn
+        .query_row(
+            "WITH moving_cats(id) AS ( \
+                 SELECT ?1 \
+                 UNION \
+                 SELECT id FROM categories WHERE parent_id=?1 AND is_deleted=0 \
+             ), \
+             target_cats(id) AS ( \
+                 SELECT ?2 \
+                 UNION \
+                 SELECT id FROM categories WHERE parent_id=?2 AND is_deleted=0 AND id != ?1 \
+             ) \
+             SELECT 1 FROM budgets bm \
+             JOIN moving_cats mc ON mc.id = bm.category_id \
+             JOIN budgets bt \
+             JOIN target_cats tc ON tc.id = bt.category_id \
+             WHERE bm.is_deleted=0 AND bt.is_deleted=0 AND bm.period != bt.period \
+             LIMIT 1",
+            rusqlite::params![category_id, new_parent_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if mismatch.is_some() {
+        return Err(AppError::coded(
+            "category.budget-period-mismatch",
+            "移动后同一分支（父分类、子分类与兄弟分类）的预算周期不一致，请先调整对应预算周期",
+        ));
+    }
+    Ok(())
+}
+
 fn write_update(
     conn: &Connection,
     id: &str,
@@ -166,7 +202,10 @@ fn write_update(
 ) -> Result<(String, Option<String>, Option<String>)> {
     let existing = get_category(conn, id)?;
 
-    let parent_id = input.parent_id.clone().unwrap_or(existing.parent_id);
+    let parent_id = input
+        .parent_id
+        .clone()
+        .unwrap_or_else(|| existing.parent_id.clone());
 
     if let Some(ref pid) = parent_id {
         if *pid == id {
@@ -191,6 +230,9 @@ fn write_update(
                 "category.parent-kind-mismatch",
                 "父分类类型需一致",
             ));
+        }
+        if parent_id != existing.parent_id {
+            reject_branch_budget_period_mismatch_on_move(conn, id, pid)?;
         }
     }
 

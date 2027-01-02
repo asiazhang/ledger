@@ -77,7 +77,8 @@
       "self-parent": "自身不能作为父分类",
       "parent-not-found": "父分类不存在: %{0}",
       "parent-kind-mismatch": "父分类类型需一致",
-      "has-budget": "该分类名下存在预算，请先删除对应预算后再删除分类"
+      "has-budget": "该分类名下存在预算，请先删除对应预算后再删除分类",
+      "budget-period-mismatch": "移动后同一分支（父分类、子分类与兄弟分类）的预算周期不一致，请先调整对应预算周期"
     },
     "merchant": {
       "already-exists": "商户已存在: %{0}",
@@ -339,8 +340,8 @@
       "amount-positive": "预算金额必须为正数",
       "category-not-found": "分类不存在: %{0}",
       "category-not-expense": "预算只能设置在支出分类上（该分类为%{0}分类）",
-      "duplicate-monthly": "该分类已存在按月预算，可编辑该预算的金额",
-      "duplicate-yearly": "该分类已存在按年预算，可编辑该预算的金额",
+      "duplicate-category": "该分类已存在预算，可编辑该预算的金额或周期",
+      "period-mismatch": "同一分支（父分类、子分类与兄弟分类）的预算周期必须一致",
       "not-found": "预算不存在: %{0}",
       "period-unknown": "未知预算周期: %{0}",
       "year-invalid": "年份无效: %{0}",
