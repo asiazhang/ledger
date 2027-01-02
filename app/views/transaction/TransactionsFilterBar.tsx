@@ -93,7 +93,7 @@ export function TransactionsFilterBar(props: TransactionsFilterBarProps) {
               : "flex-row flex-wrap items-center gap-2"
           }
         >
-          <View class="shrink-0 flex-row rounded-[6px] border border-border/80 bg-background p-0.5">
+          <View class="shrink-0 h-8 flex-row items-center rounded-[6px] border border-border/80 bg-background p-0.5">
             {(
               [
                 { id: "month", label: "月", shortcut: "m" },
@@ -103,7 +103,7 @@ export function TransactionsFilterBar(props: TransactionsFilterBarProps) {
             ).map((u) => (
               <Button
                 testID={`tx-unit-${u.id}`}
-                class={`rounded-[4px] px-2.5 h-7 flex-row items-center justify-center gap-1 ${
+                class={`rounded-[4px] px-2.5 h-[26px] flex-row items-center justify-center gap-1 ${
                   txFilterUnit() === u.id ? "bg-primary" : "hover:bg-accent"
                 }`}
                 onPress={() => {

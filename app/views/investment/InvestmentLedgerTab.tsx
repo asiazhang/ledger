@@ -380,8 +380,10 @@ export function InvestmentLedgerTab() {
       actions: "",
     }));
 
-  const renderUnitButtons = (btnHeightClass: string) => (
-    <View class="flex-row rounded-[6px] border border-border/80 bg-background p-0.5 shrink-0">
+  const renderUnitButtons = (btnHeightClass: string, containerHeightClass = "h-8") => (
+    <View
+      class={`flex-row items-center rounded-[6px] border border-border/80 bg-background p-0.5 shrink-0 ${containerHeightClass}`}
+    >
       {(
         [
           { id: "month", label: "月", shortcut: "m" },
@@ -707,7 +709,7 @@ export function InvestmentLedgerTab() {
           <View class="gap-2">
             <View class="flex-row flex-wrap items-center justify-between gap-2">
               <View class="flex-row flex-wrap items-center gap-2">
-                {renderUnitButtons("h-7")}
+                {renderUnitButtons("h-[26px]")}
 
                 <View class={isMobileTier() ? "flex-1 min-w-[160px]" : "w-[208px]"}>
                   <UnifiedPeriodPicker
@@ -778,7 +780,7 @@ export function InvestmentLedgerTab() {
       >
         <View class="gap-2">
           <View class="flex-row items-center justify-between gap-2 min-w-0">
-            {renderUnitButtons("h-8")}
+            {renderUnitButtons("h-8", "h-[38px]")}
             {renderCreateButtons("h-9")}
           </View>
 

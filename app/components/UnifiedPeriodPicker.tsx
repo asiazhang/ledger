@@ -424,7 +424,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
     <View
       role="button"
       focusable={props.focusable}
-      class={`flex-row items-center gap-1.5 rounded-[6px] px-2.5 min-h-8 py-1 focus-visible:outline-2 focus-visible:outline-ring/70 ${
+      class={`flex-row items-center gap-1.5 rounded-[6px] px-2.5 h-8 py-0 focus-visible:outline-2 focus-visible:outline-ring/70 ${
         open() ? "bg-accent" : "hover:bg-accent"
       }`}
       onPress={() => {
@@ -440,7 +440,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
   ) : (
     <View
       focusable={props.focusable}
-      class={`min-w-0 flex-row items-center rounded-[6px] border min-h-8 py-0.5 px-2.5 gap-1.5 ${shellClass()}`}
+      class={`min-w-0 flex-row items-center rounded-[6px] border h-8 py-0 px-2.5 gap-1.5 ${shellClass()}`}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
       onPress={() => openPicker()}
@@ -881,7 +881,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
           <View
             role="button"
             accessibilityLabel="上一个"
-            class={`${stepWidthClass(prevHint)} min-h-8 py-1 shrink-0 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
+            class={`${stepWidthClass(prevHint)} h-8 shrink-0 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
               canStep(-1) ? "hover:bg-accent" : "opacity-35"
             }`}
             onPress={() => handleStep(-1)}
@@ -895,7 +895,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
           <View
             role="button"
             accessibilityLabel="下一个"
-            class={`${stepWidthClass(nextHint)} min-h-8 py-1 shrink-0 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
+            class={`${stepWidthClass(nextHint)} h-8 shrink-0 flex-row items-center justify-center gap-1 rounded-[6px] border border-border/80 bg-card ${
               canStep(1) ? "hover:bg-accent" : "opacity-35"
             }`}
             onPress={() => handleStep(1)}
