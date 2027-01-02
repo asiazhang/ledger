@@ -8,13 +8,15 @@ import type {
   Account,
   Holding,
   InstrumentPriceChannel,
+  InstrumentSortBy,
   InstrumentType,
+  SyncInstrumentInfoResult,
   TransactionKind,
   TrendRange,
 } from "../../types";
 import { resetInvestmentsCache } from "./investmentSnapshot";
 
-export type InvestmentsTab = "overview" | "pnl" | "holdings" | "ledger" | "instruments";
+export type InvestmentsTab = "overview" | "pnl" | "holdings" | "ledger";
 
 export type TrendRangePreset = "1m" | "3m" | "1y" | "3y" | "5y" | "all";
 
@@ -104,6 +106,19 @@ export const ledgerFilterUnit = signal<PeriodUnit>("month");
 export const ledgerFilterPeriod = signal<string | null>(null);
 export const ledgerPage = signal(1);
 export const ledgerPageSize = signal(LEDGER_DEFAULT_PAGE_SIZE);
+export const instrumentsSearch = signal("");
+export const instrumentsMarket = signal("");
+export const instrumentsType = signal("");
+export const instrumentsPage = signal(1);
+export const instrumentsSort = signal<{
+  key: InstrumentSortBy;
+  direction: "ascending" | "descending";
+} | null>({
+  key: "symbol",
+  direction: "ascending",
+});
+export const instrumentSyncBusy = signal(false);
+export const instrumentSyncProgress = signal<{ done: number; total: number } | null>(null);
 export const backfillProgress = signal<{ done: number; total: number } | null>(null);
 
 export function resetInvestmentsSession(): void {
@@ -125,6 +140,13 @@ export function resetInvestmentsSession(): void {
   ledgerFilterPeriod.set(null);
   ledgerPage.set(1);
   ledgerPageSize.set(LEDGER_DEFAULT_PAGE_SIZE);
+  instrumentsSearch.set("");
+  instrumentsMarket.set("");
+  instrumentsType.set("");
+  instrumentsPage.set(1);
+  instrumentsSort.set({ key: "symbol", direction: "ascending" });
+  instrumentSyncBusy.set(false);
+  instrumentSyncProgress.set(null);
   backfillProgress.set(null);
 }
 
@@ -385,4 +407,41 @@ export function updateHistoryBackfillFromPayload(payload: unknown): void {
     return;
   }
   backfillProgress.set(p.done >= p.total ? null : { done: p.done, total: p.total });
+}
+
+export function updateInstrumentSyncProgressFromPayload(payload: unknown): void {
+  if (!payload || typeof payload !== "object") return;
+  const p = payload as { done?: unknown; total?: unknown };
+  if (
+    typeof p.done !== "number" ||
+    !Number.isFinite(p.done) ||
+    typeof p.total !== "number" ||
+    !Number.isFinite(p.total)
+  ) {
+    return;
+  }
+  instrumentSyncProgress.set(p.done >= p.total ? null : { done: p.done, total: p.total });
+}
+
+export function formatInstrumentSyncMessage(result: unknown): string {
+  const fallback = t("investments.browser.syncInstrumentInfo");
+  if (!result || typeof result !== "object") return fallback;
+  const report = result as Partial<SyncInstrumentInfoResult>;
+  if (typeof report.synced === "number" && typeof report.skipped === "number") {
+    if (report.bulk_degraded) {
+      return t("investments.browser.syncResultDegraded", {
+        synced: report.synced,
+        skipped: report.skipped,
+        degraded: t("investments.sync.degraded"),
+      });
+    }
+    return t("investments.browser.syncResult", {
+      synced: report.synced,
+      skipped: report.skipped,
+    });
+  }
+  if (typeof report.message === "string" && report.message.trim() !== "") {
+    return report.message.trim();
+  }
+  return fallback;
 }

@@ -217,6 +217,9 @@ export function AddInstrumentModal(props: {
             onChange={(e: { value?: string; text?: string }) => {
               code.set(String(e.value ?? e.text ?? ""));
             }}
+            onSubmit={() => {
+              void submit();
+            }}
           />
         </Field>
 
@@ -231,6 +234,9 @@ export function AddInstrumentModal(props: {
                 class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
                 onChange={(e: { value?: string; text?: string }) => {
                   customName.set(String(e.value ?? e.text ?? ""));
+                }}
+                onSubmit={() => {
+                  void submit();
                 }}
               />
             </Field>
@@ -293,8 +299,12 @@ export function AddInstrumentModal(props: {
           >
             <Text class="text-[12px] font-medium text-primary-foreground">
               {isCustom()
-                ? t("investments.addInstrument.create")
-                : t("investments.addInstrument.query")}
+                ? busy()
+                  ? t("investments.addInstrument.creating")
+                  : t("investments.addInstrument.create")
+                : busy()
+                  ? t("investments.addInstrument.querying")
+                  : t("investments.addInstrument.query")}
             </Text>
           </Button>
         </View>

@@ -6,6 +6,8 @@ import { isPhoneTier, showShortcutHints, touchControlHeight } from "../../state/
 import { bindViewShortcuts, GUIDE_SHORTCUT, GUIDE_SHORTCUT_HINT } from "../../state/shortcuts";
 import { investmentsActiveTab, type InvestmentsTab } from "./investmentHelpers";
 
+export type InvestmentGuideTab = InvestmentsTab | "instruments";
+
 function SectionTag(props: { label: string }) {
   return (
     <View class="px-2 h-5 rounded-full bg-secondary flex-row items-center shrink-0">
@@ -401,13 +403,26 @@ function InstrumentsGuideContent() {
         <BulletRow marker="•" tone="primary" text={t("investments.guide.instruments.ruleEdit")} />
         <BulletRow marker="•" tone="info" text={t("investments.guide.instruments.ruleDelete")} />
         <BulletRow marker="•" text={t("investments.guide.instruments.ruleClear")} />
+        <BulletRow marker="•" text={t("investments.browser.columns.priceSourceTip")} />
+      </View>
+
+      <View class="rounded-[12px] border border-border/80 bg-secondary/25 p-3.5 gap-2">
+        <Text class="text-[12px] font-semibold text-muted-foreground">
+          {t("investments.guide.instruments.shortcutsTitle")}
+        </Text>
+        <BulletRow
+          marker="⌨"
+          tone="primary"
+          text={t("investments.guide.instruments.shortcutActions")}
+        />
+        <BulletRow marker="⌨" tone="info" text={t("investments.guide.instruments.shortcutNav")} />
       </View>
     </View>
   );
 }
 
 export function InvestmentGuideModal(props: {
-  tab: InvestmentsTab;
+  tab: InvestmentGuideTab;
   open: () => boolean;
   onClose: () => void;
 }) {
@@ -475,15 +490,28 @@ export function InvestmentGuideModal(props: {
 }
 
 export function InvestmentGuideButton(props: {
-  tab: InvestmentsTab;
+  tab: InvestmentGuideTab;
   testID: string;
   compact?: boolean;
+  open?: () => boolean;
+  onOpenChange?: (next: boolean) => void;
 }) {
-  const open = signal(false);
-  const unbindShortcuts = bindViewShortcuts(
-    { [GUIDE_SHORTCUT]: () => open.set(true) },
-    { when: () => investmentsActiveTab() === props.tab },
-  );
+  const internalOpen = signal(false);
+  const isOpen = () => (props.open ? props.open() : internalOpen());
+  const setOpen = (next: boolean) => {
+    if (props.onOpenChange) {
+      props.onOpenChange(next);
+    } else {
+      internalOpen.set(next);
+    }
+  };
+  const unbindShortcuts =
+    props.tab === "instruments"
+      ? () => {}
+      : bindViewShortcuts(
+          { [GUIDE_SHORTCUT]: () => setOpen(true) },
+          { when: () => investmentsActiveTab() === props.tab },
+        );
   cleanup(unbindShortcuts);
   return (
     <>
@@ -495,7 +523,7 @@ export function InvestmentGuideButton(props: {
             ? "min-h-8 w-8 py-1 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center shrink-0"
             : "min-h-8 py-1 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1.5 shrink-0"
         }
-        onPress={() => open.set(true)}
+        onPress={() => setOpen(true)}
       >
         <ActionIcon name="help" tone="muted" size={13} />
         <If when={!props.compact}>
@@ -511,7 +539,7 @@ export function InvestmentGuideButton(props: {
           </View>
         </If>
       </Button>
-      <InvestmentGuideModal tab={props.tab} open={open} onClose={() => open.set(false)} />
+      <InvestmentGuideModal tab={props.tab} open={isOpen} onClose={() => setOpen(false)} />
     </>
   );
 }

@@ -4,7 +4,6 @@
       "overview": "概览",
       "pnl": "盈亏",
       "holdings": "持仓",
-      "instruments": "标的",
       "ledger": "明细"
     },
     "overview": {
@@ -43,6 +42,7 @@
     "holdings": {
       "title": "当前持仓",
       "sync": "同步标的信息",
+      "manageInstruments": "管理标的",
       "empty": "暂无持仓",
       "filterNoMatch": "筛选条件下无匹配持仓",
       "missingPrice": {
@@ -100,14 +100,24 @@
       "retry": "重试"
     },
     "browser": {
+      "title": "管理标的",
       "searchPlaceholder": "搜索代码或名称...",
       "allMarkets": "全部市场",
+      "allTypes": "全部类型",
       "onlyInvested": "只看持仓",
       "hideUninvested": "隐藏无持仓标的",
       "empty": "暂无标的",
       "filterNoMatch": "筛选条件下无匹配标的",
       "addInstrument": "添加投资标的",
       "syncInstrumentInfo": "同步标的信息",
+      "syncing": "同步中...",
+      "syncResult": "同步完成：更新 %{synced}，跳过 %{skipped}",
+      "syncResultDegraded": "同步完成：更新 %{synced}，跳过 %{skipped}（%{degraded}）",
+      "staleTag": "已过期",
+      "missingPriceTag": "缺现价",
+      "priceDate": "价格日期：%{date}",
+      "syncSourceTag": "系统同步",
+      "viewLedger": "流水",
       "columns": {
         "symbol": "代码",
         "name": "名称",
@@ -127,6 +137,7 @@
       "deleteAction": "删除",
       "deleteTitle": "删除标的",
       "deleteContent": "确认删除标的「%{name}」？删除后不可恢复。",
+      "deleteTradedHint": "如该标的已有交易流水，删除将被拒绝，请先删除相关交易后再试。",
       "deleteConfirm": "删除",
       "deleteCancel": "取消",
       "deleteSuccess": "已删除标的：%{name}",
@@ -194,7 +205,7 @@
       "amountHint": "基金：填确认单总金额，单价按（金额∓手续费）÷ 份额反算；非基金：金额由数量 × 单价 ± 手续费自动算出、不可改；币种由投资账户决定。",
       "accountPlaceholder": "选择投资账户",
       "instrumentPlaceholder": "选择标的（输入代码/名称/拼音搜索）",
-      "instrumentEmpty": "未找到标的：请先在「标的」页签添加标的建档，或同步标的信息后重试",
+      "instrumentEmpty": "未找到标的：请先在「持仓 → 管理标的 → 添加投资标的」建档，或同步标的信息后重试",
       "quantityHint": "数量至多 4 位小数；基金的确认份额可带小数，以确认单为准；其余类型按数量单位录入。",
       "unitPriceHint": "单价为标的币种口径，至多 4 位小数；基金单价由金额与份额反算、不可改。",
       "sharesPlaceholder": "确认份额（以确认单为准）",
@@ -246,7 +257,7 @@
     },
     "staleness": {
       "message": "有 %{count} 个标的的行情 / 净值可能已过期（超过 %{days} 天未更新，或持仓缺现价）。",
-      "goSync": "去标的页同步",
+      "syncNow": "立即同步",
       "hint": "同步只刷新现价；净值披露常滞后 1~2 个交易日、长假顺延，数据源暂无新数据时提示不会消失；走势历史由后台自动补全。"
     },
     "market": {
@@ -254,9 +265,9 @@
       "sz": "深市",
       "hk": "港股",
       "unknown": "未知",
-      "nasdaq": "美股",
-      "nyse": "美股",
-      "amex": "美股"
+      "nasdaq": "美股 · NASDAQ",
+      "nyse": "美股 · NYSE",
+      "amex": "美股 · AMEX"
     },
     "priceChannel": {
       "quote": "行情",
@@ -286,7 +297,9 @@
       "codePlaceholderFund": "6 位基金代码，如 000001",
       "codePlaceholderCustom": "自定义代码，自由文本，如 HW-VR",
       "query": "查询并添加",
+      "querying": "查询中...",
       "create": "创建",
+      "creating": "创建中...",
       "nameLabel": "名称",
       "namePlaceholder": "必填，如：某某转债",
       "typeLabel": "类型",
@@ -385,7 +398,7 @@
         "tipsTitle": "操作提示与快捷键",
         "tipDrill": "点击标的代码可直接下钻到该标的的投资明细流水。",
         "tipSort": "桌面端点击列头支持升序 / 降序 / 还原默认排序；缺价行始终排在末尾。",
-        "tipPage": "键盘按 [ / ] 可快速翻页；筛选与搜索仅作用于当前列表。"
+        "tipPage": "[ / ]：上 / 下页 · i：管理标的 · s：同步 · Ctrl+F：搜索 · Escape：清空筛选 · Shift+?：说明"
       },
       "ledger": {
         "title": "投资明细使用说明",
@@ -423,7 +436,10 @@
         "lifecycleTitle": "维护与删除规则",
         "ruleEdit": "仅可编辑名称与市场等档案信息，不改写已有交易货币与代码语义。",
         "ruleDelete": "已产生持仓或交易流水的标的不可删除，请先处理相关流水。",
-        "ruleClear": "清仓后的标的仍保留价格历史，不影响历史走势与已实现盈亏回溯。"
+        "ruleClear": "清仓后的标的仍保留价格历史，不影响历史走势与已实现盈亏回溯。",
+        "shortcutsTitle": "桌面端快捷键",
+        "shortcutActions": "a：添加投资标的 · s：同步标的信息 · h：切换只看持仓",
+        "shortcutNav": "[ / ]：上 / 下页 · Ctrl+F：搜索 · Shift+?：说明 · Escape：关闭弹层"
       }
     }
   }

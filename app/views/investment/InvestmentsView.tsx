@@ -1,19 +1,24 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button, Tab, Tabs } from "nsh/base";
-import { LedgerInvestment } from "../../api";
+import { LedgerInvestment, LedgerSync } from "../../api";
 import { t, type TranslationKey } from "nsh/i18n";
 import type { PriceStaleness } from "../../types";
+import { reportAppError } from "../../state/desktop";
 import { onLedgerEvent, subscribeLedgerChanged } from "../../state/referenceStore";
 import { isPhoneTier, showShortcutHints } from "../../state/responsive";
 import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../../state/shortcuts";
+import { toastError, toastSuccess } from "../../state/toast";
 import { HistoryBackfillIndicator } from "./HistoryBackfillIndicator";
 import { HoldingsOverview } from "./HoldingsOverview";
-import { InstrumentBrowser } from "./InstrumentBrowser";
 import { InvestmentLedgerTab } from "./InvestmentLedgerTab";
 import { InvestmentOverviewPanel } from "./InvestmentOverviewPanel";
 import {
+  formatInstrumentSyncMessage,
+  instrumentSyncBusy,
+  instrumentSyncProgress,
   investmentsActiveTab,
   updateHistoryBackfillFromPayload,
+  updateInstrumentSyncProgressFromPayload,
   type InvestmentsTab,
 } from "./investmentHelpers";
 import {
@@ -28,7 +33,6 @@ const TABS: { key: InvestmentsTab; labelKey: string }[] = [
   { key: "pnl", labelKey: "investments.tabs.pnl" },
   { key: "holdings", labelKey: "investments.tabs.holdings" },
   { key: "ledger", labelKey: "investments.tabs.ledger" },
-  { key: "instruments", labelKey: "investments.tabs.instruments" },
 ];
 
 export function InvestmentsView(props: { embedded?: boolean } = {}) {
@@ -53,10 +57,39 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
     }
   };
 
+  const runStalenessSync = async () => {
+    if (instrumentSyncBusy()) return;
+    instrumentSyncBusy.set(true);
+    try {
+      const result = await LedgerSync.syncInstrumentInfo();
+      toastSuccess(formatInstrumentSyncMessage(result));
+      await loadStaleness();
+    } catch (err) {
+      toastError(t("investments.sync.failed", { message: reportAppError(err) }));
+    } finally {
+      instrumentSyncBusy.set(false);
+      instrumentSyncProgress.set(null);
+    }
+  };
+
+  const stalenessSyncLabel = () => {
+    if (!instrumentSyncBusy()) return t("investments.staleness.syncNow");
+    const progress = instrumentSyncProgress();
+    if (progress) {
+      return t("investments.sync.progress", {
+        done: progress.done,
+        total: progress.total,
+      });
+    }
+    return t("investments.browser.syncing");
+  };
+
   void loadStaleness();
   const offProgress = onLedgerEvent((ev) => {
     if (ev.event === "ledger:history-backfill-progress") {
       updateHistoryBackfillFromPayload(ev.payload);
+    } else if (ev.event === "ledger:instrument-sync-progress") {
+      updateInstrumentSyncProgressFromPayload(ev.payload);
     }
   });
   const ledgerSub = subscribeLedgerChanged(
@@ -98,17 +131,18 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
                 days: staleness()?.threshold_days ?? 0,
               })}
             </Text>
-            <If when={investmentsActiveTab() !== "instruments"}>
-              <Button
-                testID="price-staleness-go-sync"
-                class="min-h-6 py-0.5 px-2.5 rounded-[5px] border border-warning/40 bg-warning/15 hover:bg-warning/25 items-center justify-center"
-                onPress={() => investmentsActiveTab.set("instruments")}
-              >
-                <Text class="text-[11px] font-medium text-warning">
-                  {t("investments.staleness.goSync")}
-                </Text>
-              </Button>
-            </If>
+            <Button
+              testID="price-staleness-sync-now"
+              disabled={instrumentSyncBusy()}
+              class="min-h-6 py-0.5 px-2.5 rounded-[5px] border border-warning/40 bg-warning/15 hover:bg-warning/25 items-center justify-center disabled:opacity-50"
+              onPress={() => {
+                void runStalenessSync();
+              }}
+            >
+              <Text class="text-[11px] font-medium text-warning whitespace-nowrap">
+                {stalenessSyncLabel()}
+              </Text>
+            </Button>
           </View>
           <Text testID="price-staleness-hint" class="text-[11px] text-muted-foreground">
             {t("investments.staleness.hint")}
@@ -217,9 +251,6 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
               </If>
               <If when={investmentsActiveTab() === "holdings"}>
                 <HoldingsOverview />
-              </If>
-              <If when={investmentsActiveTab() === "instruments"}>
-                <InstrumentBrowser />
               </If>
             </View>
           </Scroll>

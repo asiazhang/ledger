@@ -29,6 +29,7 @@ import { resetStorageCache } from "../../state/storage";
 import { clearAllToasts } from "../../state/toast";
 import {
   filterHoldings,
+  formatInstrumentSyncMessage,
   resetInvestmentsSession,
   sortHoldings,
   toPortfolioRow,
@@ -751,7 +752,10 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
   await app.press("id:ledger-delete-confirm");
   await app.waitUntil(() => !mock.ledgerRows.some((r) => r.id === "itx-div"));
 
-  await app.press("id:investments-tab-instruments");
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-manage-instruments");
+  await app.press("id:holdings-manage-instruments");
+  await app.waitFor("id:instruments-manager-modal");
   await app.waitFor("id:instruments-data-table");
   await app.press("id:edit-instrument-MYBOND");
   await app.waitFor("id:edit-instrument-dialog");
@@ -1029,7 +1033,21 @@ test("InstrumentBrowser renders mobile list without horizontal overflow at 360x7
   await app.waitFor("id:mobile-nav-item-investments");
   await app.press("id:mobile-nav-item-investments");
   await app.waitFor("id:view-investments");
-  await app.press("id:investments-tab-instruments");
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-manage-instruments");
+  expect(app.shows("id:holdings-add-instrument")).toBe(false);
+  for (const id of [
+    "holdings-guide-btn",
+    "holdings-manage-instruments",
+    "holdings-sync-instrument-info",
+  ]) {
+    const box = app.layout(`id:${id}`);
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
+  }
+  await app.press("id:holdings-manage-instruments");
+  await app.waitFor("id:instruments-manager-modal");
   await app.waitFor("id:instruments-mobile-list");
 
   expect(app.shows("id:instruments-data-table")).toBe(false);
@@ -1037,7 +1055,9 @@ test("InstrumentBrowser renders mobile list without horizontal overflow at 360x7
   for (const id of [
     "instruments-search",
     "instruments-market-filter",
+    "instruments-type-filter",
     "only-invested-switch",
+    "instruments-clear-filters",
     "add-instrument",
     "sync-instrument-info",
     "instruments-mobile-list",
@@ -1282,7 +1302,10 @@ test("InstrumentBrowser debounces search and keeps latest response on out-of-ord
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-investments");
   await app.waitFor("id:view-investments");
-  await app.press("id:investments-tab-instruments");
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-manage-instruments");
+  await app.press("id:holdings-manage-instruments");
+  await app.waitFor("id:instruments-manager-modal");
   await app.waitFor("id:instruments-search");
   const initialCalls = calls.length;
 
@@ -1590,7 +1613,8 @@ test("Each investment tab renders its own standalone guide button and modal with
   await app.press("id:nav-item-investments");
   expect(app.shows("id:investments-guide-btn")).toBe(false);
 
-  for (const tab of ["overview", "pnl", "holdings", "ledger", "instruments"] as const) {
+  expect(app.shows("id:investments-tab-instruments")).toBe(false);
+  for (const tab of ["overview", "pnl", "holdings", "ledger"] as const) {
     await app.press(`id:investments-tab-${tab}`);
     await app.waitFor(`id:${tab}-guide-btn`);
     await app.keyboard.press("shift+/");
@@ -1604,6 +1628,17 @@ test("Each investment tab renders its own standalone guide button and modal with
     await app.keyboard.press("escape");
     await app.waitUntil(() => !app.shows(`id:investment-guide-modal-${tab}`));
   }
+
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-manage-instruments");
+  await app.press("id:holdings-manage-instruments");
+  await app.waitFor("id:instruments-manager-modal");
+  await app.press("id:instruments-guide-btn");
+  await app.waitFor("id:investment-guide-modal-instruments");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-guide-modal-instruments"));
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:instruments-manager-modal"));
 
   await app.setViewport(360, 780);
   await app.waitFor("id:mobile-shell");
@@ -1686,4 +1721,170 @@ test("Shift+/ guide modal closes cleanly with Escape without leaving ghost overl
   await app.waitUntil(() => !app.shows("id:investment-guide-modal-overview"));
   await app.keyboard.press("3");
   await app.waitFor("id:holdings-data-table");
+});
+
+test("InstrumentBrowser displays price date, stale badges, sync summary, type filter and drills to ledger", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  mock.instruments[0].price_date = "2026-12-20";
+  mock.instruments[0].price_stale = true;
+  mock.instruments[0].market = "nasdaq";
+  mock.instruments[1].price_date = "2026-12-30";
+  mock.instruments[1].price_stale = false;
+
+  const listFilters: Array<Record<string, unknown>> = [];
+  const origList = (
+    mock.modules as Record<string, Record<string, (...args: unknown[]) => unknown>>
+  )["ledger-native"]["LedgerInvestment.listInstruments"];
+  const modules = {
+    ...mock.modules,
+    "ledger-native": {
+      ...(mock.modules as Record<string, Record<string, unknown>>)["ledger-native"],
+      "LedgerInvestment.listInstruments": async (filter?: Record<string, unknown>) => {
+        listFilters.push(filter ?? {});
+        return origList(filter);
+      },
+      "LedgerSync.syncInstrumentInfo": async () => ({
+        synced: 2,
+        skipped: 1,
+        message: "ok",
+        bulk_degraded: true,
+      }),
+    },
+  };
+
+  expect(
+    formatInstrumentSyncMessage({
+      synced: 2,
+      skipped: 1,
+      message: "ok",
+      bulk_degraded: true,
+    }),
+  ).toBe("同步完成：更新 2，跳过 1（已降级、本次较慢）");
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  expect(app.shows("id:investments-tab-instruments")).toBe(false);
+  await app.waitFor("id:price-staleness-sync-now");
+  await app.press("id:price-staleness-sync-now");
+  await app.waitUntil(() =>
+    app.texts("id:toast-success").join("").includes("同步完成：更新 2，跳过 1（已降级、本次较慢）"),
+  );
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-manage-instruments");
+  await app.press("id:holdings-manage-instruments");
+  await app.waitFor("id:instruments-manager-modal");
+  await app.waitFor("id:instruments-data-table");
+
+  const modalCardBox = app.layout("id:instruments-manager-modal-card")!;
+  expect(modalCardBox.height).toBeGreaterThanOrEqual(600);
+  expect(modalCardBox.y + modalCardBox.height).toBeLessThanOrEqual(820.5);
+  expect(app.shows("id:instruments-price-source-tip")).toBe(false);
+
+  expect(app.texts("id:instruments-total").join("")).toContain("共 3 条");
+  const tableText = app.texts("id:instruments-data-table").join(" ");
+  expect(tableText).toContain("2026-12-20");
+  expect(tableText).toContain("已过期");
+  expect(tableText).toContain("美股 · NASDAQ");
+
+  await app.press("id:instruments-guide-btn");
+  await app.waitFor("id:investment-guide-modal-instruments");
+  await app.waitUntil(() => app.texts().some((line) => line.includes("价格来源决定现价如何更新")));
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-guide-modal-instruments"));
+
+  await app.press("id:instruments-type-filter");
+  await app.keyboard.press("down");
+  await app.keyboard.press("enter");
+  await app.waitUntil(() => listFilters.some((f) => f.type === "stock"));
+
+  await app.press("id:instruments-clear-filters");
+  await app.waitUntil(() => listFilters[listFilters.length - 1]?.type === null);
+
+  await app.press("id:instrument-drill-ledger-600519");
+  await app.waitUntil(() => !app.shows("id:instruments-manager-modal"));
+  await app.waitFor("id:investment-ledger-table");
+});
+
+test("HoldingsOverview and instruments manager modal support desktop keyboard shortcuts", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const listFilters: Array<Record<string, unknown>> = [];
+  let syncCalls = 0;
+  const origList = (
+    mock.modules as Record<string, Record<string, (...args: unknown[]) => unknown>>
+  )["ledger-native"]["LedgerInvestment.listInstruments"];
+  const modules = {
+    ...mock.modules,
+    "ledger-native": {
+      ...(mock.modules as Record<string, Record<string, unknown>>)["ledger-native"],
+      "LedgerInvestment.listInstruments": async (filter?: Record<string, unknown>) => {
+        listFilters.push(filter ?? {});
+        return origList(filter);
+      },
+      "LedgerSync.syncInstrumentInfo": async () => {
+        syncCalls += 1;
+        return {
+          synced: 1,
+          skipped: 0,
+          message: "ok",
+          bulk_degraded: false,
+        };
+      },
+    },
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-data-table");
+
+  await app.keyboard.press("i");
+  await app.waitFor("id:instruments-manager-modal");
+  await app.waitFor("id:instruments-data-table");
+
+  await app.keyboard.press("h");
+  await app.waitUntil(() => listFilters[listFilters.length - 1]?.only_invested === true);
+  await app.keyboard.press("h");
+  await app.waitUntil(() => listFilters[listFilters.length - 1]?.only_invested === null);
+
+  await app.keyboard.press("a");
+  await app.waitFor("id:add-instrument-dialog");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:add-instrument-dialog"));
+  expect(app.shows("id:instruments-manager-modal")).toBe(true);
+
+  await app.keyboard.press("shift+/");
+  await app.waitFor("id:investment-guide-modal-instruments");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-guide-modal-instruments"));
+
+  await app.keyboard.press("s");
+  await app.waitUntil(() => syncCalls === 1);
+
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:instruments-manager-modal"));
+
+  await app.keyboard.press("s");
+  await app.waitUntil(() => syncCalls === 2);
 });

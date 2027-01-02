@@ -1,4 +1,14 @@
-import { cleanup, signal, Text, View } from "nsh";
+import {
+  cleanup,
+  fontScale,
+  keymap,
+  platform,
+  Scroll,
+  signal,
+  Text,
+  View,
+  type InputRef,
+} from "nsh";
 import { Button, Input, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerInvestment, LedgerSync, createLatestWins } from "../../api";
 import { t, type TranslationKey } from "nsh/i18n";
@@ -11,17 +21,38 @@ import {
   type Instrument,
   type InstrumentListResult,
   type InstrumentSortBy,
+  type InstrumentType,
   type MarketType,
 } from "../../types";
 import { AppDialog, ModalCard, ScrollableDataTable, SingleSelect } from "../../components";
 import { SlotAlert } from "../dashboard/DashboardParts";
+import { openOverlayNames } from "../../overlayRegistry";
 import { reportAppError } from "../../state/desktop";
 import { currencyByCode, subscribeLedgerChanged } from "../../state/referenceStore";
-import { isPhoneTier, touchControlHeight } from "../../state/responsive";
+import {
+  isMobileTier,
+  isPhoneTier,
+  showShortcutHints,
+  touchControlHeight,
+} from "../../state/responsive";
+import { bindViewShortcuts, GUIDE_SHORTCUT, SEARCH_SHORTCUT } from "../../state/shortcuts";
 import { toastError, toastSuccess } from "../../state/toast";
 import { AddInstrumentModal } from "./AddInstrumentModal";
 import { EditInstrumentModal } from "./EditInstrumentModal";
-import { loadOnlyInvestedPref, saveOnlyInvestedPref } from "./investmentHelpers";
+import {
+  drillToInstrumentLedger,
+  formatInstrumentSyncMessage,
+  instrumentDisplayLabel,
+  instrumentSyncBusy,
+  instrumentSyncProgress,
+  instrumentsMarket,
+  instrumentsPage,
+  instrumentsSearch,
+  instrumentsSort,
+  instrumentsType,
+  loadOnlyInvestedPref,
+  saveOnlyInvestedPref,
+} from "./investmentHelpers";
 import { ManualPriceModal, type PriceQuoteTarget } from "./ManualPriceModal";
 import { InvestmentGuideButton } from "./InvestmentGuideModal";
 
@@ -36,31 +67,42 @@ function enumLabel(
   return allowed.includes(value) ? t(`investments.${domain}.${value}` as TranslationKey) : value;
 }
 
-export function InstrumentBrowser() {
+function isInstrumentSortKey(key: string): key is InstrumentSortBy {
+  return key === "symbol" || key === "name" || key === "price" || key === "market";
+}
+
+export function InstrumentBrowser(
+  props: {
+    embedded?: boolean;
+    onDrillToLedger?: () => void;
+    onTotalChange?: (total: number) => void;
+  } = {},
+) {
   const instruments = signal<Instrument[]>([]);
   const total = signal(0);
-  const page = signal(1);
-  const search = signal("");
   const composing = signal(false);
-  const market = signal<string>("");
   const onlyInvested = signal(loadOnlyInvestedPref());
-  const tableSort = signal<DataTableSort | null>({ key: "symbol", direction: "ascending" });
   const loading = signal(false);
   const error = signal<string | null>(null);
-  const syncing = signal(false);
 
   const addOpen = signal(false);
+  const guideOpen = signal(false);
   const editTarget = signal<Instrument | null>(null);
   const quoteTarget = signal<PriceQuoteTarget | null>(null);
   const deleteTarget = signal<Instrument | null>(null);
   const deleting = signal(false);
   const expandedId = signal<string | null>(null);
+  let searchInputRef: InputRef | undefined;
 
   const latestLoad = createLatestWins();
   let mounted = true;
   let requestSeq = 0;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
-  let lastCommittedSearch = "";
+  let lastCommittedSearch = instrumentsSearch().trim();
+
+  const scale = () => fontScale();
+  const tableRowHeight = () => Math.round(14 + 26 * scale());
+  const tableHeaderHeight = () => Math.round(10 + 22 * scale());
 
   const clearSearchTimer = () => {
     if (searchTimer !== undefined) {
@@ -71,25 +113,21 @@ export function InstrumentBrowser() {
 
   const load = async () => {
     const seq = ++requestSeq;
+    const committedSearch = instrumentsSearch().trim();
+    lastCommittedSearch = committedSearch;
     loading.set(true);
     try {
-      const sort = tableSort();
-      const sortBy =
-        sort &&
-        (sort.key === "symbol" ||
-          sort.key === "name" ||
-          sort.key === "price" ||
-          sort.key === "market")
-          ? (sort.key as InstrumentSortBy)
-          : null;
+      const sort = instrumentsSort();
+      const sortBy = sort ? sort.key : null;
       const sortDir = sortBy ? (sort?.direction === "ascending" ? "asc" : "desc") : null;
       const outcome = await latestLoad.run(
         () =>
           LedgerInvestment.listInstruments({
-            search: search().trim() || null,
-            market: (market() || null) as MarketType | null,
+            search: committedSearch || null,
+            market: (instrumentsMarket() || null) as MarketType | null,
+            type: (instrumentsType() || null) as InstrumentType | null,
             only_invested: onlyInvested() ? true : null,
-            page: page(),
+            page: instrumentsPage(),
             page_size: PAGE_SIZE,
             sort_by: sortBy,
             sort_dir: sortDir,
@@ -98,6 +136,7 @@ export function InstrumentBrowser() {
       if (!mounted || outcome.stale || seq !== requestSeq) return;
       instruments.set(outcome.value.items);
       total.set(outcome.value.total);
+      props.onTotalChange?.(outcome.value.total);
       error.set(null);
     } catch (err) {
       if (!mounted || seq !== requestSeq) return;
@@ -110,20 +149,17 @@ export function InstrumentBrowser() {
   const scheduleSearch = (immediate = false) => {
     clearSearchTimer();
     if (composing()) return;
-    const delay = SEARCH_DEBOUNCE_MS;
-    if (immediate || delay <= 0) {
-      lastCommittedSearch = search().trim();
-      page.set(1);
+    if (immediate) {
+      instrumentsPage.set(1);
       void load();
       return;
     }
     searchTimer = setTimeout(() => {
       searchTimer = undefined;
       if (!mounted || composing()) return;
-      lastCommittedSearch = search().trim();
-      page.set(1);
+      instrumentsPage.set(1);
       void load();
-    }, delay);
+    }, SEARCH_DEBOUNCE_MS);
   };
 
   const handleSearchComposition = (e: { composing: boolean; text: string }) => {
@@ -132,17 +168,26 @@ export function InstrumentBrowser() {
       clearSearchTimer();
       return;
     }
-    if (search().trim() === lastCommittedSearch) return;
+    if (instrumentsSearch().trim() === lastCommittedSearch) return;
     scheduleSearch(true);
   };
 
   const handleSearchChange = (e: { value?: string; text?: string }) => {
-    search.set(String(e.value ?? e.text ?? ""));
+    instrumentsSearch.set(String(e.value ?? e.text ?? ""));
     if (!composing()) scheduleSearch(false);
   };
 
   const handleSearchSubmit = () => {
     if (!composing()) scheduleSearch(true);
+  };
+
+  const pageCount = () => Math.max(1, Math.ceil(total() / PAGE_SIZE));
+
+  const stepPage = (dir: -1 | 1) => {
+    const target = instrumentsPage() + dir;
+    if (target < 1 || target > pageCount()) return;
+    instrumentsPage.set(target);
+    void load();
   };
 
   void load();
@@ -160,25 +205,103 @@ export function InstrumentBrowser() {
     ledgerSub.markRefreshed();
     return load();
   };
+  const toggleOnlyInvested = () => {
+    clearSearchTimer();
+    const next = !onlyInvested();
+    onlyInvested.set(next);
+    saveOnlyInvestedPref(next);
+    instrumentsPage.set(1);
+    void load();
+  };
+  const isInstrumentsModalTop = () => {
+    const names = openOverlayNames();
+    return names[names.length - 1] === "dialog:instruments-manager";
+  };
+  const unbindShortcuts = props.embedded
+    ? platform.desktop
+      ? keymap.bind(
+          {
+            [SEARCH_SHORTCUT]: () => {
+              if (!isInstrumentsModalTop()) return;
+              searchInputRef?.focus();
+            },
+            a: () => {
+              if (!isInstrumentsModalTop()) return;
+              addOpen.set(true);
+            },
+            s: () => {
+              if (!isInstrumentsModalTop()) return;
+              void runSync();
+            },
+            h: () => {
+              if (!isInstrumentsModalTop()) return;
+              toggleOnlyInvested();
+            },
+            [GUIDE_SHORTCUT]: () => {
+              if (!isInstrumentsModalTop()) return;
+              guideOpen.set(true);
+            },
+            "[": () => {
+              if (!isInstrumentsModalTop()) return;
+              stepPage(-1);
+            },
+            "]": () => {
+              if (!isInstrumentsModalTop()) return;
+              stepPage(1);
+            },
+          },
+          { when: "notEditing" },
+        )
+      : () => {}
+    : bindViewShortcuts(
+        {
+          [SEARCH_SHORTCUT]: () => {
+            searchInputRef?.focus();
+          },
+          a: () => addOpen.set(true),
+          s: () => {
+            void runSync();
+          },
+          h: () => toggleOnlyInvested(),
+          [GUIDE_SHORTCUT]: () => guideOpen.set(true),
+          "[": () => stepPage(-1),
+          "]": () => stepPage(1),
+        },
+        { when: () => true },
+      );
   cleanup(() => {
     mounted = false;
     clearSearchTimer();
     latestLoad.cancel();
     ledgerSub.unsubscribe();
+    unbindShortcuts();
   });
 
   const runSync = async () => {
-    if (syncing()) return;
-    syncing.set(true);
+    if (instrumentSyncBusy()) return;
+    instrumentSyncBusy.set(true);
     try {
-      await LedgerSync.syncInstrumentInfo();
-      toastSuccess(t("investments.browser.syncInstrumentInfo"));
+      const result = await LedgerSync.syncInstrumentInfo();
+      toastSuccess(formatInstrumentSyncMessage(result));
       await reloadManual();
     } catch (err) {
-      toastError(reportAppError(err));
+      toastError(t("investments.sync.failed", { message: reportAppError(err) }));
     } finally {
-      syncing.set(false);
+      instrumentSyncBusy.set(false);
+      instrumentSyncProgress.set(null);
     }
+  };
+
+  const syncButtonLabel = () => {
+    if (!instrumentSyncBusy()) return t("investments.browser.syncInstrumentInfo");
+    const progress = instrumentSyncProgress();
+    if (progress) {
+      return t("investments.sync.progress", {
+        done: progress.done,
+        total: progress.total,
+      });
+    }
+    return t("investments.browser.syncing");
   };
 
   const confirmDelete = async () => {
@@ -191,8 +314,8 @@ export function InstrumentBrowser() {
       deleteTarget.set(null);
       toastSuccess(t("investments.browser.deleteSuccess", { name: label }));
       await reloadManual();
-      if (mounted && instruments().length === 0 && page() > 1) {
-        page.set(page() - 1);
+      if (mounted && instruments().length === 0 && instrumentsPage() > 1) {
+        instrumentsPage.set(instrumentsPage() - 1);
         await reloadManual();
       }
     } catch (err) {
@@ -202,13 +325,44 @@ export function InstrumentBrowser() {
     }
   };
 
-  const hasActiveFilter = () => search().trim() !== "" || market() !== "" || onlyInvested();
-  const pageCount = () => Math.max(1, Math.ceil(total() / PAGE_SIZE));
+  const hasActiveFilter = () =>
+    instrumentsSearch().trim() !== "" ||
+    instrumentsMarket() !== "" ||
+    instrumentsType() !== "" ||
+    onlyInvested();
+
+  const clearFilters = () => {
+    clearSearchTimer();
+    instrumentsSearch.set("");
+    instrumentsMarket.set("");
+    instrumentsType.set("");
+    onlyInvested.set(false);
+    saveOnlyInvestedPref(false);
+    instrumentsPage.set(1);
+    void load();
+  };
 
   const marketOptions = () => [
     { value: "", title: t("investments.browser.allMarkets") },
     ...MARKET_FILTER_TYPES.map((v) => ({ value: v, title: t(`investments.market.${v}`) })),
   ];
+
+  const typeOptions = () => [
+    { value: "", title: t("investments.browser.allTypes") },
+    ...INSTRUMENT_TYPES.map((v) => ({ value: v, title: t(`investments.type.${v}`) })),
+  ];
+
+  const priceStatusTag = (row: Instrument) => {
+    if (!row.price_stale) return null;
+    return row.price_cents === null || row.price_cents === undefined
+      ? t("investments.browser.missingPriceTag")
+      : t("investments.browser.staleTag");
+  };
+
+  const tableSort = (): DataTableSort | null => {
+    const current = instrumentsSort();
+    return current ? { key: current.key, direction: current.direction } : null;
+  };
 
   const columns: DataTableColumn[] = [
     { key: "symbol", title: t("investments.browser.columns.symbol"), width: 88, sortable: true },
@@ -219,56 +373,53 @@ export function InstrumentBrowser() {
       grow: 1,
       sortable: true,
     },
-    { key: "priceChannel", title: t("investments.browser.columns.priceSource"), width: 76 },
+    { key: "priceChannel", title: t("investments.browser.columns.priceSource"), width: 78 },
     {
       key: "price",
       title: t("investments.browser.columns.price"),
-      width: 90,
+      width: 118,
       align: "end",
       sortable: true,
-      renderCell: (cell) => (
-        <View class="flex-1 flex-row items-center justify-end">
-          <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
-        </View>
-      ),
-    },
-    { key: "market", title: t("investments.browser.columns.market"), width: 64, sortable: true },
-    { key: "type", title: t("investments.browser.columns.type"), width: 62 },
-    { key: "currency", title: t("investments.browser.columns.currency"), width: 56 },
-    {
-      key: "quote",
-      title: t("investments.browser.columns.quote"),
-      width: 64,
       renderCell: (cell) => {
         const row = instruments()[cell.row];
-        if (!row || row.price_channel !== "manual") {
+        if (!row) {
           return (
-            <View class="flex-1 justify-center">
-              <Text class="text-[12px] text-muted-foreground">-</Text>
+            <View class="flex-1 flex-row items-center justify-end">
+              <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
             </View>
           );
         }
+        const staleTag = priceStatusTag(row);
         return (
-          <View class="flex-1 flex-row items-center">
-            <Button
-              testID={`quote-${row.symbol}`}
-              class="h-6 px-2 rounded-[5px] border border-border bg-secondary hover:bg-accent items-center justify-center"
-              onPress={() =>
-                quoteTarget.set({
-                  id: row.id,
-                  symbol: row.symbol,
-                  currency_code: row.currency_code,
-                })
-              }
-            >
-              <Text class="text-[11px] text-secondary-foreground">
-                {t("investments.browser.quoteAction")}
+          <View class="flex-1 justify-center items-end gap-0.5">
+            <View class="flex-row items-center gap-1">
+              <If when={staleTag !== null}>
+                <View class="px-1.5 h-4 rounded-full bg-warning/15 border border-warning/35 justify-center shrink-0">
+                  <Text class="text-[9px] leading-[12px] text-warning whitespace-nowrap">
+                    {staleTag ?? ""}
+                  </Text>
+                </View>
+              </If>
+              <Text
+                class={`text-[12px] tabular-nums ${
+                  row.price_stale ? "text-warning" : "text-foreground"
+                }`}
+              >
+                {cell.text}
               </Text>
-            </Button>
+            </View>
+            <If when={Boolean(row.price_date)}>
+              <Text class="text-[10px] leading-[12px] tabular-nums text-muted-foreground">
+                {row.price_date ?? ""}
+              </Text>
+            </If>
           </View>
         );
       },
     },
+    { key: "market", title: t("investments.browser.columns.market"), width: 102, sortable: true },
+    { key: "type", title: t("investments.browser.columns.type"), width: 62 },
+    { key: "currency", title: t("investments.browser.columns.currency"), width: 54 },
     {
       key: "invested",
       title: t("investments.browser.columns.invested"),
@@ -284,9 +435,19 @@ export function InstrumentBrowser() {
         }
         return (
           <View class="flex-1 flex-row items-center">
-            <View class="px-2 h-5 rounded-full bg-success/15 border border-success/30 justify-center">
-              <Text class="text-[11px] text-success">{t("investments.browser.investedTag")}</Text>
-            </View>
+            <Button
+              testID={`instrument-drill-ledger-${row.symbol}`}
+              accessibilityLabel={t("investments.browser.viewLedger")}
+              class="px-2 h-5 rounded-full bg-success/15 border border-success/30 hover:bg-success/25 items-center justify-center"
+              onPress={() => {
+                props.onDrillToLedger?.();
+                drillToInstrumentLedger(row.id, null, instrumentDisplayLabel(row.symbol, row.name));
+              }}
+            >
+              <Text class="text-[11px] text-success whitespace-nowrap">
+                {t("investments.browser.investedTag")}
+              </Text>
+            </Button>
           </View>
         );
       },
@@ -294,34 +455,60 @@ export function InstrumentBrowser() {
     {
       key: "actions",
       title: t("investments.browser.columns.actions"),
-      width: 108,
+      width: 156,
       renderCell: (cell) => {
         const row = instruments()[cell.row];
-        if (!row || row.source !== "manual") {
+        if (!row) return null;
+        const canQuote = row.price_channel === "manual";
+        const canManage = row.source === "manual";
+        if (!canQuote && !canManage) {
           return (
             <View class="flex-1 justify-center">
-              <Text class="text-[12px] text-muted-foreground">-</Text>
+              <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
+                {t("investments.browser.syncSourceTag")}
+              </Text>
             </View>
           );
         }
         return (
           <View class="flex-1 flex-row items-center gap-1">
-            <Button
-              testID={`edit-instrument-${row.symbol}`}
-              class="h-6 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
-              onPress={() => editTarget.set(row)}
-            >
-              <Text class="text-[11px] text-foreground">{t("investments.browser.editAction")}</Text>
-            </Button>
-            <Button
-              testID={`delete-instrument-${row.symbol}`}
-              class="h-6 px-2 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
-              onPress={() => deleteTarget.set(row)}
-            >
-              <Text class="text-[11px] text-destructive">
-                {t("investments.browser.deleteAction")}
-              </Text>
-            </Button>
+            <If when={canQuote}>
+              <Button
+                testID={`quote-${row.symbol}`}
+                class="h-6 px-2 rounded-[5px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+                onPress={() =>
+                  quoteTarget.set({
+                    id: row.id,
+                    symbol: row.symbol,
+                    currency_code: row.currency_code,
+                  })
+                }
+              >
+                <Text class="text-[11px] text-secondary-foreground whitespace-nowrap">
+                  {t("investments.browser.quoteAction")}
+                </Text>
+              </Button>
+            </If>
+            <If when={canManage}>
+              <Button
+                testID={`edit-instrument-${row.symbol}`}
+                class="h-6 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
+                onPress={() => editTarget.set(row)}
+              >
+                <Text class="text-[11px] text-foreground whitespace-nowrap">
+                  {t("investments.browser.editAction")}
+                </Text>
+              </Button>
+              <Button
+                testID={`delete-instrument-${row.symbol}`}
+                class="h-6 px-2 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
+                onPress={() => deleteTarget.set(row)}
+              >
+                <Text class="text-[11px] text-destructive whitespace-nowrap">
+                  {t("investments.browser.deleteAction")}
+                </Text>
+              </Button>
+            </If>
           </View>
         );
       },
@@ -341,7 +528,6 @@ export function InstrumentBrowser() {
       market: enumLabel("market", MARKET_TYPES, row.market),
       type: enumLabel("type", INSTRUMENT_TYPES, row.type),
       currency: row.currency_code,
-      quote: "",
       invested: "",
       actions: "",
     }));
@@ -349,13 +535,35 @@ export function InstrumentBrowser() {
   const renderEmpty = () => (
     <View
       testID={hasActiveFilter() ? "instruments-no-match" : "instruments-empty"}
-      class="py-10 items-center"
+      class="py-10 items-center gap-3"
     >
       <Text class="text-[12px] text-muted-foreground">
         {hasActiveFilter()
           ? t("investments.browser.filterNoMatch")
           : t("investments.browser.empty")}
       </Text>
+      <If
+        when={hasActiveFilter()}
+        else={
+          <Button
+            class="min-h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+            onPress={() => addOpen.set(true)}
+          >
+            <Text class="text-[12px] text-secondary-foreground whitespace-nowrap">
+              {t("investments.browser.addInstrument")}
+            </Text>
+          </Button>
+        }
+      >
+        <Button
+          class="min-h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+          onPress={clearFilters}
+        >
+          <Text class="text-[12px] text-primary whitespace-nowrap">
+            {t("transactions.filter.clear")}
+          </Text>
+        </Button>
+      </If>
     </View>
   );
 
@@ -379,7 +587,9 @@ export function InstrumentBrowser() {
                 row.price_cents === null || row.price_cents === undefined
                   ? "-"
                   : formatPrice(row.price_cents, currencyByCode(row.currency_code));
-              const hasActions = row.price_channel === "manual" || row.source === "manual";
+              const staleTag = priceStatusTag(row);
+              const hasActions =
+                row.price_channel === "manual" || row.source === "manual" || row.invested;
 
               return (
                 <View class="border-b border-border/50">
@@ -402,6 +612,13 @@ export function InstrumentBrowser() {
                             </Text>
                           </View>
                         </If>
+                        <If when={staleTag !== null}>
+                          <View class="px-1.5 h-[18px] rounded-full bg-warning/15 border border-warning/35 flex-row items-center shrink-0">
+                            <Text class="text-[10px] leading-[12px] text-warning whitespace-nowrap">
+                              {staleTag ?? ""}
+                            </Text>
+                          </View>
+                        </If>
                       </View>
                       <View class="flex-row items-center gap-1.5 min-w-0">
                         <Text class="text-[11px] font-medium text-primary shrink-0">
@@ -417,11 +634,15 @@ export function InstrumentBrowser() {
                     </View>
 
                     <View class="items-end gap-1 shrink-0">
-                      <Text class="text-[14px] font-semibold tabular-nums text-foreground whitespace-nowrap">
+                      <Text
+                        class={`text-[14px] font-semibold tabular-nums whitespace-nowrap ${
+                          row.price_stale ? "text-warning" : "text-foreground"
+                        }`}
+                      >
                         {priceText}
                       </Text>
-                      <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
-                        {row.currency_code}
+                      <Text class="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
+                        {row.price_date ?? row.currency_code}
                       </Text>
                     </View>
                   </Button>
@@ -463,9 +684,32 @@ export function InstrumentBrowser() {
                           </Text>
                         </View>
                       </View>
+                      <If when={Boolean(row.price_date)}>
+                        <Text class="text-[11px] text-muted-foreground tabular-nums">
+                          {t("investments.browser.priceDate", { date: row.price_date ?? "" })}
+                        </Text>
+                      </If>
 
                       <If when={hasActions}>
-                        <View class="flex-row items-center justify-end gap-2">
+                        <View class="flex-row flex-wrap items-center justify-end gap-2">
+                          <If when={row.invested}>
+                            <Button
+                              testID={`instrument-drill-ledger-${row.symbol}`}
+                              class="min-h-12 py-1 px-3 rounded-[6px] border border-success/35 bg-success/10 active:bg-success/20 items-center justify-center"
+                              onPress={() => {
+                                props.onDrillToLedger?.();
+                                drillToInstrumentLedger(
+                                  row.id,
+                                  null,
+                                  instrumentDisplayLabel(row.symbol, row.name),
+                                );
+                              }}
+                            >
+                              <Text class="text-[12px] font-medium text-success">
+                                {t("investments.browser.viewLedger")}
+                              </Text>
+                            </Button>
+                          </If>
                           <If when={row.price_channel === "manual"}>
                             <Button
                               testID={`quote-${row.symbol}`}
@@ -519,34 +763,67 @@ export function InstrumentBrowser() {
   );
 
   return (
-    <View testID="instrument-browser-panel" class="gap-3 pb-4">
+    <View
+      testID="instrument-browser-panel"
+      class={
+        isPhoneTier()
+          ? props.embedded
+            ? "flex-1 min-h-0 px-3 py-3 gap-3"
+            : "gap-3 pb-4"
+          : props.embedded
+            ? "flex-1 min-h-0 px-4 py-3 gap-2.5"
+            : "flex-1 min-h-0 gap-2.5 pb-3"
+      }
+    >
       <If
         when={isPhoneTier()}
         else={
           <View
             testID="instruments-top-bar"
-            class="rounded-[12px] border border-border bg-card px-4 py-3 flex-row flex-wrap items-center justify-between gap-2"
+            class={
+              props.embedded
+                ? "flex-row flex-wrap items-center justify-between gap-2"
+                : "rounded-[12px] border border-border bg-card px-4 py-3 flex-row flex-wrap items-center justify-between gap-2"
+            }
           >
             <View class="flex-row flex-wrap items-center gap-2">
               <Input
+                ref={(el) => {
+                  searchInputRef = el;
+                }}
                 testID="instruments-search"
-                value={search()}
+                value={instrumentsSearch()}
                 placeholder={t("investments.browser.searchPlaceholder")}
-                class="min-h-8 py-1 w-[220px] rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
+                class="min-h-8 py-1 rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground"
+                style={{ width: Math.round(210 * scale()) }}
                 onCompositionChange={handleSearchComposition}
                 onChange={handleSearchChange}
                 onSubmit={handleSearchSubmit}
               />
-              <View class="w-[140px]">
+              <View style={{ width: Math.round(156 * scale()) }}>
                 <SingleSelect
                   name="instruments-market-filter"
                   triggerTestID="instruments-market-filter"
                   items={marketOptions()}
-                  value={market}
+                  value={instrumentsMarket}
                   onChange={(v) => {
                     clearSearchTimer();
-                    market.set(v);
-                    page.set(1);
+                    instrumentsMarket.set(v);
+                    instrumentsPage.set(1);
+                    void load();
+                  }}
+                />
+              </View>
+              <View style={{ width: Math.round(118 * scale()) }}>
+                <SingleSelect
+                  name="instruments-type-filter"
+                  triggerTestID="instruments-type-filter"
+                  items={typeOptions()}
+                  value={instrumentsType}
+                  onChange={(v) => {
+                    clearSearchTimer();
+                    instrumentsType.set(v);
+                    instrumentsPage.set(1);
                     void load();
                   }}
                 />
@@ -558,48 +835,71 @@ export function InstrumentBrowser() {
                     ? "border-primary bg-primary/12"
                     : "border-border bg-background hover:bg-accent"
                 }`}
-                onPress={() => {
-                  clearSearchTimer();
-                  const next = !onlyInvested();
-                  onlyInvested.set(next);
-                  saveOnlyInvestedPref(next);
-                  page.set(1);
-                  void load();
-                }}
+                onPress={toggleOnlyInvested}
               >
-                <Text
-                  class={`text-[12px] whitespace-nowrap ${
-                    onlyInvested() ? "text-primary font-medium" : "text-muted-foreground"
-                  }`}
-                >
-                  {onlyInvested() ? "✓ " : ""}
-                  {t("investments.browser.onlyInvested")}
+                <View class="flex-row items-baseline gap-1.5">
+                  <Text
+                    class={`text-[12px] whitespace-nowrap ${
+                      onlyInvested() ? "text-primary font-medium" : "text-muted-foreground"
+                    }`}
+                  >
+                    {onlyInvested() ? "✓ " : ""}
+                    {t("investments.browser.onlyInvested")}
+                  </Text>
+                  <If when={showShortcutHints()}>
+                    <Text class="text-[10px] text-muted-foreground whitespace-nowrap">h</Text>
+                  </If>
+                </View>
+              </Button>
+              <Button
+                testID="instruments-clear-filters"
+                disabled={!hasActiveFilter()}
+                class="min-h-8 py-1 px-2.5 rounded-[6px] hover:bg-accent disabled:opacity-40 items-center justify-center"
+                onPress={clearFilters}
+              >
+                <Text class="text-[12px] text-primary whitespace-nowrap">
+                  {t("transactions.filter.clear")}
                 </Text>
               </Button>
             </View>
 
             <View class="flex-row flex-wrap items-center gap-2">
-              <InvestmentGuideButton tab="instruments" testID="instruments-guide-btn" />
+              <InvestmentGuideButton
+                tab="instruments"
+                testID="instruments-guide-btn"
+                open={guideOpen}
+                onOpenChange={(next) => guideOpen.set(next)}
+              />
               <Button
                 testID="add-instrument"
                 class="min-h-8 py-1 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
                 onPress={() => addOpen.set(true)}
               >
-                <Text class="text-[12px] text-secondary-foreground whitespace-nowrap">
-                  {t("investments.browser.addInstrument")}
-                </Text>
+                <View class="flex-row items-baseline gap-1.5">
+                  <Text class="text-[12px] text-secondary-foreground whitespace-nowrap">
+                    {t("investments.browser.addInstrument")}
+                  </Text>
+                  <If when={showShortcutHints()}>
+                    <Text class="text-[10px] text-muted-foreground whitespace-nowrap">a</Text>
+                  </If>
+                </View>
               </Button>
               <Button
                 testID="sync-instrument-info"
-                disabled={syncing()}
+                disabled={instrumentSyncBusy()}
                 class="min-h-8 py-1 px-3 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
                 onPress={() => {
                   void runSync();
                 }}
               >
-                <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-                  {t("investments.browser.syncInstrumentInfo")}
-                </Text>
+                <View class="flex-row items-baseline gap-1.5">
+                  <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                    {syncButtonLabel()}
+                  </Text>
+                  <If when={showShortcutHints() && !instrumentSyncBusy()}>
+                    <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">s</Text>
+                  </If>
+                </View>
               </Button>
             </View>
           </View>
@@ -608,7 +908,7 @@ export function InstrumentBrowser() {
         <View class="gap-2">
           <Input
             testID="instruments-search"
-            value={search()}
+            value={instrumentsSearch()}
             placeholder={t("investments.browser.searchPlaceholder")}
             class="h-9 w-full rounded-[8px] border border-border/80 bg-background px-3 text-[13px] text-foreground placeholder:text-muted-foreground"
             onCompositionChange={handleSearchComposition}
@@ -622,18 +922,35 @@ export function InstrumentBrowser() {
                 name="instruments-market-filter"
                 triggerTestID="instruments-market-filter"
                 items={marketOptions()}
-                value={market}
+                value={instrumentsMarket}
                 onChange={(v) => {
                   clearSearchTimer();
-                  market.set(v);
-                  page.set(1);
+                  instrumentsMarket.set(v);
+                  instrumentsPage.set(1);
                   void load();
                 }}
               />
             </View>
+            <View class="flex-1 min-w-0">
+              <SingleSelect
+                name="instruments-type-filter"
+                triggerTestID="instruments-type-filter"
+                items={typeOptions()}
+                value={instrumentsType}
+                onChange={(v) => {
+                  clearSearchTimer();
+                  instrumentsType.set(v);
+                  instrumentsPage.set(1);
+                  void load();
+                }}
+              />
+            </View>
+          </View>
+
+          <View class="flex-row items-center gap-2 min-w-0">
             <Button
               testID="only-invested-switch"
-              class={`h-8 px-3 rounded-[6px] border items-center justify-center shrink-0 ${
+              class={`flex-1 h-8 px-3 rounded-[6px] border items-center justify-center ${
                 onlyInvested()
                   ? "border-primary bg-primary/12"
                   : "border-border bg-background active:bg-accent"
@@ -643,7 +960,7 @@ export function InstrumentBrowser() {
                 const next = !onlyInvested();
                 onlyInvested.set(next);
                 saveOnlyInvestedPref(next);
-                page.set(1);
+                instrumentsPage.set(1);
                 void load();
               }}
             >
@@ -654,6 +971,16 @@ export function InstrumentBrowser() {
               >
                 {onlyInvested() ? "✓ " : ""}
                 {t("investments.browser.onlyInvested")}
+              </Text>
+            </Button>
+            <Button
+              testID="instruments-clear-filters"
+              disabled={!hasActiveFilter()}
+              class="h-8 px-2.5 rounded-[6px] border border-border/70 bg-background active:bg-accent disabled:opacity-40 items-center justify-center shrink-0"
+              onPress={clearFilters}
+            >
+              <Text class="text-[12px] text-primary whitespace-nowrap">
+                {t("transactions.filter.clear")}
               </Text>
             </Button>
           </View>
@@ -671,14 +998,14 @@ export function InstrumentBrowser() {
             </Button>
             <Button
               testID="sync-instrument-info"
-              disabled={syncing()}
+              disabled={instrumentSyncBusy()}
               class="flex-1 h-9 px-3 rounded-[6px] bg-primary items-center justify-center disabled:opacity-50"
               onPress={() => {
                 void runSync();
               }}
             >
               <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-                {t("investments.browser.syncInstrumentInfo")}
+                {syncButtonLabel()}
               </Text>
             </Button>
           </View>
@@ -697,9 +1024,13 @@ export function InstrumentBrowser() {
       </If>
 
       <View
-        class={`rounded-[12px] bg-card overflow-hidden ${
-          isPhoneTier() ? "" : "border border-border"
-        }`}
+        class={
+          isPhoneTier()
+            ? props.embedded
+              ? "flex-1 min-h-0 rounded-[12px] bg-card overflow-hidden"
+              : "rounded-[12px] bg-card overflow-hidden"
+            : "flex-1 min-h-[260px] rounded-[12px] border border-border bg-card overflow-hidden"
+        }
       >
         <If
           when={isPhoneTier()}
@@ -710,16 +1041,21 @@ export function InstrumentBrowser() {
               data={tableData()}
               sort={tableSort()}
               onSortChange={(e) => {
-                tableSort.set(e.sort);
-                page.set(1);
+                const next = e.sort;
+                instrumentsSort.set(
+                  next && isInstrumentSortKey(next.key) && next.direction
+                    ? { key: next.key, direction: next.direction }
+                    : null,
+                );
+                instrumentsPage.set(1);
                 void load();
               }}
-              rowHeight={36}
-              headerHeight={32}
+              rowHeight={tableRowHeight()}
+              headerHeight={tableHeaderHeight()}
+              fontSize={12}
               stripe
               loading={loading()}
-              class="w-full"
-              style={{ height: Math.max(220, Math.min(540, instruments().length * 36 + 38)) }}
+              class="flex-1 min-h-0 h-full w-full"
               classes={{
                 header: "bg-muted/60 border-b border-border/80",
                 headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
@@ -732,63 +1068,83 @@ export function InstrumentBrowser() {
             />
           }
         >
-          {renderMobileInstrumentList()}
+          <If when={Boolean(props.embedded)} else={renderMobileInstrumentList()}>
+            <Scroll class="flex-1 min-h-0">{renderMobileInstrumentList()}</Scroll>
+          </If>
         </If>
 
-        <If when={pageCount() > 1}>
-          <If
-            when={isPhoneTier()}
-            else={
-              <View class="px-3.5 py-2 border-t border-border/70 flex-row items-center justify-end gap-2">
+        <If
+          when={isPhoneTier()}
+          else={
+            <View
+              testID="instruments-pagination"
+              class="px-3 py-2 border-t border-border/70 bg-background/50 flex-row flex-wrap items-center justify-between gap-2"
+            >
+              <View class="flex-row flex-wrap items-center gap-2">
                 <Button
-                  class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
-                  disabled={page() <= 1}
-                  onPress={() => {
-                    page.set(Math.max(1, page() - 1));
-                    void load();
-                  }}
+                  testID="instruments-prev-page"
+                  accessibilityLabel={t("common.prev")}
+                  class={`px-3 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-40 items-center justify-center ${
+                    isMobileTier() ? "min-h-9 py-1" : "min-h-7 py-1"
+                  }`}
+                  disabled={instrumentsPage() <= 1}
+                  onPress={() => stepPage(-1)}
                 >
-                  <Text class="text-[11px] text-foreground">‹</Text>
+                  <Text class="text-[11px] text-foreground whitespace-nowrap">
+                    {showShortcutHints() ? `${t("common.prev")} [` : t("common.prev")}
+                  </Text>
                 </Button>
-                <Text class="text-[11px] text-muted-foreground tabular-nums">
-                  {page()} / {pageCount()}
+                <Text
+                  testID="instruments-page-indicator"
+                  class="text-[11px] text-foreground min-w-[76px] text-center tabular-nums whitespace-nowrap"
+                >
+                  {instrumentsPage()} / {pageCount()}
                 </Text>
                 <Button
-                  class="h-7 px-2 rounded-[6px] border border-border bg-background hover:bg-accent disabled:opacity-40 items-center justify-center"
-                  disabled={page() >= pageCount()}
-                  onPress={() => {
-                    page.set(Math.min(pageCount(), page() + 1));
-                    void load();
-                  }}
+                  testID="instruments-next-page"
+                  accessibilityLabel={t("common.next")}
+                  class={`px-3 rounded-[6px] border border-border bg-card hover:bg-accent disabled:opacity-40 items-center justify-center ${
+                    isMobileTier() ? "min-h-9 py-1" : "min-h-7 py-1"
+                  }`}
+                  disabled={instrumentsPage() >= pageCount()}
+                  onPress={() => stepPage(1)}
                 >
-                  <Text class="text-[11px] text-foreground">›</Text>
+                  <Text class="text-[11px] text-foreground whitespace-nowrap">
+                    {showShortcutHints() ? `${t("common.next")} ]` : t("common.next")}
+                  </Text>
                 </Button>
+                <Text
+                  testID="instruments-total"
+                  class="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap"
+                >
+                  {t("investments.ledger.total", { n: total() })}
+                </Text>
               </View>
-            }
-          >
+            </View>
+          }
+        >
+          <If when={pageCount() > 1}>
             <View class="px-3 py-2 border-t border-border/60 bg-background/50 flex-row items-center justify-between gap-2">
               <Button
                 class="h-9 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center"
-                disabled={page() <= 1}
-                onPress={() => {
-                  page.set(Math.max(1, page() - 1));
-                  void load();
-                }}
+                disabled={instrumentsPage() <= 1}
+                onPress={() => stepPage(-1)}
               >
-                <Text class="text-[12px] text-foreground whitespace-nowrap">‹ 上一页</Text>
+                <Text class="text-[12px] text-foreground whitespace-nowrap">
+                  ‹ {t("common.prev")}
+                </Text>
               </Button>
               <Text class="text-[11px] font-medium text-foreground tabular-nums">
-                {page()} / {pageCount()}
+                {instrumentsPage()} / {pageCount()}
               </Text>
               <Button
                 class="h-9 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center"
-                disabled={page() >= pageCount()}
-                onPress={() => {
-                  page.set(Math.min(pageCount(), page() + 1));
-                  void load();
-                }}
+                disabled={instrumentsPage() >= pageCount()}
+                onPress={() => stepPage(1)}
               >
-                <Text class="text-[12px] text-foreground whitespace-nowrap">下一页 ›</Text>
+                <Text class="text-[12px] text-foreground whitespace-nowrap">
+                  {t("common.next")} ›
+                </Text>
               </Button>
             </View>
           </If>
@@ -800,7 +1156,7 @@ export function InstrumentBrowser() {
         onOpenChange={(next) => addOpen.set(next)}
         onAdded={(msg) => {
           toastSuccess(msg);
-          page.set(1);
+          instrumentsPage.set(1);
           void reloadManual();
         }}
       />
@@ -842,11 +1198,21 @@ export function InstrumentBrowser() {
             {t("investments.browser.deleteTitle")}
           </Text>
           <If when={deleteTarget() !== null}>
-            <Text class="text-[12px] text-muted-foreground leading-[18px]">
-              {t("investments.browser.deleteContent", {
-                name: deleteTarget()!.name || deleteTarget()!.symbol,
-              })}
-            </Text>
+            <View class="gap-1.5">
+              <Text class="text-[12px] text-muted-foreground leading-[18px]">
+                {t("investments.browser.deleteContent", {
+                  name: deleteTarget()!.name || deleteTarget()!.symbol,
+                })}
+              </Text>
+              <Text
+                testID="delete-instrument-traded-hint"
+                class={`text-[11px] leading-[16px] ${
+                  deleteTarget()!.invested ? "text-warning" : "text-muted-foreground"
+                }`}
+              >
+                {t("investments.browser.deleteTradedHint")}
+              </Text>
+            </View>
           </If>
           <View class="flex-row items-center justify-end gap-2 pt-1">
             <Button

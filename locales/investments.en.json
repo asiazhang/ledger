@@ -4,7 +4,6 @@
       "overview": "Overview",
       "pnl": "P&L",
       "holdings": "Holdings",
-      "instruments": "Instruments",
       "ledger": "Ledger"
     },
     "overview": {
@@ -43,6 +42,7 @@
     "holdings": {
       "title": "Current Holdings",
       "sync": "Sync Instrument Info",
+      "manageInstruments": "Manage Instruments",
       "empty": "No holdings",
       "filterNoMatch": "No holdings match the current filters",
       "missingPrice": {
@@ -100,13 +100,23 @@
       "retry": "Retry"
     },
     "browser": {
+      "title": "Manage Instruments",
       "searchPlaceholder": "Search symbol or name...",
       "allMarkets": "All markets",
+      "allTypes": "All types",
       "onlyInvested": "Holdings only",
       "hideUninvested": "Hide instruments without holdings",
       "empty": "No instruments",
       "filterNoMatch": "No instruments match the current filters",
       "syncInstrumentInfo": "Sync Instrument Info",
+      "syncing": "Syncing...",
+      "syncResult": "Sync complete: %{synced} updated, %{skipped} skipped",
+      "syncResultDegraded": "Sync complete: %{synced} updated, %{skipped} skipped (%{degraded})",
+      "staleTag": "Stale",
+      "missingPriceTag": "No price",
+      "priceDate": "Price date: %{date}",
+      "syncSourceTag": "Synced",
+      "viewLedger": "Ledger",
       "columns": {
         "symbol": "Symbol",
         "name": "Name",
@@ -126,6 +136,7 @@
       "deleteAction": "Delete",
       "deleteTitle": "Delete Instrument",
       "deleteContent": "Delete instrument “%{name}”? This cannot be undone.",
+      "deleteTradedHint": "If this instrument has transactions, deletion will be blocked until those transactions are removed.",
       "deleteConfirm": "Delete",
       "deleteCancel": "Cancel",
       "deleteSuccess": "Deleted instrument: %{name}",
@@ -194,7 +205,7 @@
       "amountHint": "Funds: enter the confirmed total amount and the unit price is derived as (amount ∓ fee) ÷ shares. Other types: the amount is auto-calculated from quantity × unit price ± fee and cannot be edited. The currency is set by the investment account.",
       "accountPlaceholder": "Select investment account",
       "instrumentPlaceholder": "Select instrument (search by symbol / name / pinyin)",
-      "instrumentEmpty": "No instrument found: add one on the Instruments tab first, or sync instrument info and try again",
+      "instrumentEmpty": "No instrument found: add one via Holdings → Manage Instruments → Add Instrument first, or sync instrument info and try again",
       "quantityHint": "Quantity allows up to 4 decimal places. Fund confirmed shares may carry decimals — use the confirmation. Other types are entered in quantity units.",
       "unitPriceHint": "Unit price is in the instrument's currency, up to 4 decimal places. For funds the unit price is derived from amount and shares and cannot be edited.",
       "sharesPlaceholder": "Confirmed shares (per confirmation)",
@@ -246,7 +257,7 @@
     },
     "staleness": {
       "message": "Instruments that may have stale quotes / NAV: %{count} (not updated for over %{days} days, or a holding has no price).",
-      "goSync": "Go to Instruments to sync",
+      "syncNow": "Sync Now",
       "hint": "Sync refreshes current prices only. Fund NAVs publish 1–2 trading days behind (longer over holidays); the notice stays until sources publish new data. Trend history is backfilled automatically."
     },
     "market": {
@@ -254,9 +265,9 @@
       "sz": "Shenzhen",
       "hk": "Hong Kong",
       "unknown": "Unknown",
-      "nasdaq": "US Stocks",
-      "nyse": "US Stocks",
-      "amex": "US Stocks"
+      "nasdaq": "US · NASDAQ",
+      "nyse": "US · NYSE",
+      "amex": "US · AMEX"
     },
     "priceChannel": {
       "quote": "Quote",
@@ -286,7 +297,9 @@
       "codePlaceholderFund": "6-digit fund code, e.g. 000001",
       "codePlaceholderCustom": "Custom code, free text, e.g. HW-VR",
       "query": "Look Up & Add",
+      "querying": "Looking up...",
       "create": "Create",
+      "creating": "Creating...",
       "nameLabel": "Name",
       "namePlaceholder": "Required, e.g. XYZ Convertible Bond",
       "typeLabel": "Type",
@@ -385,7 +398,7 @@
         "tipsTitle": "Tips & Shortcuts",
         "tipDrill": "Click a symbol to drill directly into that instrument's ledger transactions.",
         "tipSort": "On desktop, click column headers to cycle descending / ascending / default sort; unpriced rows stay last.",
-        "tipPage": "Press [ / ] to paginate. Filters narrow the displayed table rows."
+        "tipPage": "[ / ]: prev / next page · i: Manage Instruments · s: Sync · Ctrl+F: Search · Escape: Clear filters · Shift+?: Guide"
       },
       "ledger": {
         "title": "Investment Ledger Guide",
@@ -423,7 +436,10 @@
         "lifecycleTitle": "Editing & Deletion Rules",
         "ruleEdit": "Only profile metadata (such as name and market) can be edited; existing trade currencies and symbols are preserved.",
         "ruleDelete": "Instruments with holdings or transactions cannot be deleted until those entries are removed.",
-        "ruleClear": "Closing a position preserves price history for historical trends and realized P&L."
+        "ruleClear": "Closing a position preserves price history for historical trends and realized P&L.",
+        "shortcutsTitle": "Desktop Shortcuts",
+        "shortcutActions": "a: Add instrument · s: Sync instrument info · h: Toggle holdings only",
+        "shortcutNav": "[ / ]: prev / next page · Ctrl+F: Search · Shift+?: Guide · Escape: Close dialog"
       }
     }
   }

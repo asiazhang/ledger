@@ -1,14 +1,19 @@
-import { cleanup, computed, fontScale, signal, Text, View } from "nsh";
+import { cleanup, computed, fontScale, signal, Text, View, windowSize, type InputRef } from "nsh";
 import { Button, Input, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerInvestment, LedgerSync } from "../../api";
 import { t } from "nsh/i18n";
 import { formatAmountFixed, formatPrice, formatQuantity } from "../../money";
-import { isMobileTier, isPhoneTier, showShortcutHints } from "../../state/responsive";
+import {
+  isMobileTier,
+  isPhoneTier,
+  showShortcutHints,
+  touchControlHeight,
+} from "../../state/responsive";
 import { TX_PAGE_SIZE_OPTIONS } from "../../state/coreDomain";
-import { bindViewShortcuts } from "../../state/shortcuts";
+import { bindViewShortcuts, SEARCH_SHORTCUT } from "../../state/shortcuts";
 import { activeTheme, pnlSemanticColor } from "../../theme";
 import type { Holding, InstrumentListResult, MoneyWeightedReturnSummary } from "../../types";
-import { ScrollableDataTable, SingleSelect } from "../../components";
+import { AppDialog, ModalCard, ScrollableDataTable, SingleSelect } from "../../components";
 import { SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
 import { reportAppError } from "../../state/desktop";
 import {
@@ -22,12 +27,15 @@ import {
   INVESTED_INSTRUMENT_FETCH_LIMIT,
   drillToInstrumentLedger,
   filterHoldings,
+  formatInstrumentSyncMessage,
   holdingsAccountId,
   holdingsPage,
   holdingsPageSize,
   holdingsSearch,
   holdingsSorter,
   instrumentDisplayLabel,
+  instrumentSyncBusy,
+  instrumentSyncProgress,
   investmentsActiveTab,
   selectableInvestmentAccounts,
   sortHoldings,
@@ -40,6 +48,7 @@ import {
   readInvestmentsCache,
   writeInvestmentsCache,
 } from "./investmentSnapshot";
+import { InstrumentBrowser } from "./InstrumentBrowser";
 import { ManualPriceModal, type PriceQuoteTarget } from "./ManualPriceModal";
 import { InvestmentGuideButton } from "./InvestmentGuideModal";
 import { MwrRateCell } from "./MwrRateCell";
@@ -51,9 +60,11 @@ export function HoldingsOverview() {
   const error = signal<string | null>(null);
   const truncated = signal(initial?.truncated ?? false);
   const mwr = signal<MoneyWeightedReturnSummary | null>(initial?.mwr ?? null);
-  const syncing = signal(false);
   const quoteTarget = signal<PriceQuoteTarget | null>(null);
+  const instrumentsOpen = signal(false);
+  const instrumentsTotal = signal<number | null>(null);
   const expandedHoldingId = signal<string | null>(null);
+  let searchInputRef: InputRef | undefined;
 
   let mounted = true;
   let loadSeq = 0;
@@ -141,8 +152,23 @@ export function HoldingsOverview() {
   };
   const unbindShortcuts = bindViewShortcuts(
     {
+      [SEARCH_SHORTCUT]: () => {
+        searchInputRef?.focus();
+      },
+      i: () => instrumentsOpen.set(true),
+      s: () => {
+        void runSync();
+      },
       "[": () => stepPage(-1),
       "]": () => stepPage(1),
+      escape: () => {
+        if (holdingsSearch() !== "" || holdingsAccountId() !== null) {
+          holdingsSearch.set("");
+          holdingsAccountId.set(null);
+          holdingsPage.set(1);
+        }
+        searchInputRef?.blur();
+      },
     },
     { when: () => investmentsActiveTab() === "holdings" },
   );
@@ -153,16 +179,17 @@ export function HoldingsOverview() {
   });
 
   const runSync = async () => {
-    if (syncing()) return;
-    syncing.set(true);
+    if (instrumentSyncBusy()) return;
+    instrumentSyncBusy.set(true);
     try {
-      await LedgerSync.syncInstrumentInfo();
-      toastSuccess(t("investments.holdings.sync"));
+      const result = await LedgerSync.syncInstrumentInfo();
+      toastSuccess(formatInstrumentSyncMessage(result));
       await reloadAfterWrite();
     } catch (err) {
-      toastError(reportAppError(err));
+      toastError(t("investments.sync.failed", { message: reportAppError(err) }));
     } finally {
-      syncing.set(false);
+      instrumentSyncBusy.set(false);
+      instrumentSyncProgress.set(null);
     }
   };
 
@@ -933,6 +960,9 @@ export function HoldingsOverview() {
                 <View class="flex-row flex-wrap items-center justify-between gap-2">
                   <View class="flex-row flex-wrap items-center gap-2">
                     <Input
+                      ref={(el) => {
+                        searchInputRef = el;
+                      }}
                       testID="holdings-search"
                       value={holdingsSearch()}
                       placeholder={t("investments.holdings.searchPlaceholder")}
@@ -1066,19 +1096,45 @@ export function HoldingsOverview() {
   );
 
   const syncButton = () => (
-    <View class="flex-row items-center gap-1.5 shrink-0">
-      <InvestmentGuideButton tab="holdings" testID="holdings-guide-btn" />
+    <View class="flex-row flex-wrap items-center gap-1.5 shrink-0">
+      <InvestmentGuideButton tab="holdings" testID="holdings-guide-btn" compact={isPhoneTier()} />
+      <Button
+        testID="holdings-manage-instruments"
+        class="min-h-8 py-1 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center"
+        onPress={() => instrumentsOpen.set(true)}
+      >
+        <View class="flex-row items-baseline gap-1.5">
+          <Text class="text-[12px] text-foreground whitespace-nowrap">
+            {t("investments.holdings.manageInstruments")}
+          </Text>
+          <If when={showShortcutHints()}>
+            <Text class="text-[10px] text-muted-foreground whitespace-nowrap">i</Text>
+          </If>
+        </View>
+      </Button>
       <Button
         testID="holdings-sync-instrument-info"
-        disabled={syncing()}
+        disabled={instrumentSyncBusy()}
         class="min-h-8 py-1 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center disabled:opacity-50"
         onPress={() => {
           void runSync();
         }}
       >
-        <Text class="text-[12px] font-medium text-secondary-foreground whitespace-nowrap">
-          {t("investments.holdings.sync")}
-        </Text>
+        <View class="flex-row items-baseline gap-1.5">
+          <Text class="text-[12px] font-medium text-secondary-foreground whitespace-nowrap">
+            {instrumentSyncBusy()
+              ? instrumentSyncProgress()
+                ? t("investments.sync.progress", {
+                    done: instrumentSyncProgress()!.done,
+                    total: instrumentSyncProgress()!.total,
+                  })
+                : t("investments.browser.syncing")
+              : t("investments.holdings.sync")}
+          </Text>
+          <If when={showShortcutHints() && !instrumentSyncBusy()}>
+            <Text class="text-[10px] text-muted-foreground whitespace-nowrap">s</Text>
+          </If>
+        </View>
       </Button>
     </View>
   );
@@ -1105,7 +1161,7 @@ export function HoldingsOverview() {
         }
       >
         <View class="rounded-[12px] bg-card px-3 py-3 gap-3 min-w-0">
-          <View class="flex-row items-center justify-between gap-2 min-w-0">
+          <View class="gap-2 min-w-0">
             <Text class="text-[15px] font-semibold text-card-foreground">
               {t("investments.holdings.title")}
             </Text>
@@ -1114,6 +1170,59 @@ export function HoldingsOverview() {
           <View class="gap-2.5 min-w-0">{renderBody()}</View>
         </View>
       </If>
+
+      <AppDialog
+        name="instruments-manager"
+        testID="instruments-manager-modal"
+        open={instrumentsOpen}
+        onOpenChange={(next) => {
+          if (!next) instrumentsOpen.set(false);
+        }}
+      >
+        <ModalCard
+          testID="instruments-manager-modal-card"
+          width={1040}
+          maxHeight={Math.max(540, Math.min(820, windowSize().height - 64))}
+        >
+          <View class="shrink-0 px-5 py-3 border-b border-border flex-row items-center justify-between gap-2">
+            <View class="flex-row items-baseline gap-2 min-w-0">
+              <Text class="text-[15px] font-semibold text-card-foreground whitespace-nowrap">
+                {t("investments.browser.title")}
+              </Text>
+              <If when={instrumentsTotal() !== null}>
+                <Text
+                  testID="instruments-manager-count"
+                  class="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap"
+                >
+                  {t("investments.ledger.total", { n: instrumentsTotal() ?? 0 })}
+                </Text>
+              </If>
+            </View>
+            <Button
+              testID="instruments-manager-close-btn"
+              accessibilityLabel={t("common.close")}
+              class={`${touchControlHeight("h-7")} w-7 rounded-[6px] items-center justify-center hover:bg-accent shrink-0`}
+              onPress={() => instrumentsOpen.set(false)}
+            >
+              <Text class="text-[15px] text-muted-foreground">×</Text>
+            </Button>
+          </View>
+          <View
+            class={isPhoneTier() ? "flex-1 min-h-0" : "min-h-0"}
+            style={
+              isPhoneTier()
+                ? undefined
+                : { height: Math.max(480, Math.min(760, windowSize().height - 120)) }
+            }
+          >
+            <InstrumentBrowser
+              embedded
+              onTotalChange={(n) => instrumentsTotal.set(n)}
+              onDrillToLedger={() => instrumentsOpen.set(false)}
+            />
+          </View>
+        </ModalCard>
+      </AppDialog>
 
       <ManualPriceModal
         open={() => quoteTarget() !== null}
