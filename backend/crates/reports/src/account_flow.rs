@@ -60,17 +60,24 @@ pub fn account_flow_summary_report(
         let mut agg: BTreeMap<String, (i64, i64, i64)> = BTreeMap::new();
 
         let mut regular_stmt = conn.prepare(
-            "SELECT t.account_id, \
+            "WITH split_txs AS ( \
+                 SELECT DISTINCT p.rowid AS tx_rowid \
+                 FROM transaction_fundings f \
+                 CROSS JOIN transactions p ON p.id = f.transaction_id \
+                 WHERE p.is_deleted = 0 AND p.date >= ?1 AND p.date <= ?2 \
+             ) \
+             SELECT t.account_id, \
                     COALESCE(SUM(CASE WHEN t.kind IN ('income', 'dividend') THEN t.amount_native_cents ELSE 0 END), 0), \
                     COALESCE(SUM(CASE WHEN t.kind = 'expense' THEN t.amount_native_cents \
                                       WHEN t.kind = 'refund' THEN -t.amount_native_cents \
                                       ELSE 0 END), 0), \
                     COUNT(*) \
-             FROM transactions t \
+             FROM transactions t INDEXED BY idx_transactions_date_flow_covering \
+             LEFT JOIN split_txs s ON s.tx_rowid = t.rowid \
              WHERE t.is_deleted = 0 AND t.date >= ?1 AND t.date <= ?2 \
                AND t.kind IN ('income', 'dividend', 'expense', 'refund') \
                AND t.account_id IS NOT NULL \
-               AND t.id NOT IN (SELECT f.transaction_id FROM transaction_fundings f) \
+               AND s.tx_rowid IS NULL \
              GROUP BY t.account_id",
         )?;
         let mut regular_rows = regular_stmt.query(params![from, to])?;

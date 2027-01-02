@@ -18,7 +18,8 @@ use ledger_investment::holdings::holdings_legs_by_instrument;
 use ledger_investment::prices::PRICE_UNITS_PER_FEN;
 use ledger_investment::staleness::beijing_today;
 use ledger_transaction::amount::{
-    TransferSide, account_flow_expr, default_currency_code, funding_item_flow_expr,
+    Measure, TransactionKind, TransferSide, default_currency_code, funding_item_flow_expr,
+    signed_amount,
 };
 
 struct AccountFlowDelta {
@@ -265,14 +266,13 @@ fn reconstruct_accounts_totals(
         .map(|(i, ab)| (ab.account.id.as_str(), i))
         .collect();
     let mut deltas_after = vec![0i64; accounts.len() * date_count];
-    for row in load_account_flows_after(conn, &date_strs[0])? {
-        if let Some(&a_idx) = account_index.get(row.account_id.as_str()) {
-            let insert_idx = date_strs.partition_point(|d| d.as_str() < row.date.as_str());
-            if insert_idx > 0 {
-                deltas_after[a_idx * date_count + (insert_idx - 1)] += row.delta_cents;
-            }
-        }
-    }
+    accumulate_account_flows_after(
+        conn,
+        date_strs,
+        &account_index,
+        date_count,
+        &mut deltas_after,
+    )?;
 
     let mut running_balances: Vec<i64> = accounts.iter().map(|ab| ab.balance_cents).collect();
     for idx in (0..date_count).rev() {
@@ -307,30 +307,135 @@ fn reconstruct_accounts_totals(
     Ok(totals)
 }
 
-fn load_account_flows_after(conn: &Connection, after_date: &str) -> Result<Vec<AccountFlowDelta>> {
-    let sql = format!(
-        "SELECT account_id, date, SUM(delta) AS delta FROM ( \
-            SELECT t.account_id AS account_id, t.date AS date, ({out}) AS delta \
-            FROM transactions t WHERE t.is_deleted = 0 AND t.account_id IS NOT NULL AND t.date > ?1 \
-            UNION ALL \
-            SELECT t.to_account_id AS account_id, t.date AS date, ({tin}) AS delta \
-            FROM transactions t WHERE t.is_deleted = 0 AND t.to_account_id IS NOT NULL AND t.date > ?1 \
-            UNION ALL \
-            SELECT t.funding_account_id AS account_id, t.date AS date, ({funding}) AS delta \
-            FROM transactions t WHERE t.is_deleted = 0 AND t.funding_account_id IS NOT NULL AND t.date > ?1 \
-            UNION ALL \
-            SELECT f.account_id AS account_id, t.date AS date, ({funding_item}) AS delta \
-            FROM transaction_fundings f CROSS JOIN transactions t ON t.id = f.transaction_id \
-            WHERE t.is_deleted = 0 AND t.date > ?1 \
-         ) WHERE delta != 0 \
-         GROUP BY account_id, date \
-         HAVING SUM(delta) != 0",
-        out = account_flow_expr("t", TransferSide::Out),
-        tin = account_flow_expr("t", TransferSide::In),
-        funding = account_flow_expr("t", TransferSide::Funding),
+fn add_account_delta(
+    account_index: &HashMap<&str, usize>,
+    deltas_after: &mut [i64],
+    date_count: usize,
+    bucket: usize,
+    account_id: &str,
+    delta: i64,
+) {
+    if delta == 0 {
+        return;
+    }
+    if let Some(&a_idx) = account_index.get(account_id) {
+        deltas_after[a_idx * date_count + bucket] += delta;
+    }
+}
+
+fn col_str<'a>(r: &'a rusqlite::Row<'_>, idx: usize) -> Result<&'a str> {
+    r.get_ref(idx)?.as_str().map_err(|e| {
+        AppError::from(rusqlite::Error::FromSqlConversionFailure(
+            idx,
+            rusqlite::types::Type::Text,
+            Box::new(e),
+        ))
+    })
+}
+
+fn col_opt_str<'a>(r: &'a rusqlite::Row<'_>, idx: usize) -> Result<Option<&'a str>> {
+    r.get_ref(idx)?.as_str_or_null().map_err(|e| {
+        AppError::from(rusqlite::Error::FromSqlConversionFailure(
+            idx,
+            rusqlite::types::Type::Text,
+            Box::new(e),
+        ))
+    })
+}
+
+fn accumulate_account_flows_after(
+    conn: &Connection,
+    date_strs: &[String],
+    account_index: &HashMap<&str, usize>,
+    date_count: usize,
+    deltas_after: &mut [i64],
+) -> Result<()> {
+    let after_date = date_strs[0].as_str();
+    let mut stmt = conn.prepare(
+        "SELECT t.date, t.kind, t.account_id, t.to_account_id, t.funding_account_id, t.amount_cents \
+         FROM transactions t INDEXED BY idx_transactions_date_flow_covering \
+         WHERE t.is_deleted = 0 AND t.date > ?1",
+    )?;
+    let mut rows = stmt.query(params![after_date])?;
+    while let Some(r) = rows.next()? {
+        let kind_str = col_str(r, 1)?;
+        let Ok(kind) = TransactionKind::parse(kind_str) else {
+            continue;
+        };
+        let amount_cents: i64 = r.get(5)?;
+        if amount_cents == 0 {
+            continue;
+        }
+        let date = col_str(r, 0)?;
+        let insert_idx = date_strs.partition_point(|d| d.as_str() < date);
+        if insert_idx == 0 {
+            continue;
+        }
+        let bucket = insert_idx - 1;
+        let funding_ref = col_opt_str(r, 4)?;
+        let has_funding = funding_ref.is_some();
+
+        if let Some(account_id) = col_opt_str(r, 2)?
+            && !(matches!(kind, TransactionKind::Buy | TransactionKind::Sell) && has_funding)
+        {
+            let delta = signed_amount(kind, amount_cents, Measure::AccountFlow(TransferSide::Out));
+            add_account_delta(
+                account_index,
+                deltas_after,
+                date_count,
+                bucket,
+                account_id,
+                delta,
+            );
+        }
+        if let Some(to_account_id) = col_opt_str(r, 3)? {
+            let delta = signed_amount(kind, amount_cents, Measure::AccountFlow(TransferSide::In));
+            add_account_delta(
+                account_index,
+                deltas_after,
+                date_count,
+                bucket,
+                to_account_id,
+                delta,
+            );
+        }
+        if let Some(funding_account_id) = funding_ref {
+            let delta = signed_amount(
+                kind,
+                amount_cents,
+                Measure::AccountFlow(TransferSide::Funding),
+            );
+            add_account_delta(
+                account_index,
+                deltas_after,
+                date_count,
+                bucket,
+                funding_account_id,
+                delta,
+            );
+        }
+    }
+
+    let funding_sql = format!(
+        "SELECT f.account_id, t.date, ({funding_item}) AS delta \
+         FROM transaction_fundings f CROSS JOIN transactions t ON t.id = f.transaction_id \
+         WHERE t.is_deleted = 0 AND t.date > ?1",
         funding_item = funding_item_flow_expr("f", "t"),
     );
-    query_all(conn, &sql, params![after_date])
+    for row in query_all::<AccountFlowDelta, _>(conn, &funding_sql, params![after_date])? {
+        let insert_idx = date_strs.partition_point(|d| d.as_str() < row.date.as_str());
+        if insert_idx > 0 {
+            add_account_delta(
+                account_index,
+                deltas_after,
+                date_count,
+                insert_idx - 1,
+                row.account_id.as_str(),
+                row.delta_cents,
+            );
+        }
+    }
+    Ok(())
 }
 
 pub fn net_worth_trend_report(

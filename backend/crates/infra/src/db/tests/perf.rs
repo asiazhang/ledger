@@ -274,7 +274,7 @@ fn v016_balance_flow_aggregates_use_cash_flow_indexes() {
     let out_plan = v016_plan(
         &conn,
         "SELECT COALESCE(SUM(CASE t.kind \
-         WHEN 'income' THEN t.amount_native_cents WHEN 'expense' THEN -t.amount_native_cents \
+         WHEN 'income' THEN t.amount_cents WHEN 'expense' THEN -t.amount_cents \
          ELSE 0 END),0) FROM transactions t \
          WHERE t.is_deleted=0 AND t.account_id='acc-01'",
         [],
@@ -286,7 +286,7 @@ fn v016_balance_flow_aggregates_use_cash_flow_indexes() {
     let in_plan = v016_plan(
         &conn,
         "SELECT COALESCE(SUM(CASE t.kind \
-         WHEN 'income' THEN t.amount_native_cents WHEN 'expense' THEN -t.amount_native_cents \
+         WHEN 'income' THEN t.amount_cents WHEN 'expense' THEN -t.amount_cents \
          ELSE 0 END),0) FROM transactions t \
          WHERE t.is_deleted=0 AND t.to_account_id='acc-01'",
         [],
@@ -621,17 +621,29 @@ fn v025_merchant_filter_list_pinned_to_merchant_index() {
 #[test]
 fn v025_date_extremes_pinned_to_date_index() {
     let conn = v025_world();
+    let old_count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_transactions_date'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        old_count, 0,
+        "旧单列索引 idx_transactions_date 应已随 V053 删除"
+    );
+
     let plan = v016_plan(
         &conn,
-        "SELECT (SELECT MIN(date) FROM transactions INDEXED BY idx_transactions_date \
+        "SELECT (SELECT MIN(date) FROM transactions INDEXED BY idx_transactions_date_flow_covering \
          WHERE is_deleted=0), \
-         (SELECT MAX(date) FROM transactions INDEXED BY idx_transactions_date \
+         (SELECT MAX(date) FROM transactions INDEXED BY idx_transactions_date_flow_covering \
          WHERE is_deleted=0)",
         [],
     );
     assert!(
-        plan.matches("idx_transactions_date").count() >= 2,
-        "MIN 与 MAX 两个标量子查询都应由日期索引定位: {plan}"
+        plan.matches("idx_transactions_date_flow_covering").count() >= 2,
+        "MIN 与 MAX 两个标量子查询都应由日期流向覆盖索引定位: {plan}"
     );
 }
 
@@ -1205,5 +1217,82 @@ fn merchant_transaction_counts_uses_covering_index_without_id_lookup() {
     assert!(
         plan.contains("COVERING INDEX idx_transactions_merchant_covering"),
         "商户交易计数应走覆盖索引免回表（COUNT(t.merchant_id)）: {plan}"
+    );
+}
+
+#[test]
+fn v053_date_flow_covering_index_eliminates_table_lookup() {
+    let conn = v025_world();
+    conn.execute_batch(
+        "INSERT INTO transaction_fundings (transaction_id, sort, account_id, amount_cents) \
+         VALUES ('tx-0001', 0, 'acc-01', 50); \
+         ANALYZE;",
+    )
+    .unwrap();
+
+    let nwt_plan = v016_plan(
+        &conn,
+        "SELECT t.date, t.kind, t.account_id, t.to_account_id, t.funding_account_id, t.amount_cents \
+         FROM transactions t INDEXED BY idx_transactions_date_flow_covering \
+         WHERE t.is_deleted = 0 AND t.date > '2026-01-01'",
+        [],
+    );
+    assert!(
+        nwt_plan.contains("COVERING INDEX idx_transactions_date_flow_covering"),
+        "net_worth_trend 单遍扫应走 V053 覆盖索引免回表: {nwt_plan}"
+    );
+
+    let rhythm_daily_plan = v016_plan(
+        &conn,
+        "SELECT t.date, SUM(CASE WHEN t.kind='expense' THEN t.amount_native_cents \
+         WHEN t.kind='refund' THEN -t.amount_native_cents ELSE 0 END) \
+         FROM transactions t INDEXED BY idx_transactions_date_flow_covering \
+         WHERE t.kind IN ('expense','refund') AND t.is_deleted=0 \
+         AND t.date>='2026-01-01' AND t.date<='2026-03-01' \
+         GROUP BY t.date ORDER BY t.date ASC",
+        [],
+    );
+    assert!(
+        rhythm_daily_plan.contains("COVERING INDEX idx_transactions_date_flow_covering"),
+        "spending_rhythm 日汇总应走 V053 覆盖索引免回表: {rhythm_daily_plan}"
+    );
+
+    let account_flow_plan = v016_plan(
+        &conn,
+        "WITH split_txs AS ( \
+             SELECT DISTINCT p.rowid AS tx_rowid \
+             FROM transaction_fundings f \
+             CROSS JOIN transactions p ON p.id = f.transaction_id \
+             WHERE p.is_deleted = 0 AND p.date >= '2026-01-01' AND p.date <= '2026-03-01' \
+         ) \
+         SELECT t.account_id, \
+                COALESCE(SUM(CASE WHEN t.kind IN ('income','dividend') THEN t.amount_native_cents ELSE 0 END), 0), \
+                COALESCE(SUM(CASE WHEN t.kind='expense' THEN t.amount_native_cents \
+                                  WHEN t.kind='refund' THEN -t.amount_native_cents ELSE 0 END), 0), \
+                COUNT(*) \
+         FROM transactions t INDEXED BY idx_transactions_date_flow_covering \
+         LEFT JOIN split_txs s ON s.tx_rowid = t.rowid \
+         WHERE t.is_deleted = 0 AND t.date >= '2026-01-01' AND t.date <= '2026-03-01' \
+           AND t.kind IN ('income','dividend','expense','refund') \
+           AND t.account_id IS NOT NULL \
+           AND s.tx_rowid IS NULL \
+         GROUP BY t.account_id",
+        [],
+    );
+    assert!(
+        account_flow_plan.contains("COVERING INDEX idx_transactions_date_flow_covering"),
+        "account_flow 常规分支应走 V053 覆盖索引免回表: {account_flow_plan}"
+    );
+
+    let old_date_idx: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_transactions_date'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        old_date_idx, 0,
+        "旧非部分索引 idx_transactions_date 应已删除"
     );
 }
