@@ -433,6 +433,8 @@ test("BudgetView supports create, edit period/amount, delete, and past-year read
   await app.press("id:budget-create-submit");
   await app.waitUntil(() => !app.shows("id:budget-create-dialog") && mock.budgets.length === 2);
 
+  await app.press("id:budget-more-bg1");
+  await app.waitFor("id:budget-delete-bg1");
   await app.press("id:budget-delete-bg1");
   await app.waitFor("id:budget-delete-dialog");
   await app.keyboard.press(",");
@@ -743,8 +745,8 @@ test("BudgetView keeps previous summary and rows visible with aligned year title
   expect(app.texts("id:budget-year-label")[0]).toContain(String(prevYear));
   expect(app.shows("id:budget-annual-summary")).toBe(true);
   expect(app.shows("id:budget-spent-bg1")).toBe(true);
-  expect(app.texts("id:budget-annual-summary")[0]).toContain("本年度预算");
-  expect(app.texts("id:budget-annual-summary")[0]).not.toContain(String(prevYear));
+  expect(app.texts("id:budget-summary-title")[0]).toContain("本年度预算");
+  expect(app.texts("id:budget-summary-title")[0]).not.toContain(String(prevYear));
 
   await app.waitUntil(() => resolvePastProgress !== null && resolvePastSummary !== null);
   resolvePastProgress!(
@@ -760,7 +762,7 @@ test("BudgetView keeps previous summary and rows visible with aligned year title
     over_budget: false,
   });
   await app.waitUntil(() =>
-    (app.texts("id:budget-annual-summary")[0] ?? "").includes(String(prevYear)),
+    (app.texts("id:budget-summary-title")[0] ?? "").includes(String(prevYear)),
   );
 });
 

@@ -54,7 +54,7 @@ export function PinyinCombobox(props: PinyinComboboxProps) {
         const vals = (e.value as string[]) ?? [];
         props.onChange(vals[0] ?? null);
       }}
-      class={`flex-row items-center rounded-[6px] border min-h-8 py-0.5 w-full px-2.5 gap-1 bg-card ${
+      class={`flex-row items-center rounded-[6px] border min-h-8 py-0 w-full px-2.5 gap-1 bg-card ${
         props.invalid?.()
           ? "border-destructive/80"
           : "border-border/80 hover:border-input focus-within:border-primary focus-within:outline-2 focus-within:outline-ring/70"
@@ -145,7 +145,7 @@ export function SingleSelect(props: SingleSelectProps) {
       trigger={
         <View
           testID={props.triggerTestID}
-          class={`flex-row items-center justify-between rounded-[6px] border bg-card px-2.5 min-h-8 py-1 gap-2 w-full ${
+          class={`flex-row items-center justify-between rounded-[6px] border bg-card px-2.5 min-h-8 py-0 gap-2 w-full ${
             props.invalid?.()
               ? "border-destructive/80"
               : open()

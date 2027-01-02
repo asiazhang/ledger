@@ -20,6 +20,7 @@
       "spentTipPast": "已支出为扣退款后的全年净额，父分类包含子类支出；按月预算已折年（×12）对照全年支出。",
       "spentTipAria": "已支出口径说明",
       "colProgress": "进度",
+      "colRemaining": "剩余",
       "colStatus": "状态",
       "colActions": "操作",
       "spentOfBudget": "已支出 %{spent} / %{total}",
@@ -35,6 +36,7 @@
       "normal": "正常"
     },
     "actions": {
+      "flow": "流水",
       "edit": "编辑",
       "confirmDelete": "确认删除？",
       "delete": "删除",
@@ -116,6 +118,7 @@
       "prevYear": "上一年",
       "nextYear": "下一年",
       "backToCurrent": "返回当年",
+      "readonlyBadge": "只读回顾",
       "pastBanner": "正在按当前预算基准回顾 %{year} 年实际支出；调整预算请切回当年。"
     }
   }

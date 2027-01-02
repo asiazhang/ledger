@@ -20,6 +20,7 @@
       "spentTipPast": "Spent is net of refunds for the full year. Parent categories include subcategory spending, and monthly budgets are annualized (×12).",
       "spentTipAria": "Spent definition",
       "colProgress": "Progress",
+      "colRemaining": "Left",
       "colStatus": "Status",
       "colActions": "Actions",
       "spentOfBudget": "Spent %{spent} / %{total}",
@@ -35,6 +36,7 @@
       "normal": "On Track"
     },
     "actions": {
+      "flow": "Ledger",
       "edit": "Edit",
       "confirmDelete": "Confirm deletion?",
       "delete": "Delete",
@@ -116,6 +118,7 @@
       "prevYear": "Previous year",
       "nextYear": "Next year",
       "backToCurrent": "Back to current year",
+      "readonlyBadge": "Read-only",
       "pastBanner": "Reviewing %{year} actual spending against your current budgets. Switch back to the current year to edit budgets."
     }
   }
