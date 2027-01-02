@@ -221,10 +221,10 @@ export function LoansView() {
               <Text class="text-[12px] text-muted-foreground tabular-nums">
                 {t("loans.columns.rate")}: {formatRatePercent(row.current_annual_rate_bps)}
               </Text>
-              <Text class="text-[12px] text-muted-foreground tabular-nums">
+              <Text class="text-[12px] text-info font-medium tabular-nums">
                 {t("loans.columns.paidPrincipal")}: {formatAmount(row.paid_principal_cents, cur)}
               </Text>
-              <Text class="text-[12px] text-muted-foreground tabular-nums">
+              <Text class="text-[12px] text-warning font-medium tabular-nums">
                 {t("loans.columns.paidInterest")}: {formatAmount(row.paid_interest_cents, cur)}
               </Text>
             </View>

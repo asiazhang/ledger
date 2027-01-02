@@ -390,6 +390,17 @@ export function LoanDetailView() {
       width: 112,
       align: "end",
       sortable: true,
+      renderCell: (cell) => {
+        const occ = pageOccurrences()[cell.row];
+        if (!occ) return <View />;
+        return (
+          <View class="flex-1 items-end justify-center">
+            <Text class="text-[12px] text-info tabular-nums whitespace-nowrap">
+              {fmt(occ.planned_principal_cents)}
+            </Text>
+          </View>
+        );
+      },
     },
     {
       key: "planned_interest",
@@ -397,6 +408,17 @@ export function LoanDetailView() {
       width: 108,
       align: "end",
       sortable: true,
+      renderCell: (cell) => {
+        const occ = pageOccurrences()[cell.row];
+        if (!occ) return <View />;
+        return (
+          <View class="flex-1 items-end justify-center">
+            <Text class="text-[12px] text-warning tabular-nums whitespace-nowrap">
+              {fmt(occ.planned_interest_cents)}
+            </Text>
+          </View>
+        );
+      },
     },
     {
       key: "actual_payment",
@@ -414,7 +436,11 @@ export function LoanDetailView() {
           <View class="flex-1 items-end justify-center">
             <Text
               class={`text-[12px] tabular-nums whitespace-nowrap ${
-                diff ? "text-warning font-medium" : "text-foreground"
+                occ.actual_payment_cents === null
+                  ? "text-muted-foreground"
+                  : diff
+                    ? "text-warning font-medium"
+                    : "text-foreground"
               }`}
             >
               {occ.actual_payment_cents !== null ? fmt(occ.actual_payment_cents) : "—"}
@@ -429,6 +455,21 @@ export function LoanDetailView() {
       width: 108,
       align: "end",
       sortable: true,
+      renderCell: (cell) => {
+        const occ = pageOccurrences()[cell.row];
+        if (!occ) return <View />;
+        return (
+          <View class="flex-1 items-end justify-center">
+            <Text
+              class={`text-[12px] tabular-nums whitespace-nowrap ${
+                occ.actual_interest_cents === null ? "text-muted-foreground" : "text-warning"
+              }`}
+            >
+              {occ.actual_interest_cents !== null ? fmt(occ.actual_interest_cents) : "—"}
+            </Text>
+          </View>
+        );
+      },
     },
     {
       key: "status",
@@ -439,9 +480,15 @@ export function LoanDetailView() {
         const occ = pageOccurrences()[cell.row];
         if (!occ) return <View />;
         const codes = anomalyByOcc().get(occ.id) ?? [];
+        const statusTone =
+          occ.status === "paid"
+            ? "text-success"
+            : occ.status === "pending"
+              ? "text-info"
+              : "text-muted-foreground";
         return (
           <View class="flex-1 flex-row flex-wrap items-center content-center gap-1">
-            <Text class="text-[12px] text-foreground">
+            <Text class={`text-[12px] ${statusTone}`}>
               {t(`loans.occurrenceStatus.${occ.status}`)}
             </Text>
             <Each of={codes} key={(c) => c}>
@@ -760,7 +807,7 @@ export function LoanDetailView() {
                     <Text class="text-[11px] text-muted-foreground">
                       {t("loans.columns.paidPrincipal")}
                     </Text>
-                    <Text class="text-[15px] font-medium text-foreground tabular-nums">
+                    <Text class="text-[15px] font-medium text-info tabular-nums">
                       {fmt(totalPaidPrincipal())}
                     </Text>
                   </View>
@@ -768,7 +815,7 @@ export function LoanDetailView() {
                     <Text class="text-[11px] text-muted-foreground">
                       {t("loans.columns.paidInterest")}
                     </Text>
-                    <Text class="text-[15px] font-medium text-foreground tabular-nums">
+                    <Text class="text-[15px] font-medium text-warning tabular-nums">
                       {fmt(totalPaidInterest())}
                     </Text>
                   </View>
@@ -1110,9 +1157,14 @@ export function LoanDetailView() {
                       return (
                         <View class="flex-row flex-wrap items-center justify-between gap-2 border-b border-border/50 py-1.5">
                           <View class="flex-row flex-wrap items-center gap-2 min-w-0">
-                            <Text class="text-[12px] text-foreground tabular-nums">
-                              {p().prepayment_date} · {fmt(p().principal_cents)}
-                            </Text>
+                            <View class="flex-row items-center gap-1">
+                              <Text class="text-[12px] text-foreground tabular-nums">
+                                {p().prepayment_date} ·
+                              </Text>
+                              <Text class="text-[12px] font-medium text-info tabular-nums">
+                                {fmt(p().principal_cents)}
+                              </Text>
+                            </View>
                             <View class="rounded-[4px] bg-muted px-1.5 py-0.5">
                               <Text class="text-[10px] text-muted-foreground">
                                 {p().kind === "full_settlement"
@@ -1128,7 +1180,7 @@ export function LoanDetailView() {
                               </Text>
                             </If>
                             <If when={p().accrued_interest_cents > 0}>
-                              <Text class="text-[11px] text-muted-foreground tabular-nums">
+                              <Text class="text-[11px] text-warning tabular-nums">
                                 {t("loans.detailSections.prepayAccrued")}:{" "}
                                 {fmt(p().accrued_interest_cents)}
                               </Text>
