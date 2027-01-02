@@ -227,6 +227,8 @@ export interface LoanSummary {
   next_planned_payment_cents: number | null;
   paid_principal_cents: number;
   paid_interest_cents: number;
+  paid_periods: number;
+  pending_periods: number;
   has_anomaly: boolean;
 }
 

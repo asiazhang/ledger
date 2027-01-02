@@ -74,6 +74,8 @@ pub struct LoanSummary {
     pub next_planned_payment_cents: Option<i64>,
     pub paid_principal_cents: i64,
     pub paid_interest_cents: i64,
+    pub paid_periods: i64,
+    pub pending_periods: i64,
     pub has_anomaly: bool,
 }
 
@@ -124,18 +126,22 @@ fn summarize_inner(conn: &Connection, loan: Loan) -> Result<LoanSummary> {
         .find(|occ| occ.status.as_str() == "pending");
     let mut paid_principal_cents = 0i64;
     let mut paid_interest_cents = 0i64;
-    for occ in occurrences
-        .iter()
-        .filter(|occ| occ.status.as_str() == "paid")
-    {
-        let interest = occ
-            .actual_interest_cents
-            .unwrap_or(occ.planned_interest_cents);
-        let payment = occ
-            .actual_payment_cents
-            .unwrap_or(occ.planned_payment_cents);
-        paid_interest_cents += interest;
-        paid_principal_cents += payment - interest;
+    let mut paid_periods = 0i64;
+    let mut pending_periods = 0i64;
+    for occ in &occurrences {
+        if occ.status.as_str() == "pending" {
+            pending_periods += 1;
+        } else if occ.status.as_str() == "paid" {
+            paid_periods += 1;
+            let interest = occ
+                .actual_interest_cents
+                .unwrap_or(occ.planned_interest_cents);
+            let payment = occ
+                .actual_payment_cents
+                .unwrap_or(occ.planned_payment_cents);
+            paid_interest_cents += interest;
+            paid_principal_cents += payment - interest;
+        }
     }
     let prepayments = list_prepayments(conn, &loan.id)?;
     for pre in &prepayments {
@@ -155,6 +161,8 @@ fn summarize_inner(conn: &Connection, loan: Loan) -> Result<LoanSummary> {
         next_planned_payment_cents: next.map(|occ| occ.planned_payment_cents),
         paid_principal_cents,
         paid_interest_cents,
+        paid_periods,
+        pending_periods,
         has_anomaly: !reconciliation.anomalous_occurrences.is_empty()
             || !reconciliation.anomalous_prepayments.is_empty()
             || reconciliation.balance_deviates,

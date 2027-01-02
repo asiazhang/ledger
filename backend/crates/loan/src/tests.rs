@@ -2650,6 +2650,9 @@ fn 贷款摘要_已还本金与利息计入提前还款() {
     assert_eq!(before.len(), 1);
     let before_principal = before[0].paid_principal_cents;
     let before_interest = before[0].paid_interest_cents;
+    assert_eq!(before[0].paid_periods, 1);
+    let before_pending = before[0].pending_periods;
+    assert!(before_pending > 0);
 
     let input = PrepayInput {
         prepayment_date: "2025-02-15".to_string(),
@@ -2665,6 +2668,8 @@ fn 贷款摘要_已还本金与利息计入提前还款() {
     let after = crate::list_loan_summaries(&conn).expect("摘要可读");
     assert_eq!(after[0].paid_principal_cents, before_principal + 100_000);
     assert_eq!(after[0].paid_interest_cents, before_interest + 1_200);
+    assert_eq!(after[0].paid_periods, 1);
+    assert!(after[0].pending_periods <= before_pending);
 }
 
 #[test]

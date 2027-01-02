@@ -694,6 +694,8 @@ test("toolbars, tabs, pagination bars, and InfoTip stay within 360x780 and 600x9
           next_planned_payment_cents: 465_000,
           paid_principal_cents: 5_000_000,
           paid_interest_cents: 3_000_000,
+          paid_periods: 12,
+          pending_periods: 108,
           has_anomaly: true,
         },
       ],
