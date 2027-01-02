@@ -1,5 +1,5 @@
 import { cleanup, computed, fontScale, signal, Text, View } from "nsh";
-import { Button, Input, type DataTableColumn } from "nsh/base";
+import { Button, Input, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerInvestment, LedgerSync } from "../../api";
 import { t } from "nsh/i18n";
 import { formatAmountFixed, formatPrice, formatQuantity } from "../../money";
@@ -227,6 +227,48 @@ export function HoldingsOverview() {
     ...selectableInvestmentAccounts(accounts()).map((a) => ({ value: a.id, title: a.name })),
   ];
 
+  const SORT_COLUMN_BY_KEY: Record<string, HoldingsSortColumn> = {
+    quantity: "quantity",
+    cost: "cost_basis",
+    navDate: "nav_date",
+    marketValue: "market_value",
+    unrealizedPnl: "unrealized_pnl",
+  };
+  const KEY_BY_SORT_COLUMN: Record<HoldingsSortColumn, string> = {
+    quantity: "quantity",
+    cost_basis: "cost",
+    nav_date: "navDate",
+    market_value: "marketValue",
+    unrealized_pnl: "unrealizedPnl",
+  };
+
+  const tableSort = (): DataTableSort | null => {
+    const cur = holdingsSorter();
+    if (!cur) return null;
+    return {
+      key: KEY_BY_SORT_COLUMN[cur.columnKey],
+      direction: cur.order === "ascend" ? "ascending" : "descending",
+    };
+  };
+
+  const handleSortChange = (e: { sort: DataTableSort | null }) => {
+    if (!e.sort) {
+      holdingsSorter.set(null);
+      holdingsPage.set(1);
+      return;
+    }
+    const columnKey = SORT_COLUMN_BY_KEY[e.sort.key];
+    if (!columnKey) {
+      holdingsSorter.set(null);
+    } else {
+      holdingsSorter.set({
+        columnKey,
+        order: e.sort.direction === "ascending" ? "ascend" : "descend",
+      });
+    }
+    holdingsPage.set(1);
+  };
+
   const toggleSort = (col: HoldingsSortColumn) => {
     const cur = holdingsSorter();
     if (!cur || cur.columnKey !== col) {
@@ -310,9 +352,10 @@ export function HoldingsOverview() {
     },
     {
       key: "quantity",
-      title: `${t("investments.holdings.columns.quantity")}${sortArrow("quantity")}`,
+      title: t("investments.holdings.columns.quantity"),
       width: colW(62),
       align: "end",
+      sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
           <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
@@ -323,9 +366,10 @@ export function HoldingsOverview() {
     },
     {
       key: "cost",
-      title: `${t("investments.holdings.columns.cost")}${sortArrow("cost_basis")}`,
+      title: t("investments.holdings.columns.cost"),
       width: colW(70),
       align: "end",
+      sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
           <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
@@ -393,9 +437,10 @@ export function HoldingsOverview() {
     },
     {
       key: "navDate",
-      title: `${t("investments.holdings.columns.navDate")}${sortArrow("nav_date")}`,
+      title: t("investments.holdings.columns.navDate"),
       width: colW(76),
       align: "end",
+      sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
           <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
@@ -406,9 +451,10 @@ export function HoldingsOverview() {
     },
     {
       key: "marketValue",
-      title: `${t("investments.holdings.columns.marketValue")}${sortArrow("market_value")}`,
+      title: t("investments.holdings.columns.marketValue"),
       width: colW(70),
       align: "end",
+      sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
           <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
@@ -419,9 +465,10 @@ export function HoldingsOverview() {
     },
     {
       key: "unrealizedPnl",
-      title: `${t("investments.holdings.columns.unrealizedPnl")}${sortArrow("unrealized_pnl")}`,
+      title: t("investments.holdings.columns.unrealizedPnl"),
       width: colW(72),
       align: "end",
+      sortable: true,
       renderCell: (cell) => {
         const row = pagedRows()[cell.row];
         if (!row || row.unrealizedPnlCents === null) {
@@ -932,10 +979,7 @@ export function HoldingsOverview() {
                     </Button>
                   </View>
 
-                  <View class="flex-row flex-wrap items-center gap-2">
-                    {renderSortButtons("min-h-8 py-1")}
-                    {syncButton()}
-                  </View>
+                  <View class="flex-row flex-wrap items-center gap-2">{syncButton()}</View>
                 </View>
 
                 <View class="border-t border-border/50 pt-2.5">
@@ -1025,6 +1069,8 @@ export function HoldingsOverview() {
                   testID="holdings-data-table"
                   columns={columns()}
                   data={tableData()}
+                  sort={tableSort()}
+                  onSortChange={handleSortChange}
                   rowHeight={tableRowHeight()}
                   headerHeight={tableHeaderHeight()}
                   fontSize={12}
