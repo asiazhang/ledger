@@ -660,7 +660,24 @@ test("transactions view supports create, funding split validation, edit, refund,
 
   await app.press("id:tx-categories-open-btn");
   await app.waitFor("id:category-manager-dialog");
+  await app.waitFor("id:category-row-c1");
+  await app.keyboard.press("alt+2");
+  await app.waitFor("id:category-row-c3");
+  expect(app.shows("id:category-row-c1")).toBe(false);
+  await app.keyboard.press("alt+1");
+  await app.waitFor("id:category-row-c1");
   await app.type("id:category-add-name", "交通");
+  await app.keyboard.press("alt+2");
+  await app.waitFor("id:category-row-c3");
+  await app.keyboard.press("alt+1");
+  await app.waitFor("id:category-row-c1");
+  await app.press("id:category-edit-btn-c1");
+  await app.waitFor("id:category-edit-dialog");
+  await app.keyboard.press("alt+2");
+  expect(app.shows("id:category-row-c1")).toBe(true);
+  expect(app.shows("id:category-row-c3")).toBe(false);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:category-edit-dialog"));
   await app.press("id:category-add-submit");
   await app.waitUntil(() => mock.categories.some((c) => c.name === "交通"));
   await app.keyboard.press("escape");

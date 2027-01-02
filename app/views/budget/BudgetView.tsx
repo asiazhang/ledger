@@ -652,12 +652,14 @@ export function BudgetView() {
           class="h-8 px-2 rounded-[6px] hover:bg-accent flex-row items-center justify-center gap-1"
           onPress={() => selectYear(currentYear)}
         >
-          <Text class="text-[11px] text-primary font-medium whitespace-nowrap">
-            {t("budget.review.backToCurrent")}
-          </Text>
-          <If when={showShortcutHints()}>
-            <Text class="text-[10px] text-muted-foreground">Esc</Text>
-          </If>
+          <View class="flex-row items-baseline gap-1">
+            <Text class="text-[11px] text-primary font-medium whitespace-nowrap">
+              {t("budget.review.backToCurrent")}
+            </Text>
+            <If when={showShortcutHints()}>
+              <Text class="text-[10px] text-muted-foreground">Esc</Text>
+            </If>
+          </View>
         </Button>
       </If>
     </View>
@@ -690,12 +692,14 @@ export function BudgetView() {
           onPress={() => createDialogOpen.set(true)}
         >
           <ActionIcon name="plus" tone="onPrimary" size={isMobileTier() ? 12 : 13} />
-          <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-            {isMobileTier() ? t("budget.create.add") : t("budget.create.title")}
-          </Text>
-          <If when={showShortcutHints()}>
-            <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">n</Text>
-          </If>
+          <View class={`flex-row items-baseline ${isMobileTier() ? "gap-1" : "gap-1.5"}`}>
+            <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+              {isMobileTier() ? t("budget.create.add") : t("budget.create.title")}
+            </Text>
+            <If when={showShortcutHints()}>
+              <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">n</Text>
+            </If>
+          </View>
         </Button>
       </If>
     </View>

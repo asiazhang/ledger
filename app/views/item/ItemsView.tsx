@@ -633,26 +633,28 @@ export function ItemsView() {
                       periodValue.set(currentPeriodValue(u.id));
                     }}
                   >
-                    <Text
-                      class={`text-[12px] whitespace-nowrap ${
-                        periodUnit() === u.id
-                          ? "text-primary-foreground font-medium"
-                          : "text-foreground"
-                      }`}
-                    >
-                      {u.label}
-                    </Text>
-                    <If when={showShortcutHints()}>
+                    <View class="flex-row items-baseline gap-1">
                       <Text
-                        class={`text-[10px] whitespace-nowrap ${
+                        class={`text-[12px] whitespace-nowrap ${
                           periodUnit() === u.id
-                            ? "text-primary-foreground/75"
-                            : "text-muted-foreground"
+                            ? "text-primary-foreground font-medium"
+                            : "text-foreground"
                         }`}
                       >
-                        {u.shortcut}
+                        {u.label}
                       </Text>
-                    </If>
+                      <If when={showShortcutHints()}>
+                        <Text
+                          class={`text-[10px] whitespace-nowrap ${
+                            periodUnit() === u.id
+                              ? "text-primary-foreground/75"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          {u.shortcut}
+                        </Text>
+                      </If>
+                    </View>
                   </Button>
                 ))}
               </View>
@@ -712,22 +714,24 @@ export function ItemsView() {
                         }`}
                         onPress={() => statusFilter.set(s())}
                       >
-                        <Text
-                          class={`text-[11px] whitespace-nowrap ${
-                            active() ? "text-primary font-medium" : "text-foreground"
-                          }`}
-                        >
-                          {t(STATUS_FILTER_LABEL_KEY[s()] as TranslationKey)}
-                        </Text>
-                        <If when={showShortcutHints()}>
+                        <View class="flex-row items-baseline gap-1">
                           <Text
-                            class={`text-[10px] whitespace-nowrap ${
-                              active() ? "text-primary/75" : "text-muted-foreground"
+                            class={`text-[11px] whitespace-nowrap ${
+                              active() ? "text-primary font-medium" : "text-foreground"
                             }`}
                           >
-                            {hintKey()}
+                            {t(STATUS_FILTER_LABEL_KEY[s()] as TranslationKey)}
                           </Text>
-                        </If>
+                          <If when={showShortcutHints()}>
+                            <Text
+                              class={`text-[10px] whitespace-nowrap ${
+                                active() ? "text-primary/75" : "text-muted-foreground"
+                              }`}
+                            >
+                              {hintKey()}
+                            </Text>
+                          </If>
+                        </View>
                       </Button>
                     );
                   }}

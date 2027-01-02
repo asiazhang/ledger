@@ -32,6 +32,7 @@ import {
   merchants,
 } from "../../state/referenceStore";
 import { navigate } from "../../state/router";
+import { searchShortcutHint } from "../../state/shortcuts";
 import type { EditableKind } from "./TransactionModal";
 
 export interface TransactionsFilterBarProps {
@@ -113,26 +114,28 @@ export function TransactionsFilterBar(props: TransactionsFilterBarProps) {
                   txPage.set(1);
                 }}
               >
-                <Text
-                  class={`text-[12px] whitespace-nowrap ${
-                    txFilterUnit() === u.id
-                      ? "text-primary-foreground font-medium"
-                      : "text-foreground"
-                  }`}
-                >
-                  {u.label}
-                </Text>
-                <If when={showShortcutHints()}>
+                <View class="flex-row items-baseline gap-1">
                   <Text
-                    class={`text-[10px] whitespace-nowrap ${
+                    class={`text-[12px] whitespace-nowrap ${
                       txFilterUnit() === u.id
-                        ? "text-primary-foreground/75"
-                        : "text-muted-foreground"
+                        ? "text-primary-foreground font-medium"
+                        : "text-foreground"
                     }`}
                   >
-                    {u.shortcut}
+                    {u.label}
                   </Text>
-                </If>
+                  <If when={showShortcutHints()}>
+                    <Text
+                      class={`text-[10px] whitespace-nowrap ${
+                        txFilterUnit() === u.id
+                          ? "text-primary-foreground/75"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {u.shortcut}
+                    </Text>
+                  </If>
+                </View>
               </Button>
             ))}
           </View>
@@ -161,10 +164,12 @@ export function TransactionsFilterBar(props: TransactionsFilterBarProps) {
                 txPage.set(1);
               }}
             >
-              <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
-              <If when={showShortcutHints()}>
-                <Text class="text-[10px] text-muted-foreground">Esc</Text>
-              </If>
+              <View class="flex-row items-baseline gap-1">
+                <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-muted-foreground">Esc</Text>
+                </If>
+              </View>
             </Button>
           </If>
         </View>
@@ -263,12 +268,16 @@ export function TransactionsFilterBar(props: TransactionsFilterBarProps) {
               }}
             >
               <ActionIcon name="search" tone="muted" size={13} />
-              <Text class="text-[12px] text-foreground whitespace-nowrap">
-                {t("transactions.filter.search")}
-              </Text>
-              <If when={showShortcutHints()}>
-                <Text class="text-[10px] text-muted-foreground whitespace-nowrap">s</Text>
-              </If>
+              <View class="flex-row items-baseline gap-1.5">
+                <Text class="text-[12px] text-foreground whitespace-nowrap">
+                  {t("transactions.filter.search")}
+                </Text>
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                    {searchShortcutHint()}
+                  </Text>
+                </If>
+              </View>
             </Button>
 
             <Button
@@ -279,12 +288,14 @@ export function TransactionsFilterBar(props: TransactionsFilterBarProps) {
               }}
             >
               <ActionIcon name="plus" tone="onPrimary" size={13} />
-              <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-                {t("transactions.create.button")}
-              </Text>
-              <If when={showShortcutHints()}>
-                <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">a</Text>
-              </If>
+              <View class="flex-row items-baseline gap-1.5">
+                <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                  {t("transactions.create.button")}
+                </Text>
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">a</Text>
+                </If>
+              </View>
             </Button>
           </View>
         </If>
@@ -376,22 +387,24 @@ export function TransactionsFilterBar(props: TransactionsFilterBarProps) {
                     txPage.set(1);
                   }}
                 >
-                  <Text
-                    class={`text-[11px] whitespace-nowrap ${
-                      selected() ? "text-primary font-medium" : "text-foreground"
-                    }`}
-                  >
-                    {t(KIND_META[k].labelKey as TranslationKey)}
-                  </Text>
-                  <If when={showShortcutHints() && hintKey.length > 0}>
+                  <View class="flex-row items-baseline gap-1">
                     <Text
-                      class={`text-[10px] whitespace-nowrap ${
-                        selected() ? "text-primary/75" : "text-muted-foreground"
+                      class={`text-[11px] whitespace-nowrap ${
+                        selected() ? "text-primary font-medium" : "text-foreground"
                       }`}
                     >
-                      {hintKey}
+                      {t(KIND_META[k].labelKey as TranslationKey)}
                     </Text>
-                  </If>
+                    <If when={showShortcutHints() && hintKey.length > 0}>
+                      <Text
+                        class={`text-[10px] whitespace-nowrap ${
+                          selected() ? "text-primary/75" : "text-muted-foreground"
+                        }`}
+                      >
+                        {hintKey}
+                      </Text>
+                    </If>
+                  </View>
                 </Button>
               );
             })}
@@ -419,12 +432,14 @@ export function TransactionsFilterBar(props: TransactionsFilterBarProps) {
               onPress={props.onResetFilters}
             >
               <ActionIcon name="x" tone="muted" size={12} />
-              <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
-                {t("transactions.filter.clear")}
-              </Text>
-              <If when={showShortcutHints()}>
-                <Text class="text-[10px] text-muted-foreground">Esc</Text>
-              </If>
+              <View class="flex-row items-baseline gap-1">
+                <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
+                  {t("transactions.filter.clear")}
+                </Text>
+                <If when={showShortcutHints()}>
+                  <Text class="text-[10px] text-muted-foreground">Esc</Text>
+                </If>
+              </View>
             </Button>
           </If>
         </View>

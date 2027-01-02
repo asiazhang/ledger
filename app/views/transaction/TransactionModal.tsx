@@ -1102,18 +1102,20 @@ export function TransactionModal(props: TransactionModalProps) {
               void handleSubmit();
             }}
           >
-            <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-              {submitting()
-                ? "提交中…"
-                : isEditing()
-                  ? t("settings.categories.form.save")
-                  : t("transactions.create.button")}
-            </Text>
-            <If when={showShortcutHints() && !submitting()}>
-              <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">
-                {submitShortcutHint()}
+            <View class="flex-row items-baseline gap-1.5">
+              <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                {submitting()
+                  ? "提交中…"
+                  : isEditing()
+                    ? t("settings.categories.form.save")
+                    : t("transactions.create.button")}
               </Text>
-            </If>
+              <If when={showShortcutHints() && !submitting()}>
+                <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">
+                  {submitShortcutHint()}
+                </Text>
+              </If>
+            </View>
           </Button>
         </View>
       </View>

@@ -146,22 +146,24 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
                       }`}
                       onPress={() => investmentsActiveTab.set(item.key)}
                     >
-                      <Text
-                        class={`text-[13px] whitespace-nowrap ${
-                          active() ? "text-primary font-semibold" : "text-muted-foreground"
-                        }`}
-                      >
-                        {t(item.labelKey as TranslationKey)}
-                      </Text>
-                      <If when={showShortcutHints() && hint() !== null}>
+                      <View class="flex-row items-baseline gap-1.5">
                         <Text
-                          class={`text-[10px] whitespace-nowrap ${
-                            active() ? "text-primary/75" : "text-muted-foreground/70"
+                          class={`text-[13px] whitespace-nowrap ${
+                            active() ? "text-primary font-semibold" : "text-muted-foreground"
                           }`}
                         >
-                          {hint()}
+                          {t(item.labelKey as TranslationKey)}
                         </Text>
-                      </If>
+                        <If when={showShortcutHints() && hint() !== null}>
+                          <Text
+                            class={`text-[10px] whitespace-nowrap ${
+                              active() ? "text-primary/75" : "text-muted-foreground/70"
+                            }`}
+                          >
+                            {hint()}
+                          </Text>
+                        </If>
+                      </View>
                     </Tab>
                   );
                 }}

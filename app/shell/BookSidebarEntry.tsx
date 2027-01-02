@@ -31,6 +31,57 @@ import { toastError } from "../state/toast";
 
 type NameModalIntent = { mode: "create" } | { mode: "rename"; book: Book } | null;
 
+export function ResetDemoConfirmDialog(props: {
+  open: () => boolean;
+  onClose: () => void;
+  onConfirm: () => Promise<void> | void;
+}) {
+  return (
+    <AppDialog
+      name="book-reset-demo-modal"
+      testID="book-reset-demo-modal"
+      open={props.open}
+      onOpenChange={(open) => {
+        if (!open && !demoBusy()) props.onClose();
+      }}
+    >
+      <View class={`${modalCardClass("w-[380px]")} p-5 gap-4`} style={modalCardStyle(380)}>
+        <Text class="text-[16px] font-semibold text-card-foreground">
+          {t("books.resetDemoDialog.title")}
+        </Text>
+        <Text class="text-[13px] leading-[1.5] text-muted-foreground">
+          {t("books.resetDemoDialog.content", {
+            name: demoBook()?.name ?? t("books.panel.demoBadge"),
+          })}
+        </Text>
+        <View class="flex-row justify-end gap-2">
+          <Button
+            class={`${touchControlHeight("h-8")} px-3 rounded-[8px] border border-border bg-secondary items-center justify-center`}
+            disabled={demoBusy()}
+            onPress={props.onClose}
+          >
+            <Text class="text-[13px] text-secondary-foreground">
+              {t("books.resetDemoDialog.cancel")}
+            </Text>
+          </Button>
+          <Button
+            testID="book-reset-demo-confirm"
+            disabled={demoBusy()}
+            class={`${touchControlHeight("h-8")} px-3 rounded-[8px] bg-destructive items-center justify-center disabled:opacity-45`}
+            onPress={() => {
+              void props.onConfirm();
+            }}
+          >
+            <Text class="text-[13px] font-medium text-destructive-foreground">
+              {t("books.resetDemoDialog.confirm")}
+            </Text>
+          </Button>
+        </View>
+      </View>
+    </AppDialog>
+  );
+}
+
 export function BookSidebarEntry(props: { collapsed: () => boolean }) {
   const panelOpen = signal(false);
   const nameIntent = signal<NameModalIntent>(null);
@@ -40,6 +91,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
   const switching = signal(false);
   const removeTarget = signal<Book | null>(null);
   const removing = signal(false);
+  const resetDemoOpen = signal(false);
   const registering = signal(false);
 
   effect(() => {
@@ -97,7 +149,16 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
     if (demoBook() === null) {
       await createDemoBook();
     } else {
-      await resetDemoBook();
+      resetDemoOpen.set(true);
+    }
+  };
+
+  const confirmResetDemo = async () => {
+    if (demoBusy() || !booksMutable()) return;
+    const ok = await resetDemoBook();
+    if (ok) {
+      resetDemoOpen.set(false);
+      panelOpen.set(false);
     }
   };
 
@@ -273,12 +334,20 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
             <Button
               testID="book-demo-btn"
               disabled={!booksMutable() || demoBusy()}
-              class={`${touchControlHeight("h-8")} w-full rounded-[6px] border border-border border-dashed items-center justify-center hover:bg-accent disabled:opacity-40`}
+              class={`${touchControlHeight("h-8")} w-full rounded-[6px] border border-dashed items-center justify-center disabled:opacity-40 ${
+                demoBook() === null
+                  ? "border-border hover:bg-accent"
+                  : "border-destructive/40 hover:bg-destructive/10"
+              }`}
               onPress={() => {
                 void handleDemoBook();
               }}
             >
-              <Text class="text-[12px] text-foreground">
+              <Text
+                class={`text-[12px] ${
+                  demoBook() === null ? "text-foreground" : "text-destructive"
+                }`}
+              >
                 {demoBook() === null ? t("books.panel.createDemo") : t("books.panel.resetDemo")}
               </Text>
             </Button>
@@ -444,6 +513,14 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
           </View>
         </View>
       </AppDialog>
+
+      <ResetDemoConfirmDialog
+        open={() => resetDemoOpen()}
+        onClose={() => {
+          resetDemoOpen.set(false);
+        }}
+        onConfirm={confirmResetDemo}
+      />
     </View>
   );
 }

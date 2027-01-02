@@ -109,22 +109,24 @@ export function GroupMoreView(props: { group: SidebarGroupId }) {
                       openTabContextMenu(name(), e.pagePosition);
                     }}
                   >
-                    <Text
-                      class={`text-[13px] whitespace-nowrap ${
-                        selected() ? "font-semibold text-primary" : "text-muted-foreground"
-                      }`}
-                    >
-                      {viewLabel(name())}
-                    </Text>
-                    <If when={showShortcutHints() && hint() !== null}>
+                    <View class="flex-row items-baseline gap-1.5">
                       <Text
-                        class={`text-[10px] whitespace-nowrap ${
-                          selected() ? "text-primary/75" : "text-muted-foreground/70"
+                        class={`text-[13px] whitespace-nowrap ${
+                          selected() ? "font-semibold text-primary" : "text-muted-foreground"
                         }`}
                       >
-                        {hint()}
+                        {viewLabel(name())}
                       </Text>
-                    </If>
+                      <If when={showShortcutHints() && hint() !== null}>
+                        <Text
+                          class={`text-[10px] whitespace-nowrap ${
+                            selected() ? "text-primary/75" : "text-muted-foreground/70"
+                          }`}
+                        >
+                          {hint()}
+                        </Text>
+                      </If>
+                    </View>
                   </Tab>
                 );
               }}

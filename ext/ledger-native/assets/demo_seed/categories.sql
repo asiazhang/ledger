@@ -4,7 +4,7 @@ INSERT OR REPLACE INTO categories (id,name,kind,parent_id,icon,sort_order,create
 ('01a08177-e406-7301-819e-050f918addf5','玩具','expense','3feb7580-9bad-5c6a-bf4f-db9e59eb3e64',NULL,0,'2026-09-08T14:41:53Z','2026-09-08T14:41:53Z',1,'device-1',0),
 ('01a08183-499c-7242-add1-e5642b58e783','衣着打扮','expense',NULL,NULL,0,'2026-09-08T14:54:20Z','2026-09-08T14:54:20Z',1,'device-1',0),
 ('01a08183-4a77-7a24-b4a5-04f76f39ea5c','美容美发','expense','01a08183-499c-7242-add1-e5642b58e783',NULL,0,'2026-09-08T14:54:20Z','2026-09-08T14:54:20Z',1,'device-1',0),
-('01a0a0ad-843e-73a8-987b-099dc1a634e3','投资费用','expense',NULL,NULL,0,'2026-09-14T16:08:41Z','2026-09-14T16:08:41Z',1,'01a083e7-bd72-7768-823f-5701d9becdc6',0),
+('01a0a0ad-843e-73a8-987b-099dc1a634e3','投资费用','expense','cabb2911-56c1-51b8-b6c7-e4cffbcabac4',NULL,0,'2026-09-14T16:08:41Z','2026-09-14T16:08:41Z',1,'01a083e7-bd72-7768-823f-5701d9becdc6',0),
 ('03f7c38e-4935-5fdd-bd2d-a08361ebbadb','劳务报酬','income','17494b6f-b527-5c4b-9af4-ecff194dba7d',NULL,0,'2026-09-08T03:12:17Z','2026-09-08T03:12:17Z',1,'seed',0),
 ('0a94252d-cd63-5839-b8b7-14081d09a05e','停车','expense','6b978f24-2393-56a4-b3df-50c5d054cbc9',NULL,0,'2026-09-08T03:12:17Z','2026-09-08T03:12:17Z',1,'seed',0),
 ('0aacf353-c7a5-5ac1-8da6-5b8815ffcef7','投资收益','income',NULL,'TrendingUpOutline',0,'2026-09-08T03:12:17Z','2026-09-08T03:12:17Z',1,'seed',0),

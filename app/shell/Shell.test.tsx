@@ -676,18 +676,31 @@ test("demo book entry creates and resets the demo book", async () => {
   expect(createCalls).toBe(1);
 
   await app.press("id:book-demo-btn");
+  await app.waitFor("id:book-reset-demo-modal");
+  expect(resetCalls).toBe(0);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:book-reset-demo-modal"));
+  expect(resetCalls).toBe(0);
+
+  await app.press("id:book-demo-btn");
+  await app.waitFor("id:book-reset-demo-modal");
+  await app.press("id:book-reset-demo-confirm");
   await app.waitUntil(() => resetCalls === 1);
+  await app.waitUntil(() => !app.shows("id:book-reset-demo-modal"));
+  await app.waitUntil(() => !app.shows("id:book-demo-btn"));
   expect(createCalls).toBe(1);
 
-  await app.press("id:book-entry");
-  await app.waitUntil(() => !app.shows("id:book-demo-btn"));
   await app.press("id:nav-item-settings");
   await app.waitFor("id:settings-view");
   await app.press("id:settings-tab-about");
   await app.waitFor("id:settings-demo-book-btn");
   expect(app.texts("id:settings-demo-book-btn")).toEqual(["重置演示账本"]);
   await app.press("id:settings-demo-book-btn");
+  await app.waitFor("id:book-reset-demo-modal");
+  expect(resetCalls).toBe(1);
+  await app.press("id:book-reset-demo-confirm");
   await app.waitUntil(() => resetCalls === 2);
+  await app.waitUntil(() => !app.shows("id:book-reset-demo-modal"));
 });
 
 test("closing scheduled hides subscriptions, installments, and transfers from sidebar and more button", async () => {

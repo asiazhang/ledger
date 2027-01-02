@@ -7,10 +7,11 @@ import {
   onBookSwitched,
   refreshBooks,
   resetBookStore,
+  resetDemoBook,
   switchBook,
 } from "./bookStore";
 import { gatePhase } from "./encryptionGate";
-import { accounts, baseCurrency, resetReferenceStore } from "./referenceStore";
+import { accounts, baseCurrency, categories, resetReferenceStore } from "./referenceStore";
 
 const BOOK_B: Book = {
   id: "b2",
@@ -29,6 +30,7 @@ export function BookStoreTestApp() {
   const observedBookOnSwitch = signal("");
   const observedBaseCurrencyOnSwitch = signal("");
   const observedAccountIdsOnSwitch = signal("");
+  const observedCategoryParentsOnSwitch = signal("");
   const switchDone = signal(false);
 
   const offReset = onBookReset(() => {
@@ -41,6 +43,11 @@ export function BookStoreTestApp() {
     observedAccountIdsOnSwitch.set(
       accounts()
         .map((a) => a.id)
+        .join(","),
+    );
+    observedCategoryParentsOnSwitch.set(
+      categories()
+        .map((c) => `${c.id}:${c.parent_id ?? "null"}`)
         .join(","),
     );
   });
@@ -58,6 +65,7 @@ export function BookStoreTestApp() {
       <Text testID="obs-book">{observedBookOnSwitch()}</Text>
       <Text testID="obs-currency">{observedBaseCurrencyOnSwitch()}</Text>
       <Text testID="obs-accounts">{observedAccountIdsOnSwitch()}</Text>
+      <Text testID="obs-categories">{observedCategoryParentsOnSwitch()}</Text>
       <Text testID="switch-done">{String(switchDone())}</Text>
       <Button
         testID="btn-init"
@@ -77,6 +85,17 @@ export function BookStoreTestApp() {
         }}
       >
         <Text>switch</Text>
+      </Button>
+      <Button
+        testID="btn-reset-demo"
+        onPress={() => {
+          switchDone.set(false);
+          void resetDemoBook().then(() => {
+            switchDone.set(true);
+          });
+        }}
+      >
+        <Text>reset-demo</Text>
       </Button>
     </View>
   );

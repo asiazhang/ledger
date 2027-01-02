@@ -731,22 +731,24 @@ export function PhysicalAssetsView() {
               }`}
               onPress={() => setStatusFilterAndReload(s())}
             >
-              <Text
-                class={`text-[11px] whitespace-nowrap ${
-                  active() ? "text-primary font-medium" : "text-foreground"
-                }`}
-              >
-                {t(`physicalAssets.status.${s()}`)}
-              </Text>
-              <If when={showShortcutHints()}>
+              <View class="flex-row items-baseline gap-1">
                 <Text
-                  class={`text-[10px] whitespace-nowrap ${
-                    active() ? "text-primary/75" : "text-muted-foreground"
+                  class={`text-[11px] whitespace-nowrap ${
+                    active() ? "text-primary font-medium" : "text-foreground"
                   }`}
                 >
-                  {hintKey()}
+                  {t(`physicalAssets.status.${s()}`)}
                 </Text>
-              </If>
+                <If when={showShortcutHints()}>
+                  <Text
+                    class={`text-[10px] whitespace-nowrap ${
+                      active() ? "text-primary/75" : "text-muted-foreground"
+                    }`}
+                  >
+                    {hintKey()}
+                  </Text>
+                </If>
+              </View>
             </Button>
           );
         }}
@@ -801,12 +803,14 @@ export function PhysicalAssetsView() {
           formOpen.set(true);
         }}
       >
-        <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-          {t("physicalAssets.newButton")}
-        </Text>
-        <If when={showShortcutHints()}>
-          <Text class="text-[10px] text-primary-foreground/75">n</Text>
-        </If>
+        <View class="flex-row items-baseline gap-1">
+          <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+            {t("physicalAssets.newButton")}
+          </Text>
+          <If when={showShortcutHints()}>
+            <Text class="text-[10px] text-primary-foreground/75">n</Text>
+          </If>
+        </View>
       </Button>
     </View>
   );

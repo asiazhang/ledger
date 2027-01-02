@@ -113,3 +113,93 @@ test("switchBook runs refreshBooks and refreshReferenceData concurrently and emi
   expect(app.texts("id:obs-currency")).toEqual(["USD"]);
   expect(app.texts("id:obs-accounts")).toEqual(["acc-b2"]);
 });
+
+test("resetDemoBook refreshes reference data before emitting onBookSwitched for the active demo book", async () => {
+  let categoryParent: string | null = null;
+  let resetListDeferred: ReturnType<typeof createDeferred<unknown>> | null = null;
+  let resetCategoriesDeferred: ReturnType<typeof createDeferred<unknown[]>> | null = null;
+  let resetting = false;
+
+  const app = await open("./BookStoreTestApp.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    width: 640,
+    height: 480,
+    modules: {
+      "ledger-native": {
+        "LedgerRuntime.getBootStatus": () => ({ phase: "ready", error_code: null }),
+        "LedgerBook.listBooks": () => {
+          if (resetting && resetListDeferred) {
+            return resetListDeferred.promise;
+          }
+          return Promise.resolve({
+            active_id: "demo-1",
+            books: [{ id: "demo-1", name: "演示账本", dir: "/tmp/demo-1", kind: "demo" }],
+            mutable: true,
+            fallback_reason: null,
+          });
+        },
+        "LedgerBook.resetDemoBook": async () => {
+          categoryParent = "finance";
+          return { id: "demo-1", name: "演示账本", dir: "/tmp/demo-1", kind: "demo" };
+        },
+        "LedgerCurrencies.listCurrencies": async () => [],
+        "LedgerAccounts.listAccounts": async () => [],
+        "LedgerCategories.listCategories": () => {
+          if (resetting && resetCategoriesDeferred) {
+            return resetCategoriesDeferred.promise;
+          }
+          return Promise.resolve([
+            {
+              id: "fee",
+              name: "投资费用",
+              kind: "expense",
+              parent_id: categoryParent,
+              sort_order: 0,
+              is_deleted: false,
+            },
+          ]);
+        },
+        "LedgerMerchants.listMerchants": async () => [],
+        "LedgerInsurer.listInsurers": async () => [],
+        "LedgerSettings.getBaseCurrency": async () => ({ code: "CNY" }),
+        "LedgerSettings.getLogLevel": async () => ({ level: "info" }),
+      },
+    },
+  });
+
+  await app.waitFor("id:book-probe");
+  await app.press("id:btn-init");
+  await app.waitUntil(() => app.texts("id:active-book")[0] === "demo-1");
+
+  resetting = true;
+  resetListDeferred = createDeferred<unknown>();
+  resetCategoriesDeferred = createDeferred<unknown[]>();
+
+  await app.press("id:btn-reset-demo");
+  await app.waitUntil(() => app.texts("id:reset-count")[0] === "1");
+  expect(app.texts("id:switched-count")).toEqual(["0"]);
+
+  resetListDeferred.resolve({
+    active_id: "demo-1",
+    books: [{ id: "demo-1", name: "演示账本", dir: "/tmp/demo-1", kind: "demo" }],
+    mutable: true,
+    fallback_reason: null,
+  });
+  await app.wait(20);
+  expect(app.texts("id:switched-count")).toEqual(["0"]);
+
+  resetCategoriesDeferred.resolve([
+    {
+      id: "fee",
+      name: "投资费用",
+      kind: "expense",
+      parent_id: "finance",
+      sort_order: 0,
+      is_deleted: false,
+    },
+  ]);
+  await app.waitUntil(() => app.texts("id:switch-done")[0] === "true");
+  expect(app.texts("id:switched-count")).toEqual(["1"]);
+  expect(app.texts("id:obs-categories")).toEqual(["fee:finance"]);
+});

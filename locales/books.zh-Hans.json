@@ -41,6 +41,12 @@
       "confirm": "保存",
       "cancel": "取消"
     },
+    "resetDemoDialog": {
+      "title": "重置演示账本",
+      "content": "重置将清空演示账本「%{name}」中的所有改动并恢复为初始演示数据，此操作不可撤销。确定继续？",
+      "confirm": "确认重置",
+      "cancel": "取消"
+    },
     "toasts": {
       "created": "已创建账本「%{name}」，进入即自动建库",
       "renamed": "已重命名为「%{name}」",

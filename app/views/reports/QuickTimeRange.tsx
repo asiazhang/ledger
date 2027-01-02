@@ -144,22 +144,24 @@ export function QuickTimeRange(props: QuickTimeRangeProps) {
                     props.onChange(presetRange(preset(), new Date()));
                   }}
                 >
-                  <Text
-                    class={`text-[12px] whitespace-nowrap ${
-                      selected() ? "text-primary font-semibold" : "text-foreground"
-                    }`}
-                  >
-                    {presetLabel(preset())}
-                  </Text>
-                  <If when={hint() !== null}>
+                  <View class="flex-row items-baseline gap-1">
                     <Text
-                      class={`text-[10px] ${
-                        selected() ? "text-primary/75" : "text-muted-foreground"
+                      class={`text-[12px] whitespace-nowrap ${
+                        selected() ? "text-primary font-semibold" : "text-foreground"
                       }`}
                     >
-                      {hint() ?? ""}
+                      {presetLabel(preset())}
                     </Text>
-                  </If>
+                    <If when={hint() !== null}>
+                      <Text
+                        class={`text-[10px] ${
+                          selected() ? "text-primary/75" : "text-muted-foreground"
+                        }`}
+                      >
+                        {hint() ?? ""}
+                      </Text>
+                    </If>
+                  </View>
                 </Toggle>
               );
             }}

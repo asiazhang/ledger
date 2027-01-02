@@ -700,26 +700,28 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               installmentPeriod.set(currentPeriodValue(u.id));
             }}
           >
-            <Text
-              class={`text-[12px] whitespace-nowrap ${
-                installmentUnit() === u.id
-                  ? "text-primary-foreground font-medium"
-                  : "text-foreground"
-              }`}
-            >
-              {u.label}
-            </Text>
-            <If when={showShortcutHints()}>
+            <View class="flex-row items-baseline gap-1">
               <Text
-                class={`text-[10px] whitespace-nowrap ${
+                class={`text-[12px] whitespace-nowrap ${
                   installmentUnit() === u.id
-                    ? "text-primary-foreground/75"
-                    : "text-muted-foreground"
+                    ? "text-primary-foreground font-medium"
+                    : "text-foreground"
                 }`}
               >
-                {u.shortcut}
+                {u.label}
               </Text>
-            </If>
+              <If when={showShortcutHints()}>
+                <Text
+                  class={`text-[10px] whitespace-nowrap ${
+                    installmentUnit() === u.id
+                      ? "text-primary-foreground/75"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {u.shortcut}
+                </Text>
+              </If>
+            </View>
           </Button>
         ))}
       </View>
@@ -746,10 +748,12 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             installmentPeriod.set(null);
           }}
         >
-          <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
-          <If when={showShortcutHints()}>
-            <Text class="text-[10px] text-muted-foreground">Esc</Text>
-          </If>
+          <View class="flex-row items-baseline gap-1">
+            <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
+            <If when={showShortcutHints()}>
+              <Text class="text-[10px] text-muted-foreground">Esc</Text>
+            </If>
+          </View>
         </Button>
       </If>
     </View>
@@ -940,12 +944,14 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           class="h-8 px-2.5 rounded-[6px] hover:bg-accent flex-row items-center justify-center gap-1"
           onPress={() => selectYear(currentYear)}
         >
-          <Text class="text-[12px] text-primary font-medium whitespace-nowrap">
-            {t("scheduled.review.backToCurrent")}
-          </Text>
-          <If when={showShortcutHints()}>
-            <Text class="text-[10px] text-muted-foreground">Esc</Text>
-          </If>
+          <View class="flex-row items-baseline gap-1">
+            <Text class="text-[12px] text-primary font-medium whitespace-nowrap">
+              {t("scheduled.review.backToCurrent")}
+            </Text>
+            <If when={showShortcutHints()}>
+              <Text class="text-[10px] text-muted-foreground">Esc</Text>
+            </If>
+          </View>
         </Button>
       </If>
     </View>

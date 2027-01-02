@@ -499,14 +499,16 @@ export function InvestmentGuideButton(props: {
       >
         <ActionIcon name="help" tone="muted" size={13} />
         <If when={!props.compact}>
-          <Text class="text-[12px] text-foreground whitespace-nowrap">
-            {t("investments.guide.button")}
-          </Text>
-          <If when={showShortcutHints()}>
-            <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
-              {GUIDE_SHORTCUT_HINT}
+          <View class="flex-row items-baseline gap-1.5">
+            <Text class="text-[12px] text-foreground whitespace-nowrap">
+              {t("investments.guide.button")}
             </Text>
-          </If>
+            <If when={showShortcutHints()}>
+              <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                {GUIDE_SHORTCUT_HINT}
+              </Text>
+            </If>
+          </View>
         </If>
       </Button>
       <InvestmentGuideModal tab={props.tab} open={open} onClose={() => open.set(false)} />

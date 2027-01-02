@@ -414,24 +414,28 @@ export function InvestmentLedgerTab() {
             ledgerPage.set(1);
           }}
         >
-          <Text
-            class={`text-[12px] whitespace-nowrap ${
-              ledgerFilterUnit() === u.id
-                ? "text-primary-foreground font-medium"
-                : "text-foreground"
-            }`}
-          >
-            {u.label}
-          </Text>
-          <If when={showShortcutHints()}>
+          <View class="flex-row items-baseline gap-1">
             <Text
-              class={`text-[10px] whitespace-nowrap ${
-                ledgerFilterUnit() === u.id ? "text-primary-foreground/75" : "text-muted-foreground"
+              class={`text-[12px] whitespace-nowrap ${
+                ledgerFilterUnit() === u.id
+                  ? "text-primary-foreground font-medium"
+                  : "text-foreground"
               }`}
             >
-              {u.shortcut}
+              {u.label}
             </Text>
-          </If>
+            <If when={showShortcutHints()}>
+              <Text
+                class={`text-[10px] whitespace-nowrap ${
+                  ledgerFilterUnit() === u.id
+                    ? "text-primary-foreground/75"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {u.shortcut}
+              </Text>
+            </If>
+          </View>
         </Button>
       ))}
     </View>
@@ -444,24 +448,28 @@ export function InvestmentLedgerTab() {
         class={`${btnHeightClass} px-2.5 rounded-[6px] bg-primary flex-row items-center justify-center gap-1`}
         onPress={() => createKind.set("buy")}
       >
-        <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-          {t("investments.ledger.createBuy")}
-        </Text>
-        <If when={showShortcutHints()}>
-          <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">a</Text>
-        </If>
+        <View class="flex-row items-baseline gap-1">
+          <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+            {t("investments.ledger.createBuy")}
+          </Text>
+          <If when={showShortcutHints()}>
+            <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">a</Text>
+          </If>
+        </View>
       </Button>
       <Button
         testID="ledger-create-sell"
         class={`${btnHeightClass} px-2.5 rounded-[6px] border border-border bg-secondary flex-row items-center justify-center gap-1 hover:bg-accent`}
         onPress={() => createKind.set("sell")}
       >
-        <Text class="text-[12px] text-secondary-foreground whitespace-nowrap">
-          {t("investments.ledger.createSell")}
-        </Text>
-        <If when={showShortcutHints()}>
-          <Text class="text-[10px] text-muted-foreground whitespace-nowrap">⇧A</Text>
-        </If>
+        <View class="flex-row items-baseline gap-1">
+          <Text class="text-[12px] text-secondary-foreground whitespace-nowrap">
+            {t("investments.ledger.createSell")}
+          </Text>
+          <If when={showShortcutHints()}>
+            <Text class="text-[10px] text-muted-foreground whitespace-nowrap">⇧A</Text>
+          </If>
+        </View>
       </Button>
     </View>
   );
@@ -483,22 +491,24 @@ export function InvestmentLedgerTab() {
               }`}
               onPress={() => toggleKind(kind)}
             >
-              <Text
-                class={`text-[12px] whitespace-nowrap ${
-                  selected() ? "text-primary font-medium" : "text-muted-foreground"
-                }`}
-              >
-                {t(`transactions.kind.${kind}`)}
-              </Text>
-              <If when={showShortcutHints() && hintKey.length > 0}>
+              <View class="flex-row items-baseline gap-1">
                 <Text
-                  class={`text-[10px] whitespace-nowrap ${
-                    selected() ? "text-primary/75" : "text-muted-foreground"
+                  class={`text-[12px] whitespace-nowrap ${
+                    selected() ? "text-primary font-medium" : "text-muted-foreground"
                   }`}
                 >
-                  {hintKey}
+                  {t(`transactions.kind.${kind}`)}
                 </Text>
-              </If>
+                <If when={showShortcutHints() && hintKey.length > 0}>
+                  <Text
+                    class={`text-[10px] whitespace-nowrap ${
+                      selected() ? "text-primary/75" : "text-muted-foreground"
+                    }`}
+                  >
+                    {hintKey}
+                  </Text>
+                </If>
+              </View>
             </Button>
           );
         }}
@@ -767,10 +777,12 @@ export function InvestmentLedgerTab() {
                     ledgerPage.set(1);
                   }}
                 >
-                  <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
-                  <If when={showShortcutHints()}>
-                    <Text class="text-[10px] text-muted-foreground">Esc</Text>
-                  </If>
+                  <View class="flex-row items-baseline gap-1">
+                    <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
+                    <If when={showShortcutHints()}>
+                      <Text class="text-[10px] text-muted-foreground">Esc</Text>
+                    </If>
+                  </View>
                 </Button>
               </If>
 

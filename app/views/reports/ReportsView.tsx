@@ -482,22 +482,24 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
                       setReportsActiveTab(tab());
                     }}
                   >
-                    <Text
-                      class={`text-[13px] whitespace-nowrap ${
-                        active() ? "font-semibold text-primary" : "text-muted-foreground"
-                      }`}
-                    >
-                      {t(`reports.tabs.${tab()}`)}
-                    </Text>
-                    <If when={showShortcutHints() && hint() !== null}>
+                    <View class="flex-row items-baseline gap-1.5">
                       <Text
-                        class={`text-[10px] whitespace-nowrap ${
-                          active() ? "text-primary/75" : "text-muted-foreground/70"
+                        class={`text-[13px] whitespace-nowrap ${
+                          active() ? "font-semibold text-primary" : "text-muted-foreground"
                         }`}
                       >
-                        {hint()}
+                        {t(`reports.tabs.${tab()}`)}
                       </Text>
-                    </If>
+                      <If when={showShortcutHints() && hint() !== null}>
+                        <Text
+                          class={`text-[10px] whitespace-nowrap ${
+                            active() ? "text-primary/75" : "text-muted-foreground/70"
+                          }`}
+                        >
+                          {hint()}
+                        </Text>
+                      </If>
+                    </View>
                   </Tab>
                 );
               }}

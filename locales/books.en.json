@@ -41,6 +41,12 @@
       "confirm": "Save",
       "cancel": "Cancel"
     },
+    "resetDemoDialog": {
+      "title": "Reset demo book",
+      "content": "Resetting will discard all changes in demo book “%{name}” and restore its initial data. This cannot be undone. Continue?",
+      "confirm": "Reset",
+      "cancel": "Cancel"
+    },
     "toasts": {
       "created": "Book “%{name}” created; its database is created on first entry",
       "renamed": "Renamed to “%{name}”",

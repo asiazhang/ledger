@@ -138,9 +138,13 @@ export async function resetDemoBook(): Promise<boolean> {
     toastSuccess(t("books.toasts.demoReset"));
     if (book && activeBookId() === book.id) {
       notifyBookReset();
-      await refreshBooks({ emitSwitchEvents: false });
       if (gatePhase() === "ready") {
-        notifyBookSwitched();
+        await Promise.all([refreshBooks({ emitSwitchEvents: false }), refreshReferenceData()]);
+        if (gatePhase() === "ready") {
+          notifyBookSwitched();
+        }
+      } else {
+        await refreshBooks({ emitSwitchEvents: false });
       }
     } else {
       await refreshBooks();

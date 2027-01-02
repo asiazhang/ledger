@@ -65,6 +65,7 @@ import { currentRoute, currentRouteName, replaceRoute } from "../../state/router
 import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
 import type { AppBuildInfo, ExchangeRateSyncReport } from "../../types";
+import { ResetDemoConfirmDialog } from "../../shell/BookSidebarEntry";
 import { CategoryManagerPanel } from "../categories/CategoryManager";
 import { FeatureIcon } from "./FeatureIcon";
 import { SettingsAiTab } from "./SettingsAiTab";
@@ -202,6 +203,7 @@ export function SettingsView() {
   const fxStatus = signal<FxSyncStatus | null>(null);
   const buildInfo = signal<AppBuildInfo | null>(null);
   const featureGridWidth = signal(0);
+  const resetDemoOpen = signal(false);
   const mobileDetailOpen = signal(normalizeSettingsTab(currentRoute().query?.tab) !== null);
 
   const isTabVisible = (tab: SettingsTab): boolean => {
@@ -302,8 +304,14 @@ export function SettingsView() {
     if (demoBook() === null) {
       await createDemoBook();
     } else {
-      await resetDemoBook();
+      resetDemoOpen.set(true);
     }
+  };
+
+  const confirmResetDemo = async () => {
+    if (demoBusy()) return;
+    const ok = await resetDemoBook();
+    if (ok) resetDemoOpen.set(false);
   };
 
   const handleChangeBaseCurrency = async (code: string) => {
@@ -987,12 +995,20 @@ export function SettingsView() {
                   <Button
                     testID="settings-demo-book-btn"
                     disabled={demoBusy()}
-                    class="h-8 px-3 rounded-[6px] border border-border bg-card hover:bg-accent items-center justify-center disabled:opacity-40"
+                    class={`h-8 px-3 rounded-[6px] border items-center justify-center disabled:opacity-40 ${
+                      demoBook() === null
+                        ? "border-border bg-card hover:bg-accent"
+                        : "border-destructive/40 bg-destructive/5 hover:bg-destructive/12"
+                    }`}
                     onPress={() => {
                       void handleDemoBook();
                     }}
                   >
-                    <Text class="text-[12px] text-foreground">
+                    <Text
+                      class={`text-[12px] ${
+                        demoBook() === null ? "text-foreground" : "text-destructive"
+                      }`}
+                    >
                       {demoBook() === null
                         ? t("books.panel.createDemo")
                         : t("books.panel.resetDemo")}
@@ -1137,6 +1153,14 @@ export function SettingsView() {
           </View>
         </If>
       </If>
+
+      <ResetDemoConfirmDialog
+        open={() => resetDemoOpen()}
+        onClose={() => {
+          resetDemoOpen.set(false);
+        }}
+        onConfirm={confirmResetDemo}
+      />
     </View>
   );
 }

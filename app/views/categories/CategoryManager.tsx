@@ -1,5 +1,5 @@
-import { cleanup, computed, effect, Scroll, signal, Text, View } from "nsh";
-import { Button, Input, Tab, Tabs } from "nsh/base";
+import { cleanup, computed, effect, keymap, platform, signal, Text, View } from "nsh";
+import { Button, Input, Tab, Tabs, Tree, type TreeEntry, type TreeItem } from "nsh/base";
 import { LedgerCategories } from "../../api";
 import {
   ActionIcon,
@@ -11,12 +11,13 @@ import {
 } from "../../components";
 import { t } from "nsh/i18n";
 import type { Category, CategoryKind } from "../../types";
+import { hasOpenOverlay, openOverlayNames } from "../../overlayRegistry";
 import { buildCategoryTreeNodes, findDuplicateSiblingCategory } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
 import { categories, refreshReferenceKinds } from "../../state/referenceStore";
 import { showShortcutHints, touchControlHeight } from "../../state/responsive";
 import { currentRoute } from "../../state/router";
-import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../../state/shortcuts";
+import { tabShortcutHint } from "../../state/shortcuts";
 import { toastError, toastSuccess, toastWarning } from "../../state/toast";
 
 function CategoryEditDialog(props: {
@@ -188,7 +189,12 @@ function CategoryEditDialog(props: {
   );
 }
 
-export function CategoryManagerPanel() {
+export interface CategoryManagerPanelProps {
+  overlayName?: string;
+  open?: () => boolean;
+}
+
+export function CategoryManagerPanel(props: CategoryManagerPanelProps = {}) {
   const activeKind = signal<CategoryKind>("expense");
   const newName = signal("");
   const newParentId = signal<string | null>(null);
@@ -199,18 +205,30 @@ export function CategoryManagerPanel() {
   const collapsedIds = signal<Set<string>>(new Set());
   const categoryTabs: readonly CategoryKind[] = ["expense", "income"];
 
-  const unbindShortcuts = bindViewShortcuts(
-    tabShortcutBindings(2, (index) => {
-      const target = categoryTabs[index];
-      if (!target) return;
-      activeKind.set(target);
-      newParentId.set(null);
-    }),
-    { when: () => currentRoute().name === "settings" },
-  );
-  cleanup(() => {
-    unbindShortcuts();
+  effect(() => {
+    if (!platform.desktop || (props.open && !props.open())) return;
+    const unbinds = categoryTabs.map((target, idx) =>
+      keymap.bind(
+        `alt+${idx + 1}`,
+        () => {
+          if (props.overlayName) {
+            const stack = openOverlayNames();
+            if (stack[stack.length - 1] !== props.overlayName) return;
+          } else if (currentRoute().name !== "settings" || hasOpenOverlay()) {
+            return;
+          }
+          activeKind.set(target);
+          newParentId.set(null);
+        },
+        { overFocused: true, when: "always" },
+      ),
+    );
+    return () => {
+      for (const unbind of unbinds) unbind();
+    };
   });
+
+  const isDialog = Boolean(props.overlayName);
 
   const rootItems = computed(() =>
     categories()
@@ -236,10 +254,89 @@ export function CategoryManagerPanel() {
       .filter((n): n is NonNullable<typeof n> => n !== null);
   });
 
-  const toggleExpand = (id: string) => {
+  const isSearching = computed(() => searchTerm().trim().length > 0);
+
+  const counts = computed(() => {
+    const all = buildCategoryTreeNodes(categories(), activeKind());
+    let childTotal = 0;
+    for (const node of all) childTotal += node.children.length;
+    return { roots: all.length, children: childTotal };
+  });
+
+  const rowMetaById = computed(() => {
+    const map = new Map<
+      string,
+      { cat: Category; idx: number; totalSibs: number; childCount: number }
+    >();
+    const nodes = treeNodes();
+    nodes.forEach((node, idx) => {
+      map.set(node.category.id, {
+        cat: node.category,
+        idx,
+        totalSibs: nodes.length,
+        childCount: node.children.length,
+      });
+      node.children.forEach((child, cIdx) => {
+        map.set(child.id, {
+          cat: child,
+          idx: cIdx,
+          totalSibs: node.children.length,
+          childCount: 0,
+        });
+      });
+    });
+    return map;
+  });
+
+  const treeItems = computed<TreeItem[]>(() =>
+    treeNodes().map((node) => ({
+      id: node.category.id,
+      label: node.category.name,
+      children:
+        node.children.length > 0
+          ? node.children.map((ch) => ({
+              id: ch.id,
+              label: ch.name,
+            }))
+          : undefined,
+    })),
+  );
+
+  const folderIds = computed(() =>
+    treeNodes()
+      .filter((n) => n.children.length > 0)
+      .map((n) => n.category.id),
+  );
+
+  const expandedIds = computed(() =>
+    isSearching() ? folderIds() : folderIds().filter((id) => !collapsedIds().has(id)),
+  );
+
+  const allExpanded = computed(() => {
+    const ids = folderIds();
+    return ids.length > 0 && ids.every((id) => !collapsedIds().has(id));
+  });
+
+  const toggleAllExpand = () => {
+    const ids = folderIds();
+    if (ids.length === 0) return;
     const next = new Set(collapsedIds());
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
+    if (allExpanded()) {
+      for (const id of ids) next.add(id);
+    } else {
+      for (const id of ids) next.delete(id);
+    }
+    collapsedIds.set(next);
+  };
+
+  const handleExpandedChange = (nextExpanded: string[]) => {
+    if (isSearching()) return;
+    const expandedSet = new Set(nextExpanded);
+    const next = new Set(collapsedIds());
+    for (const id of folderIds()) {
+      if (expandedSet.has(id)) next.delete(id);
+      else next.add(id);
+    }
     collapsedIds.set(next);
   };
 
@@ -306,79 +403,103 @@ export function CategoryManagerPanel() {
     }
   };
 
-  const renderCategoryRow = (cat: Category, isChild: boolean, idx: number, totalSibs: number) => (
-    <View
-      testID={`category-row-${cat.id}`}
-      class={`flex-row items-center justify-between gap-2 rounded-[6px] px-2.5 h-9 border border-transparent hover:bg-accent/50 ${
-        isChild ? "ml-6 bg-background/40" : "bg-card"
-      }`}
-    >
-      <View class="flex-row items-center gap-2 min-w-0 flex-1">
-        <If when={!isChild}>
+  const renderTreeItem = (entry: TreeEntry) => {
+    const meta = () => rowMetaById().get(entry.id);
+    const isChild = entry.depth > 0;
+    const showReorder = () => {
+      const m = meta();
+      return !isSearching() && m !== undefined && m.totalSibs > 1;
+    };
+    return (
+      <View
+        testID={`category-row-${entry.id}`}
+        class={`flex-row items-center justify-between gap-2 h-9 pr-2 min-w-0 ${
+          isChild ? "pl-8" : "px-2"
+        }`}
+      >
+        <View
+          class={`flex-row items-center gap-2 min-w-0 flex-1 h-full ${
+            isChild ? "border-l border-border/80 pl-3" : ""
+          }`}
+        >
+          <If when={!isChild}>
+            <If when={entry.folder} else={<View class="w-4 h-4 shrink-0" />}>
+              <View class="w-4 h-4 items-center justify-center shrink-0 transition-transform duration-150 group-aria-expanded:rotate-90">
+                <ActionIcon name="chevron-right" tone="muted" size={13} />
+              </View>
+            </If>
+          </If>
+          <Text
+            class={`text-[13px] truncate ${
+              isChild ? "text-foreground/95" : "font-medium text-foreground"
+            }`}
+          >
+            {() => meta()?.cat.name ?? entry.label}
+          </Text>
+          <If when={!isChild && (meta()?.childCount ?? 0) > 0}>
+            <View class="rounded-full bg-muted/80 px-1.5 py-0.5 shrink-0">
+              <Text class="text-[10px] text-muted-foreground tabular-nums">
+                {() => String(meta()?.childCount ?? 0)}
+              </Text>
+            </View>
+          </If>
+        </View>
+        <View class="flex-row items-center gap-0.5 shrink-0">
+          <If when={showReorder()}>
+            <Button
+              accessibilityLabel="上移"
+              disabled={(meta()?.idx ?? 0) <= 0}
+              class="w-6 h-6 rounded-[5px] hover:bg-accent disabled:opacity-25 items-center justify-center"
+              onPress={() => {
+                const cat = meta()?.cat;
+                if (cat) void moveCategory(cat, -1);
+              }}
+            >
+              <Text class="text-[12px] text-muted-foreground">↑</Text>
+            </Button>
+            <Button
+              accessibilityLabel="下移"
+              disabled={(meta()?.idx ?? 0) >= (meta()?.totalSibs ?? 1) - 1}
+              class="w-6 h-6 rounded-[5px] hover:bg-accent disabled:opacity-25 items-center justify-center"
+              onPress={() => {
+                const cat = meta()?.cat;
+                if (cat) void moveCategory(cat, 1);
+              }}
+            >
+              <Text class="text-[12px] text-muted-foreground">↓</Text>
+            </Button>
+          </If>
           <Button
-            class="w-5 h-5 items-center justify-center rounded hover:bg-accent"
+            testID={`category-edit-btn-${entry.id}`}
+            class="h-6 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
             onPress={() => {
-              toggleExpand(cat.id);
+              const cat = meta()?.cat;
+              if (cat) editingCategory.set(cat);
             }}
           >
-            <Text class="text-[10px] text-muted-foreground">
-              {collapsedIds().has(cat.id) ? "▸" : "▾"}
+            <Text class="text-[11px] text-muted-foreground hover:text-foreground whitespace-nowrap">
+              {t("settings.categories.tree.edit")}
             </Text>
           </Button>
-        </If>
-        <Text
-          class={`text-[13px] truncate ${isChild ? "text-foreground" : "font-medium text-foreground"}`}
-        >
-          {cat.name}
-        </Text>
+          <Button
+            testID={`category-delete-btn-${entry.id}`}
+            class="h-6 px-2 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
+            onPress={() => {
+              const cat = meta()?.cat;
+              if (cat) deletingTarget.set(cat);
+            }}
+          >
+            <Text class="text-[11px] text-muted-foreground hover:text-destructive whitespace-nowrap">
+              {t("settings.categories.tree.delete")}
+            </Text>
+          </Button>
+        </View>
       </View>
-      <View class="flex-row items-center gap-1 shrink-0">
-        <Button
-          disabled={idx <= 0}
-          class="h-6 px-1.5 rounded-[5px] hover:bg-accent disabled:opacity-30 items-center justify-center"
-          onPress={() => {
-            void moveCategory(cat, -1);
-          }}
-        >
-          <Text class="text-[11px] text-muted-foreground">↑</Text>
-        </Button>
-        <Button
-          disabled={idx >= totalSibs - 1}
-          class="h-6 px-1.5 rounded-[5px] hover:bg-accent disabled:opacity-30 items-center justify-center"
-          onPress={() => {
-            void moveCategory(cat, 1);
-          }}
-        >
-          <Text class="text-[11px] text-muted-foreground">↓</Text>
-        </Button>
-        <Button
-          testID={`category-edit-btn-${cat.id}`}
-          class="h-6 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
-          onPress={() => {
-            editingCategory.set(cat);
-          }}
-        >
-          <Text class="text-[11px] text-primary whitespace-nowrap">
-            {t("settings.categories.tree.edit")}
-          </Text>
-        </Button>
-        <Button
-          testID={`category-delete-btn-${cat.id}`}
-          class="h-6 px-2 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
-          onPress={() => {
-            deletingTarget.set(cat);
-          }}
-        >
-          <Text class="text-[11px] text-destructive whitespace-nowrap">
-            {t("settings.categories.tree.delete")}
-          </Text>
-        </Button>
-      </View>
-    </View>
-  );
+    );
+  };
 
   return (
-    <View testID="category-manager" class="gap-3">
+    <View testID="category-manager" class={isDialog ? "gap-3" : "flex-1 min-h-0 gap-3"}>
       <Tabs
         orientation="horizontal"
         accessibilityLabel={t("settings.tabs.categories")}
@@ -399,31 +520,33 @@ export function CategoryManagerPanel() {
                 newParentId.set(null);
               }}
             >
-              <Text
-                class={`text-[12px] whitespace-nowrap ${
-                  activeKind() === k ? "font-semibold text-primary" : "text-muted-foreground"
-                }`}
-              >
-                {k === "expense"
-                  ? t("settings.categories.kindExpense")
-                  : t("settings.categories.kindIncome")}
-              </Text>
-              <If when={showShortcutHints() && hint() !== null}>
+              <View class="flex-row items-baseline gap-1.5">
                 <Text
-                  class={`text-[10px] whitespace-nowrap ${
-                    activeKind() === k ? "text-primary/75" : "text-muted-foreground/70"
+                  class={`text-[12px] whitespace-nowrap ${
+                    activeKind() === k ? "font-semibold text-primary" : "text-muted-foreground"
                   }`}
                 >
-                  {hint()}
+                  {k === "expense"
+                    ? t("settings.categories.kindExpense")
+                    : t("settings.categories.kindIncome")}
                 </Text>
-              </If>
+                <If when={showShortcutHints() && hint() !== null}>
+                  <Text
+                    class={`text-[10px] whitespace-nowrap ${
+                      activeKind() === k ? "text-primary/75" : "text-muted-foreground/70"
+                    }`}
+                  >
+                    {hint()}
+                  </Text>
+                </If>
+              </View>
             </Tab>
           );
         })}
       </Tabs>
 
-      <View class="rounded-[10px] border border-border bg-card p-3 flex-row flex-wrap items-end gap-2">
-        <View class="w-[180px]">
+      <View class="rounded-[10px] border border-border bg-card p-3 flex-row flex-wrap items-end gap-2.5">
+        <View class="flex-1 min-w-[140px]">
           <Field label={t("settings.categories.form.name")}>
             <Input
               testID="category-add-name"
@@ -439,7 +562,7 @@ export function CategoryManagerPanel() {
             />
           </Field>
         </View>
-        <View class="w-[180px]">
+        <View class="flex-1 min-w-[140px]">
           <Field label={t("settings.categories.form.parent")}>
             <PinyinCombobox
               name="category-add-parent"
@@ -455,7 +578,7 @@ export function CategoryManagerPanel() {
         <Button
           testID="category-add-submit"
           disabled={adding()}
-          class="h-8 px-3.5 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50"
+          class="h-8 px-3.5 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 disabled:opacity-50 shrink-0"
           onPress={() => {
             void addCategory();
           }}
@@ -468,51 +591,79 @@ export function CategoryManagerPanel() {
       </View>
 
       <View class="flex-row flex-wrap items-center justify-between gap-2 min-w-0">
-        <Input
-          testID="category-search-input"
-          value={searchTerm()}
-          placeholder={t("settings.categories.tree.searchPlaceholder")}
-          class="h-8 flex-1 min-w-[160px] max-w-[240px] rounded-[6px] border border-border/80 bg-card px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
-          onChange={(e: { value?: string; text?: string }) => {
-            searchTerm.set(String(e.value ?? e.text ?? ""));
-          }}
-        />
-        <Text class="text-[11px] text-muted-foreground min-w-0">
-          同级同名会提示拦截；改名不影响历史交易归属。
-        </Text>
-      </View>
-
-      <Scroll class="max-h-[360px] rounded-[10px] border border-border bg-card p-2">
-        <View class="gap-1">
-          <If
-            when={treeNodes().length > 0}
-            else={
-              <View class="py-8 items-center justify-center">
-                <Text class="text-[12px] text-muted-foreground">
-                  {searchTerm().trim() ? t("settings.categories.tree.searchEmpty") : "暂无分类"}
-                </Text>
-              </View>
-            }
-          >
-            <Each of={treeNodes()} key={(n) => n.category.id}>
-              {(node, idx) => (
-                <View class="gap-0.5">
-                  {renderCategoryRow(node().category, false, idx(), treeNodes().length)}
-                  <If when={!collapsedIds().has(node().category.id) && node().children.length > 0}>
-                    <View class="gap-0.5">
-                      <Each of={node().children} key={(c) => c.id}>
-                        {(child, cIdx) =>
-                          renderCategoryRow(child(), true, cIdx(), node().children.length)
-                        }
-                      </Each>
-                    </View>
-                  </If>
-                </View>
-              )}
-            </Each>
+        <View class="h-8 flex-1 min-w-[160px] max-w-[280px] rounded-[6px] border border-border/80 bg-card px-2.5 flex-row items-center gap-1.5">
+          <ActionIcon name="search" tone="muted" size={13} />
+          <Input
+            testID="category-search-input"
+            value={searchTerm()}
+            placeholder={t("settings.categories.tree.searchPlaceholder")}
+            class="flex-1 min-w-0 h-full bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground"
+            onChange={(e: { value?: string; text?: string }) => {
+              searchTerm.set(String(e.value ?? e.text ?? ""));
+            }}
+          />
+          <If when={isSearching()}>
+            <Button
+              testID="category-search-clear"
+              accessibilityLabel="清空搜索"
+              class="w-5 h-5 rounded hover:bg-accent items-center justify-center shrink-0"
+              onPress={() => {
+                searchTerm.set("");
+              }}
+            >
+              <ActionIcon name="x" tone="muted" size={12} />
+            </Button>
           </If>
         </View>
-      </Scroll>
+        <View class="flex-row items-center gap-2 shrink-0">
+          <Text class="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
+            {() => `一级 ${counts().roots} · 二级 ${counts().children}`}
+          </Text>
+          <If when={!isSearching() && folderIds().length > 0}>
+            <Button
+              testID="category-toggle-all-expand"
+              class="h-7 px-2 rounded-[5px] border border-border bg-card hover:bg-accent items-center justify-center"
+              onPress={toggleAllExpand}
+            >
+              <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
+                {() => (allExpanded() ? "全部收起" : "全部展开")}
+              </Text>
+            </Button>
+          </If>
+        </View>
+      </View>
+
+      <View
+        class={`rounded-[10px] border border-border bg-card overflow-hidden ${
+          isDialog ? "h-[360px]" : "flex-1 min-h-[240px] mb-4"
+        }`}
+      >
+        <Tree
+          testID="category-tree"
+          accessibilityLabel={t("settings.tabs.categories")}
+          class="flex-1 min-h-0"
+          listClass="p-2 gap-0.5"
+          itemClass="group rounded-[6px] hover:bg-accent/45 selected:bg-accent/70 focus-visible:outline-2 focus-visible:outline-ring/70"
+          items={treeItems()}
+          expanded={expandedIds()}
+          onExpandedChange={(e) => {
+            handleExpandedChange(e.expanded);
+          }}
+          onAction={(e) => {
+            const cat = rowMetaById().get(e.id)?.cat;
+            if (cat) editingCategory.set(cat);
+          }}
+          reveal
+          renderItem={renderTreeItem}
+          empty={
+            <View class="py-10 items-center justify-center">
+              <Text class="text-[12px] text-muted-foreground">
+                {isSearching() ? t("settings.categories.tree.searchEmpty") : "暂无分类"}
+              </Text>
+            </View>
+          }
+        />
+      </View>
 
       <CategoryEditDialog
         open={() => editingCategory() !== null}
@@ -578,18 +729,24 @@ export function CategoryManagerDialog(props: {
       onOpenChange={props.onOpenChange}
     >
       <ModalCard testID="category-manager-dialog-card" width={680} contentClass="p-5 gap-3">
-        <View class="flex-row items-center justify-between gap-2">
-          <Text class="text-[16px] font-semibold text-card-foreground">分类管理</Text>
+        <View class="flex-row items-start justify-between gap-2">
+          <View class="gap-0.5 min-w-0">
+            <Text class="text-[16px] font-semibold text-card-foreground">分类管理</Text>
+            <Text class="text-[12px] text-muted-foreground">
+              同级同名会提示拦截；改名不影响历史交易归属。
+            </Text>
+          </View>
           <Button
-            class="w-7 h-7 rounded-[6px] items-center justify-center hover:bg-accent"
+            accessibilityLabel="关闭"
+            class="w-7 h-7 rounded-[6px] items-center justify-center hover:bg-accent shrink-0"
             onPress={() => {
               props.onOpenChange(false);
             }}
           >
-            <Text class="text-[14px] text-muted-foreground">×</Text>
+            <ActionIcon name="x" tone="muted" size={15} />
           </Button>
         </View>
-        <CategoryManagerPanel />
+        <CategoryManagerPanel overlayName="dialog:category-manager" open={props.open} />
       </ModalCard>
     </AppDialog>
   );
