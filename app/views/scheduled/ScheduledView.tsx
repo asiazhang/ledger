@@ -19,13 +19,14 @@ import {
 import { reportAppError } from "../../state/desktop";
 import {
   accountById,
+  categoryPath,
   currencyByCode,
   merchantById,
   subscribeLedgerChanged,
 } from "../../state/referenceStore";
 import { isMobileTier, isTouchUi, showShortcutHints } from "../../state/responsive";
-import { currentRoute, setRouteQuery } from "../../state/router";
-import { bindViewShortcuts, GUIDE_SHORTCUT } from "../../state/shortcuts";
+import { currentRoute, isViewRouteActive, setRouteQuery, type RouteName } from "../../state/router";
+import { bindViewShortcuts, GUIDE_SHORTCUT, GUIDE_SHORTCUT_HINT } from "../../state/shortcuts";
 import type {
   ReportDateRange,
   ScheduledKind,
@@ -100,12 +101,9 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     if (clamped !== selectedYear()) selectedYear.set(clamped);
   };
 
-  const isOnScheduledTabRoute = (kind: ScheduledKind, routeName: string, tab: string) => {
+  const isOnScheduledTabRoute = (kind: ScheduledKind, routeName: RouteName, tab: string) => {
     if (activeKind() !== kind) return false;
-    const route = currentRoute();
-    return (
-      route.name === routeName || (route.name === "bookkeeping-more" && route.query?.tab === tab)
-    );
+    return isViewRouteActive(routeName, tab);
   };
   const isOnSubscriptionsRoute = () =>
     isOnScheduledTabRoute("subscription", "subscriptions", "subscriptions");
@@ -128,6 +126,10 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     }
   };
   const unbindShortcuts = bindViewShortcuts({
+    n: () => {
+      editingPlan.set(null);
+      modalOpen.set(true);
+    },
     m: () => setInstallmentGranularity("month"),
     q: () => setInstallmentGranularity("quarter"),
     y: () => setInstallmentGranularity("year"),
@@ -213,7 +215,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       void loadPlans();
     },
     {
-      scopes: ["scheduled", "transactions", "accounts", "currencies"],
+      scopes: ["scheduled", "transactions", "accounts", "categories", "currencies"],
       includeScheduledCatchUp: true,
     },
   );
@@ -327,39 +329,163 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     return 0;
   };
 
-  const renderProgressCell = (cell: { row: number }) => {
+  const installmentSummary = computed(() => {
+    if (activeKind() !== "installment") return null;
+    const active = filteredPlans().filter((p) => p.core.status === "active");
+    if (active.length === 0) return null;
+    const codes = new Set(active.map((p) => p.core.currency_code));
+    const singleCur = codes.size === 1 ? currencyByCode(active[0].core.currency_code) : null;
+    const allHaveTotal = active.every((p) => p.total_amount_cents !== null);
+    const remainingCents =
+      singleCur && allHaveTotal
+        ? active.reduce(
+            (sum, p) => sum + Math.max(0, (p.total_amount_cents ?? 0) - p.completed_amount_cents),
+            0,
+          )
+        : null;
+    const perPeriodCents = singleCur
+      ? active.reduce((sum, p) => sum + p.core.amount_cents, 0)
+      : null;
+    return {
+      activeCount: active.length,
+      currency: singleCur,
+      remainingCents,
+      perPeriodCents,
+    };
+  });
+
+  const renderInstallmentNameProgressCell = (cell: { row: number }) => {
     const raw = filteredPlans()[cell.row];
     if (!raw) return <View />;
     const text = installmentProgressText(raw);
-    if (raw.total_occurrences === null) {
+    const catLabel = categoryPath(raw.core.category_id);
+    const hasTotal = raw.total_occurrences !== null;
+    const pct = installmentProgressPercent(raw);
+    const masked = amountPrivacyEnabled();
+    const barPct = masked ? 0 : pct;
+    const isDone = !masked && (raw.core.status === "completed" || pct >= 100);
+    return (
+      <View class="flex-1 h-full justify-center py-2 pr-4 min-w-0">
+        <View class="w-full max-w-[520px] flex-row items-center gap-3 min-w-0">
+          <View class="flex-1 gap-1.5 min-w-0">
+            <View class="flex-row items-center gap-1.5 min-w-0">
+              <Text
+                class={`text-[13px] font-medium truncate min-w-0 ${planNameTextClass(raw.core.status)}`}
+              >
+                {planLabel(raw)}
+              </Text>
+              <If when={catLabel.length > 0}>
+                <View
+                  testID={`scheduled-installment-category-${raw.core.id}`}
+                  class="rounded-[4px] bg-muted/75 border border-border/50 px-1.5 h-[18px] justify-center shrink-0 max-w-[180px]"
+                >
+                  <Text class="text-[10px] text-muted-foreground truncate">{catLabel}</Text>
+                </View>
+              </If>
+            </View>
+            <If
+              when={hasTotal}
+              else={
+                <Text
+                  testID={`scheduled-installment-progress-${raw.core.id}`}
+                  class="text-[11px] text-muted-foreground"
+                >
+                  {text}
+                </Text>
+              }
+            >
+              <View class="flex-row items-center gap-2.5 min-w-0">
+                <Progress
+                  value={barPct}
+                  accessibilityLabel={t("scheduled.column.progress")}
+                  class="w-[180px] shrink-0"
+                  trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
+                  indicatorClass={`h-full rounded-full ${isDone ? "bg-success" : "bg-primary"}`}
+                />
+                <Text
+                  testID={`scheduled-installment-progress-${raw.core.id}`}
+                  class="text-[11px] tabular-nums text-muted-foreground truncate min-w-0 flex-1"
+                >
+                  {text}
+                </Text>
+              </View>
+            </If>
+          </View>
+          <If when={hasTotal && !masked}>
+            <Text
+              testID={`scheduled-installment-percent-${raw.core.id}`}
+              class={`w-[38px] text-right text-[12px] font-semibold tabular-nums shrink-0 ${
+                isDone ? "text-success" : "text-primary"
+              }`}
+            >
+              {`${pct}%`}
+            </Text>
+          </If>
+        </View>
+      </View>
+    );
+  };
+
+  const renderInstallmentTotalCell = (cell: { row: number }) => {
+    const raw = filteredPlans()[cell.row];
+    if (!raw) return <View />;
+    if (raw.total_amount_cents === null) {
       return (
-        <Text
-          testID={`scheduled-installment-progress-${raw.core.id}`}
-          class="text-[12px] tabular-nums text-foreground"
-        >
-          {text}
-        </Text>
+        <View class="flex-1 items-end justify-center">
+          <Text class="text-[12px] text-muted-foreground">—</Text>
+        </View>
       );
     }
-    const pct = installmentProgressPercent(raw);
-    const barPct = amountPrivacyEnabled() ? 0 : pct;
+    const cur = currencyByCode(raw.core.currency_code);
+    const interestCents = raw.total_interest_cents ?? 0;
     return (
-      <View class="flex-1 justify-center gap-1 min-w-0">
-        <Text
-          testID={`scheduled-installment-progress-${raw.core.id}`}
-          class="text-[11px] tabular-nums text-foreground truncate"
-        >
-          {text}
+      <View class="flex-1 h-full items-end justify-center gap-0.5 pr-3 min-w-0">
+        <Text class="text-[12px] font-medium tabular-nums text-foreground whitespace-nowrap">
+          {formatAmount(raw.total_amount_cents, cur)}
         </Text>
-        <Progress
-          value={barPct}
-          accessibilityLabel={t("scheduled.column.progress")}
-          class="w-full"
-          trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
-          indicatorClass={`h-full rounded-full ${
-            raw.core.status === "completed" || pct >= 100 ? "bg-success" : "bg-primary"
-          }`}
-        />
+        <Text class="text-[10px] tabular-nums text-muted-foreground whitespace-nowrap">
+          {interestCents > 0
+            ? t("scheduled.installmentSummary.interestLabel", {
+                amount: formatAmount(interestCents, cur),
+              })
+            : t("scheduled.installmentSummary.interestFree")}
+        </Text>
+      </View>
+    );
+  };
+
+  const renderInstallmentNextDateCell = (cell: { row: number }) => {
+    const raw = filteredPlans()[cell.row];
+    if (!raw) return <View />;
+    const nextDate = raw.next_pending_occurrence?.scheduled_date;
+    if (!nextDate) {
+      return (
+        <View class="flex-1 justify-center">
+          <Text class="text-[12px] text-muted-foreground">—</Text>
+        </View>
+      );
+    }
+    const rel = computeDueRelative(nextDate);
+    return (
+      <View class="flex-1 h-full justify-center gap-0.5 pl-2 min-w-0">
+        <Text class="text-[12px] tabular-nums text-foreground whitespace-nowrap">{nextDate}</Text>
+        <If when={rel !== null}>
+          <Text
+            class={`text-[10px] whitespace-nowrap ${
+              rel!.isOverdue
+                ? "text-destructive font-medium"
+                : rel!.days === 0
+                  ? "text-primary font-medium"
+                  : "text-muted-foreground"
+            }`}
+          >
+            {rel!.days === 0
+              ? t("scheduled.list.dueToday")
+              : rel!.isOverdue
+                ? t("scheduled.list.overdueDays", { n: Math.abs(rel!.days) })
+                : t("scheduled.list.dueInDays", { n: rel!.days })}
+          </Text>
+        </If>
       </View>
     );
   };
@@ -377,35 +503,149 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     }
   };
 
-  const renderNextDateCell = (cell: { row: number }) => {
+  const rowHeight = () => (isTouchUi() ? 62 : 56);
+  const transferSummary = computed(() => {
+    if (activeKind() !== "scheduled_transfer") return null;
+    const active = filteredPlans().filter((p) => p.core.status === "active");
+    if (active.length === 0) return null;
+    const codes = new Set(active.map((p) => p.core.currency_code));
+    const singleCur = codes.size === 1 ? currencyByCode(active[0].core.currency_code) : null;
+    const cycles = new Set(
+      active.map((p) => `${p.core.recurrence_type}:${p.core.recurrence_interval}`),
+    );
+    const singleCycleTotal =
+      singleCur && cycles.size === 1
+        ? active.reduce((sum, p) => sum + p.core.amount_cents, 0)
+        : null;
+    return {
+      activeCount: active.length,
+      currency: singleCur,
+      singleCycleTotal,
+    };
+  });
+
+  const renderTransferNameCell = (cell: { row: number }) => {
     const raw = filteredPlans()[cell.row];
     if (!raw) return <View />;
-    const nextDate = raw.next_pending_occurrence?.scheduled_date;
-    if (!nextDate) {
-      return <Text class="text-[12px] text-muted-foreground">—</Text>;
-    }
-    const rel = computeDueRelative(nextDate);
+    const label = planLabel(raw);
+    const isFixed = raw.total_occurrences !== null;
+    const pct = isFixed
+      ? Math.max(
+          0,
+          Math.min(100, Math.round((raw.completed_occurrences / raw.total_occurrences!) * 100)),
+        )
+      : 0;
+    const masked = amountPrivacyEnabled();
+    const isDone = !masked && isFixed && (raw.core.status === "completed" || pct >= 100);
     return (
-      <View class="flex-1 flex-row items-center gap-1.5">
-        <Text class="text-[12px] tabular-nums text-foreground">{nextDate}</Text>
-        <If when={rel !== null}>
-          <Text
-            class={`text-[10px] whitespace-nowrap ${
-              rel!.isOverdue ? "text-destructive" : "text-muted-foreground"
-            }`}
-          >
-            {rel!.days === 0
-              ? t("scheduled.list.dueToday")
-              : rel!.isOverdue
-                ? t("scheduled.list.overdueDays", { n: Math.abs(rel!.days) })
-                : t("scheduled.list.dueInDays", { n: rel!.days })}
-          </Text>
-        </If>
+      <View class="flex-1 h-full justify-center py-2 pr-4 min-w-0">
+        <View class="w-full max-w-[420px] flex-row items-center gap-3 min-w-0">
+          <View class="flex-1 gap-1.5 min-w-0">
+            <View class="flex-row items-center gap-1.5 min-w-0">
+              <Text
+                class={`text-[13px] font-medium truncate min-w-0 ${planNameTextClass(raw.core.status)}`}
+              >
+                {label}
+              </Text>
+              <View class="rounded-[4px] bg-muted/75 border border-border/50 px-1.5 h-[18px] justify-center shrink-0">
+                <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                  {isFixed
+                    ? t("scheduled.transferMeta.fixedOccurrences", { n: raw.total_occurrences! })
+                    : t("scheduled.transferGuide.cycleInfinite")}
+                </Text>
+              </View>
+            </View>
+            <If
+              when={isFixed}
+              else={
+                <Text class="text-[11px] tabular-nums text-muted-foreground truncate">
+                  {t("scheduled.transferMeta.since", { date: raw.core.start_date })}
+                </Text>
+              }
+            >
+              <View class="flex-row items-center gap-2.5 min-w-0">
+                <Progress
+                  value={masked ? 0 : pct}
+                  accessibilityLabel={t("scheduled.column.progress")}
+                  class="w-[160px] shrink-0"
+                  trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
+                  indicatorClass={`h-full rounded-full ${isDone ? "bg-success" : "bg-primary"}`}
+                />
+                <Text class="text-[11px] tabular-nums text-muted-foreground truncate min-w-0 flex-1">
+                  {t("scheduled.transferMeta.since", { date: raw.core.start_date })}
+                </Text>
+              </View>
+            </If>
+          </View>
+          <If when={isFixed && !masked}>
+            <Text
+              class={`w-[38px] text-right text-[12px] font-semibold tabular-nums shrink-0 ${
+                isDone ? "text-success" : "text-primary"
+              }`}
+            >
+              {`${pct}%`}
+            </Text>
+          </If>
+        </View>
       </View>
     );
   };
 
-  const rowHeight = () => (isTouchUi() ? 46 : 40);
+  const renderTransferExecutedCell = (cell: { row: number }) => {
+    const raw = filteredPlans()[cell.row];
+    if (!raw) return <View />;
+    const cur = currencyByCode(raw.core.currency_code);
+    const periodText =
+      raw.total_occurrences !== null
+        ? t("scheduled.transferMeta.fixedPeriodCount", {
+            count: raw.completed_occurrences,
+            total: raw.total_occurrences,
+          })
+        : t("scheduled.transferMeta.periodCount", { count: raw.completed_occurrences });
+    return (
+      <View
+        testID={`scheduled-transfer-executed-${raw.core.id}`}
+        class="flex-1 h-full items-end justify-center gap-0.5 pr-3 min-w-0"
+      >
+        <Text class="text-[13px] font-semibold tabular-nums text-foreground whitespace-nowrap">
+          {periodText}
+        </Text>
+        <Text class="text-[10px] tabular-nums text-muted-foreground whitespace-nowrap">
+          {formatAmount(raw.completed_amount_cents, cur)}
+        </Text>
+      </View>
+    );
+  };
+
+  const renderTransferAmountCell = (cell: { row: number }) => {
+    const raw = filteredPlans()[cell.row];
+    if (!raw) return <View />;
+    const cur = currencyByCode(raw.core.currency_code);
+    const cycleText = recurrenceLabel(raw.core.recurrence_type, raw.core.recurrence_interval);
+    return (
+      <View class="flex-1 h-full items-end justify-center gap-0.5 pr-3 min-w-0">
+        <Text class="text-[13px] font-semibold tabular-nums text-foreground whitespace-nowrap">
+          {formatAmount(raw.core.amount_cents, cur)}
+        </Text>
+        <View
+          class={`rounded-[4px] px-1.5 h-[17px] items-center justify-center shrink-0 ${cycleBadgeClass(
+            raw.core.recurrence_type,
+            raw.core.recurrence_interval,
+          )}`}
+        >
+          <Text
+            class={`text-[10px] font-medium whitespace-nowrap ${cycleBadgeTextClass(
+              raw.core.recurrence_type,
+              raw.core.recurrence_interval,
+            )}`}
+          >
+            {cycleText}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+
   const rowActionBtnClass = () =>
     isTouchUi()
       ? "h-8 px-2 rounded-[6px] active:bg-accent items-center justify-center"
@@ -413,59 +653,6 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
 
   const columns = (): DataTableColumn[] => {
     const tab = activeTab();
-    const rows = filteredPlans();
-    const hasExtraStatusBadge = rows.some((raw) => {
-      if (raw.failed_occurrences > 0) return true;
-      if (tab === "subscriptions" && !isPastYear()) {
-        const spendRow = spendRowByPlanId(raw.core.id);
-        return (
-          spendRow !== undefined &&
-          isZeroExecutionActive(spendRow.status, spendRow.this_year_native_cents)
-        );
-      }
-      return false;
-    });
-    const statusCol: DataTableColumn = {
-      key: "status",
-      title: t("scheduled.column.status"),
-      width: hasExtraStatusBadge ? (tab === "subscriptions" ? 162 : 145) : 84,
-      renderCell: (cell) => {
-        const raw = filteredPlans()[cell.row];
-        if (!raw) return <View />;
-        const spendRow = tab === "subscriptions" ? spendRowByPlanId(raw.core.id) : undefined;
-        const zeroExec =
-          !isPastYear() &&
-          spendRow !== undefined &&
-          isZeroExecutionActive(spendRow.status, spendRow.this_year_native_cents);
-        return (
-          <View class="flex-1 flex-row items-center gap-1.5 min-w-0">
-            <View
-              class={`rounded-[5px] px-1.5 py-0.5 shrink-0 ${statusBadgeClass(raw.core.status)}`}
-            >
-              <Text
-                class={`text-[11px] whitespace-nowrap ${statusBadgeTextClass(raw.core.status)}`}
-              >
-                {statusLabel(raw.core.status)}
-              </Text>
-            </View>
-            <If when={raw.failed_occurrences > 0}>
-              <View class="rounded-[5px] bg-destructive/15 px-1.5 py-0.5 shrink-0">
-                <Text class="text-[11px] text-destructive whitespace-nowrap">
-                  {t("scheduled.failedCount", { count: raw.failed_occurrences })}
-                </Text>
-              </View>
-            </If>
-            <If when={zeroExec}>
-              <View class="rounded-[5px] bg-muted px-1.5 py-0.5 shrink-0">
-                <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
-                  {t("scheduled.spend.noExecutionThisYear")}
-                </Text>
-              </View>
-            </If>
-          </View>
-        );
-      },
-    };
     const actionsCol: DataTableColumn = {
       key: "actions",
       title: t("scheduled.column.actions"),
@@ -513,86 +700,249 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     };
 
     if (tab === "installments") {
+      const installmentStatusCol: DataTableColumn = {
+        key: "status",
+        title: t("scheduled.column.status"),
+        width: 92,
+        renderCell: (cell) => {
+          const raw = filteredPlans()[cell.row];
+          if (!raw) return <View />;
+          return (
+            <View class="flex-1 justify-center items-start gap-1 min-w-0">
+              <View
+                class={`rounded-[5px] px-1.5 py-0.5 shrink-0 ${statusBadgeClass(raw.core.status)}`}
+              >
+                <Text
+                  class={`text-[11px] whitespace-nowrap ${statusBadgeTextClass(raw.core.status)}`}
+                >
+                  {statusLabel(raw.core.status)}
+                </Text>
+              </View>
+              <If when={raw.failed_occurrences > 0}>
+                <View class="rounded-[5px] bg-destructive/15 px-1.5 py-0.5 shrink-0">
+                  <Text class="text-[10px] text-destructive whitespace-nowrap">
+                    {t("scheduled.failedCount", { count: raw.failed_occurrences })}
+                  </Text>
+                </View>
+              </If>
+            </View>
+          );
+        },
+      };
       return [
-        { key: "label", title: t("scheduled.column.note"), width: 132, grow: 1 },
-        { key: "account", title: t("scheduled.column.account"), width: 112 },
-        { key: "amount", title: t("scheduled.form.perPeriod"), width: 88, align: "end" },
-        { key: "total_amount", title: t("scheduled.column.totalAmount"), width: 94, align: "end" },
         {
-          key: "total_interest",
-          title: t("scheduled.column.totalInterest"),
-          width: 78,
+          key: "label",
+          title: t("scheduled.column.installmentProgress"),
+          width: 280,
+          grow: 1,
+          renderCell: renderInstallmentNameProgressCell,
+        },
+        { key: "account", title: t("scheduled.column.account"), width: 136 },
+        {
+          key: "amount",
+          title: t("scheduled.form.perPeriod"),
+          width: 116,
           align: "end",
+          renderCell: (cell) => (
+            <View class="flex-1 h-full flex-row items-center justify-end pr-2">
+              <Text class="text-[13px] font-semibold tabular-nums text-foreground whitespace-nowrap">
+                {cell.text}
+              </Text>
+            </View>
+          ),
         },
         {
-          key: "progress",
-          title: t("scheduled.column.progress"),
+          key: "total_amount",
+          title: t("scheduled.column.totalAmount"),
           width: 132,
-          renderCell: renderProgressCell,
+          align: "end",
+          renderCell: renderInstallmentTotalCell,
         },
         {
           key: "next_charge",
           title: t("scheduled.column.nextCharge"),
-          width: 146,
-          renderCell: renderNextDateCell,
+          width: 128,
+          renderCell: renderInstallmentNextDateCell,
         },
-        statusCol,
+        installmentStatusCol,
         actionsCol,
       ];
     }
 
     if (tab === "transfers") {
-      return [
-        { key: "label", title: t("scheduled.column.note"), width: 140, grow: 1 },
-        { key: "account", title: t("scheduled.column.fromAccount"), width: 120 },
-        { key: "to_account", title: t("scheduled.column.toAccount"), width: 120 },
-        { key: "amount", title: t("scheduled.column.amount"), width: 92, align: "end" },
-        {
-          key: "cycle",
-          title: t("scheduled.column.recurrence"),
-          width: 84,
-          renderCell: (cell) => (
-            <View class="flex-1 flex-row items-center pl-2.5">
-              <Text class="text-[12px] text-foreground">{cell.text}</Text>
-            </View>
-          ),
-        },
-        {
-          key: "next_charge",
-          title: t("scheduled.column.nextTransfer"),
-          width: 150,
-          renderCell: renderNextDateCell,
-        },
-        statusCol,
-        actionsCol,
-      ];
-    }
-
-    return [
-      {
-        key: "label",
-        title: t("scheduled.column.subscription"),
-        width: 150,
-        grow: 1,
+      const transferStatusCol: DataTableColumn = {
+        key: "status",
+        title: t("scheduled.column.status"),
+        width: 96,
         renderCell: (cell) => {
           const raw = filteredPlans()[cell.row];
           if (!raw) return <View />;
           return (
-            <View class="flex-1 justify-center min-w-0">
-              <Text
-                class={`text-[12px] font-medium truncate ${planNameTextClass(raw.core.status)}`}
+            <View class="flex-1 h-full justify-center items-start gap-1 min-w-0">
+              <View
+                class={`rounded-[5px] px-1.5 py-0.5 shrink-0 ${statusBadgeClass(raw.core.status)}`}
               >
-                {planLabel(raw)}
+                <Text
+                  class={`text-[11px] whitespace-nowrap ${statusBadgeTextClass(raw.core.status)}`}
+                >
+                  {statusLabel(raw.core.status)}
+                </Text>
+              </View>
+              <If when={raw.failed_occurrences > 0}>
+                <View class="rounded-[5px] bg-destructive/15 px-1.5 py-0.5 shrink-0">
+                  <Text class="text-[10px] text-destructive whitespace-nowrap">
+                    {t("scheduled.failedCount", { count: raw.failed_occurrences })}
+                  </Text>
+                </View>
+              </If>
+            </View>
+          );
+        },
+      };
+      return [
+        {
+          key: "label",
+          title: t("scheduled.tab.transfers"),
+          width: 240,
+          grow: 1,
+          renderCell: renderTransferNameCell,
+        },
+        {
+          key: "account",
+          title: t("scheduled.column.fromAccount"),
+          width: 152,
+          renderCell: (cell) => (
+            <View class="flex-1 h-full flex-row items-center justify-between gap-2 min-w-0">
+              <Text class="text-[12px] text-foreground truncate min-w-0 flex-1">{cell.text}</Text>
+              <Text class="text-[12px] text-muted-foreground shrink-0">→</Text>
+            </View>
+          ),
+        },
+        {
+          key: "to_account",
+          title: t("scheduled.column.toAccount"),
+          width: 140,
+          renderCell: (cell) => (
+            <View class="flex-1 h-full flex-row items-center min-w-0">
+              <Text class="text-[12px] text-foreground truncate min-w-0">{cell.text}</Text>
+            </View>
+          ),
+        },
+        {
+          key: "amount",
+          title: t("scheduled.column.amount"),
+          width: 108,
+          align: "end",
+          renderCell: renderTransferAmountCell,
+        },
+        {
+          key: "this_year_spent",
+          title: t("scheduled.column.transferred"),
+          width: 112,
+          align: "end",
+          renderCell: renderTransferExecutedCell,
+        },
+        {
+          key: "next_charge",
+          title: t("scheduled.column.nextTransfer"),
+          width: 124,
+          renderCell: renderInstallmentNextDateCell,
+        },
+        transferStatusCol,
+        actionsCol,
+      ];
+    }
+
+    const subscriptionStatusCol: DataTableColumn = {
+      key: "status",
+      title: t("scheduled.column.status"),
+      width: 112,
+      renderCell: (cell) => {
+        const raw = filteredPlans()[cell.row];
+        if (!raw) return <View />;
+        const spendRow = spendRowByPlanId(raw.core.id);
+        const zeroExec =
+          !isPastYear() &&
+          spendRow !== undefined &&
+          isZeroExecutionActive(spendRow.status, spendRow.this_year_native_cents);
+        return (
+          <View class="flex-1 h-full justify-center items-start gap-1 min-w-0">
+            <View
+              class={`rounded-[5px] px-1.5 py-0.5 shrink-0 ${statusBadgeClass(raw.core.status)}`}
+            >
+              <Text
+                class={`text-[11px] whitespace-nowrap ${statusBadgeTextClass(raw.core.status)}`}
+              >
+                {statusLabel(raw.core.status)}
               </Text>
+            </View>
+            <If when={raw.failed_occurrences > 0}>
+              <View class="rounded-[5px] bg-destructive/15 px-1.5 py-0.5 shrink-0">
+                <Text class="text-[10px] text-destructive whitespace-nowrap">
+                  {t("scheduled.failedCount", { count: raw.failed_occurrences })}
+                </Text>
+              </View>
+            </If>
+            <If when={zeroExec}>
+              <View class="rounded-[5px] bg-muted px-1.5 py-0.5 shrink-0">
+                <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                  {t("scheduled.spend.noExecutionThisYear")}
+                </Text>
+              </View>
+            </If>
+          </View>
+        );
+      },
+    };
+    return [
+      {
+        key: "label",
+        title: t("scheduled.column.subscription"),
+        width: 220,
+        grow: 1,
+        renderCell: (cell) => {
+          const raw = filteredPlans()[cell.row];
+          if (!raw) return <View />;
+          const label = planLabel(raw);
+          const catLabel = categoryPath(raw.core.category_id);
+          const merchant = raw.merchant_id ? merchantById(raw.merchant_id)?.name : null;
+          const cur = currencyByCode(raw.core.currency_code);
+          const historyText =
+            raw.completed_occurrences > 0
+              ? t("scheduled.subscriptionMeta.history", {
+                  count: raw.completed_occurrences,
+                  amount: formatAmount(raw.completed_amount_cents, cur),
+                })
+              : t("scheduled.subscriptionMeta.since", { date: raw.core.start_date });
+          const subText =
+            merchant && merchant !== label ? `${merchant} · ${historyText}` : historyText;
+          return (
+            <View class="flex-1 h-full justify-center gap-1 py-2 pr-4 min-w-0">
+              <View class="flex-row items-center gap-1.5 min-w-0">
+                <Text
+                  class={`text-[13px] font-medium truncate min-w-0 ${planNameTextClass(raw.core.status)}`}
+                >
+                  {label}
+                </Text>
+                <If when={catLabel.length > 0}>
+                  <View
+                    testID={`scheduled-subscription-category-${raw.core.id}`}
+                    class="rounded-[4px] bg-muted/75 border border-border/50 px-1.5 h-[18px] justify-center shrink-0 max-w-[180px]"
+                  >
+                    <Text class="text-[10px] text-muted-foreground truncate">{catLabel}</Text>
+                  </View>
+                </If>
+              </View>
+              <Text class="text-[11px] tabular-nums text-muted-foreground truncate">{subText}</Text>
             </View>
           );
         },
       },
-      { key: "account", title: t("scheduled.column.account"), width: 112 },
+      { key: "account", title: t("scheduled.column.account"), width: 132 },
       {
         key: "amount",
         title: t("scheduled.column.amount"),
-        width: 126,
+        width: 112,
         align: "end",
         renderCell: (cell) => {
           const raw = filteredPlans()[cell.row];
@@ -600,12 +950,12 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           const cur = currencyByCode(raw.core.currency_code);
           const cycleText = recurrenceLabel(raw.core.recurrence_type, raw.core.recurrence_interval);
           return (
-            <View class="flex-1 flex-row items-center justify-end gap-1.5 min-w-0">
-              <Text class="text-[12px] font-medium tabular-nums text-foreground">
+            <View class="flex-1 h-full items-end justify-center gap-0.5 pr-2 min-w-0">
+              <Text class="text-[13px] font-semibold tabular-nums text-foreground whitespace-nowrap">
                 {formatAmount(raw.core.amount_cents, cur)}
               </Text>
               <View
-                class={`rounded-[4px] px-1.5 py-0.5 shrink-0 min-w-[34px] items-center justify-center ${cycleBadgeClass(
+                class={`rounded-[4px] px-1.5 h-[17px] items-center justify-center shrink-0 ${cycleBadgeClass(
                   raw.core.recurrence_type,
                   raw.core.recurrence_interval,
                 )}`}
@@ -628,16 +978,23 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         title: isPastYear()
           ? t("scheduled.spend.yearPaidColumn", { year: String(selectedYear()) })
           : t("scheduled.spend.thisYearShort"),
-        width: 82,
+        width: 108,
         align: "end",
+        renderCell: (cell) => (
+          <View class="flex-1 h-full flex-row items-center justify-end pr-3">
+            <Text class="text-[12px] font-medium tabular-nums text-foreground whitespace-nowrap">
+              {cell.text}
+            </Text>
+          </View>
+        ),
       },
       {
         key: "next_charge",
         title: t("scheduled.column.nextCharge"),
-        width: 152,
-        renderCell: renderNextDateCell,
+        width: 128,
+        renderCell: renderInstallmentNextDateCell,
       },
-      statusCol,
+      subscriptionStatusCol,
       actionsCol,
     ];
   };
@@ -680,81 +1037,124 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   const renderInstallmentPeriodBar = () => (
     <View
       testID="installment-period-bar"
-      class="rounded-[12px] border border-border bg-card p-3 flex-row flex-wrap items-center gap-2 min-w-0"
+      class="rounded-[12px] border border-border bg-card px-3.5 py-3 flex-row flex-wrap items-center justify-between gap-2.5 min-w-0"
     >
-      <View class="shrink-0 h-8 flex-row items-center rounded-[6px] border border-border/80 bg-background p-0.5">
-        {(
-          [
-            { id: "month", label: "月", shortcut: "m" },
-            { id: "quarter", label: "季", shortcut: "q" },
-            { id: "year", label: "年", shortcut: "y" },
-          ] as { id: PeriodUnit; label: string; shortcut: string }[]
-        ).map((u) => (
+      <View class="flex-row flex-wrap items-center gap-2 min-w-0">
+        <View class="shrink-0 h-8 flex-row items-center rounded-[6px] border border-border/80 bg-background p-0.5">
+          {(
+            [
+              { id: "month", label: "月", shortcut: "m" },
+              { id: "quarter", label: "季", shortcut: "q" },
+              { id: "year", label: "年", shortcut: "y" },
+            ] as { id: PeriodUnit; label: string; shortcut: string }[]
+          ).map((u) => (
+            <Button
+              testID={`installment-unit-${u.id}`}
+              class={`rounded-[4px] px-2.5 h-[26px] flex-row items-center justify-center gap-1 ${
+                installmentUnit() === u.id ? "bg-primary" : "hover:bg-accent"
+              }`}
+              onPress={() => {
+                installmentUnit.set(u.id);
+                installmentPeriod.set(currentPeriodValue(u.id));
+              }}
+            >
+              <View class="flex-row items-baseline gap-1">
+                <Text
+                  class={`text-[12px] whitespace-nowrap ${
+                    installmentUnit() === u.id
+                      ? "text-primary-foreground font-medium"
+                      : "text-foreground"
+                  }`}
+                >
+                  {u.label}
+                </Text>
+                <If when={showShortcutHints()}>
+                  <Text
+                    class={`text-[10px] whitespace-nowrap ${
+                      installmentUnit() === u.id
+                        ? "text-primary-foreground/75"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    {u.shortcut}
+                  </Text>
+                </If>
+              </View>
+            </Button>
+          ))}
+        </View>
+
+        <View class={isMobileTier() ? "flex-1 min-w-0" : "w-[208px]"}>
+          <UnifiedPeriodPicker
+            mode={installmentUnit()}
+            name="installment-list-period"
+            value={installmentPeriod}
+            onChange={(v) => {
+              installmentPeriod.set(v);
+            }}
+            showStepper
+            stepShortcutHints={showShortcutHints() ? [",", "."] : undefined}
+            inputTestID="installment-period-input"
+          />
+        </View>
+
+        <If when={installmentPeriod() !== null}>
           <Button
-            testID={`installment-unit-${u.id}`}
-            class={`rounded-[4px] px-2.5 h-[26px] flex-row items-center justify-center gap-1 ${
-              installmentUnit() === u.id ? "bg-primary" : "hover:bg-accent"
-            }`}
+            testID="installment-period-clear"
+            class="h-8 px-3 rounded-[6px] border border-border bg-background hover:bg-accent active:bg-accent flex-row items-center justify-center gap-1"
             onPress={() => {
-              installmentUnit.set(u.id);
-              installmentPeriod.set(currentPeriodValue(u.id));
+              installmentPeriod.set(null);
             }}
           >
             <View class="flex-row items-baseline gap-1">
-              <Text
-                class={`text-[12px] whitespace-nowrap ${
-                  installmentUnit() === u.id
-                    ? "text-primary-foreground font-medium"
-                    : "text-foreground"
-                }`}
-              >
-                {u.label}
-              </Text>
+              <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
               <If when={showShortcutHints()}>
-                <Text
-                  class={`text-[10px] whitespace-nowrap ${
-                    installmentUnit() === u.id
-                      ? "text-primary-foreground/75"
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  {u.shortcut}
-                </Text>
+                <Text class="text-[10px] text-muted-foreground">Esc</Text>
               </If>
             </View>
           </Button>
-        ))}
+        </If>
       </View>
 
-      <View class={isMobileTier() ? "flex-1 min-w-0" : "w-[208px]"}>
-        <UnifiedPeriodPicker
-          mode={installmentUnit()}
-          name="installment-list-period"
-          value={installmentPeriod}
-          onChange={(v) => {
-            installmentPeriod.set(v);
-          }}
-          showStepper
-          stepShortcutHints={showShortcutHints() ? [",", "."] : undefined}
-          inputTestID="installment-period-input"
-        />
-      </View>
-
-      <If when={installmentPeriod() !== null}>
-        <Button
-          testID="installment-period-clear"
-          class="h-8 px-3 rounded-[6px] border border-border bg-background hover:bg-accent active:bg-accent flex-row items-center justify-center gap-1"
-          onPress={() => {
-            installmentPeriod.set(null);
-          }}
+      <If when={installmentSummary() !== null}>
+        <View
+          testID="installment-summary-inline"
+          class="flex-row flex-wrap items-center gap-x-4 gap-y-1 shrink-0"
         >
-          <View class="flex-row items-baseline gap-1">
-            <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
-            <If when={showShortcutHints()}>
-              <Text class="text-[10px] text-muted-foreground">Esc</Text>
-            </If>
+          <View class="rounded-full bg-success/12 border border-success/25 px-2 h-5 justify-center">
+            <Text class="text-[11px] font-medium text-success whitespace-nowrap">
+              {t("scheduled.installmentSummary.activeCount", {
+                count: installmentSummary()!.activeCount,
+              })}
+            </Text>
           </View>
-        </Button>
+          <If when={installmentSummary()!.perPeriodCents !== null}>
+            <View class="flex-row items-baseline gap-1.5">
+              <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
+                {t("scheduled.installmentSummary.perPeriodTotal")}
+              </Text>
+              <Text class="text-[13px] font-semibold tabular-nums text-foreground whitespace-nowrap">
+                {formatAmount(
+                  installmentSummary()!.perPeriodCents!,
+                  installmentSummary()!.currency!,
+                )}
+              </Text>
+            </View>
+          </If>
+          <If when={installmentSummary()!.remainingCents !== null}>
+            <View class="flex-row items-baseline gap-1.5">
+              <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
+                {t("scheduled.installmentSummary.remaining")}
+              </Text>
+              <Text class="text-[13px] font-semibold tabular-nums text-foreground whitespace-nowrap">
+                {formatAmount(
+                  installmentSummary()!.remainingCents!,
+                  installmentSummary()!.currency!,
+                )}
+              </Text>
+            </View>
+          </If>
+        </View>
       </If>
     </View>
   );
@@ -793,6 +1193,21 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                       >
                         {planLabel(p())}
                       </Text>
+                      <If
+                        when={
+                          p().core.kind !== "scheduled_transfer" &&
+                          categoryPath(p().core.category_id).length > 0
+                        }
+                      >
+                        <View
+                          testID={`scheduled-${p().core.kind}-category-${p().core.id}`}
+                          class="rounded-[4px] bg-muted/75 border border-border/50 px-1.5 h-[16px] justify-center shrink-0 max-w-[120px]"
+                        >
+                          <Text class="text-[10px] text-muted-foreground truncate">
+                            {categoryPath(p().core.category_id)}
+                          </Text>
+                        </View>
+                      </If>
                       <If when={p().core.status !== "active"}>
                         <View
                           class={`rounded-[4px] px-1.5 py-0.5 shrink-0 ${statusBadgeClass(p().core.status)}`}
@@ -842,7 +1257,18 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                     <Text class="text-[11px] text-muted-foreground truncate flex-1">
                       {p().core.kind === "installment" && p().total_occurrences !== null
                         ? `${planAccountText(p())} · ${installmentProgressText(p())}`
-                        : planAccountText(p())}
+                        : p().core.kind === "scheduled_transfer"
+                          ? `${planAccountText(p())} · ${
+                              p().total_occurrences !== null
+                                ? t("scheduled.transferMeta.fixedPeriodCount", {
+                                    count: p().completed_occurrences,
+                                    total: p().total_occurrences!,
+                                  })
+                                : t("scheduled.transferMeta.periodCount", {
+                                    count: p().completed_occurrences,
+                                  })
+                            }`
+                          : planAccountText(p())}
                     </Text>
                     <If when={p().next_pending_occurrence?.scheduled_date !== undefined}>
                       <View class="flex-row items-center gap-1 shrink-0">
@@ -905,13 +1331,13 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
   );
 
   const renderYearStepper = () => (
-    <View testID="scheduled-year-bar" class="flex-row items-center gap-1.5">
+    <View testID="scheduled-year-bar" class="flex-row flex-wrap items-center gap-1.5 min-w-0">
       <Button
         testID="scheduled-year-prev"
         disabled={!canStepPrevYear()}
         class={`${
           showShortcutHints() ? "px-2" : "w-8"
-        } h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40`}
+        } h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40 shrink-0`}
         onPress={() => selectYear(selectedYear() - 1)}
       >
         <Text class="text-[13px] text-foreground">‹</Text>
@@ -921,7 +1347,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       </Button>
       <Text
         testID="scheduled-year-label"
-        class="min-w-[68px] text-center text-[13px] font-semibold tabular-nums text-foreground"
+        class="min-w-[68px] text-center text-[13px] font-semibold tabular-nums text-foreground shrink-0"
       >
         {t("scheduled.review.yearLabel", { year: String(selectedYear()) })}
       </Text>
@@ -930,7 +1356,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         disabled={!canStepNextYear()}
         class={`${
           showShortcutHints() ? "px-2" : "w-8"
-        } h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40`}
+        } h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40 shrink-0`}
         onPress={() => selectYear(selectedYear() + 1)}
       >
         <If when={showShortcutHints()}>
@@ -941,7 +1367,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       <If when={isPastYear()}>
         <Button
           testID="scheduled-year-current"
-          class="h-8 px-2.5 rounded-[6px] hover:bg-accent flex-row items-center justify-center gap-1"
+          class="h-8 px-2.5 rounded-[6px] hover:bg-accent flex-row items-center justify-center gap-1 shrink-0"
           onPress={() => selectYear(currentYear)}
         >
           <View class="flex-row items-baseline gap-1">
@@ -953,6 +1379,16 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             </If>
           </View>
         </Button>
+      </If>
+      <If when={!isMobileTier() && isPastYear()}>
+        <View
+          testID="scheduled-past-banner"
+          class="h-8 rounded-[6px] border border-info/35 bg-info/10 px-2.5 flex-row items-center min-w-0 shrink"
+        >
+          <Text class="text-[11px] text-info truncate">
+            {t("scheduled.review.pastBanner", { year: String(selectedYear()) })}
+          </Text>
+        </View>
       </If>
     </View>
   );
@@ -1128,14 +1564,41 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
       when={isMobileTier()}
       else={
         <View testID={`scheduled-view-${activeTab()}`} class="flex-1 min-h-0 gap-3 pb-4">
-          <View class="flex-row flex-wrap items-center justify-between gap-2">
-            <View class="flex-row flex-wrap items-center gap-3">
-              <Text class="text-[16px] font-semibold text-foreground">
+          <View class="flex-row flex-wrap items-center justify-between gap-2 min-w-0">
+            <View class="flex-row flex-wrap items-center content-center gap-3 flex-1 min-w-0">
+              <Text class="text-[16px] font-semibold text-foreground shrink-0">
                 {t(`scheduled.tab.${activeTab()}`)}
               </Text>
               <If when={activeTab() === "subscriptions"}>{renderYearStepper()}</If>
+              <If when={activeTab() === "transfers" && transferSummary() !== null}>
+                <View
+                  testID="transfer-summary-inline"
+                  class="flex-row items-center gap-x-3 shrink-0"
+                >
+                  <View class="rounded-full bg-success/12 border border-success/25 px-2 h-5 justify-center">
+                    <Text class="text-[11px] font-medium text-success whitespace-nowrap">
+                      {t("scheduled.installmentSummary.activeCount", {
+                        count: transferSummary()!.activeCount,
+                      })}
+                    </Text>
+                  </View>
+                  <If when={transferSummary()!.singleCycleTotal !== null}>
+                    <View class="flex-row items-baseline gap-1.5">
+                      <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
+                        {t("scheduled.transferMeta.perCycleTotal")}
+                      </Text>
+                      <Text class="text-[13px] font-semibold tabular-nums text-foreground whitespace-nowrap">
+                        {formatAmount(
+                          transferSummary()!.singleCycleTotal!,
+                          transferSummary()!.currency!,
+                        )}
+                      </Text>
+                    </View>
+                  </If>
+                </View>
+              </If>
             </View>
-            <View class="flex-row flex-wrap items-center gap-2">
+            <View class="flex-row items-center gap-2 shrink-0">
               <AutoExecStatusIcon />
               <Button
                 testID={guideBtnTestId()}
@@ -1143,7 +1606,14 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                 onPress={() => subGuideOpen.set(true)}
               >
                 <ActionIcon name="help" tone="muted" size={13} />
-                <Text class="text-[12px] text-foreground">{guideLabel()}</Text>
+                <View class="flex-row items-baseline gap-1">
+                  <Text class="text-[12px] text-foreground whitespace-nowrap">{guideLabel()}</Text>
+                  <If when={showShortcutHints()}>
+                    <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                      {GUIDE_SHORTCUT_HINT}
+                    </Text>
+                  </If>
+                </View>
               </Button>
               <Button
                 testID="scheduled-create-btn"
@@ -1154,7 +1624,14 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
                 }}
               >
                 <ActionIcon name="plus" tone="onPrimary" size={13} />
-                <Text class="text-[12px] font-medium text-primary-foreground">{createLabel()}</Text>
+                <View class="flex-row items-baseline gap-1.5">
+                  <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                    {createLabel()}
+                  </Text>
+                  <If when={showShortcutHints()}>
+                    <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">n</Text>
+                  </If>
+                </View>
               </Button>
             </View>
           </View>
@@ -1173,8 +1650,6 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
             </View>
           </If>
 
-          <If when={activeTab() === "subscriptions" && isPastYear()}>{renderPastYearBanner()}</If>
-
           <If when={activeTab() === "subscriptions"}>
             <SubscriptionSpendPanel
               refreshTick={refreshTick}
@@ -1186,13 +1661,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
 
           <If when={activeTab() === "installments"}>{renderInstallmentPeriodBar()}</If>
 
-          <View
-            class={
-              activeTab() === "subscriptions"
-                ? "flex-1 min-h-[200px] rounded-[12px] border border-border bg-card overflow-hidden"
-                : "rounded-[12px] border border-border bg-card overflow-hidden"
-            }
-          >
+          <View class="flex-1 min-h-[220px] rounded-[12px] border border-border bg-card overflow-hidden">
             <ScrollableDataTable
               columns={columns()}
               data={tableRows()}
@@ -1200,17 +1669,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
               headerHeight={32}
               stripe
               loading={loading()}
-              class={activeTab() === "subscriptions" ? "flex-1 min-h-0 h-full w-full" : "w-full"}
-              style={
-                activeTab() === "subscriptions"
-                  ? undefined
-                  : {
-                      height: Math.max(
-                        120,
-                        Math.min(560, filteredPlans().length * rowHeight() + 38),
-                      ),
-                    }
-              }
+              class="flex-1 min-h-0 h-full w-full"
               classes={{
                 header: "bg-muted/60 border-b border-border/80",
                 headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
@@ -1276,7 +1735,6 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
 
           <If when={activeTab() === "subscriptions"}>{renderYearStepper()}</If>
           <If when={activeTab() === "subscriptions" && isPastYear()}>{renderPastYearBanner()}</If>
-
           <If when={activeTab() === "subscriptions"}>
             <SubscriptionSpendPanel
               refreshTick={refreshTick}

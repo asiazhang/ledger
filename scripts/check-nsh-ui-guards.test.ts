@@ -459,4 +459,29 @@ describe("check-nsh-ui-guards", () => {
     expect(scanNshUiSource("app/state/responsive.ts", src)).toEqual([]);
     expect(scanNshUiSource("app/state/shortcuts.ts", src)).toEqual([]);
   });
+
+  it("flags raw route name checks in bindViewShortcuts when and raw query?.tab comparisons in views", () => {
+    const src = [
+      'import { bindViewShortcuts } from "../../state/shortcuts";',
+      'import { currentRoute, currentRouteName } from "../../state/router";',
+      "export function Demo() {",
+      '  bindViewShortcuts({ n: () => {} }, { when: () => currentRoute().name === "budget" });',
+      '  bindViewShortcuts({ n: () => {} }, { when: () => currentRouteName() === "settings" });',
+      '  bindViewShortcuts({ n: () => {} }, { view: "budget" });',
+      "  bindViewShortcuts({ n: () => {} }, { when: () => true });",
+      '  const badTab = currentRoute().query?.tab === "subscriptions";',
+      '  const badTab2 = currentRoute().query.tab !== "loans";',
+      "  const okNormalize = Boolean(currentRoute().query?.tab);",
+      "  return { badTab, badTab2, okNormalize };",
+      "}",
+    ].join("\n");
+    const violations = scanNshUiSource("app/views/demo/ShortcutDemo.tsx", src);
+    expect(violations.map((v) => [v.rule, v.line])).toEqual([
+      ["shortcut-raw-route-when", 4],
+      ["shortcut-raw-route-when", 5],
+      ["raw-query-tab-compare", 8],
+      ["raw-query-tab-compare", 9],
+    ]);
+    expect(scanNshUiSource("app/state/router.ts", src)).toEqual([]);
+  });
 });

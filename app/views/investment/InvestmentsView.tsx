@@ -5,7 +5,6 @@ import { t, type TranslationKey } from "nsh/i18n";
 import type { PriceStaleness } from "../../types";
 import { onLedgerEvent, subscribeLedgerChanged } from "../../state/referenceStore";
 import { isPhoneTier, showShortcutHints } from "../../state/responsive";
-import { currentRoute, groupMoreIdOf } from "../../state/router";
 import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../../state/shortcuts";
 import { HistoryBackfillIndicator } from "./HistoryBackfillIndicator";
 import { HoldingsOverview } from "./HoldingsOverview";
@@ -75,10 +74,7 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
       if (target) investmentsActiveTab.set(target.key);
     }),
     {
-      when: () =>
-        props.embedded
-          ? groupMoreIdOf(currentRoute().name) !== null
-          : currentRoute().name === "investments",
+      view: "investments",
     },
   );
   cleanup(() => {

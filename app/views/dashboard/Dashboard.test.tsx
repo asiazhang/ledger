@@ -832,7 +832,7 @@ test("clicking dashboard scheduled upcoming item opens scheduled view without re
   expect(spendCalls - spendBeforeClick).toBe(1);
 
   await app.press("id:more-tab-installments");
-  await app.waitUntil(() => app.texts("id:scheduled-create-btn")[0] === "新建分期");
+  await app.waitUntil(() => (app.texts("id:scheduled-create-btn")[0] ?? "").includes("新建分期"));
   await new Promise((r) => setTimeout(r, 50));
   expect(listCalls - listBeforeClick).toBe(2);
 
@@ -846,14 +846,14 @@ test("clicking dashboard scheduled upcoming item opens scheduled view without re
   resolveEvent({ seq: eventSeq, events: [{ event: "ledger:changed" }] });
   await app.waitUntil(() => listCalls - listBeforeClick >= 3);
   await new Promise((r) => setTimeout(r, 50));
-  expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建分期");
+  expect(app.texts("id:scheduled-create-btn")[0]).toContain("新建分期");
 
   await app.press("id:nav-item-dashboard");
   await app.waitFor("id:dashboard-scheduled-upcoming-i1");
   const listBeforeInstallment = listCalls;
   await app.press("id:dashboard-scheduled-upcoming-i1");
   await app.waitFor("id:scheduled-view-installments");
-  await app.waitUntil(() => app.texts("id:scheduled-create-btn")[0] === "新建分期");
+  await app.waitUntil(() => (app.texts("id:scheduled-create-btn")[0] ?? "").includes("新建分期"));
   await new Promise((r) => setTimeout(r, 80));
   expect(listCalls - listBeforeInstallment).toBe(1);
 });

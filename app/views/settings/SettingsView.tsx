@@ -61,7 +61,7 @@ import {
   refreshReferenceKinds,
 } from "../../state/referenceStore";
 import { isMobileTier, showShortcutHints } from "../../state/responsive";
-import { currentRoute, currentRouteName, replaceRoute } from "../../state/router";
+import { currentRoute, replaceRoute } from "../../state/router";
 import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../../state/shortcuts";
 import { toastSuccess } from "../../state/toast";
 import type { AppBuildInfo, ExchangeRateSyncReport } from "../../types";
@@ -249,7 +249,7 @@ export function SettingsView() {
       const target = visibleTabs()[index];
       if (target) setTab(target);
     }),
-    { when: () => currentRouteName() === "settings" },
+    { view: "settings" },
   );
   cleanup(() => {
     disposed = true;

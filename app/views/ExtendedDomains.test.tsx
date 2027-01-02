@@ -476,17 +476,23 @@ test("extended views navigate cleanly and cover spend panel, pension resume, AI 
   expect(app.shows("id:scheduled-auto-exec-banner")).toBe(false);
   await app.waitFor("id:subscription-spend-panel");
   await app.waitFor("id:spend-this-month");
-  expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建订阅");
+  expect(app.texts("id:scheduled-create-btn")[0]).toContain("新建订阅");
+  expect(app.texts("id:scheduled-create-btn")[0]).toContain("n");
+  expect(app.texts("id:subscription-guide-btn")[0]).toContain("?");
   expect(app.shows("text:下期扣款")).toBe(true);
   await app.press("id:more-tab-installments");
   await app.waitFor("id:scheduled-view-installments");
-  expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建分期");
+  expect(app.texts("id:scheduled-create-btn")[0]).toContain("新建分期");
+  expect(app.texts("id:scheduled-create-btn")[0]).toContain("n");
+  expect(app.texts("id:installment-guide-btn")[0]).toContain("?");
+  expect(app.shows("text:分期 / 进度")).toBe(true);
   expect(app.shows("text:总金额")).toBe(true);
-  expect(app.shows("text:总利息")).toBe(true);
-  expect(app.shows("text:进度")).toBe(true);
+  expect(app.shows("text:下期扣款")).toBe(true);
   await app.press("id:more-tab-transfers");
   await app.waitFor("id:scheduled-view-transfers");
-  expect(app.texts("id:scheduled-create-btn")[0]).toBe("新建定时转账");
+  expect(app.texts("id:scheduled-create-btn")[0]).toContain("新建定时转账");
+  expect(app.texts("id:scheduled-create-btn")[0]).toContain("n");
+  expect(app.texts("id:transfer-guide-btn")[0]).toContain("?");
   expect(app.shows("text:转出账户")).toBe(true);
   expect(app.shows("text:转入账户")).toBe(true);
   expect(app.shows("text:下期转账")).toBe(true);
@@ -1175,7 +1181,7 @@ test("scheduled lists load without per-row detail fan-out and installment progre
       kind: "installment",
       status: "active",
       account_id: "a1",
-      category_id: null,
+      category_id: "cat-inst",
       amount_cents: 10000,
       currency_code: "CNY",
       recurrence_type: "monthly",
@@ -1217,6 +1223,34 @@ test("scheduled lists load without per-row detail fan-out and installment progre
     completed_occurrences: 1,
     completed_amount_cents: 10000,
   };
+  native["LedgerCategories.listCategories"] = async () => [
+    {
+      id: "cat-inst-parent",
+      name: "数码",
+      kind: "expense",
+      parent_id: null,
+      icon: null,
+      sort_order: 0,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+      is_deleted: false,
+    },
+    {
+      id: "cat-inst",
+      name: "手机",
+      kind: "expense",
+      parent_id: "cat-inst-parent",
+      icon: null,
+      sort_order: 1,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+      is_deleted: false,
+    },
+  ];
   native["LedgerScheduled.listScheduledTransactions"] = async () => {
     listCalls += 1;
     return [installmentPlan, subscriptionPlan, transferPlan];
@@ -1260,6 +1294,12 @@ test("scheduled lists load without per-row detail fan-out and installment progre
   expect(detailCalls).toBe(0);
   expect(app.texts("id:scheduled-installment-progress-inst1")[0]).toContain("3/12");
   expect(app.texts("id:scheduled-installment-progress-inst1")[0]).toContain("300");
+  expect(app.texts("id:scheduled-installment-percent-inst1")[0]).toBe("25%");
+  expect(app.texts("id:scheduled-installment-category-inst1")[0]).toBe("数码 > 手机");
+  expect(app.shows("id:installment-summary-inline")).toBe(true);
+  expect(app.texts("id:installment-summary-inline")[0]).toContain("进行中 1 笔");
+  expect(app.texts("id:installment-summary-inline")[0]).toContain("900");
+  expect(app.shows("text:免息")).toBe(true);
 
   await app.waitFor("id:scheduled-detail-btn-inst1");
   await app.press("id:scheduled-detail-btn-inst1");
@@ -1279,6 +1319,8 @@ test("scheduled lists load without per-row detail fan-out and installment progre
   await app.press("id:more-tab-transfers");
   await app.waitFor("id:scheduled-view-transfers");
   await app.waitFor("id:scheduled-detail-btn-tr1");
+  expect(app.texts("id:scheduled-transfer-executed-tr1")[0]).toContain("1 / 6 期");
+  expect(app.texts("id:scheduled-transfer-executed-tr1")[0]).toContain("100");
   expect(listCalls).toBeGreaterThan(listBeforeTransfer);
   expect(detailCalls).toBe(1);
 });
@@ -1878,7 +1920,6 @@ test("ScheduledView subscriptions support ,/. year shortcuts and keep Subscripti
   await app.waitFor("id:desktop-shell");
   await app.press("id:group-more-bookkeeping");
   await app.waitFor("id:more-tab-subscriptions");
-  await app.press("id:more-tab-subscriptions");
   await app.waitFor("id:subscription-spend-panel");
   await app.waitFor("id:spend-this-month");
 

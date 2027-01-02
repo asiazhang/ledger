@@ -5,7 +5,7 @@ import { t } from "nsh/i18n";
 import { onBookReset, onBookSwitched } from "../../state/bookStore";
 import { subscribeLedgerChanged } from "../../state/referenceStore";
 import { showShortcutHints } from "../../state/responsive";
-import { currentRoute, groupMoreIdOf, navigate, replaceRoute } from "../../state/router";
+import { currentRoute, navigate, replaceRoute } from "../../state/router";
 import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../../state/shortcuts";
 import { AccountFlowPanel } from "./AccountFlowPanel";
 import { BalanceSheetTab } from "./BalanceSheetTab";
@@ -352,10 +352,7 @@ export function ReportsView(props: { embedded?: boolean } = {}) {
       ".": () => stepActivePeriod(1),
     },
     {
-      when: () =>
-        props.embedded
-          ? groupMoreIdOf(currentRoute().name) !== null
-          : currentRoute().name === "reports",
+      view: "reports",
     },
   );
 

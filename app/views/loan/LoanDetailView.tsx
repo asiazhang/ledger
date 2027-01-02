@@ -76,7 +76,7 @@ export function LoanDetailView() {
   let loadSeq = 0;
   const unbindShortcuts = bindViewShortcuts(
     { [GUIDE_SHORTCUT]: () => showMethodology.set(true) },
-    { when: () => currentRoute().name === "loanDetail" },
+    { view: "loanDetail" },
   );
   cleanup(() => {
     mounted = false;

@@ -61,8 +61,28 @@
       "actions": "操作",
       "date": "日期",
       "subscription": "订阅",
+      "installmentProgress": "分期 / 进度",
+      "transferred": "累计已转",
       "occurrencesSuffix": "× %{n}期",
       "cycle": "周期"
+    },
+    "installmentSummary": {
+      "activeCount": "进行中 %{count} 笔",
+      "remaining": "剩余待还",
+      "perPeriodTotal": "每期合计",
+      "interestLabel": "含息 %{amount}",
+      "interestFree": "免息"
+    },
+    "subscriptionMeta": {
+      "history": "已执行 %{count} 期 · 累计 %{amount}",
+      "since": "起扣 %{date}"
+    },
+    "transferMeta": {
+      "since": "起转 %{date}",
+      "fixedOccurrences": "%{n} 期",
+      "perCycleTotal": "每期合计",
+      "periodCount": "%{count} 期",
+      "fixedPeriodCount": "%{count} / %{total} 期"
     },
     "pane": {
       "subscriptionList": "订阅清单",

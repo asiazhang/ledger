@@ -26,7 +26,7 @@ import {
   referenceVersion,
 } from "../../state/referenceStore";
 import { isMobileTier, showShortcutHints } from "../../state/responsive";
-import { currentRoute, navigate } from "../../state/router";
+import { navigate } from "../../state/router";
 import { bindViewShortcuts, GUIDE_SHORTCUT } from "../../state/shortcuts";
 import { TransactionDetailModal } from "../transaction/TransactionDetailModal";
 import { SearchGuideModal } from "./SearchGuideModal";
@@ -190,7 +190,7 @@ export function SearchView(props: { debounceMs?: number }) {
         clearAll();
       },
     },
-    { when: () => currentRoute().name === "search" },
+    { view: "search" },
   );
 
   cleanup(() => {

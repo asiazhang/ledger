@@ -61,8 +61,28 @@
       "actions": "Actions",
       "date": "Date",
       "subscription": "Subscription",
+      "installmentProgress": "Installment / Progress",
+      "transferred": "Transferred",
       "occurrencesSuffix": "× %{n} occurrences",
       "cycle": "Cycle"
+    },
+    "installmentSummary": {
+      "activeCount": "%{count} active",
+      "remaining": "Remaining",
+      "perPeriodTotal": "Per Period Total",
+      "interestLabel": "Interest %{amount}",
+      "interestFree": "0% interest"
+    },
+    "subscriptionMeta": {
+      "history": "%{count} executed · Total %{amount}",
+      "since": "Starts %{date}"
+    },
+    "transferMeta": {
+      "since": "Starts %{date}",
+      "fixedOccurrences": "%{n}×",
+      "perCycleTotal": "Per Cycle",
+      "periodCount": "%{count} executed",
+      "fixedPeriodCount": "%{count} / %{total}"
     },
     "pane": {
       "subscriptionList": "Subscription List",

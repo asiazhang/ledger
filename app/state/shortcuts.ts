@@ -7,7 +7,7 @@ import {
   toggleSidebarCollapsed,
 } from "./appStore";
 import { closedFeatures } from "./featureToggles";
-import { navigate, type RouteName } from "./router";
+import { isViewRouteActive, navigate, type RouteName } from "./router";
 import {
   FIRST_VIEW,
   LAST_VIEW,
@@ -28,6 +28,7 @@ export interface ViewShortcut {
 }
 
 export interface ViewShortcutOptions {
+  view?: RouteName;
   when?: () => boolean;
 }
 
@@ -138,6 +139,12 @@ export function bindViewShortcuts(
   const unbinds: (() => void)[] = [];
   const { escape: escapeHandler, ...desktopBindings } = bindings;
 
+  const isActive = (): boolean => {
+    if (options.view && !isViewRouteActive(options.view, options.view)) return false;
+    if (options.when && !options.when()) return false;
+    return true;
+  };
+
   if (escapeHandler) {
     unbinds.push(
       keymap.bind(
@@ -147,7 +154,7 @@ export function bindViewShortcuts(
             closeTopOverlay();
             return;
           }
-          if (options.when && !options.when()) return;
+          if (!isActive()) return;
           escapeHandler();
         },
         { overFocused: true, when: "always" },
@@ -165,7 +172,7 @@ export function bindViewShortcuts(
   for (const [keystroke, handler] of Object.entries(desktopBindings)) {
     guarded[keystroke] = () => {
       if (hasOpenOverlay()) return;
-      if (options.when && !options.when()) return;
+      if (!isActive()) return;
       handler();
     };
   }

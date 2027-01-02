@@ -328,7 +328,7 @@ export function TransactionsView() {
         resetAllFilters();
       },
     },
-    { when: () => currentRoute().name === "transactions" },
+    { view: "transactions" },
   );
 
   cleanup(() => {

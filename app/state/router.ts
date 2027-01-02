@@ -4,6 +4,7 @@ import { isClosableFeature, isFeatureClosed, type ClosableFeatureId } from "./fe
 import {
   groupOfView,
   isViewContained,
+  sidebarContainment,
   type ContainableViewName,
   type SidebarGroupId,
 } from "./sidebarOrder";
@@ -242,6 +243,44 @@ export function replaceRoute(
     typeof nameOrLocation === "string" ? { name: nameOrLocation, query } : nameOrLocation;
   const resolved = resolveTarget(input);
   commitRoute(resolved);
+}
+
+export function visibleGroupMoreTabs(group: SidebarGroupId): ContainableViewName[] {
+  return sidebarContainment()[group].filter((name) => {
+    const feature = featureOfView(name);
+    return !feature || !isFeatureClosed(feature);
+  });
+}
+
+export function resolveGroupMoreActiveTab(group: SidebarGroupId): ContainableViewName | null {
+  const list = visibleGroupMoreTabs(group);
+  if (list.length === 0) return null;
+  const requested = currentRoute().query?.tab;
+  if (typeof requested === "string" && (list as readonly string[]).includes(requested)) {
+    return requested as ContainableViewName;
+  }
+  return list[0];
+}
+
+export function isActiveGroupMoreTab(group: SidebarGroupId, tab: string): boolean {
+  const route = currentRoute();
+  if (route.name !== `${group}-more`) return false;
+  return resolveGroupMoreActiveTab(group) === tab;
+}
+
+export function isViewRouteActive(routeName: RouteName, tab?: string): boolean {
+  if (currentRoute().name === routeName) return true;
+  if (!tab) return false;
+  const group = groupOfView(routeName as ContainableViewName);
+  if (!group) return false;
+  return isActiveGroupMoreTab(group, tab);
+}
+
+export function currentActiveView(): RouteName {
+  const name = currentRouteName();
+  const group = groupMoreIdOf(name);
+  if (!group) return name;
+  return (resolveGroupMoreActiveTab(group) as RouteName | null) ?? name;
 }
 
 export function setRouteQuery(patch: Record<string, string | undefined>): void {

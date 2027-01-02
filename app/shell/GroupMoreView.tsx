@@ -2,22 +2,20 @@ import { cleanup, computed, Scroll, Text, View } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { isAvailable as isDesktopAvailable, Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { isFeatureClosed } from "../state/featureToggles";
 import { showShortcutHints } from "../state/responsive";
 import {
-  currentRoute,
   currentRouteName,
-  featureOfView,
   groupMoreIdOf,
+  resolveGroupMoreActiveTab,
   setRouteQuery,
   viewLabel,
+  visibleGroupMoreTabs,
   type RouteName,
 } from "../state/router";
 import { bindViewShortcuts, tabShortcutBindings, tabShortcutHint } from "../state/shortcuts";
 import {
   applyMoveBackToSidebar,
   isGroupFull,
-  sidebarContainment,
   sidebarGroupOrders,
   type ContainableViewName,
   type SidebarGroupId,
@@ -26,21 +24,11 @@ import { RouteContent } from "./RouteContent";
 
 export function GroupMoreView(props: { group: SidebarGroupId }) {
   const groupFull = () => isGroupFull(sidebarGroupOrders()[props.group]);
-  const tabs = () =>
-    sidebarContainment()[props.group].filter((name) => {
-      const feature = featureOfView(name);
-      return !feature || !isFeatureClosed(feature);
-    });
+  const tabs = () => visibleGroupMoreTabs(props.group);
 
-  const activeTab = computed<ContainableViewName | null>(() => {
-    const list = tabs();
-    if (list.length === 0) return null;
-    const requested = currentRoute().query?.tab;
-    if (typeof requested === "string" && (list as readonly string[]).includes(requested)) {
-      return requested as ContainableViewName;
-    }
-    return list[0];
-  });
+  const activeTab = computed<ContainableViewName | null>(() =>
+    resolveGroupMoreActiveTab(props.group),
+  );
 
   const unbindShortcuts = bindViewShortcuts(
     tabShortcutBindings(1, (index) => {

@@ -6,8 +6,9 @@ import { t } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { subscribeLedgerChanged } from "../../state/referenceStore";
+import { showShortcutHints } from "../../state/responsive";
 import { currentRoute, navigate, replaceRoute } from "../../state/router";
-import { bindViewShortcuts, GUIDE_SHORTCUT } from "../../state/shortcuts";
+import { bindViewShortcuts, GUIDE_SHORTCUT, GUIDE_SHORTCUT_HINT } from "../../state/shortcuts";
 import type { LoanSummary } from "../../types";
 import { AutoExecStatusIcon } from "../scheduled/AutoExecStatusIcon";
 import { LoanMethodologyModal } from "./LoanActionModals";
@@ -52,8 +53,11 @@ export function LoansView() {
     { scopes: ["loans", "accounts", "transactions", "scheduled", "currencies"] },
   );
   const unbindShortcuts = bindViewShortcuts(
-    { [GUIDE_SHORTCUT]: () => showMethodology.set(true) },
-    { when: () => currentRoute().name === "loans" },
+    {
+      n: () => showCreate.set(true),
+      [GUIDE_SHORTCUT]: () => showMethodology.set(true),
+    },
+    { view: "loans" },
   );
   cleanup(() => {
     ledgerSub.unsubscribe();
@@ -195,7 +199,16 @@ export function LoansView() {
             onPress={() => showMethodology.set(true)}
           >
             <ActionIcon name="help" tone="muted" size={13} />
-            <Text class="text-[12px] text-foreground">{t("loans.actions.howItWorks")}</Text>
+            <View class="flex-row items-baseline gap-1">
+              <Text class="text-[12px] text-foreground whitespace-nowrap">
+                {t("loans.actions.howItWorks")}
+              </Text>
+              <If when={showShortcutHints()}>
+                <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                  {GUIDE_SHORTCUT_HINT}
+                </Text>
+              </If>
+            </View>
           </Button>
           <Button
             testID="loan-create-open"
@@ -203,9 +216,14 @@ export function LoansView() {
             onPress={() => showCreate.set(true)}
           >
             <ActionIcon name="plus" tone="onPrimary" size={13} />
-            <Text class="text-[12px] font-medium text-primary-foreground">
-              {t("loans.actions.create")}
-            </Text>
+            <View class="flex-row items-baseline gap-1.5">
+              <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                {t("loans.actions.create")}
+              </Text>
+              <If when={showShortcutHints()}>
+                <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">n</Text>
+              </If>
+            </View>
           </Button>
         </View>
       </View>

@@ -425,7 +425,7 @@ export function PensionSetupView() {
       }),
       [GUIDE_SHORTCUT]: () => methodologyOpen.set(true),
     },
-    { when: () => currentRoute().name === "pensionSetup" },
+    { view: "pensionSetup" },
   );
   cleanup(() => {
     unbindShortcuts();

@@ -250,7 +250,7 @@ export function BudgetView() {
         selectYear(currentYear);
       },
     },
-    { when: () => currentRoute().name === "budget" },
+    { view: "budget" },
   );
   cleanup(() => {
     unbindShortcuts();

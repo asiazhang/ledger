@@ -20,13 +20,19 @@ import { isMobileTier, isPhoneTier } from "../../state/responsive";
 import { InfoTip } from "../dashboard/DashboardParts";
 import type { SubscriptionSpendOverview } from "../../types";
 
+interface LoadedSpendState {
+  overview: SubscriptionSpendOverview;
+  year: number;
+  isPastYear: boolean;
+}
+
 export function SubscriptionSpendPanel(props: {
   refreshTick?: () => number;
   year?: () => number;
   isPastYear?: () => boolean;
   onOverview?: (overview: SubscriptionSpendOverview | null) => void;
 }) {
-  const overview = signal<SubscriptionSpendOverview | null>(null);
+  const loaded = signal<LoadedSpendState | null>(null);
   const loading = signal(false);
   const loadFailed = signal(false);
   const loadError = signal<string | null>(null);
@@ -36,8 +42,9 @@ export function SubscriptionSpendPanel(props: {
 
   const isPastYear = () => Boolean(props.isPastYear?.());
   const activeYear = () => props.year?.() ?? new Date().getFullYear();
-  const loadedYear = signal<number>(activeYear());
-  const loadedIsPastYear = signal<boolean>(isPastYear());
+  const overview = () => loaded()?.overview ?? null;
+  const loadedYear = () => loaded()?.year ?? activeYear();
+  const loadedIsPastYear = () => loaded()?.isPastYear ?? isPastYear();
 
   const load = async () => {
     requestVersion += 1;
@@ -53,9 +60,11 @@ export function SubscriptionSpendPanel(props: {
         yearParam,
       )) as SubscriptionSpendOverview;
       if (!mounted || ticket !== requestVersion) return;
-      overview.set(res);
-      loadedYear.set(requestedYear);
-      loadedIsPastYear.set(requestedPast);
+      loaded.set({
+        overview: res,
+        year: requestedYear,
+        isPastYear: requestedPast,
+      });
       props.onOverview?.(res);
     } catch (err) {
       if (!mounted || ticket !== requestVersion) return;
@@ -107,81 +116,81 @@ export function SubscriptionSpendPanel(props: {
   const yDomain = (): [number, number] => [0, maxVal()];
   const yTicks = () => linearTicks(yDomain(), 3);
 
-  const renderChart = (desktop: boolean) => (
-    <View
-      testID="spend-chart-summary"
-      class="rounded-[8px] border border-border/60 bg-background/40 p-2"
-    >
-      {() => {
-        const list = months();
-        if (list.length === 0 || (desktop && !hasActualSpend())) {
-          return (
-            <View
-              class={
-                desktop
-                  ? "h-[124px] items-center justify-center"
-                  : "h-[168px] items-center justify-center"
-              }
-            >
-              <Text class="text-[12px] text-muted-foreground">
-                {list.length === 0
-                  ? t("common.table.empty")
-                  : loadedIsPastYear()
-                    ? t("scheduled.spend.noSpendInYear", { year: String(loadedYear()) })
-                    : t("scheduled.spend.noSpendYet")}
-              </Text>
-            </View>
-          );
-        }
-        const palette = chartPalette();
-        const xFormat = isPhoneTier()
-          ? (index: number) => {
-              const rounded = Math.round(index);
-              const item = list[rounded];
-              if (!item || rounded % 2 !== 0) return "";
-              return String(Number(item.month.slice(5, 7)));
-            }
-          : categoryAxisLabelFormatter(list, (d) => d.month.slice(2));
-        return (
-          <Plot
-            data={list}
-            xScale={{ type: "band", paddingInner: 0.28, paddingOuter: 0.14 }}
-            yScale={{ type: "linear", domain: yDomain() }}
-            accessibilityLabel={plotA11yLabel(t("scheduled.spend.title"), list.length)}
-            style={
-              desktop
-                ? { height: 124, marginLeft: 48, marginRight: 12, marginBottom: 20 }
-                : { height: 168, marginLeft: 44, marginRight: 8, marginBottom: 22 }
+  const renderChart = (desktop: boolean) => {
+    const showPlot = () => months().length > 0 && (!desktop || hasActualSpend());
+    const xFormat = () => {
+      const list = months();
+      if (isPhoneTier()) {
+        return (index: number) => {
+          const rounded = Math.round(index);
+          const item = list[rounded];
+          if (!item || rounded % 2 !== 0) return "";
+          return String(Number(item.month.slice(5, 7)));
+        };
+      }
+      return categoryAxisLabelFormatter(list, (d) => d.month.slice(2));
+    };
+    const chartHeightClass = desktop ? "h-[144px]" : "h-[190px]";
+    return (
+      <View
+        testID="spend-chart-summary"
+        class="rounded-[8px] border border-border/60 bg-background/40 p-2"
+      >
+        <View class={`${chartHeightClass} w-full`}>
+          <If
+            when={showPlot()}
+            else={
+              <View class="h-full w-full items-center justify-center">
+                <Text class="text-[12px] text-muted-foreground">
+                  {months().length === 0
+                    ? t("common.table.empty")
+                    : loadedIsPastYear()
+                      ? t("scheduled.spend.noSpendInYear", { year: String(loadedYear()) })
+                      : t("scheduled.spend.noSpendYet")}
+                </Text>
+              </View>
             }
           >
-            <Grid y={yTicks()} style={{ stroke: palette.grid, strokeWidth: 1 }} />
-            <Bar
-              value="native_cents"
-              cornerRadii={{ topLeft: 4, topRight: 4 }}
-              backgroundStyle={softBarFill(palette.transfer, "to top")}
-            />
-            <PlotAxis
-              placement="left"
-              tickValues={yTicks()}
-              format={axisAmountFormatter(amountPrivacyEnabled())}
-              labelStyle={{
-                width: isPhoneTier() ? 40 : 44,
-                paddingRight: 6,
-                textAlign: "right",
-                fontSize: 10,
-                color: palette.ticks,
-              }}
-            />
-            <PlotAxis
-              placement="bottom"
-              format={xFormat}
-              labelStyle={{ paddingTop: 4, fontSize: 10, color: palette.ticks }}
-            />
-          </Plot>
-        );
-      }}
-    </View>
-  );
+            <Plot
+              data={months()}
+              xScale={{ type: "band", paddingInner: 0.28, paddingOuter: 0.14 }}
+              yScale={{ type: "linear", domain: yDomain() }}
+              accessibilityLabel={plotA11yLabel(t("scheduled.spend.title"), months().length)}
+              style={
+                desktop
+                  ? { height: 124, marginLeft: 48, marginRight: 12, marginBottom: 20 }
+                  : { height: 168, marginLeft: 44, marginRight: 8, marginBottom: 22 }
+              }
+            >
+              <Grid y={yTicks()} style={{ stroke: chartPalette().grid, strokeWidth: 1 }} />
+              <Bar
+                value="native_cents"
+                cornerRadii={{ topLeft: 4, topRight: 4 }}
+                backgroundStyle={softBarFill(chartPalette().transfer, "to top")}
+              />
+              <PlotAxis
+                placement="left"
+                tickValues={yTicks()}
+                format={axisAmountFormatter(amountPrivacyEnabled())}
+                labelStyle={{
+                  width: isPhoneTier() ? 40 : 44,
+                  paddingRight: 6,
+                  textAlign: "right",
+                  fontSize: 10,
+                  color: chartPalette().ticks,
+                }}
+              />
+              <PlotAxis
+                placement="bottom"
+                format={xFormat()}
+                labelStyle={{ paddingTop: 4, fontSize: 10, color: chartPalette().ticks }}
+              />
+            </Plot>
+          </If>
+        </View>
+      </View>
+    );
+  };
 
   return (
     <View

@@ -640,6 +640,63 @@ function isCurrentRouteNameAccess(node: AstNode): boolean {
   );
 }
 
+function isCurrentRouteNameCall(node: AstNode): boolean {
+  if (node.type !== "CallExpression") return false;
+  const callee = asNode(node.callee);
+  return (
+    isIdentifier(callee) &&
+    callee.name === "currentRouteName" &&
+    asNodeArray(node.arguments).length === 0
+  );
+}
+
+function isInsideBindViewShortcutsWhen(
+  node: AstNode,
+  parentMap: WeakMap<AstNode, AstNode>,
+): boolean {
+  let cur: AstNode | undefined = parentMap.get(node);
+  while (cur) {
+    if (cur.type === "Property") {
+      const key = asNode(cur.key);
+      const isWhenKey =
+        (isIdentifier(key) && key.name === "when") ||
+        (key?.type === "Literal" && key.value === "when");
+      if (isWhenKey) {
+        const obj = parentMap.get(cur);
+        const call = obj ? parentMap.get(obj) : undefined;
+        if (call && call.type === "CallExpression") {
+          const callee = asNode(call.callee);
+          const args = asNodeArray(call.arguments);
+          if (isIdentifier(callee) && callee.name === "bindViewShortcuts" && args[1] === obj) {
+            return true;
+          }
+        }
+      }
+    }
+    cur = parentMap.get(cur);
+  }
+  return false;
+}
+
+function isQueryTabAccess(rawNode: AstNode | null): boolean {
+  let node = rawNode;
+  while (node && node.type === "ChainExpression") {
+    node = asNode(node.expression);
+  }
+  if (!node || node.type !== "MemberExpression") return false;
+  if (getMemberPropertyName(node) !== "tab") return false;
+  const obj = asNode(node.object);
+  if (!obj) return false;
+  return getMemberPropertyName(obj) === "query";
+}
+
+function isQueryTabComparison(node: AstNode): boolean {
+  if (node.type !== "BinaryExpression") return false;
+  const op = node.operator;
+  if (op !== "===" && op !== "!==" && op !== "==" && op !== "!=") return false;
+  return isQueryTabAccess(asNode(node.left)) || isQueryTabAccess(asNode(node.right));
+}
+
 function isInsideReactiveJsxContext(node: AstNode, parentMap: WeakMap<AstNode, AstNode>): boolean {
   let cur: AstNode | undefined = parentMap.get(node);
   while (cur) {
@@ -1259,6 +1316,33 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
         rule: "ad-hoc-platform-desktop",
         detail:
           "视图与壳层禁止直接写 !platform.desktop 做触控/布局判断，请改用 app/state/responsive.ts 的 isTouchUi()（物理桌面快捷键 effect 除外）",
+      });
+    }
+    if (
+      !isTestApp &&
+      isViewFile &&
+      (isCurrentRouteNameAccess(node) || isCurrentRouteNameCall(node)) &&
+      isInsideBindViewShortcutsWhen(node, parentMap)
+    ) {
+      const { line, character } = getLineAndColumn(lineStarts, node.start);
+      violations.push({
+        file: relPath,
+        line: line + 1,
+        column: character + 1,
+        rule: "shortcut-raw-route-when",
+        detail:
+          'bindViewShortcuts 的 when 中禁止直接判断 currentRoute().name / currentRouteName()（收纳进「更多」时会失效），请改用 { view: "<route>" }',
+      });
+    }
+    if (!isTestApp && isViewFile && isQueryTabComparison(node)) {
+      const { line, character } = getLineAndColumn(lineStarts, node.start);
+      violations.push({
+        file: relPath,
+        line: line + 1,
+        column: character + 1,
+        rule: "raw-query-tab-compare",
+        detail:
+          "app/views 中禁止直接比较 query?.tab（默认页签无 ?tab= 参数时会失效），请改用 app/state/router.ts 的 isActiveGroupMoreTab / resolveGroupMoreActiveTab / isViewRouteActive",
       });
     }
     if (isCurrentRouteNameAccess(node) && isInsideReactiveJsxContext(node, parentMap)) {
