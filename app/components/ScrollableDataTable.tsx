@@ -4,6 +4,14 @@ import { isMobileTier } from "../state/responsive";
 
 export const DEFAULT_DATA_TABLE_COLUMN_WIDTH = 120;
 
+export const DEFAULT_DATA_TABLE_SORT_CLASSES: NonNullable<DataTableProps["classes"]> = {
+  headerCellSorted: "text-primary font-semibold",
+  headerContent: "gap-0.5",
+  sortIndicator: "rounded-[4px] hover:bg-accent/70",
+  sortAscending: "text-muted-foreground/35 selected:text-primary",
+  sortDescending: "text-muted-foreground/35 selected:text-primary",
+};
+
 export function sumDataTableColumnWidths(columns: readonly DataTableColumn[]): number {
   let total = 0;
   for (const col of columns) {
@@ -25,6 +33,11 @@ export function ScrollableDataTable<T = any>(props: ScrollableDataTableProps<T>)
   const scrollTestID = () =>
     props.scrollTestID ?? (props.testID ? `${props.testID}-scroll` : undefined);
 
+  const mergedClasses = () => ({
+    ...DEFAULT_DATA_TABLE_SORT_CLASSES,
+    ...props.classes,
+  });
+
   const renderDataTable = (horizontalScrollbar: DataTableProps<T>["horizontalScrollbar"]) => (
     <DataTable
       ref={props.ref}
@@ -41,7 +54,7 @@ export function ScrollableDataTable<T = any>(props: ScrollableDataTableProps<T>)
       accessibilityLabel={props.accessibilityLabel}
       class={props.class}
       style={props.style}
-      classes={props.classes}
+      classes={mergedClasses()}
       empty={props.empty}
       onRowActivate={props.onRowActivate}
       onDoublePress={props.onDoublePress}
