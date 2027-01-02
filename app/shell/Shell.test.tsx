@@ -300,6 +300,7 @@ test("sidebar ordering, containment, and feature-toggle route guards", () => {
   setRouteQuery({ focus: undefined });
   expect(currentRoute().query).toEqual({ tab: "installments" });
   replaceRoute({ name: "loanDetail", params: { id: "loan-1" }, query: { tab: "overview" } });
+  expect(pageTitle()).toBe("贷款详情");
   setRouteQuery({ tab: "schedule" });
   expect(currentRoute().params).toEqual({ id: "loan-1" });
   expect(currentRoute().query).toEqual({ tab: "schedule" });
