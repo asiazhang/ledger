@@ -2,6 +2,7 @@ import { cleanup, locale, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t, type TranslationKey } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
+import { chartPalette } from "../../components/plot";
 import { defaultCurrency } from "../../state/appStore";
 import { isFeatureClosed } from "../../state/featureToggles";
 import { currencyByCode } from "../../state/referenceStore";
@@ -20,6 +21,8 @@ import { NetWorthMiniTrend } from "./NetWorthMiniTrend";
 import { PortfolioStatsCards } from "./PortfolioStatsCards";
 import {
   computeBudgetMetrics,
+  computeFreedomBreakdown,
+  computeFreedomNextMilestone,
   computeFreedomProgress,
   computeFreedomStage,
   computeMonthlyMetrics,
@@ -41,6 +44,7 @@ export function DashboardView() {
   const overviewData = () => controller.overview.data();
   const sheetData = () => controller.sheet.data();
   const budgetData = () => controller.budget.data();
+  const budgetItemsData = () => controller.budgetItems.data();
   const freedomData = () => controller.freedom.data();
   const scheduledData = () => controller.scheduled.data();
   const savingsData = () => controller.savings.data();
@@ -92,6 +96,8 @@ export function DashboardView() {
   const budgetMetrics = () => computeBudgetMetrics(budgetData(), masked());
   const freedomStage = () => computeFreedomStage(freedomData());
   const freedomProgress = () => computeFreedomProgress(freedomData(), masked());
+  const freedomMilestone = () => computeFreedomNextMilestone(freedomData());
+  const freedomBreakdown = () => computeFreedomBreakdown(freedomData());
   const freedomInfoLines = () => [
     t("dashboard.freedom.formula"),
     t("dashboard.freedom.numeratorBreakdown"),
@@ -162,8 +168,8 @@ export function DashboardView() {
         </If>
 
         <If when={showDashboardContent()}>
-          <View class="gap-4">
-            <View class="flex-row flex-wrap gap-4 items-stretch">
+          <View class={isMobileTier() ? "gap-4" : "gap-3"}>
+            <View class={`flex-row flex-wrap items-stretch ${isMobileTier() ? "gap-4" : "gap-3"}`}>
               <View class="flex-1 min-w-[260px]">
                 <DashboardCard
                   testID="net-worth-card"
@@ -224,7 +230,7 @@ export function DashboardView() {
                   </If>
 
                   <If when={overviewData() !== null}>
-                    <View class="gap-2">
+                    <View class="gap-1.5">
                       <Text
                         testID="net-worth-value"
                         class={`text-[28px] font-bold tabular-nums ${
@@ -239,24 +245,69 @@ export function DashboardView() {
                         testID="net-worth-legs"
                         class="flex-row flex-wrap items-center gap-x-4 gap-y-1"
                       >
-                        <Text class="text-[12px] tabular-nums text-muted-foreground">
-                          {t("reports.netWorthTrend.accounts")}{" "}
-                          {formatAmount(overviewData()!.accounts_balance_cents, overviewCurrency())}
-                        </Text>
-                        <Text class="text-[12px] tabular-nums text-muted-foreground">
-                          {t("reports.netWorthTrend.holdings")}{" "}
-                          {formatAmount(
-                            overviewData()!.holdings_market_value_cents,
-                            overviewCurrency(),
-                          )}
-                        </Text>
-                        <Text class="text-[12px] tabular-nums text-muted-foreground">
-                          {t("reports.netWorthTrend.physicalAssets")}{" "}
-                          {formatAmount(
-                            overviewData()!.physical_assets_value_cents,
-                            overviewCurrency(),
-                          )}
-                        </Text>
+                        <View class="flex-row items-center gap-1.5">
+                          <View
+                            class={`w-1.5 h-1.5 rounded-full ${masked() ? "bg-muted-foreground/40" : ""}`}
+                            style={
+                              masked() ? undefined : { backgroundColor: chartPalette().income }
+                            }
+                          />
+                          <Text class="text-[12px] text-muted-foreground">
+                            {t("reports.netWorthTrend.accounts")}
+                          </Text>
+                          <Text
+                            class={`text-[12px] font-medium tabular-nums ${
+                              masked() ? "text-muted-foreground" : "text-card-foreground"
+                            }`}
+                          >
+                            {formatAmount(
+                              overviewData()!.accounts_balance_cents,
+                              overviewCurrency(),
+                            )}
+                          </Text>
+                        </View>
+                        <View class="flex-row items-center gap-1.5">
+                          <View
+                            class={`w-1.5 h-1.5 rounded-full ${masked() ? "bg-muted-foreground/40" : ""}`}
+                            style={
+                              masked() ? undefined : { backgroundColor: chartPalette().transfer }
+                            }
+                          />
+                          <Text class="text-[12px] text-muted-foreground">
+                            {t("reports.netWorthTrend.holdings")}
+                          </Text>
+                          <Text
+                            class={`text-[12px] font-medium tabular-nums ${
+                              masked() ? "text-muted-foreground" : "text-card-foreground"
+                            }`}
+                          >
+                            {formatAmount(
+                              overviewData()!.holdings_market_value_cents,
+                              overviewCurrency(),
+                            )}
+                          </Text>
+                        </View>
+                        <View class="flex-row items-center gap-1.5">
+                          <View
+                            class={`w-1.5 h-1.5 rounded-full ${masked() ? "bg-muted-foreground/40" : ""}`}
+                            style={
+                              masked() ? undefined : { backgroundColor: chartPalette().expense }
+                            }
+                          />
+                          <Text class="text-[12px] text-muted-foreground">
+                            {t("reports.netWorthTrend.physicalAssets")}
+                          </Text>
+                          <Text
+                            class={`text-[12px] font-medium tabular-nums ${
+                              masked() ? "text-muted-foreground" : "text-card-foreground"
+                            }`}
+                          >
+                            {formatAmount(
+                              overviewData()!.physical_assets_value_cents,
+                              overviewCurrency(),
+                            )}
+                          </Text>
+                        </View>
                       </View>
                     </View>
                   </If>
@@ -264,7 +315,7 @@ export function DashboardView() {
                   <If when={sheetData() !== null}>
                     <View
                       testID="net-worth-composition"
-                      class="flex-row flex-wrap gap-8 border-t border-border/60 pt-2.5"
+                      class="flex-row flex-wrap gap-8 border-t border-border/60 pt-2"
                     >
                       <View class="gap-0.5">
                         <Text class="text-[12px] text-muted-foreground">
@@ -308,7 +359,7 @@ export function DashboardView() {
                 </DashboardCard>
               </View>
 
-              <View class="flex-1 min-w-[260px] gap-4">
+              <View class={`flex-1 min-w-[260px] ${isMobileTier() ? "gap-4" : "gap-3"}`}>
                 <DashboardCard
                   testID="monthly-card"
                   class="flex-1"
@@ -559,7 +610,7 @@ export function DashboardView() {
               </View>
             </View>
 
-            <View class="flex-row flex-wrap gap-4 items-stretch">
+            <View class={`flex-row flex-wrap items-stretch ${isMobileTier() ? "gap-4" : "gap-3"}`}>
               <DashboardCard
                 testID="dashboard-budget-card"
                 class="flex-1 min-w-[260px]"
@@ -574,6 +625,34 @@ export function DashboardView() {
                       ariaLabel={t("dashboard.budgetGuide.noteTipAria")}
                       testID="dashboard-budget-info"
                     />
+                    <If
+                      when={
+                        !masked() && budgetItemsData() !== null && budgetItemsData()!.overCount > 0
+                      }
+                    >
+                      <StageBadge
+                        testID="dashboard-budget-over-badge"
+                        tone="error"
+                        label={t("dashboard.budgetGuide.overBadge", {
+                          count: budgetItemsData()!.overCount,
+                        })}
+                      />
+                    </If>
+                    <If
+                      when={
+                        !masked() &&
+                        budgetItemsData() !== null &&
+                        budgetItemsData()!.warningCount > 0
+                      }
+                    >
+                      <StageBadge
+                        testID="dashboard-budget-warning-badge"
+                        tone="warning"
+                        label={t("dashboard.budgetGuide.warningBadge", {
+                          count: budgetItemsData()!.warningCount,
+                        })}
+                      />
+                    </If>
                   </View>
                 }
                 extra={
@@ -639,83 +718,228 @@ export function DashboardView() {
                 </If>
 
                 <If when={budgetData() !== null && !budgetMetrics().isZero}>
-                  <View class="gap-2.5">
-                    <View testID="dashboard-budget-numbers" class="flex-row flex-wrap gap-8">
-                      <View class="gap-0.5">
-                        <Text class="text-[12px] text-muted-foreground">
-                          {t("budget.summary.spent")}
-                        </Text>
-                        <Text
-                          testID="dashboard-budget-spent"
-                          class={`text-[20px] font-semibold tabular-nums ${
-                            !masked() && budgetData()!.over_budget
-                              ? "text-destructive"
-                              : "text-card-foreground"
-                          }`}
-                        >
-                          {formatAmount(budgetData()!.spent_cents, amountCurrency())}
-                        </Text>
+                  <View class="gap-2">
+                    <View
+                      testID="dashboard-budget-numbers"
+                      class="flex-row flex-wrap items-end gap-x-6 gap-y-2"
+                    >
+                      <View class="flex-row items-end gap-6 shrink-0">
+                        <View class="gap-0.5">
+                          <Text class="text-[12px] text-muted-foreground">
+                            {t("budget.summary.spent")}
+                          </Text>
+                          <Text
+                            testID="dashboard-budget-spent"
+                            class={`text-[20px] font-semibold tabular-nums ${
+                              !masked() && budgetData()!.over_budget
+                                ? "text-destructive"
+                                : "text-card-foreground"
+                            }`}
+                          >
+                            {formatAmount(budgetData()!.spent_cents, amountCurrency())}
+                          </Text>
+                        </View>
+                        <View class="gap-0.5">
+                          <Text class="text-[12px] text-muted-foreground">
+                            {t("budget.summary.annualTotal")}
+                          </Text>
+                          <Text
+                            testID="dashboard-budget-total"
+                            class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                          >
+                            {formatAmount(
+                              budgetData()!.annual_budget_total_cents,
+                              amountCurrency(),
+                            )}
+                          </Text>
+                        </View>
                       </View>
-                      <View class="gap-0.5">
-                        <Text class="text-[12px] text-muted-foreground">
-                          {t("budget.summary.annualTotal")}
-                        </Text>
-                        <Text
-                          testID="dashboard-budget-total"
-                          class="text-[20px] font-semibold tabular-nums text-card-foreground"
-                        >
-                          {formatAmount(budgetData()!.annual_budget_total_cents, amountCurrency())}
-                        </Text>
+
+                      <View class="flex-1 min-w-[160px] gap-1.5 pb-1">
+                        <View class="flex-row items-center justify-between gap-2 min-w-0">
+                          <If when={!masked()} else={<View class="flex-1" />}>
+                            <View class="flex-row items-center gap-1 min-w-0 flex-1">
+                              <Text
+                                testID="dashboard-budget-remaining"
+                                class={`text-[11px] tabular-nums shrink-0 ${
+                                  budgetData()!.over_budget
+                                    ? "text-destructive"
+                                    : "text-muted-foreground"
+                                }`}
+                              >
+                                {budgetData()!.over_budget
+                                  ? t("budget.summary.overBy", {
+                                      amount: formatAmount(
+                                        budgetMetrics().overByCents,
+                                        amountCurrency(),
+                                      ),
+                                    })
+                                  : t("budget.summary.remaining", {
+                                      amount: formatAmount(
+                                        budgetMetrics().remainingCents,
+                                        amountCurrency(),
+                                      ),
+                                    })}
+                              </Text>
+                              <Text
+                                testID="dashboard-budget-year-elapsed"
+                                class="text-[11px] tabular-nums text-muted-foreground truncate"
+                              >
+                                {`· ${t("dashboard.budgetGuide.yearElapsed", {
+                                  percent: formatPercentValue(yearElapsedPercent()),
+                                })}`}
+                              </Text>
+                            </View>
+                          </If>
+                          <Text
+                            testID="dashboard-budget-percentage"
+                            class={`text-[12px] font-medium tabular-nums shrink-0 ${
+                              masked()
+                                ? "text-muted-foreground"
+                                : budgetData()!.over_budget
+                                  ? "text-destructive"
+                                  : "text-primary"
+                            }`}
+                          >
+                            {formatPercentValue(budgetMetrics().rawPercentage)}
+                          </Text>
+                        </View>
+                        <View class="flex-row items-center">
+                          <ProgressBar
+                            testID="dashboard-budget-progress"
+                            percentage={budgetMetrics().barPercentage}
+                            danger={budgetData()!.over_budget}
+                          />
+                        </View>
                       </View>
                     </View>
 
-                    <View class="flex-row items-center gap-2">
-                      <ProgressBar
-                        testID="dashboard-budget-progress"
-                        percentage={budgetMetrics().barPercentage}
-                        danger={budgetData()!.over_budget}
-                      />
-                      <Text
-                        testID="dashboard-budget-percentage"
-                        class={`text-[12px] font-medium tabular-nums ${
-                          masked()
-                            ? "text-muted-foreground"
-                            : budgetData()!.over_budget
-                              ? "text-destructive"
-                              : "text-primary"
-                        }`}
+                    <If when={budgetItemsData() !== null && budgetItemsData()!.items.length > 0}>
+                      <View
+                        testID="dashboard-budget-highlights"
+                        class="border-t border-border/60 pt-2 gap-1.5"
                       >
-                        {formatPercentValue(budgetMetrics().rawPercentage)}
-                      </Text>
-                    </View>
-
-                    <If when={!masked()}>
-                      <View class="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <Text
-                          testID="dashboard-budget-remaining"
-                          class={`text-[12px] tabular-nums ${
-                            budgetData()!.over_budget ? "text-destructive" : "text-muted-foreground"
-                          }`}
-                        >
-                          {budgetData()!.over_budget
-                            ? t("budget.summary.overBy", {
-                                amount: formatAmount(budgetMetrics().overByCents, amountCurrency()),
-                              })
-                            : t("budget.summary.remaining", {
-                                amount: formatAmount(
-                                  budgetMetrics().remainingCents,
-                                  amountCurrency(),
-                                ),
+                        <Text class="text-[12px] font-medium text-muted-foreground">
+                          {t("dashboard.budgetGuide.highlightTitle")}
+                        </Text>
+                        <View class="gap-1">
+                          <Each of={budgetItemsData()!.items.slice(0, 2)} key={(item) => item.id}>
+                            {(row) => {
+                              const item = row();
+                              const clamped = masked()
+                                ? 0
+                                : Math.max(0, Math.min(100, item.percent));
+                              const barClass = masked()
+                                ? "bg-border"
+                                : item.tone === "over"
+                                  ? "bg-destructive"
+                                  : item.tone === "warning"
+                                    ? "bg-warning"
+                                    : "bg-primary";
+                              const statusClass = masked()
+                                ? "text-muted-foreground"
+                                : item.tone === "over"
+                                  ? "text-destructive font-medium"
+                                  : item.tone === "warning"
+                                    ? "text-warning font-medium"
+                                    : "text-muted-foreground";
+                              const statusLabel =
+                                item.tone === "over"
+                                  ? t("dashboard.budgetGuide.statusOver")
+                                  : item.tone === "warning"
+                                    ? t("dashboard.budgetGuide.statusWarning")
+                                    : t("dashboard.budgetGuide.statusNormal");
+                              const periodLabel =
+                                item.period === "yearly"
+                                  ? t("dashboard.budgetGuide.periodYearly")
+                                  : t("dashboard.budgetGuide.periodMonthly");
+                              const deltaLabel = item.overBudget
+                                ? t("budget.summary.overBy", {
+                                    amount: formatAmount(item.overByCents, amountCurrency()),
+                                  })
+                                : t("budget.summary.remaining", {
+                                    amount: formatAmount(item.remainingCents, amountCurrency()),
+                                  });
+                              return (
+                                <Button
+                                  testID={`dashboard-budget-item-${item.id}`}
+                                  class={`w-full flex-row items-center gap-2.5 px-2.5 rounded-[8px] border border-transparent hover:bg-accent ${
+                                    isMobileTier() ? "min-h-[48px] py-2" : "py-1.5"
+                                  } ${
+                                    !masked() && item.tone === "over"
+                                      ? "bg-destructive/5"
+                                      : !masked() && item.tone === "warning"
+                                        ? "bg-warning/5"
+                                        : "bg-secondary/35"
+                                  }`}
+                                  onPress={() => {
+                                    navigate("budget");
+                                  }}
+                                >
+                                  <View class={`w-[3px] self-stretch rounded-full ${barClass}`} />
+                                  <View class="flex-1 min-w-0 gap-1">
+                                    <View class="flex-row items-center gap-2 min-w-0">
+                                      <Text class="flex-1 min-w-0 text-left text-[13px] font-medium text-card-foreground truncate">
+                                        {item.categoryName}
+                                      </Text>
+                                      <If when={!masked()}>
+                                        <Text
+                                          class={`text-[11px] tabular-nums shrink-0 ${statusClass}`}
+                                        >
+                                          {statusLabel}
+                                        </Text>
+                                      </If>
+                                      <Text
+                                        class={`text-[13px] font-semibold tabular-nums shrink-0 ${
+                                          !masked() && item.tone === "over"
+                                            ? "text-destructive"
+                                            : "text-card-foreground"
+                                        }`}
+                                      >
+                                        {formatPercentValue(item.percent)}
+                                      </Text>
+                                    </View>
+                                    <View class="flex-row items-center gap-2 min-w-0">
+                                      <View class="flex-1 min-w-[48px] h-1.5 rounded-full bg-secondary overflow-hidden">
+                                        <View
+                                          class={`h-full rounded-full ${barClass}`}
+                                          style={{ width: `${clamped}%` }}
+                                        />
+                                      </View>
+                                      <Text
+                                        class={`text-[11px] tabular-nums shrink-0 ${
+                                          !masked() && item.overBudget
+                                            ? "text-destructive"
+                                            : "text-muted-foreground"
+                                        }`}
+                                      >
+                                        {`${periodLabel} · ${deltaLabel}`}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                  <Text class="shrink-0 text-[14px] text-muted-foreground pb-[1px]">
+                                    ›
+                                  </Text>
+                                </Button>
+                              );
+                            }}
+                          </Each>
+                        </View>
+                        <If when={budgetItemsData()!.items.length > 2}>
+                          <Button
+                            testID="dashboard-budget-more"
+                            class="self-start px-2 py-0.5 rounded-[6px] hover:bg-accent"
+                            onPress={() => {
+                              navigate("budget");
+                            }}
+                          >
+                            <Text class="text-[12px] font-medium text-primary">
+                              {t("dashboard.budgetGuide.moreBudgets", {
+                                count: budgetItemsData()!.items.length - 2,
                               })}
-                        </Text>
-                        <Text
-                          testID="dashboard-budget-year-elapsed"
-                          class="text-[12px] tabular-nums text-muted-foreground"
-                        >
-                          {`· ${t("dashboard.budgetGuide.yearElapsed", {
-                            percent: formatPercentValue(yearElapsedPercent()),
-                          })}`}
-                        </Text>
+                            </Text>
+                          </Button>
+                        </If>
                       </View>
                     </If>
                   </View>
@@ -786,43 +1010,211 @@ export function DashboardView() {
                   }
                 >
                   <View class="gap-2">
-                    <Text
-                      testID="financial-freedom-ratio"
-                      class={`text-[28px] font-bold tabular-nums ${
-                        !masked() ? "text-primary" : "text-card-foreground"
-                      }`}
-                    >
-                      {formatPercentValue(freedomData()!.ratio)}
-                    </Text>
-                    <ProgressBar
-                      testID="financial-freedom-progress"
-                      percentage={freedomProgress()}
-                    />
-                    <Text class="text-[12px] tabular-nums text-muted-foreground">
-                      {t("dashboard.freedom.numeratorLabel", {
-                        amount: formatAmount(freedomData()!.numerator_cents, freedomCurrency()),
-                      })}
-                      {" · "}
-                      {t("dashboard.freedom.denominatorLabel", {
-                        amount: formatAmount(freedomData()!.denominator_cents, freedomCurrency()),
-                      })}
-                    </Text>
-                    <If when={!masked()}>
-                      <Text
-                        testID="financial-freedom-coverage"
-                        class="text-[12px] tabular-nums text-muted-foreground"
-                      >
-                        {t("dashboard.freedom.coverageYears", {
-                          years: freedomData()!.coverage_years,
-                        })}
-                      </Text>
+                    <View class="gap-1.5">
+                      <View class="flex-row flex-wrap items-baseline justify-between gap-2">
+                        <Text
+                          testID="financial-freedom-ratio"
+                          class={`text-[28px] font-bold tabular-nums ${
+                            !masked() ? "text-primary" : "text-card-foreground"
+                          }`}
+                        >
+                          {formatPercentValue(freedomData()!.ratio)}
+                        </Text>
+                        <If when={!masked()}>
+                          <View class="flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                            <Text
+                              testID="financial-freedom-coverage"
+                              class="text-[12px] tabular-nums text-muted-foreground"
+                            >
+                              {t("dashboard.freedom.coverageYears", {
+                                years: freedomData()!.coverage_years,
+                              })}
+                            </Text>
+                            <If when={freedomBreakdown() !== null}>
+                              <Text
+                                testID="financial-freedom-target-assets"
+                                class="text-[12px] tabular-nums text-muted-foreground"
+                              >
+                                {`· ${t("dashboard.freedom.targetAssetsLabel", {
+                                  amount: formatAmount(
+                                    freedomBreakdown()!.targetAssetsCents,
+                                    freedomCurrency(),
+                                  ),
+                                })}`}
+                              </Text>
+                            </If>
+                          </View>
+                        </If>
+                      </View>
+
+                      <View class="gap-1">
+                        <View class="relative justify-center">
+                          <ProgressBar
+                            testID="financial-freedom-progress"
+                            percentage={freedomProgress()}
+                          />
+                          <If when={!masked()}>
+                            <View class="absolute left-0 right-0 flex-row items-center pointer-events-none">
+                              <View class="flex-[3]" />
+                              <View class="w-[1.5px] h-3 rounded-full bg-card-foreground/60" />
+                              <View class="flex-[7]" />
+                            </View>
+                          </If>
+                        </View>
+                        <View class="flex-row items-center">
+                          <View class="flex-[3]">
+                            <Text class="text-[10px] tabular-nums text-muted-foreground">0%</Text>
+                          </View>
+                          <View class="flex-[7] flex-row items-center justify-between gap-2">
+                            <Text class="text-[10px] tabular-nums text-muted-foreground">
+                              {t("dashboard.freedom.markerApproaching")}
+                            </Text>
+                            <Text class="text-[10px] tabular-nums text-muted-foreground">
+                              {t("dashboard.freedom.markerFree")}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+
+                    <If when={freedomBreakdown() !== null}>
+                      <View class="border-t border-border/60 pt-2 gap-1.5">
+                        <View class="w-full flex-row items-center gap-2.5 px-2.5 py-1.5 rounded-[8px] bg-secondary/35">
+                          <View
+                            class={`w-[3px] self-stretch rounded-full ${
+                              masked()
+                                ? "bg-border"
+                                : freedomData()!.ratio >= 100
+                                  ? "bg-success"
+                                  : "bg-primary"
+                            }`}
+                          />
+                          <View class="flex-1 min-w-0 gap-0.5">
+                            <View class="flex-row items-center justify-between gap-2 min-w-0">
+                              <Text class="text-[12px] text-muted-foreground">
+                                {t("dashboard.freedom.numeratorShort")}
+                              </Text>
+                              <If when={!masked()}>
+                                <If when={freedomMilestone() !== null}>
+                                  <Text
+                                    testID="financial-freedom-gap"
+                                    class="text-[11px] tabular-nums text-muted-foreground truncate"
+                                  >
+                                    {t("dashboard.freedom.nextMilestoneGap", {
+                                      stage: t(freedomMilestone()!.labelKey as TranslationKey),
+                                      ratio: freedomMilestone()!.targetRatio,
+                                      amount: formatAmount(
+                                        freedomMilestone()!.gapAssetsCents,
+                                        freedomCurrency(),
+                                      ),
+                                    })}
+                                  </Text>
+                                </If>
+                                <If
+                                  when={freedomMilestone() === null && freedomData()!.ratio >= 100}
+                                >
+                                  <Text
+                                    testID="financial-freedom-achieved-note"
+                                    class="text-[11px] font-medium tabular-nums text-success truncate"
+                                  >
+                                    {t("dashboard.freedom.surplusAssets", {
+                                      amount: formatAmount(
+                                        freedomBreakdown()!.surplusAssetsCents,
+                                        freedomCurrency(),
+                                      ),
+                                    })}
+                                  </Text>
+                                </If>
+                              </If>
+                            </View>
+                            <View class="flex-row items-baseline gap-1.5 min-w-0">
+                              <Text
+                                testID="financial-freedom-numerator"
+                                class="text-[15px] font-semibold tabular-nums text-card-foreground"
+                              >
+                                {formatAmount(freedomData()!.numerator_cents, freedomCurrency())}
+                              </Text>
+                              <If when={!masked()}>
+                                <Text class="text-[12px] tabular-nums text-muted-foreground truncate">
+                                  {`/ ${formatAmount(
+                                    freedomBreakdown()!.targetAssetsCents,
+                                    freedomCurrency(),
+                                  )}`}
+                                </Text>
+                              </If>
+                            </View>
+                          </View>
+                        </View>
+
+                        <View class="w-full flex-row items-center gap-2.5 px-2.5 py-1.5 rounded-[8px] bg-secondary/35">
+                          <View
+                            class={`w-[3px] self-stretch rounded-full ${
+                              masked()
+                                ? "bg-border"
+                                : freedomData()!.ratio >= 100
+                                  ? "bg-success"
+                                  : "bg-primary"
+                            }`}
+                          />
+                          <View class="flex-1 min-w-0 gap-0.5">
+                            <View class="flex-row items-center justify-between gap-2 min-w-0">
+                              <Text class="text-[12px] text-muted-foreground">
+                                {t("dashboard.freedom.passiveMonthlyTitle")}
+                              </Text>
+                              <If when={!masked()}>
+                                <Text
+                                  testID="financial-freedom-denominator"
+                                  class="text-[11px] tabular-nums text-muted-foreground truncate"
+                                >
+                                  {t("dashboard.freedom.monthlyBudgetLabel", {
+                                    amount: formatAmount(
+                                      freedomBreakdown()!.budgetMonthlyCents,
+                                      freedomCurrency(),
+                                    ),
+                                  })}
+                                </Text>
+                              </If>
+                            </View>
+                            <View class="flex-row items-baseline gap-1.5 min-w-0">
+                              <Text
+                                testID="financial-freedom-passive-monthly"
+                                class={`text-[15px] font-semibold tabular-nums ${
+                                  !masked() && freedomData()!.ratio >= 100
+                                    ? "text-success"
+                                    : "text-card-foreground"
+                                }`}
+                              >
+                                {formatAmount(
+                                  freedomBreakdown()!.passiveMonthlyCents,
+                                  freedomCurrency(),
+                                )}
+                              </Text>
+                              <If when={!masked()}>
+                                <Text class="text-[11px] text-muted-foreground">
+                                  {t("dashboard.freedom.perMonthSuffix")}
+                                </Text>
+                                <If when={freedomBreakdown()!.monthlyGapCents > 0}>
+                                  <Text class="text-[11px] tabular-nums text-muted-foreground truncate">
+                                    {`· ${t("dashboard.freedom.monthlyGap", {
+                                      amount: formatAmount(
+                                        freedomBreakdown()!.monthlyGapCents,
+                                        freedomCurrency(),
+                                      ),
+                                    })}`}
+                                  </Text>
+                                </If>
+                              </If>
+                            </View>
+                          </View>
+                        </View>
+                      </View>
                     </If>
                   </View>
                 </If>
               </DashboardCard>
             </View>
 
-            <View class="flex-row flex-wrap gap-4 items-stretch">
+            <View class={`flex-row flex-wrap items-stretch ${isMobileTier() ? "gap-4" : "gap-3"}`}>
               <DashboardCard
                 testID="dashboard-scheduled-card"
                 class="flex-1 min-w-[260px]"
@@ -986,7 +1378,7 @@ export function DashboardView() {
                       </Button>
                     </If>
 
-                    <View class="border-t border-border/60 pt-2.5 gap-1.5">
+                    <View class="border-t border-border/60 pt-2 gap-1.5">
                       <Text class="text-[12px] font-medium text-muted-foreground">
                         {t("dashboard.scheduledReminders.upcomingTitle")}
                       </Text>
@@ -1035,7 +1427,9 @@ export function DashboardView() {
                               return (
                                 <Button
                                   testID={`dashboard-scheduled-upcoming-${item.planId}`}
-                                  class={`w-full min-h-[48px] flex-row items-center gap-2.5 px-2.5 py-2 rounded-[8px] border border-transparent hover:bg-accent ${
+                                  class={`w-full flex-row items-center gap-2.5 px-2.5 rounded-[8px] border border-transparent hover:bg-accent ${
+                                    isMobileTier() ? "min-h-[48px] py-2" : "py-1.5"
+                                  } ${
                                     !masked() && overdue ? "bg-destructive/5" : "bg-secondary/35"
                                   }`}
                                   onPress={() => {
@@ -1268,7 +1662,7 @@ export function DashboardView() {
                         </Text>
                       </View>
 
-                      <View class="border-t border-border/60 pt-2.5 gap-1.5">
+                      <View class="border-t border-border/60 pt-2 gap-1.5">
                         <Text class="text-[12px] font-medium text-muted-foreground">
                           {t("dashboard.savingsSummary.listTitle")}
                         </Text>
@@ -1344,7 +1738,9 @@ export function DashboardView() {
                               return (
                                 <Button
                                   testID={`dashboard-savings-goal-${item.id}`}
-                                  class={`w-full min-h-[48px] flex-row items-center gap-2.5 px-2.5 py-2 rounded-[8px] border border-transparent hover:bg-accent ${
+                                  class={`w-full flex-row items-center gap-2.5 px-2.5 rounded-[8px] border border-transparent hover:bg-accent ${
+                                    isMobileTier() ? "min-h-[48px] py-2" : "py-1.5"
+                                  } ${
                                     !masked() && item.tone === "achieved"
                                       ? "bg-success/5"
                                       : !masked() &&
@@ -1358,16 +1754,10 @@ export function DashboardView() {
                                 >
                                   <View class={`w-[3px] self-stretch rounded-full ${barClass}`} />
                                   <View class="flex-1 min-w-0 gap-1">
-                                    <Text class="w-full text-left text-[13px] font-medium text-card-foreground truncate">
-                                      {item.name}
-                                    </Text>
-                                    <View class="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
-                                      <View
-                                        class={`h-full rounded-full ${barClass}`}
-                                        style={{ width: `${clamped}%` }}
-                                      />
-                                    </View>
-                                    <View class="flex-row items-center gap-1 min-w-0">
+                                    <View class="flex-row items-center gap-2 min-w-0">
+                                      <Text class="flex-1 min-w-0 text-left text-[13px] font-medium text-card-foreground truncate">
+                                        {item.name}
+                                      </Text>
                                       <If when={!masked()}>
                                         <Text
                                           class={`text-[11px] tabular-nums shrink-0 ${statusTextClass}`}
@@ -1375,17 +1765,8 @@ export function DashboardView() {
                                           {statusLabel}
                                         </Text>
                                       </If>
-                                      <If when={metaText().length > 0}>
-                                        <Text class="flex-1 min-w-0 text-left text-[11px] tabular-nums text-muted-foreground truncate">
-                                          {masked() ? metaText() : `· ${metaText()}`}
-                                        </Text>
-                                      </If>
-                                    </View>
-                                  </View>
-                                  <View class="shrink-0 flex-row items-center gap-1.5">
-                                    <View class="items-end gap-0.5">
                                       <Text
-                                        class={`text-[14px] font-semibold tabular-nums text-right ${
+                                        class={`text-[13px] font-semibold tabular-nums shrink-0 ${
                                           !masked() && item.tone === "achieved"
                                             ? "text-success"
                                             : "text-card-foreground"
@@ -1393,21 +1774,33 @@ export function DashboardView() {
                                       >
                                         {formatPercentValue(item.percent)}
                                       </Text>
-                                      <Text class="text-[11px] tabular-nums text-muted-foreground text-right">
-                                        {item.achieved
-                                          ? formatAmount(item.savedCents, itemCurrency())
-                                          : t("dashboard.savingsSummary.remaining", {
-                                              amount: formatAmount(
-                                                item.remainingCents,
-                                                itemCurrency(),
-                                              ),
-                                            })}
+                                    </View>
+                                    <View class="flex-row items-center gap-2 min-w-0">
+                                      <View class="flex-1 min-w-[48px] h-1.5 rounded-full bg-secondary overflow-hidden">
+                                        <View
+                                          class={`h-full rounded-full ${barClass}`}
+                                          style={{ width: `${clamped}%` }}
+                                        />
+                                      </View>
+                                      <Text class="text-[11px] tabular-nums text-muted-foreground shrink-0 truncate max-w-[65%]">
+                                        {(() => {
+                                          const tail = item.achieved
+                                            ? formatAmount(item.savedCents, itemCurrency())
+                                            : t("dashboard.savingsSummary.remaining", {
+                                                amount: formatAmount(
+                                                  item.remainingCents,
+                                                  itemCurrency(),
+                                                ),
+                                              });
+                                          const meta = metaText();
+                                          return meta.length > 0 ? `${meta} · ${tail}` : tail;
+                                        })()}
                                       </Text>
                                     </View>
-                                    <Text class="text-[14px] text-muted-foreground pb-[1px]">
-                                      ›
-                                    </Text>
                                   </View>
+                                  <Text class="shrink-0 text-[14px] text-muted-foreground pb-[1px]">
+                                    ›
+                                  </Text>
                                 </Button>
                               );
                             }}

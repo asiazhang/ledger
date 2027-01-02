@@ -52,7 +52,7 @@ export function NetWorthMiniTrend(props: {
       </If>
 
       <If when={props.error() === null && props.loading() && props.report() === null}>
-        <SlotSkeleton testID="net-worth-trend-skeleton" rows={4} height={120} />
+        <SlotSkeleton testID="net-worth-trend-skeleton" rows={3} height={92} />
       </If>
 
       <If when={props.report() !== null && !(props.error() !== null && props.report() === null)}>
@@ -74,8 +74,8 @@ export function NetWorthMiniTrend(props: {
                     )}
                     style={
                       isPhoneTier()
-                        ? { height: 120, marginLeft: 40, marginRight: 10, marginBottom: 20 }
-                        : { height: 120, marginLeft: 48, marginRight: 18, marginBottom: 22 }
+                        ? { height: 92, marginLeft: 40, marginRight: 10, marginBottom: 18 }
+                        : { height: 92, marginLeft: 48, marginRight: 18, marginBottom: 18 }
                     }
                   >
                     <Grid y={ticks()} style={{ stroke: palette().grid, strokeWidth: 1 }} />
@@ -123,7 +123,7 @@ export function NetWorthMiniTrend(props: {
           <View
             testID="net-worth-trend-masked"
             class="rounded-[8px] border border-border/60 bg-secondary/40 items-center justify-center"
-            style={{ height: 120 }}
+            style={{ height: 92 }}
           >
             <Text class="text-[20px] tabular-nums text-muted-foreground tracking-[2px]">
               {AMOUNT_PRIVACY_MASK}

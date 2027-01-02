@@ -13,7 +13,10 @@ import { resetSidebarOrder } from "../../state/sidebarOrder";
 import { resetStorageCache } from "../../state/storage";
 import { clearAllToasts } from "../../state/toast";
 import {
+  computeBudgetHighlightAggregate,
   computeBudgetMetrics,
+  computeFreedomBreakdown,
+  computeFreedomNextMilestone,
   computeFreedomProgress,
   computeFreedomStage,
   computeMonthlyMetrics,
@@ -168,6 +171,72 @@ function createDashboardModules(overrides?: Record<string, unknown>) {
         spent_cents: 9600000,
         over_budget: false,
       }),
+      "LedgerBudget.budgetProgress": async () => [
+        {
+          budget: {
+            id: "b-over",
+            category_id: "c1",
+            period: "monthly",
+            amount_cents: 100000,
+            start_date: "2026-01-01",
+            created_at: "",
+            updated_at: "",
+            is_deleted: false,
+          },
+          category_name: "餐饮",
+          target_cents: 100000,
+          spent_cents: 125000,
+          over_budget: true,
+        },
+        {
+          budget: {
+            id: "b-warn",
+            category_id: "c2",
+            period: "yearly",
+            amount_cents: 1000000,
+            start_date: "2026-01-01",
+            created_at: "",
+            updated_at: "",
+            is_deleted: false,
+          },
+          category_name: "旅行",
+          target_cents: 1000000,
+          spent_cents: 850000,
+          over_budget: false,
+        },
+        {
+          budget: {
+            id: "b-normal",
+            category_id: "c3",
+            period: "monthly",
+            amount_cents: 200000,
+            start_date: "2026-01-01",
+            created_at: "",
+            updated_at: "",
+            is_deleted: false,
+          },
+          category_name: "交通",
+          target_cents: 200000,
+          spent_cents: 50000,
+          over_budget: false,
+        },
+        {
+          budget: {
+            id: "b-extra",
+            category_id: "c4",
+            period: "monthly",
+            amount_cents: 150000,
+            start_date: "2026-01-01",
+            created_at: "",
+            updated_at: "",
+            is_deleted: false,
+          },
+          category_name: "日用品",
+          target_cents: 150000,
+          spent_cents: 10000,
+          over_budget: false,
+        },
+      ],
       "LedgerFinancialFreedom.financialFreedom": async () => ({
         ratio: 42.5,
         numerator_cents: 42000000,
@@ -485,8 +554,21 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
   ]);
   expect(app.texts("id:dashboard-budget-percentage")).toEqual(["80%"]);
   expect(app.shows("id:dashboard-budget-year-elapsed")).toBe(true);
+  expect(app.shows("id:dashboard-budget-highlights")).toBe(true);
+  expect(app.texts("id:dashboard-budget-over-badge")).toEqual(["1 超支"]);
+  expect(app.texts("id:dashboard-budget-warning-badge")).toEqual(["1 预警"]);
+  expect(app.shows("id:dashboard-budget-item-b-over")).toBe(true);
+  expect(app.shows("id:dashboard-budget-item-b-warn")).toBe(true);
+  expect(app.shows("id:dashboard-budget-item-b-normal")).toBe(false);
+  expect(app.shows("id:dashboard-budget-item-b-extra")).toBe(false);
+  expect(app.texts("id:dashboard-budget-more")).toEqual(["还有 2 条预算 ›"]);
   expect(app.shows("id:dashboard-scheduled-failed-alert")).toBe(true);
   expect(app.texts("id:financial-freedom-ratio")).toEqual(["42.5%"]);
+  expect(app.texts("id:financial-freedom-numerator")).toEqual(["¥42,0000"]);
+  expect(app.texts("id:financial-freedom-target-assets")).toEqual(["· 目标 ¥400,0000"]);
+  expect(app.texts("id:financial-freedom-denominator")).toEqual(["月均预算 ¥1,0000"]);
+  expect(app.texts("id:financial-freedom-passive-monthly")).toEqual(["¥1050"]);
+  expect(app.shows("id:financial-freedom-gap")).toBe(true);
   expect(app.texts("id:dashboard-savings-percent")).toEqual(["45%"]);
 
   await app.press("id:privacy-toggle-btn");
@@ -505,11 +587,18 @@ test("renders full dashboard, masks all sensitive data in privacy mode, and swit
   expect(app.texts("id:dashboard-total-market-value-value")).toEqual([AMOUNT_PRIVACY_MASK]);
   expect(app.texts("id:dashboard-budget-percentage")).toEqual([AMOUNT_PRIVACY_MASK]);
   expect(app.shows("id:dashboard-budget-stage")).toBe(false);
+  expect(app.shows("id:dashboard-budget-over-badge")).toBe(false);
+  expect(app.shows("id:dashboard-budget-warning-badge")).toBe(false);
   expect(app.shows("id:dashboard-budget-remaining")).toBe(false);
   expect(app.shows("id:dashboard-budget-year-elapsed")).toBe(false);
   expect(app.texts("id:financial-freedom-ratio")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:financial-freedom-numerator")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:financial-freedom-passive-monthly")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.shows("id:financial-freedom-denominator")).toBe(false);
+  expect(app.shows("id:financial-freedom-target-assets")).toBe(false);
   expect(app.shows("id:financial-freedom-stage")).toBe(false);
   expect(app.shows("id:financial-freedom-coverage")).toBe(false);
+  expect(app.shows("id:financial-freedom-gap")).toBe(false);
   expect(app.texts("id:dashboard-savings-percent")).toEqual([AMOUNT_PRIVACY_MASK]);
 
   await app.press("id:privacy-toggle-btn");
@@ -1564,6 +1653,118 @@ test("dashboard helpers compute trend delta, year progress, and scheduled defaul
 
   expect(computeYearTimeProgress("2027-01-01")).toBe(0);
   expect(computeYearTimeProgress("2027-12-31")).toBe(100);
+
+  expect(
+    computeFreedomNextMilestone({
+      ratio: 20,
+      numerator_cents: 80000000,
+      denominator_cents: 12000000,
+      coverage_years: 6.7,
+      native_currency: "CNY",
+    }),
+  ).toEqual({
+    targetRatio: 30,
+    labelKey: "dashboard.freedom.stageApproaching",
+    gapAssetsCents: 40000000,
+  });
+  expect(
+    computeFreedomNextMilestone({
+      ratio: 42.5,
+      numerator_cents: 170000000,
+      denominator_cents: 12000000,
+      coverage_years: 14.2,
+      native_currency: "CNY",
+    }),
+  ).toEqual({
+    targetRatio: 100,
+    labelKey: "dashboard.freedom.stageFree",
+    gapAssetsCents: 230000000,
+  });
+  expect(
+    computeFreedomNextMilestone({
+      ratio: 100,
+      numerator_cents: 400000000,
+      denominator_cents: 12000000,
+      coverage_years: 33.3,
+      native_currency: "CNY",
+    }),
+  ).toBeNull();
+
+  expect(
+    computeFreedomBreakdown({
+      ratio: 42.5,
+      numerator_cents: 170000000,
+      denominator_cents: 12000000,
+      coverage_years: 14.2,
+      native_currency: "CNY",
+    }),
+  ).toEqual({
+    targetAssetsCents: 400000000,
+    passiveMonthlyCents: 425000,
+    budgetMonthlyCents: 1000000,
+    monthlyGapCents: 575000,
+    surplusAssetsCents: 0,
+  });
+
+  const budgetAgg = computeBudgetHighlightAggregate([
+    {
+      budget: {
+        id: "b1",
+        category_id: "c1",
+        period: "monthly",
+        amount_cents: 10000,
+        start_date: "2026-01-01",
+        created_at: "",
+        updated_at: "",
+        is_deleted: false,
+        version: 1,
+        device_id: "d1",
+      },
+      category_name: "正常",
+      target_cents: 10000,
+      spent_cents: 2000,
+      over_budget: false,
+    },
+    {
+      budget: {
+        id: "b2",
+        category_id: "c2",
+        period: "monthly",
+        amount_cents: 10000,
+        start_date: "2026-01-01",
+        created_at: "",
+        updated_at: "",
+        is_deleted: false,
+        version: 1,
+        device_id: "d1",
+      },
+      category_name: "预警",
+      target_cents: 10000,
+      spent_cents: 8500,
+      over_budget: false,
+    },
+    {
+      budget: {
+        id: "b3",
+        category_id: "c3",
+        period: "yearly",
+        amount_cents: 10000,
+        start_date: "2026-01-01",
+        created_at: "",
+        updated_at: "",
+        is_deleted: false,
+        version: 1,
+        device_id: "d1",
+      },
+      category_name: "超支",
+      target_cents: 10000,
+      spent_cents: 13000,
+      over_budget: true,
+    },
+  ]);
+  expect(budgetAgg.overCount).toBe(1);
+  expect(budgetAgg.warningCount).toBe(1);
+  expect(budgetAgg.items.map((item) => item.id)).toEqual(["b3", "b2", "b1"]);
 
   const scheduledOnlyInstallment = summarizeScheduled(
     [

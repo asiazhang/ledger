@@ -3,7 +3,7 @@ import { Button, Progress } from "nsh/base";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../../money";
 import { AppPopover } from "../../components/AppPopover";
-import { isPhoneTier } from "../../state/responsive";
+import { isMobileTier, isPhoneTier } from "../../state/responsive";
 
 export function DashboardCard(props: {
   title: any;
@@ -17,7 +17,9 @@ export function DashboardCard(props: {
   return (
     <View
       testID={props.testID}
-      class={`rounded-[12px] border border-border bg-card p-4 gap-3 min-w-0 ${props.class ?? ""}`}
+      class={`rounded-[12px] border border-border bg-card min-w-0 ${
+        isMobileTier() ? "p-4 gap-3" : "p-3.5 gap-2.5"
+      } ${props.class ?? ""}`}
     >
       <View class="min-h-[24px] flex-row flex-wrap items-center justify-between gap-2 min-w-0">
         <View class="flex-row items-center gap-1.5 min-w-0">{props.title}</View>
@@ -25,7 +27,9 @@ export function DashboardCard(props: {
           <View class="flex-row flex-wrap items-center gap-2 min-w-0 max-w-full">{extra}</View>
         </If>
       </View>
-      <View class={`gap-2 min-w-0 ${props.bodyClass ?? ""}`}>{props.children}</View>
+      <View class={`${isMobileTier() ? "gap-2" : "gap-1.5"} min-w-0 ${props.bodyClass ?? ""}`}>
+        {props.children}
+      </View>
     </View>
   );
 }

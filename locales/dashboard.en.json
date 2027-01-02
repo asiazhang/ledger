@@ -37,6 +37,18 @@
       "retry": "Retry",
       "numeratorLabel": "Investable assets %{amount}",
       "denominatorLabel": "Annual budget total %{amount}",
+      "numeratorShort": "Investable assets",
+      "denominatorShort": "Annual budget",
+      "targetAssetsLabel": "Target %{amount}",
+      "markerApproaching": "Approaching 30%",
+      "markerFree": "Free 100%",
+      "surplusAssets": "%{amount} above target",
+      "passiveMonthlyTitle": "Passive income (3%)",
+      "monthlyBudgetLabel": "Avg budget %{amount}/mo",
+      "monthlyGap": "%{amount}/mo short",
+      "perMonthSuffix": "/mo",
+      "nextMilestoneGap": "%{amount} to %{stage} (%{ratio}%)",
+      "achievedNote": "Reached the 3% withdrawal rate benchmark",
       "coverageYears": "Covers %{years} years"
     },
     "emptyGuide": {
@@ -97,7 +109,16 @@
     "budgetGuide": {
       "hint": "No annual budget set yet — set one to see this year's budget and spending progress.",
       "yearElapsed": "%{percent} of year elapsed",
-      "noteTipAria": "Annual budget definition"
+      "noteTipAria": "Annual budget definition",
+      "highlightTitle": "Top budgets",
+      "moreBudgets": "%{count} more budgets ›",
+      "overBadge": "%{count} over",
+      "warningBadge": "%{count} nearing cap",
+      "statusOver": "Over budget",
+      "statusWarning": "Near limit",
+      "statusNormal": "On track",
+      "periodMonthly": "This month",
+      "periodYearly": "This year"
     },
     "netWorthCard": {
       "totalAssets": "Total Assets",

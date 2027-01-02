@@ -37,6 +37,18 @@
       "retry": "重试",
       "numeratorLabel": "可投资资产 %{amount}",
       "denominatorLabel": "年度预算总额 %{amount}",
+      "numeratorShort": "可投资资产",
+      "denominatorShort": "年度预算总额",
+      "targetAssetsLabel": "目标 %{amount}",
+      "markerApproaching": "接近自由 30%",
+      "markerFree": "财务自由 100%",
+      "surplusAssets": "超出自由线 %{amount}",
+      "passiveMonthlyTitle": "月被动现金流（3%）",
+      "monthlyBudgetLabel": "月均预算 %{amount}",
+      "monthlyGap": "差 %{amount}/月",
+      "perMonthSuffix": "/月",
+      "nextMilestoneGap": "距%{stage}（%{ratio}%）还差 %{amount}",
+      "achievedNote": "已达 3% 提取率财务自由基准",
       "coverageYears": "可覆盖 %{years} 年"
     },
     "emptyGuide": {
@@ -97,7 +109,16 @@
     "budgetGuide": {
       "hint": "未设置年度预算，设置后即可查看本年度预算与支出进度。",
       "yearElapsed": "今年已过 %{percent}",
-      "noteTipAria": "本年度预算口径说明"
+      "noteTipAria": "本年度预算口径说明",
+      "highlightTitle": "重点预算",
+      "moreBudgets": "还有 %{count} 条预算 ›",
+      "overBadge": "%{count} 超支",
+      "warningBadge": "%{count} 预警",
+      "statusOver": "已超支",
+      "statusWarning": "接近上限",
+      "statusNormal": "执行正常",
+      "periodMonthly": "当月",
+      "periodYearly": "当年"
     },
     "netWorthCard": {
       "totalAssets": "总资产",

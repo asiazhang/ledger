@@ -14,6 +14,7 @@ import type {
   Account,
   BalanceSheetReport,
   BudgetAnnualSummary,
+  BudgetProgress,
   CumulativePnlNativeTotal,
   DashboardNetWorthSnapshot,
   DashboardOverview,
@@ -30,12 +31,14 @@ import { activeBookId, onBookReset, onBookSwitched } from "../../state/bookStore
 import { onGateLeaveReady } from "../../state/encryptionGate";
 import { subscribeLedgerChanged } from "../../state/referenceStore";
 import {
+  computeBudgetHighlightAggregate,
   computeSavingsGoalAggregate,
   monthRangeOffset,
   recentTrendRange,
   rowStatCardValues,
   summarizeScheduled,
   toPortfolioRows,
+  type BudgetHighlightAggregate,
   type PortfolioRow,
   type SavingsGoalAggregate,
   type ScheduledSummary,
@@ -61,6 +64,7 @@ interface DashboardSlotMap {
   monthly: { month: MonthlySummary | null } | null;
   prevMonth: { month: MonthlySummary | null } | null;
   budget: BudgetAnnualSummary | null;
+  budgetItems: BudgetHighlightAggregate | null;
   freedom: FinancialFreedomOverview | null;
   scheduled: ScheduledSummary | null;
   savings: SavingsGoalAggregate | null;
@@ -86,6 +90,7 @@ function createEmptySnapshot(bookId: string | null): DashboardSnapshot {
     monthly: null,
     prevMonth: null,
     budget: null,
+    budgetItems: null,
     freedom: null,
     scheduled: null,
     savings: null,
@@ -300,6 +305,7 @@ export interface DashboardController {
   monthly: DashboardSlot<{ month: MonthlySummary | null }>;
   prevMonth: DashboardSlot<{ month: MonthlySummary | null }>;
   budget: DashboardSlot<BudgetAnnualSummary>;
+  budgetItems: DashboardSlot<BudgetHighlightAggregate>;
   freedom: DashboardSlot<FinancialFreedomOverview>;
   scheduled: DashboardSlot<ScheduledSummary>;
   savings: DashboardSlot<SavingsGoalAggregate>;
@@ -425,6 +431,10 @@ export function createDashboardController(): DashboardController {
     "budget",
     () => LedgerBudget.budgetAnnualSummary(null) as Promise<BudgetAnnualSummary>,
   );
+  const budgetItems = createSnapshotSlot("budgetItems", async () => {
+    const rows = (await LedgerBudget.budgetProgress(null)) as BudgetProgress[];
+    return computeBudgetHighlightAggregate(rows);
+  });
   const freedom = createSnapshotSlot(
     "freedom",
     () => LedgerFinancialFreedom.financialFreedom() as Promise<FinancialFreedomOverview>,
@@ -458,6 +468,7 @@ export function createDashboardController(): DashboardController {
     monthly.reset();
     prevMonth.reset();
     budget.reset();
+    budgetItems.reset();
     freedom.reset();
     scheduled.reset();
     savings.reset();
@@ -499,6 +510,7 @@ export function createDashboardController(): DashboardController {
       monthly.refresh(),
       prevMonth.refresh(),
       budget.refresh(),
+      budgetItems.refresh(),
       freedom.refresh(),
       portfolio.refresh(),
       scheduled.refresh(),
@@ -552,6 +564,7 @@ export function createDashboardController(): DashboardController {
     monthly,
     prevMonth,
     budget,
+    budgetItems,
     freedom,
     scheduled,
     savings,

@@ -7,6 +7,8 @@ import {
 } from "../../dateUtils";
 import type {
   BudgetAnnualSummary,
+  BudgetPeriod,
+  BudgetProgress,
   FinancialFreedomOverview,
   Holding,
   InstrumentPriceChannel,
@@ -118,6 +120,73 @@ export function computeBudgetMetrics(
   };
 }
 
+export type BudgetRowTone = "over" | "warning" | "normal";
+
+export interface BudgetHighlightItem {
+  id: string;
+  categoryId: string;
+  categoryName: string;
+  period: BudgetPeriod;
+  spentCents: number;
+  targetCents: number;
+  remainingCents: number;
+  overByCents: number;
+  percent: number;
+  overBudget: boolean;
+  tone: BudgetRowTone;
+}
+
+export interface BudgetHighlightAggregate {
+  totalCount: number;
+  overCount: number;
+  warningCount: number;
+  items: BudgetHighlightItem[];
+}
+
+const BUDGET_TONE_RANK: Record<BudgetRowTone, number> = {
+  over: 0,
+  warning: 1,
+  normal: 2,
+};
+
+export function computeBudgetHighlightAggregate(rows: BudgetProgress[]): BudgetHighlightAggregate {
+  const items: BudgetHighlightItem[] = rows.map((row) => {
+    const target = row.target_cents;
+    const spent = row.spent_cents;
+    const rawPercent = target > 0 ? Math.round((spent / target) * 100) : 0;
+    const diff = target - spent;
+    const overBudget = row.over_budget || spent > target;
+    const tone: BudgetRowTone = overBudget ? "over" : rawPercent >= 80 ? "warning" : "normal";
+    return {
+      id: row.budget.id,
+      categoryId: row.budget.category_id,
+      categoryName: row.category_name,
+      period: row.budget.period,
+      spentCents: spent,
+      targetCents: target,
+      remainingCents: Math.max(0, diff),
+      overByCents: Math.max(0, -diff),
+      percent: rawPercent,
+      overBudget,
+      tone,
+    };
+  });
+
+  items.sort((a, b) => {
+    const rankDiff = BUDGET_TONE_RANK[a.tone] - BUDGET_TONE_RANK[b.tone];
+    if (rankDiff !== 0) return rankDiff;
+    if (b.percent !== a.percent) return b.percent - a.percent;
+    return a.categoryName.localeCompare(b.categoryName);
+  });
+
+  return {
+    totalCount: items.length,
+    overCount: items.filter((item) => item.tone === "over").length,
+    warningCount: items.filter((item) => item.tone === "warning").length,
+    items,
+  };
+}
+
 export type FreedomStageTone = "success" | "info" | "neutral";
 
 export interface FreedomStage {
@@ -125,11 +194,55 @@ export interface FreedomStage {
   tone: FreedomStageTone;
 }
 
+export interface FreedomNextMilestone {
+  targetRatio: 30 | 100;
+  labelKey: string;
+  gapAssetsCents: number;
+}
+
+export interface FreedomBreakdownMetrics {
+  targetAssetsCents: number;
+  passiveMonthlyCents: number;
+  budgetMonthlyCents: number;
+  monthlyGapCents: number;
+  surplusAssetsCents: number;
+}
+
 export function computeFreedomStage(data: FinancialFreedomOverview | null): FreedomStage | null {
   if (!data) return null;
   if (data.ratio >= 100) return { labelKey: "dashboard.freedom.stageFree", tone: "success" };
   if (data.ratio >= 30) return { labelKey: "dashboard.freedom.stageApproaching", tone: "info" };
   return { labelKey: "dashboard.freedom.stageAccumulation", tone: "neutral" };
+}
+
+export function computeFreedomNextMilestone(
+  data: FinancialFreedomOverview | null,
+): FreedomNextMilestone | null {
+  if (!data || data.denominator_cents <= 0 || data.ratio >= 100) return null;
+  const targetRatio: 30 | 100 = data.ratio < 30 ? 30 : 100;
+  const labelKey =
+    targetRatio === 30 ? "dashboard.freedom.stageApproaching" : "dashboard.freedom.stageFree";
+  const requiredAssetsCents = Math.ceil((data.denominator_cents * targetRatio) / 3);
+  const gapAssetsCents = Math.max(0, requiredAssetsCents - data.numerator_cents);
+  return { targetRatio, labelKey, gapAssetsCents };
+}
+
+export function computeFreedomBreakdown(
+  data: FinancialFreedomOverview | null,
+): FreedomBreakdownMetrics | null {
+  if (!data || data.denominator_cents <= 0) return null;
+  const targetAssetsCents = Math.ceil((data.denominator_cents * 100) / 3);
+  const passiveMonthlyCents = Math.round(data.numerator_cents / 400);
+  const budgetMonthlyCents = Math.round(data.denominator_cents / 12);
+  const monthlyGapCents = Math.max(0, budgetMonthlyCents - passiveMonthlyCents);
+  const surplusAssetsCents = Math.max(0, data.numerator_cents - targetAssetsCents);
+  return {
+    targetAssetsCents,
+    passiveMonthlyCents,
+    budgetMonthlyCents,
+    monthlyGapCents,
+    surplusAssetsCents,
+  };
 }
 
 export function computeFreedomProgress(
