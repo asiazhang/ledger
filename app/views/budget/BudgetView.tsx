@@ -1,5 +1,5 @@
-import { cleanup, computed, effect, Scroll, signal, Text, View } from "nsh";
-import { Button, Progress, type DataTableColumn, type DataTableSort } from "nsh/base";
+import { cleanup, computed, effect, signal, Text, View } from "nsh";
+import { Button, Progress, Tree, type DataTableSort, type TreeEntry } from "nsh/base";
 import { LedgerBudget, LedgerReports } from "../../api";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled, formatAmount, formatPercentValue } from "../../money";
@@ -19,9 +19,9 @@ import {
   ModalCard,
   MoneyInput,
   PinyinCombobox,
-  ScrollableDataTable,
   compareNullableNumber,
   compareNullableText,
+  nextTableSort,
   sortRows,
 } from "../../components";
 import { DashboardCard, InfoTip, SlotAlert } from "../dashboard/DashboardParts";
@@ -45,7 +45,8 @@ import {
   budgetActualPercent,
   budgetPeriodProgress,
   budgetProgressPercent,
-  buildBudgetTreeRows,
+  buildBudgetFlatTreeModel,
+  buildBudgetTreeModel,
   buildExpenseCategoryOptions,
   resolveBranchPeriodConstraint,
   resolveBudgetPathName,
@@ -412,419 +413,503 @@ export function BudgetView() {
     return sort === null || sort.key === "category";
   };
 
-  const displayRows = computed<BudgetDisplayRow[]>(() => {
+  const desktopTreeModel = computed(() => {
     if (isTreeMode()) {
       const sort = tableSort();
       const sortDir: 1 | -1 = sort?.key === "category" && sort.direction === "descending" ? -1 : 1;
-      return buildBudgetTreeRows(list(), {
-        collapsedIds: collapsedParentIds(),
+      return buildBudgetTreeModel(list(), {
         sortDir,
         resolveCategoryName,
       });
     }
-    return sortRows(list(), tableSort(), budgetSortComparators).map((row) =>
+    const flat = sortRows(list(), tableSort(), budgetSortComparators).map((row) =>
       toBudgetDisplayRow(row, { displayName: displayCategoryName(row) }),
     );
+    return buildBudgetFlatTreeModel(flat);
   });
 
-  const mobileRows = computed<BudgetDisplayRow[]>(() =>
-    buildBudgetTreeRows(list(), {
-      collapsedIds: new Set(),
+  const mobileTreeModel = computed(() =>
+    buildBudgetTreeModel(list(), {
       sortDir: 1,
       resolveCategoryName,
     }),
   );
 
-  const columns = (): DataTableColumn[] => {
-    const masked = amountPrivacyEnabled();
-    const cols: DataTableColumn[] = [
-      {
-        key: "category",
-        title: t("budget.list.colCategory"),
-        width: 220,
-        grow: 1,
-        sortable: true,
-        renderCell: (cell) => {
-          const item = displayRows()[cell.row];
-          if (!item) return <View />;
-          if (item.kind === "parent_summary") {
-            const collapsed = collapsedParentIds().has(item.parentId);
-            const dotClass = masked
-              ? "bg-muted-foreground/45"
-              : item.overBudget
-                ? "bg-destructive"
-                : "bg-muted-foreground/60";
-            return (
+  const expandedIdsFor = (model: { folderParentById: Map<string, string> }) => {
+    const collapsed = collapsedParentIds();
+    const out: string[] = [];
+    for (const [treeId, parentId] of model.folderParentById) {
+      if (!collapsed.has(parentId)) out.push(treeId);
+    }
+    return out;
+  };
+
+  const handleExpandedChange = (
+    model: { folderParentById: Map<string, string> },
+    nextExpanded: string[],
+  ) => {
+    const expandedSet = new Set(nextExpanded);
+    const next = new Set(collapsedParentIds());
+    for (const [treeId, parentId] of model.folderParentById) {
+      if (expandedSet.has(treeId)) next.delete(parentId);
+      else next.add(parentId);
+    }
+    collapsedParentIds.set(next);
+  };
+
+  const desktopColumns = () => [
+    {
+      key: "category",
+      title: t("budget.list.colCategory"),
+      widthClass: "flex-1 min-w-[200px]",
+      align: "start" as const,
+      defaultDir: "ascending" as const,
+    },
+    {
+      key: "period",
+      title: t("budget.list.colPeriod"),
+      widthClass: "w-[120px] shrink-0",
+      align: "start" as const,
+      defaultDir: "ascending" as const,
+    },
+    {
+      key: "target",
+      title: t("budget.list.colAmount"),
+      widthClass: "w-[100px] shrink-0",
+      align: "end" as const,
+      defaultDir: "descending" as const,
+    },
+    {
+      key: "spent",
+      title: t("budget.list.colSpent"),
+      widthClass: "w-[100px] shrink-0",
+      align: "end" as const,
+      defaultDir: "descending" as const,
+    },
+    {
+      key: "remaining",
+      title: t("budget.list.colRemaining"),
+      widthClass: "w-[100px] shrink-0",
+      align: "end" as const,
+      defaultDir: "descending" as const,
+    },
+    {
+      key: "progress",
+      title: t("budget.list.colProgress"),
+      widthClass: "w-[164px] shrink-0 pl-3",
+      align: "start" as const,
+      defaultDir: "descending" as const,
+    },
+    {
+      key: "actions",
+      title: t("budget.list.colActions"),
+      widthClass: "w-[132px] shrink-0",
+      align: "end" as const,
+      defaultDir: null,
+    },
+  ];
+
+  const renderDesktopTreeItem = (entry: TreeEntry) => {
+    const fallback = desktopTreeModel().metaById.get(entry.id);
+    if (!fallback) return <View />;
+    const cur = () => desktopTreeModel().metaById.get(entry.id) ?? fallback;
+    const masked = () => amountPrivacyEnabled();
+    const isBudget = () => cur().kind === "budget";
+    const isSummary = () => cur().kind === "parent_summary";
+    const isPool = () => cur().kind === "unallocated_pool";
+    const asBudget = () => {
+      const v = cur();
+      return v.kind === "budget" ? v : null;
+    };
+    const isChildRow = () => {
+      const v = cur();
+      return (v.kind === "budget" && v.isChild) || v.kind === "unallocated_pool";
+    };
+    const isLastChild = () => {
+      const v = cur();
+      return v.kind !== "parent_summary" && v.isLastChild;
+    };
+    const isParentGroup = () => {
+      const v = cur();
+      return v.kind === "parent_summary" || (v.kind === "budget" && v.isTreeParent);
+    };
+    const barPct = () =>
+      masked()
+        ? 0
+        : budgetProgressPercent({
+            spent_cents: cur().spentCents,
+            target_cents: cur().targetCents,
+          });
+    const actualPct = () =>
+      budgetActualPercent({
+        spent_cents: cur().spentCents,
+        target_cents: cur().targetCents,
+      });
+    const leftCents = () => cur().targetCents - cur().spentCents;
+    const periodSub = () =>
+      isLoadedPastYear() ? pastPeriodLabel(cur().period) : elapsedDaysText(cur().period);
+    const isMonthly = () => cur().period === "monthly";
+    const renderDesktopBranchRail = () => (
+      <View class="w-[32px] shrink-0 pl-[9px] items-stretch">
+        <View class="h-[25px] flex-row items-end">
+          <View class="w-[1px] h-full bg-border" />
+          <View class="w-[18px] h-[1px] bg-border" />
+        </View>
+        <If when={!isLastChild()}>
+          <View class="w-[1px] flex-1 bg-border" />
+        </If>
+      </View>
+    );
+    return (
+      <View
+        class={`min-h-[50px] flex-row items-stretch px-3.5 ${
+          isParentGroup()
+            ? "bg-muted/20 border-b border-border/35"
+            : isChildRow()
+              ? isLastChild()
+                ? "border-b border-border/60"
+                : ""
+              : "border-b border-border/50"
+        }`}
+      >
+        <If when={isTreeMode() && isChildRow()}>{renderDesktopBranchRail()}</If>
+        <View
+          class={`flex-1 min-w-0 flex-row items-center gap-3 py-1.5 ${
+            isTreeMode() && isChildRow() && !isLastChild() ? "border-b border-border/30" : ""
+          } ${isPool() ? "bg-muted/10" : ""}`}
+        >
+          <View class="flex-1 min-w-[168px] flex-row items-center gap-1.5">
+            <If
+              when={isSummary()}
+              else={
+                <If
+                  when={isPool()}
+                  else={
+                    <View
+                      testID={
+                        asBudget() !== null
+                          ? `budget-row-cat-${asBudget()!.row.budget.id}`
+                          : undefined
+                      }
+                      class={`flex-1 flex-row items-center gap-1.5 min-w-0 ${
+                        isTreeMode() && asBudget()?.isChild ? "pl-1" : ""
+                      }`}
+                    >
+                      <If
+                        when={asBudget()?.isTreeParent && asBudget()?.parentId !== null}
+                        else={
+                          <If when={isTreeMode() && !asBudget()?.isChild}>
+                            <View class="w-5 h-5 shrink-0" />
+                          </If>
+                        }
+                      >
+                        <Button
+                          testID={`budget-toggle-${asBudget()!.parentId!}`}
+                          accessibilityLabel={
+                            collapsedParentIds().has(asBudget()!.parentId!)
+                              ? t("budget.list.expandBranch")
+                              : t("budget.list.collapseBranch")
+                          }
+                          class="w-5 h-5 rounded-[4px] hover:bg-accent items-center justify-center shrink-0"
+                          onPress={() => toggleBranch(asBudget()!.parentId!)}
+                        >
+                          <View class="w-4 h-4 items-center justify-center transition-transform duration-150 group-aria-expanded:rotate-90">
+                            <ActionIcon name="chevron-right" tone="muted" size={12} />
+                          </View>
+                        </Button>
+                      </If>
+                      <Text
+                        testID={
+                          asBudget() !== null
+                            ? `budget-name-${asBudget()!.row.budget.id}`
+                            : undefined
+                        }
+                        class={`text-[12px] truncate ${
+                          asBudget()?.isTreeParent
+                            ? "font-semibold text-foreground"
+                            : "text-foreground"
+                        }`}
+                      >
+                        {asBudget()?.displayName ?? entry.label}
+                      </Text>
+                      <If when={asBudget() !== null && isDeletedCategory(asBudget()!.row)}>
+                        <View class="px-1.5 h-5 rounded-full bg-warning/15 border border-warning/30 items-center justify-center shrink-0">
+                          <Text class="text-[11px] text-warning whitespace-nowrap">
+                            {t("budget.list.categoryDeleted")}
+                          </Text>
+                        </View>
+                      </If>
+                      <If when={(asBudget()?.overAllocatedCents ?? 0) > 0}>
+                        <View
+                          testID={`budget-over-allocated-${asBudget()!.row.budget.id}`}
+                          class="px-1.5 h-5 rounded-full bg-warning/15 border border-warning/35 items-center justify-center shrink-0"
+                        >
+                          <Text class="text-[10px] font-medium text-warning whitespace-nowrap tabular-nums">
+                            {t("budget.list.overAllocated", {
+                              amount: formatAmount(
+                                asBudget()!.overAllocatedCents,
+                                defaultCurrency(),
+                              ),
+                            })}
+                          </Text>
+                        </View>
+                      </If>
+                    </View>
+                  }
+                >
+                  <View
+                    testID={
+                      cur().kind === "unallocated_pool"
+                        ? `budget-unallocated-pool-${(cur() as Extract<BudgetDisplayRow, { kind: "unallocated_pool" }>).parentId}`
+                        : undefined
+                    }
+                    class="flex-1 flex-row items-center gap-1.5 min-w-0 pl-1"
+                  >
+                    <Text class="text-[12px] text-muted-foreground truncate">
+                      {t("budget.list.unallocatedPool")}
+                    </Text>
+                    <View class="px-1.5 h-5 rounded-full bg-muted/60 border border-dashed border-border items-center justify-center shrink-0">
+                      <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
+                        {t("budget.list.unallocatedPoolHint")}
+                      </Text>
+                    </View>
+                  </View>
+                </If>
+              }
+            >
               <View
-                testID={`budget-parent-summary-${item.parentId}`}
+                testID={
+                  cur().kind === "parent_summary"
+                    ? `budget-parent-summary-${(cur() as Extract<BudgetDisplayRow, { kind: "parent_summary" }>).parentId}`
+                    : undefined
+                }
                 class="flex-1 flex-row items-center gap-1.5 min-w-0"
               >
                 <Button
-                  testID={`budget-toggle-${item.parentId}`}
+                  testID={
+                    cur().kind === "parent_summary"
+                      ? `budget-toggle-${(cur() as Extract<BudgetDisplayRow, { kind: "parent_summary" }>).parentId}`
+                      : undefined
+                  }
                   accessibilityLabel={
-                    collapsed ? t("budget.list.expandBranch") : t("budget.list.collapseBranch")
+                    cur().kind === "parent_summary" &&
+                    collapsedParentIds().has(
+                      (cur() as Extract<BudgetDisplayRow, { kind: "parent_summary" }>).parentId,
+                    )
+                      ? t("budget.list.expandBranch")
+                      : t("budget.list.collapseBranch")
                   }
                   class="w-5 h-5 rounded-[4px] hover:bg-accent items-center justify-center shrink-0"
-                  onPress={() => toggleBranch(item.parentId)}
+                  onPress={() => {
+                    const v = cur();
+                    if (v.kind === "parent_summary") toggleBranch(v.parentId);
+                  }}
                 >
-                  <Text class="text-[11px] text-muted-foreground">{collapsed ? "▸" : "▾"}</Text>
+                  <View class="w-4 h-4 items-center justify-center transition-transform duration-150 group-aria-expanded:rotate-90">
+                    <ActionIcon name="chevron-right" tone="muted" size={12} />
+                  </View>
                 </Button>
-                <View class={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
-                <Text class="text-[12px] font-medium text-foreground truncate">
-                  {item.displayName}
+                <Text class="text-[12px] font-semibold text-foreground truncate">
+                  {cur().kind === "parent_summary"
+                    ? (cur() as Extract<BudgetDisplayRow, { kind: "parent_summary" }>).displayName
+                    : entry.label}
                 </Text>
-                <View class="px-1.5 h-5 rounded-full bg-muted border border-border/70 justify-center shrink-0">
+                <View class="px-1.5 h-5 rounded-full bg-muted border border-border/70 items-center justify-center shrink-0">
                   <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
                     {t("budget.list.parentSummaryHint")}
                   </Text>
                 </View>
               </View>
-            );
-          }
-          if (item.kind === "unallocated_pool") {
-            return (
-              <View
-                testID={`budget-unallocated-pool-${item.parentId}`}
-                class="flex-1 flex-row items-center gap-1.5 min-w-0 pl-6"
-              >
-                <View class="w-1.5 h-1.5 rounded-full border border-muted-foreground/60 shrink-0" />
-                <Text class="text-[12px] text-muted-foreground truncate">
-                  {t("budget.list.unallocatedPool")}
-                </Text>
-                <View class="px-1.5 h-5 rounded-full bg-muted/60 border border-dashed border-border justify-center shrink-0">
-                  <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
-                    {t("budget.list.unallocatedPoolHint")}
-                  </Text>
-                </View>
-              </View>
-            );
-          }
-          const row = item.row;
-          const collapsed = item.parentId !== null && collapsedParentIds().has(item.parentId);
-          const dotClass = masked
-            ? "bg-muted-foreground/45"
-            : isDeletedCategory(row)
-              ? "bg-warning"
-              : row.over_budget
-                ? "bg-destructive"
-                : "bg-success";
-          return (
-            <View
-              class={`flex-1 flex-row items-center gap-1.5 min-w-0 ${item.isChild ? "pl-6" : ""}`}
-            >
-              <If when={item.isTreeParent && item.parentId !== null}>
-                <Button
-                  testID={`budget-toggle-${item.parentId!}`}
-                  accessibilityLabel={
-                    collapsed ? t("budget.list.expandBranch") : t("budget.list.collapseBranch")
-                  }
-                  class="w-5 h-5 rounded-[4px] hover:bg-accent items-center justify-center shrink-0"
-                  onPress={() => toggleBranch(item.parentId!)}
-                >
-                  <Text class="text-[11px] text-muted-foreground">{collapsed ? "▸" : "▾"}</Text>
-                </Button>
-              </If>
-              <View class={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
-              <Text
-                testID={`budget-name-${row.budget.id}`}
-                class={`text-[12px] truncate ${
-                  item.isTreeParent ? "font-medium text-foreground" : "text-foreground"
-                }`}
-              >
-                {item.displayName}
-              </Text>
-              <If when={isDeletedCategory(row)}>
-                <View class="px-1.5 h-5 rounded-full bg-warning/15 border border-warning/30 justify-center shrink-0">
-                  <Text class="text-[11px] text-warning whitespace-nowrap">
-                    {t("budget.list.categoryDeleted")}
-                  </Text>
-                </View>
-              </If>
-              <If when={item.overAllocatedCents > 0}>
-                <View
-                  testID={`budget-over-allocated-${row.budget.id}`}
-                  class="px-1.5 h-5 rounded-full bg-warning/15 border border-warning/35 justify-center shrink-0"
-                >
-                  <Text class="text-[10px] font-medium text-warning whitespace-nowrap tabular-nums">
-                    {t("budget.list.overAllocated", {
-                      amount: formatAmount(item.overAllocatedCents, defaultCurrency()),
-                    })}
-                  </Text>
-                </View>
-              </If>
-            </View>
-          );
-        },
-      },
-      {
-        key: "period",
-        title: t("budget.list.colPeriod"),
-        width: 148,
-        sortable: true,
-        renderCell: (cell) => {
-          const item = displayRows()[cell.row];
-          if (!item) return <View />;
-          if (item.kind === "unallocated_pool") {
-            return (
-              <View class="flex-1 justify-center min-w-0">
+            </If>
+          </View>
+
+          <View class="w-[120px] shrink-0 justify-center gap-0.5 min-w-0">
+            <If
+              when={!isPool()}
+              else={
                 <Text class="text-[11px] text-muted-foreground">
-                  {t(`budget.period.${item.period}`)}
+                  {t(`budget.period.${cur().period}`)}
                 </Text>
-              </View>
-            );
-          }
-          const sub = isLoadedPastYear()
-            ? pastPeriodLabel(item.period)
-            : elapsedDaysText(item.period);
-          const isMonthly = item.period === "monthly";
-          return (
-            <View class="flex-1 justify-center gap-0.5 min-w-0">
+              }
+            >
               <View class="flex-row items-center">
                 <View
-                  class={`rounded-full border px-2 h-5 flex-row items-center shrink-0 ${
-                    isMonthly ? "border-info/30 bg-info/10" : "border-primary/30 bg-primary/10"
+                  class={`rounded-full border px-2 h-5 items-center justify-center shrink-0 ${
+                    isMonthly() ? "border-info/30 bg-info/10" : "border-primary/30 bg-primary/10"
                   }`}
                 >
                   <Text
                     class={`text-[11px] font-medium whitespace-nowrap ${
-                      isMonthly ? "text-info" : "text-primary"
+                      isMonthly() ? "text-info" : "text-primary"
                     }`}
                   >
-                    {t(`budget.period.${item.period}`)}
+                    {t(`budget.period.${cur().period}`)}
                   </Text>
                 </View>
               </View>
-              <If when={sub !== ""}>
-                <Text class="text-[11px] text-muted-foreground tabular-nums truncate">{sub}</Text>
+              <If when={periodSub() !== ""}>
+                <Text class="text-[11px] text-muted-foreground tabular-nums truncate">
+                  {periodSub()}
+                </Text>
               </If>
-            </View>
-          );
-        },
-      },
-      {
-        key: "target",
-        title: t("budget.list.colAmount"),
-        width: 118,
-        align: "end",
-        sortable: true,
-        renderCell: (cell) => {
-          const item = displayRows()[cell.row];
-          const muted = item?.kind !== "budget";
-          return (
-            <View class="flex-1 flex-row items-center justify-end">
-              <Text
-                class={`text-[12px] tabular-nums ${
-                  muted ? "text-muted-foreground" : "font-medium text-foreground"
-                }`}
-              >
-                {cell.text}
-              </Text>
-            </View>
-          );
-        },
-      },
-      {
-        key: "spent",
-        title: t("budget.list.colSpent"),
-        width: 118,
-        align: "end",
-        sortable: true,
-        renderCell: (cell) => {
-          const item = displayRows()[cell.row];
-          if (!item) return <View />;
-          if (item.kind !== "budget") {
-            return (
-              <View class="flex-1 flex-row items-center justify-end px-1.5">
+            </If>
+          </View>
+
+          <View class="w-[100px] shrink-0 flex-row items-center justify-end">
+            <Text
+              class={`text-[12px] tabular-nums whitespace-nowrap ${
+                isBudget() ? "font-medium text-foreground" : "text-muted-foreground"
+              }`}
+            >
+              {formatAmount(cur().targetCents, defaultCurrency())}
+            </Text>
+          </View>
+
+          <View class="w-[100px] shrink-0 flex-row items-center justify-end">
+            <If
+              when={asBudget() !== null}
+              else={
                 <Text
                   class={`text-[12px] tabular-nums whitespace-nowrap ${
-                    !masked && item.overBudget ? "text-destructive" : "text-muted-foreground"
+                    !masked() && cur().overBudget ? "text-destructive" : "text-muted-foreground"
                   }`}
                 >
-                  {formatAmount(item.spentCents, defaultCurrency())}
+                  {formatAmount(cur().spentCents, defaultCurrency())}
                 </Text>
-              </View>
-            );
-          }
-          const row = item.row;
-          return (
-            <View class="flex-1 flex-row items-center justify-end">
+              }
+            >
               <Button
-                testID={`budget-spent-${row.budget.id}`}
-                class="px-1.5 h-7 rounded-[5px] hover:bg-accent items-center justify-center"
-                onPress={() => goCategoryTransactions(row)}
+                testID={`budget-spent-${asBudget()!.row.budget.id}`}
+                class="px-1.5 -mr-1.5 h-7 rounded-[5px] hover:bg-accent items-center justify-center"
+                onPress={() => goCategoryTransactions(asBudget()!.row)}
               >
                 <Text
                   class={`text-[12px] font-medium tabular-nums whitespace-nowrap ${
-                    !masked && row.over_budget ? "text-destructive" : "text-foreground"
+                    !masked() && cur().overBudget ? "text-destructive" : "text-foreground"
                   }`}
                 >
-                  {formatAmount(row.spent_cents, defaultCurrency())}
+                  {formatAmount(cur().spentCents, defaultCurrency())}
                 </Text>
               </Button>
-            </View>
-          );
-        },
-      },
-      {
-        key: "remaining",
-        title: t("budget.list.colRemaining"),
-        width: 118,
-        align: "end",
-        sortable: true,
-        renderCell: (cell) => {
-          const item = displayRows()[cell.row];
-          if (!item) return <View />;
-          const leftCents = item.targetCents - item.spentCents;
-          const over = !masked && leftCents < 0;
-          return (
-            <View class="flex-1 flex-row items-center justify-end">
-              <Text
-                class={`text-[12px] tabular-nums whitespace-nowrap ${
-                  over ? "text-destructive font-medium" : "text-muted-foreground"
-                }`}
-              >
-                {formatAmount(leftCents, defaultCurrency())}
-              </Text>
-            </View>
-          );
-        },
-      },
-      {
-        key: "progress",
-        title: t("budget.list.colProgress"),
-        width: 168,
-        sortable: true,
-        renderCell: (cell) => {
-          const item = displayRows()[cell.row];
-          if (!item) return <View />;
-          const barPct = masked
-            ? 0
-            : budgetProgressPercent({
-                spent_cents: item.spentCents,
-                target_cents: item.targetCents,
-              });
-          const actualPct = budgetActualPercent({
-            spent_cents: item.spentCents,
-            target_cents: item.targetCents,
-          });
-          return (
-            <View class="flex-1 flex-row items-center gap-2">
-              <Progress
-                value={barPct}
-                accessibilityLabel={t("budget.list.colProgress")}
-                class="flex-1"
-                trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
-                indicatorClass={`h-full rounded-full ${
-                  item.overBudget ? "bg-destructive" : "bg-primary"
-                }`}
-              />
-              <Text
-                testID={
-                  item.kind === "budget"
-                    ? `budget-progress-percent-${item.row.budget.id}`
-                    : undefined
-                }
-                class={`text-[11px] tabular-nums w-[38px] text-right whitespace-nowrap ${
-                  !masked && item.overBudget
-                    ? "text-destructive font-medium"
-                    : "text-muted-foreground"
-                }`}
-              >
-                {formatPercentValue(actualPct)}
-              </Text>
-            </View>
-          );
-        },
-      },
-      {
-        key: "actions",
-        title: t("budget.list.colActions"),
-        width: 148,
-        align: "end",
-        renderCell: (cell) => {
-          const item = displayRows()[cell.row];
-          if (!item || item.kind !== "budget") return <View />;
-          const row = item.row;
-          const menuOpen = () => openMenuBudgetId() === row.budget.id;
-          const closeMenu = () => {
-            if (openMenuBudgetId() === row.budget.id) openMenuBudgetId.set(null);
-          };
-          return (
-            <View class="flex-1 flex-row items-center justify-end gap-1">
-              <Button
-                testID={`budget-flow-${row.budget.id}`}
-                class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
-                onPress={() => goCategoryTransactions(row)}
-              >
-                <Text class="text-[11px] text-primary whitespace-nowrap">
-                  {t("budget.actions.flow")}
-                </Text>
-              </Button>
-              <If when={!isPastYear()}>
-                <Button
-                  testID={`budget-edit-${row.budget.id}`}
-                  class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
-                  onPress={() => openEdit(row)}
-                >
-                  <Text class="text-[11px] text-foreground whitespace-nowrap">
-                    {t("budget.actions.edit")}
-                  </Text>
-                </Button>
-                <AppPopover
-                  name={`budget-row-menu-${row.budget.id}`}
-                  open={menuOpen}
-                  onOpenChange={(next) => {
-                    if (next) openMenuBudgetId.set(row.budget.id);
-                    else closeMenu();
-                  }}
-                  placement="bottom"
-                  align="end"
-                  popupClass="w-[128px] rounded-[10px] border border-border bg-popover shadow-2xl p-1 gap-0.5"
-                  trigger={
+            </If>
+          </View>
+
+          <View class="w-[100px] shrink-0 flex-row items-center justify-end">
+            <Text
+              class={`text-[12px] tabular-nums whitespace-nowrap ${
+                !masked() && leftCents() < 0
+                  ? "text-destructive font-medium"
+                  : "text-muted-foreground"
+              }`}
+            >
+              {formatAmount(leftCents(), defaultCurrency())}
+            </Text>
+          </View>
+
+          <View class="w-[164px] shrink-0 pl-3 flex-row items-center gap-2">
+            <Progress
+              value={barPct()}
+              accessibilityLabel={t("budget.list.colProgress")}
+              class="flex-1"
+              trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
+              indicatorClass={`h-full rounded-full ${
+                cur().overBudget
+                  ? "bg-destructive"
+                  : isPool()
+                    ? "bg-muted-foreground/50"
+                    : "bg-primary"
+              }`}
+            />
+            <Text
+              testID={
+                asBudget() !== null
+                  ? `budget-progress-percent-${asBudget()!.row.budget.id}`
+                  : undefined
+              }
+              class={`text-[11px] tabular-nums w-[36px] text-right whitespace-nowrap ${
+                !masked() && cur().overBudget
+                  ? "text-destructive font-medium"
+                  : "text-muted-foreground"
+              }`}
+            >
+              {formatPercentValue(actualPct())}
+            </Text>
+          </View>
+
+          <View class="w-[132px] shrink-0 flex-row items-center justify-end gap-1">
+            <If when={asBudget() !== null}>
+              {(() => {
+                const row = () => asBudget()!.row;
+                const menuOpen = () => openMenuBudgetId() === row().budget.id;
+                const closeMenu = () => {
+                  if (openMenuBudgetId() === row().budget.id) openMenuBudgetId.set(null);
+                };
+                return (
+                  <>
                     <Button
-                      testID={`budget-more-${row.budget.id}`}
-                      accessibilityLabel={t("budget.list.colActions")}
-                      class="w-7 h-7 rounded-[5px] hover:bg-accent items-center justify-center"
+                      testID={`budget-flow-${row().budget.id}`}
+                      class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
+                      onPress={() => goCategoryTransactions(row())}
                     >
-                      <Text class="text-[14px] leading-[1] text-muted-foreground">⋯</Text>
-                    </Button>
-                  }
-                >
-                  <View class="gap-0.5">
-                    <Button
-                      testID={`budget-delete-${row.budget.id}`}
-                      class={`${touchControlHeight("h-8")} w-full px-2.5 rounded-[6px] hover:bg-destructive/12 flex-row items-center`}
-                      onPress={() => {
-                        closeMenu();
-                        deleteTarget.set(row);
-                      }}
-                    >
-                      <Text class="text-[12px] text-destructive whitespace-nowrap">
-                        {t("budget.actions.delete")}
+                      <Text class="text-[11px] text-primary whitespace-nowrap">
+                        {t("budget.actions.flow")}
                       </Text>
                     </Button>
-                  </View>
-                </AppPopover>
-              </If>
-            </View>
-          );
-        },
-      },
-    ];
-    return cols;
+                    <If when={!isPastYear()}>
+                      <Button
+                        testID={`budget-edit-${row().budget.id}`}
+                        class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
+                        onPress={() => openEdit(row())}
+                      >
+                        <Text class="text-[11px] text-foreground whitespace-nowrap">
+                          {t("budget.actions.edit")}
+                        </Text>
+                      </Button>
+                      <AppPopover
+                        name={`budget-row-menu-${row().budget.id}`}
+                        open={menuOpen}
+                        onOpenChange={(next) => {
+                          if (next) openMenuBudgetId.set(row().budget.id);
+                          else closeMenu();
+                        }}
+                        placement="bottom"
+                        align="end"
+                        popupClass="w-[128px] rounded-[10px] border border-border bg-popover shadow-2xl p-1 gap-0.5"
+                        trigger={
+                          <Button
+                            testID={`budget-more-${row().budget.id}`}
+                            accessibilityLabel={t("budget.list.colActions")}
+                            class="w-7 h-7 rounded-[5px] hover:bg-accent items-center justify-center"
+                          >
+                            <Text class="text-[14px] leading-[1] text-muted-foreground">⋯</Text>
+                          </Button>
+                        }
+                      >
+                        <View class="gap-0.5">
+                          <Button
+                            testID={`budget-delete-${row().budget.id}`}
+                            class={`${touchControlHeight("h-8")} w-full px-2.5 rounded-[6px] hover:bg-destructive/12 flex-row items-center`}
+                            onPress={() => {
+                              closeMenu();
+                              deleteTarget.set(row());
+                            }}
+                          >
+                            <Text class="text-[12px] text-destructive whitespace-nowrap">
+                              {t("budget.actions.delete")}
+                            </Text>
+                          </Button>
+                        </View>
+                      </AppPopover>
+                    </If>
+                  </>
+                );
+              })()}
+            </If>
+          </View>
+        </View>
+      </View>
+    );
   };
-
-  const tableData = () =>
-    displayRows().map((item) => ({
-      id: item.id,
-      category: "",
-      period: "",
-      target: formatAmount(item.targetCents, defaultCurrency()),
-      spent: "",
-      remaining: "",
-      progress: "",
-      actions: "",
-    }));
 
   const renderYearControls = () => (
     <View testID="budget-year-bar" class="flex-row items-center gap-1.5 shrink-0">
@@ -832,13 +917,13 @@ export function BudgetView() {
         testID="budget-year-prev"
         disabled={!canStepPrev()}
         class={`${
-          showShortcutHints() ? "px-2" : "w-8"
+          showShortcutHints() ? "min-w-[38px] px-2.5" : "w-8"
         } h-8 rounded-[6px] border border-border bg-background flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40`}
         onPress={() => selectYear(selectedYear() - 1)}
       >
-        <Text class="text-[12px] text-foreground">‹</Text>
+        <Text class="text-[12px] text-foreground whitespace-nowrap">‹</Text>
         <If when={showShortcutHints()}>
-          <Text class="text-[10px] text-muted-foreground">,</Text>
+          <Text class="text-[10px] text-muted-foreground whitespace-nowrap">,</Text>
         </If>
       </Button>
       <Text
@@ -851,14 +936,14 @@ export function BudgetView() {
         testID="budget-year-next"
         disabled={!canStepNext()}
         class={`${
-          showShortcutHints() ? "px-2" : "w-8"
+          showShortcutHints() ? "min-w-[38px] px-2.5" : "w-8"
         } h-8 rounded-[6px] border border-border bg-background flex-row items-center justify-center gap-1 hover:bg-accent disabled:opacity-40`}
         onPress={() => selectYear(selectedYear() + 1)}
       >
         <If when={showShortcutHints()}>
-          <Text class="text-[10px] text-muted-foreground">.</Text>
+          <Text class="text-[10px] text-muted-foreground whitespace-nowrap">.</Text>
         </If>
-        <Text class="text-[12px] text-foreground">›</Text>
+        <Text class="text-[12px] text-foreground whitespace-nowrap">›</Text>
       </Button>
       <If when={isPastYear()}>
         <Button
@@ -1090,401 +1175,436 @@ export function BudgetView() {
               testID="budget-list-card"
               class="flex-1 min-h-[220px] rounded-[12px] border border-border bg-card overflow-hidden"
             >
-              <ScrollableDataTable
-                testID="budget-data-table"
-                columns={columns()}
-                data={tableData()}
-                sort={tableSort()}
-                onSortChange={(e) => tableSort.set(e.sort)}
-                rowHeight={44}
-                headerHeight={32}
-                stripe
-                loading={loading() && list().length === 0}
-                class="flex-1 min-h-0 h-full w-full"
-                classes={{
-                  header: "bg-muted/60 border-b border-border/80",
-                  headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
-                  row: "border-b border-border/40",
-                  rowOdd: "bg-muted/25",
-                  rowHover: "bg-accent/50",
-                  cell: "text-[12px] text-foreground px-2.5",
-                }}
-                empty={
-                  <View testID="budget-empty-guide" class="py-10 items-center">
-                    <Text class="text-[12px] text-muted-foreground">
-                      {isPastYear() ? t("budget.list.emptyGuidePast") : t("budget.list.emptyGuide")}
-                    </Text>
-                  </View>
-                }
-              />
+              <View testID="budget-data-table" class="flex-1 min-h-0">
+                <View class="h-8 shrink-0 bg-muted/60 border-b border-border/80 flex-row items-center px-3.5 gap-3">
+                  <Each of={desktopColumns()} key={(col) => col.key}>
+                    {(col) => {
+                      const sortState = () => {
+                        const s = tableSort();
+                        return s && s.key === col().key ? s.direction : null;
+                      };
+                      const alignClass = () =>
+                        col().align === "end" ? "justify-end" : "justify-start";
+                      return (
+                        <View class={`${col().widthClass} flex-row items-center ${alignClass()}`}>
+                          <If
+                            when={col().defaultDir !== null}
+                            else={
+                              <Text class="text-[11px] font-medium text-muted-foreground whitespace-nowrap">
+                                {col().title}
+                              </Text>
+                            }
+                          >
+                            <Button
+                              testID={`sort:${col().key}`}
+                              class="h-6 px-1 -mx-1 rounded-[4px] hover:bg-accent flex-row items-center justify-center gap-1"
+                              onPress={() => {
+                                tableSort.set(
+                                  nextTableSort(tableSort(), col().key, col().defaultDir!),
+                                );
+                              }}
+                            >
+                              <Text class="text-[11px] font-medium text-muted-foreground whitespace-nowrap">
+                                {col().title}
+                              </Text>
+                              <If when={sortState() !== null}>
+                                <Text class="text-[10px] text-primary">
+                                  {sortState() === "ascending" ? "↑" : "↓"}
+                                </Text>
+                              </If>
+                            </Button>
+                          </If>
+                        </View>
+                      );
+                    }}
+                  </Each>
+                </View>
+
+                <If
+                  when={!(loading() && list().length === 0)}
+                  else={
+                    <View class="flex-1 items-center justify-center py-10">
+                      <Text class="text-[12px] text-muted-foreground">{t("common.loading")}</Text>
+                    </View>
+                  }
+                >
+                  <Tree
+                    testID="budget-tree"
+                    accessibilityLabel={t("budget.list.title")}
+                    class="flex-1 min-h-0"
+                    itemClass="group hover:bg-accent/45 selected:bg-accent/55 focus-visible:outline-2 focus-visible:outline-ring/70"
+                    items={desktopTreeModel().items}
+                    expanded={expandedIdsFor(desktopTreeModel())}
+                    onExpandedChange={(e) => {
+                      handleExpandedChange(desktopTreeModel(), e.expanded);
+                    }}
+                    onAction={(e) => {
+                      const row = desktopTreeModel().metaById.get(e.id);
+                      if (row?.kind === "budget" && !isPastYear()) openEdit(row.row);
+                    }}
+                    reveal
+                    renderItem={renderDesktopTreeItem}
+                    empty={
+                      <View testID="budget-empty-guide" class="py-10 items-center">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {isPastYear()
+                            ? t("budget.list.emptyGuidePast")
+                            : t("budget.list.emptyGuide")}
+                        </Text>
+                      </View>
+                    }
+                  />
+                </If>
+              </View>
             </View>
           </View>
         }
       >
-        <Scroll class="flex-1 min-h-0">
-          <View testID="view-budget" class="gap-3 pb-6">
-            <If when={summary() === null || (summary()?.annual_budget_total_cents ?? 0) <= 0}>
-              <View testID="budget-year-bar" class="flex-row items-center gap-2">
-                <View class="flex-row items-center gap-2">
+        <View testID="view-budget" class="flex-1 min-h-0 gap-3 pb-3">
+          <If when={summary() === null || (summary()?.annual_budget_total_cents ?? 0) <= 0}>
+            <View testID="budget-year-bar" class="flex-row items-center gap-2">
+              <View class="flex-row items-center gap-2">
+                <Button
+                  testID="budget-year-prev"
+                  disabled={!canStepPrev()}
+                  class="w-8 h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center hover:bg-accent disabled:opacity-40"
+                  onPress={() => selectYear(selectedYear() - 1)}
+                >
+                  <Text class="text-[13px] text-foreground">‹</Text>
+                </Button>
+                <Text
+                  testID="budget-year-label"
+                  class="min-w-[82px] text-center text-[14px] font-semibold tabular-nums text-foreground"
+                >
+                  {t("budget.review.yearLabel", { year: String(selectedYear()) })}
+                </Text>
+                <Button
+                  testID="budget-year-next"
+                  disabled={!canStepNext()}
+                  class="w-8 h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center hover:bg-accent disabled:opacity-40"
+                  onPress={() => selectYear(selectedYear() + 1)}
+                >
+                  <Text class="text-[13px] text-foreground">›</Text>
+                </Button>
+              </View>
+              <If when={isPastYear()}>
+                <Button
+                  testID="budget-year-current"
+                  class="h-8 px-2.5 rounded-[6px] hover:bg-accent flex-row items-center justify-center"
+                  onPress={() => selectYear(currentYear)}
+                >
+                  <Text class="text-[12px] text-primary font-medium">
+                    {t("budget.review.backToCurrent")}
+                  </Text>
+                </Button>
+              </If>
+            </View>
+          </If>
+
+          <If when={isPastYear()}>
+            <View
+              testID="budget-past-banner"
+              class="rounded-[10px] border border-info/35 bg-info/10 px-3.5 py-2.5"
+            >
+              <Text class="text-[12px] text-info">
+                {t("budget.review.pastBanner", { year: String(selectedYear()) })}
+              </Text>
+            </View>
+          </If>
+
+          <If when={loadError() !== null}>
+            <SlotAlert
+              testID="budget-error"
+              message={loadError() ?? ""}
+              onRetry={() => {
+                void refresh();
+              }}
+              retryTestID="budget-retry"
+            />
+          </If>
+
+          <If when={summary() !== null && (summary()?.annual_budget_total_cents ?? 0) > 0}>
+            <DashboardCard
+              testID="budget-annual-summary"
+              class="p-3.5 gap-2"
+              bodyClass="gap-1.5"
+              title={
+                <View class="flex-row items-center gap-1">
+                  <Text class="text-[14px] font-semibold text-card-foreground">
+                    {isLoadedPastYear()
+                      ? t("budget.summary.pastTitle", { year: String(loadedYear()) })
+                      : t("budget.summary.title")}
+                  </Text>
+                  <InfoTip
+                    name="budget-summary-tip"
+                    text={
+                      isLoadedPastYear() ? t("budget.summary.pastNote") : t("budget.summary.note")
+                    }
+                    ariaLabel={t("budget.summary.title")}
+                    testID="budget-summary-info"
+                  />
+                </View>
+              }
+              extra={
+                <View testID="budget-year-bar" class="flex-row items-center gap-1">
                   <Button
                     testID="budget-year-prev"
                     disabled={!canStepPrev()}
-                    class="w-8 h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center hover:bg-accent disabled:opacity-40"
+                    class="h-7 w-7 rounded-[6px] border border-border bg-background items-center justify-center active:bg-accent disabled:opacity-40"
                     onPress={() => selectYear(selectedYear() - 1)}
                   >
-                    <Text class="text-[13px] text-foreground">‹</Text>
+                    <Text class="text-[12px] text-foreground">‹</Text>
                   </Button>
                   <Text
                     testID="budget-year-label"
-                    class="min-w-[82px] text-center text-[14px] font-semibold tabular-nums text-foreground"
+                    class="min-w-[56px] text-center text-[12px] font-medium tabular-nums text-foreground"
                   >
                     {t("budget.review.yearLabel", { year: String(selectedYear()) })}
                   </Text>
                   <Button
                     testID="budget-year-next"
                     disabled={!canStepNext()}
-                    class="w-8 h-8 rounded-[6px] border border-border bg-card flex-row items-center justify-center hover:bg-accent disabled:opacity-40"
+                    class="h-7 w-7 rounded-[6px] border border-border bg-background items-center justify-center active:bg-accent disabled:opacity-40"
                     onPress={() => selectYear(selectedYear() + 1)}
                   >
-                    <Text class="text-[13px] text-foreground">›</Text>
+                    <Text class="text-[12px] text-foreground">›</Text>
                   </Button>
                 </View>
+              }
+            >
+              <View class="flex-row items-baseline justify-between gap-2">
+                <View class="flex-row items-baseline gap-1.5 min-w-0">
+                  <Text
+                    testID="budget-summary-spent"
+                    class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                  >
+                    {formatAmount(summary()!.spent_cents, defaultCurrency())}
+                  </Text>
+                  <Text
+                    testID="budget-summary-total"
+                    class="text-[12px] tabular-nums text-muted-foreground"
+                  >
+                    / {formatAmount(summary()!.annual_budget_total_cents, defaultCurrency())}
+                  </Text>
+                </View>
+                <View
+                  class={`px-2 h-5 rounded-full border justify-center shrink-0 ${
+                    summary()!.over_budget
+                      ? "bg-destructive/12 border-destructive/30"
+                      : "bg-success/12 border-success/30"
+                  }`}
+                >
+                  <Text
+                    class={`text-[11px] font-medium ${
+                      summary()!.over_budget ? "text-destructive" : "text-success"
+                    }`}
+                  >
+                    {summary()!.over_budget ? t("budget.summary.over") : t("budget.summary.normal")}
+                  </Text>
+                </View>
+              </View>
+              <Progress
+                value={amountPrivacyEnabled() ? 0 : summaryPercentage()}
+                accessibilityLabel={t("budget.list.colProgress")}
+                class="w-full"
+                trackClass="h-2 w-full rounded-full bg-secondary overflow-hidden"
+                indicatorClass={`h-full rounded-full ${
+                  summary()!.over_budget ? "bg-destructive" : "bg-primary"
+                }`}
+              />
+              <View class="flex-row items-center justify-between gap-2">
+                <Text testID="budget-summary-remaining" class="text-[11px] text-muted-foreground">
+                  {summary()!.over_budget
+                    ? t("budget.summary.overBy", {
+                        amount: formatAmount(Math.abs(summaryRemainingCents()), defaultCurrency()),
+                      })
+                    : t("budget.summary.remaining", {
+                        amount: formatAmount(summaryRemainingCents(), defaultCurrency()),
+                      })}
+                </Text>
                 <If when={isPastYear()}>
                   <Button
                     testID="budget-year-current"
-                    class="h-8 px-2.5 rounded-[6px] hover:bg-accent flex-row items-center justify-center"
+                    class="h-6 px-2 rounded-[5px] active:bg-accent items-center justify-center"
                     onPress={() => selectYear(currentYear)}
                   >
-                    <Text class="text-[12px] text-primary font-medium">
+                    <Text class="text-[11px] text-primary font-medium">
                       {t("budget.review.backToCurrent")}
                     </Text>
                   </Button>
                 </If>
               </View>
-            </If>
+            </DashboardCard>
+          </If>
 
-            <If when={isPastYear()}>
-              <View
-                testID="budget-past-banner"
-                class="rounded-[10px] border border-info/35 bg-info/10 px-3.5 py-2.5"
-              >
-                <Text class="text-[12px] text-info">
-                  {t("budget.review.pastBanner", { year: String(selectedYear()) })}
+          <DashboardCard
+            testID="budget-list-card"
+            class="flex-1 min-h-0 p-3.5 gap-2 overflow-hidden"
+            bodyClass="flex-1 min-h-0 gap-0"
+            title={
+              <View class="flex-row items-center gap-1.5">
+                <Text class="text-[14px] font-semibold text-card-foreground">
+                  {t("budget.list.title")}
                 </Text>
-              </View>
-            </If>
-
-            <If when={loadError() !== null}>
-              <SlotAlert
-                testID="budget-error"
-                message={loadError() ?? ""}
-                onRetry={() => {
-                  void refresh();
-                }}
-                retryTestID="budget-retry"
-              />
-            </If>
-
-            <If when={summary() !== null && (summary()?.annual_budget_total_cents ?? 0) > 0}>
-              <DashboardCard
-                testID="budget-annual-summary"
-                class="p-3.5 gap-2"
-                bodyClass="gap-1.5"
-                title={
-                  <View class="flex-row items-center gap-1">
-                    <Text class="text-[14px] font-semibold text-card-foreground">
-                      {isLoadedPastYear()
-                        ? t("budget.summary.pastTitle", { year: String(loadedYear()) })
-                        : t("budget.summary.title")}
-                    </Text>
-                    <InfoTip
-                      name="budget-summary-tip"
-                      text={
-                        isLoadedPastYear() ? t("budget.summary.pastNote") : t("budget.summary.note")
-                      }
-                      ariaLabel={t("budget.summary.title")}
-                      testID="budget-summary-info"
-                    />
-                  </View>
-                }
-                extra={
-                  <View testID="budget-year-bar" class="flex-row items-center gap-1">
-                    <Button
-                      testID="budget-year-prev"
-                      disabled={!canStepPrev()}
-                      class="h-7 w-7 rounded-[6px] border border-border bg-background items-center justify-center active:bg-accent disabled:opacity-40"
-                      onPress={() => selectYear(selectedYear() - 1)}
-                    >
-                      <Text class="text-[12px] text-foreground">‹</Text>
-                    </Button>
-                    <Text
-                      testID="budget-year-label"
-                      class="min-w-[56px] text-center text-[12px] font-medium tabular-nums text-foreground"
-                    >
-                      {t("budget.review.yearLabel", { year: String(selectedYear()) })}
-                    </Text>
-                    <Button
-                      testID="budget-year-next"
-                      disabled={!canStepNext()}
-                      class="h-7 w-7 rounded-[6px] border border-border bg-background items-center justify-center active:bg-accent disabled:opacity-40"
-                      onPress={() => selectYear(selectedYear() + 1)}
-                    >
-                      <Text class="text-[12px] text-foreground">›</Text>
-                    </Button>
-                  </View>
-                }
-              >
-                <View class="flex-row items-baseline justify-between gap-2">
-                  <View class="flex-row items-baseline gap-1.5 min-w-0">
-                    <Text
-                      testID="budget-summary-spent"
-                      class="text-[20px] font-semibold tabular-nums text-card-foreground"
-                    >
-                      {formatAmount(summary()!.spent_cents, defaultCurrency())}
-                    </Text>
-                    <Text
-                      testID="budget-summary-total"
-                      class="text-[12px] tabular-nums text-muted-foreground"
-                    >
-                      / {formatAmount(summary()!.annual_budget_total_cents, defaultCurrency())}
-                    </Text>
-                  </View>
-                  <View
-                    class={`px-2 h-5 rounded-full border justify-center shrink-0 ${
-                      summary()!.over_budget
-                        ? "bg-destructive/12 border-destructive/30"
-                        : "bg-success/12 border-success/30"
-                    }`}
-                  >
-                    <Text
-                      class={`text-[11px] font-medium ${
-                        summary()!.over_budget ? "text-destructive" : "text-success"
-                      }`}
-                    >
-                      {summary()!.over_budget
-                        ? t("budget.summary.over")
-                        : t("budget.summary.normal")}
-                    </Text>
-                  </View>
-                </View>
-                <Progress
-                  value={amountPrivacyEnabled() ? 0 : summaryPercentage()}
-                  accessibilityLabel={t("budget.list.colProgress")}
-                  class="w-full"
-                  trackClass="h-2 w-full rounded-full bg-secondary overflow-hidden"
-                  indicatorClass={`h-full rounded-full ${
-                    summary()!.over_budget ? "bg-destructive" : "bg-primary"
-                  }`}
+                <InfoTip
+                  name="budget-spent-tip"
+                  text={
+                    isLoadedPastYear() ? t("budget.list.spentTipPast") : t("budget.list.spentTip")
+                  }
+                  ariaLabel={t("budget.list.spentTipAria")}
+                  testID="budget-spent-info"
                 />
-                <View class="flex-row items-center justify-between gap-2">
-                  <Text testID="budget-summary-remaining" class="text-[11px] text-muted-foreground">
-                    {summary()!.over_budget
-                      ? t("budget.summary.overBy", {
-                          amount: formatAmount(
-                            Math.abs(summaryRemainingCents()),
-                            defaultCurrency(),
-                          ),
-                        })
-                      : t("budget.summary.remaining", {
-                          amount: formatAmount(summaryRemainingCents(), defaultCurrency()),
-                        })}
+              </View>
+            }
+            extra={renderHeaderActions()}
+          >
+            <If
+              when={list().length > 0}
+              else={
+                <View testID="budget-empty-guide" class="py-8 items-center">
+                  <Text class="text-[12px] text-muted-foreground">
+                    {loading()
+                      ? t("common.startup.loading")
+                      : isPastYear()
+                        ? t("budget.list.emptyGuidePast")
+                        : t("budget.list.emptyGuide")}
                   </Text>
-                  <If when={isPastYear()}>
-                    <Button
-                      testID="budget-year-current"
-                      class="h-6 px-2 rounded-[5px] active:bg-accent items-center justify-center"
-                      onPress={() => selectYear(currentYear)}
-                    >
-                      <Text class="text-[11px] text-primary font-medium">
-                        {t("budget.review.backToCurrent")}
-                      </Text>
-                    </Button>
-                  </If>
-                </View>
-              </DashboardCard>
-            </If>
-
-            <DashboardCard
-              testID="budget-list-card"
-              class="p-3.5 gap-2"
-              bodyClass="gap-0"
-              title={
-                <View class="flex-row items-center gap-1.5">
-                  <Text class="text-[14px] font-semibold text-card-foreground">
-                    {t("budget.list.title")}
-                  </Text>
-                  <InfoTip
-                    name="budget-spent-tip"
-                    text={
-                      isLoadedPastYear() ? t("budget.list.spentTipPast") : t("budget.list.spentTip")
-                    }
-                    ariaLabel={t("budget.list.spentTipAria")}
-                    testID="budget-spent-info"
-                  />
                 </View>
               }
-              extra={renderHeaderActions()}
             >
-              <If
-                when={list().length > 0}
-                else={
-                  <View testID="budget-empty-guide" class="py-8 items-center">
-                    <Text class="text-[12px] text-muted-foreground">
-                      {loading()
-                        ? t("common.startup.loading")
-                        : isPastYear()
-                          ? t("budget.list.emptyGuidePast")
-                          : t("budget.list.emptyGuide")}
-                    </Text>
-                  </View>
-                }
-              >
-                <View testID="budget-mobile-list" class="border-t border-border/60">
-                  <Each of={mobileRows()} key={(item) => item.id}>
-                    {(item) => {
-                      const barPct = () =>
-                        amountPrivacyEnabled()
-                          ? 0
-                          : budgetProgressPercent({
-                              spent_cents: item().spentCents,
-                              target_cents: item().targetCents,
-                            });
-                      const actualPct = () =>
-                        budgetActualPercent({
+              <Tree
+                testID="budget-mobile-list"
+                accessibilityLabel={t("budget.list.title")}
+                class="flex-1 min-h-0 border-t border-border/60"
+                itemClass="group focus-visible:outline-2 focus-visible:outline-ring/70"
+                items={mobileTreeModel().items}
+                expanded={expandedIdsFor(mobileTreeModel())}
+                onExpandedChange={(e) => {
+                  handleExpandedChange(mobileTreeModel(), e.expanded);
+                }}
+                reveal
+                renderItem={(entry: TreeEntry) => {
+                  const fallback = mobileTreeModel().metaById.get(entry.id);
+                  if (!fallback) return <View />;
+                  const item = () => mobileTreeModel().metaById.get(entry.id) ?? fallback;
+                  const barPct = () =>
+                    amountPrivacyEnabled()
+                      ? 0
+                      : budgetProgressPercent({
                           spent_cents: item().spentCents,
                           target_cents: item().targetCents,
                         });
-                      const asBudget = () => {
-                        const v = item();
-                        return v.kind === "budget" ? v : null;
-                      };
-                      const readOnlyLabel = () => {
-                        const v = item();
-                        return v.kind === "parent_summary"
-                          ? v.displayName
-                          : t("budget.list.unallocatedPool");
-                      };
-                      const isPool = () => item().kind === "unallocated_pool";
-                      return (
-                        <If
-                          when={asBudget() !== null}
-                          else={
-                            <View
-                              testID={
-                                isPool()
-                                  ? `budget-mobile-pool-${item().parentId}`
-                                  : `budget-mobile-summary-${item().parentId}`
-                              }
-                              class={`w-full min-h-12 py-2 border-b border-border/50 justify-center gap-1.5 ${
-                                isPool()
-                                  ? "pl-5 pr-0.5 border-l-2 border-l-border/70 bg-muted/20"
-                                  : "px-0.5 bg-muted/25"
-                              }`}
-                            >
-                              <View class="flex-row items-center justify-between gap-2 min-w-0">
-                                <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
-                                  <Text class="text-[12px] font-medium text-muted-foreground truncate">
-                                    {readOnlyLabel()}
-                                  </Text>
-                                  <Text class="text-[10px] text-muted-foreground shrink-0">
+                  const actualPct = () =>
+                    budgetActualPercent({
+                      spent_cents: item().spentCents,
+                      target_cents: item().targetCents,
+                    });
+                  const asBudget = () => {
+                    const v = item();
+                    return v.kind === "budget" ? v : null;
+                  };
+                  const readOnlyLabel = () => {
+                    const v = item();
+                    return v.kind === "parent_summary"
+                      ? v.displayName
+                      : t("budget.list.unallocatedPool");
+                  };
+                  const isPool = () => item()!.kind === "unallocated_pool";
+                  const isLastChild = () => {
+                    const v = item()!;
+                    return v.kind !== "parent_summary" && v.isLastChild;
+                  };
+                  const isParentGroup = () => {
+                    const v = item()!;
+                    return v.kind === "parent_summary" || (v.kind === "budget" && v.isTreeParent);
+                  };
+                  const renderBranchRail = (branchHeightClass: string) => (
+                    <View class="w-[26px] shrink-0 pl-[11px] items-stretch">
+                      <View class={`${branchHeightClass} flex-row items-end`}>
+                        <View class="w-[1px] h-full bg-border" />
+                        <View class="w-[10px] h-[1px] bg-border" />
+                      </View>
+                      <If when={!isLastChild()}>
+                        <View class="w-[1px] flex-1 bg-border" />
+                      </If>
+                    </View>
+                  );
+                  return (
+                    <If
+                      when={asBudget() !== null}
+                      else={
+                        <View
+                          testID={
+                            isPool()
+                              ? `budget-mobile-pool-${item()!.parentId}`
+                              : `budget-mobile-summary-${item()!.parentId}`
+                          }
+                          class={`w-full min-h-12 flex-row items-stretch ${
+                            isPool()
+                              ? isLastChild()
+                                ? "border-b border-border/60"
+                                : ""
+                              : "bg-muted/20 border-b border-border/30"
+                          }`}
+                        >
+                          <If when={isPool()}>{renderBranchRail("h-[16px]")}</If>
+                          <View
+                            class={`flex-1 min-w-0 py-2 justify-center gap-1.5 ${
+                              isPool()
+                                ? `pr-0.5 ${isLastChild() ? "" : "border-b border-border/30"}`
+                                : "px-1"
+                            }`}
+                          >
+                            <View class="flex-row items-center justify-between gap-2 min-w-0">
+                              <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
+                                <If when={!isPool()}>
+                                  <View class="w-4 h-4 items-center justify-center shrink-0 transition-transform duration-150 group-aria-expanded:rotate-90">
+                                    <ActionIcon name="chevron-right" tone="muted" size={12} />
+                                  </View>
+                                </If>
+                                <If when={isPool()}>
+                                  <View class="w-1.5 h-1.5 rounded-full border border-muted-foreground/60 shrink-0" />
+                                </If>
+                                <Text
+                                  class={`truncate ${
+                                    isPool()
+                                      ? "text-[12px] text-muted-foreground"
+                                      : "text-[13px] font-semibold text-foreground"
+                                  }`}
+                                >
+                                  {readOnlyLabel()}
+                                </Text>
+                                <View
+                                  class={`px-1.5 h-4 rounded-full justify-center shrink-0 ${
+                                    isPool()
+                                      ? "bg-muted/60 border border-dashed border-border"
+                                      : "bg-muted border border-border/70"
+                                  }`}
+                                >
+                                  <Text class="text-[10px] text-muted-foreground whitespace-nowrap">
                                     {isPool()
                                       ? t("budget.list.unallocatedPoolHint")
                                       : t("budget.list.parentSummaryHint")}
                                   </Text>
                                 </View>
-                                <View class="flex-row items-baseline gap-1 shrink-0">
-                                  <Text
-                                    class={`text-[12px] tabular-nums ${
-                                      item().overBudget
-                                        ? "text-destructive"
-                                        : "text-muted-foreground"
-                                    }`}
-                                  >
-                                    {formatAmount(item().spentCents, defaultCurrency())}
-                                  </Text>
-                                  <Text class="text-[11px] text-muted-foreground tabular-nums">
-                                    / {formatAmount(item().targetCents, defaultCurrency())}
-                                  </Text>
-                                </View>
-                              </View>
-                              <View class="flex-row items-center gap-2 min-w-0">
-                                <Progress
-                                  value={barPct()}
-                                  accessibilityLabel={t("budget.list.colProgress")}
-                                  class="flex-1 min-w-0"
-                                  trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
-                                  indicatorClass={`h-full rounded-full ${
-                                    item().overBudget ? "bg-destructive" : "bg-muted-foreground/60"
-                                  }`}
-                                />
-                                <Text
-                                  class={`text-[11px] tabular-nums w-[36px] text-right shrink-0 ${
-                                    item().overBudget ? "text-destructive" : "text-muted-foreground"
-                                  }`}
-                                >
-                                  {formatPercentValue(actualPct())}
-                                </Text>
-                              </View>
-                            </View>
-                          }
-                        >
-                          <Button
-                            testID={`budget-mobile-card-${asBudget()!.row.budget.id}`}
-                            class={`w-full min-h-12 py-2.5 border-b border-border/50 flex-col items-stretch justify-center gap-1.5 active:bg-accent/50 ${
-                              asBudget()!.isChild
-                                ? "pl-5 pr-0.5 border-l-2 border-l-border/70"
-                                : "px-0.5"
-                            }`}
-                            onPress={() => {
-                              const current = asBudget();
-                              if (current) actionTarget.set(current.row);
-                            }}
-                          >
-                            <View class="flex-row items-center justify-between gap-2 min-w-0">
-                              <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
-                                <Text class="text-[13px] font-medium text-foreground truncate">
-                                  {asBudget()!.displayName}
-                                </Text>
-                                <If when={item().period === "yearly"}>
-                                  <Text class="text-[10px] text-muted-foreground shrink-0">
-                                    {t("budget.period.yearly")}
-                                  </Text>
-                                </If>
-                                <If when={isDeletedCategory(asBudget()!.row)}>
-                                  <Text class="text-[10px] text-warning shrink-0">
-                                    {t("budget.list.categoryDeleted")}
-                                  </Text>
-                                </If>
-                                <If when={asBudget()!.overAllocatedCents > 0}>
-                                  <Text class="text-[10px] font-medium text-warning shrink-0 tabular-nums">
-                                    {t("budget.list.overAllocated", {
-                                      amount: formatAmount(
-                                        asBudget()!.overAllocatedCents,
-                                        defaultCurrency(),
-                                      ),
-                                    })}
-                                  </Text>
-                                </If>
-                                <If when={item().overBudget}>
-                                  <Text class="text-[10px] font-medium text-destructive shrink-0">
-                                    {t("budget.status.over")}
-                                  </Text>
-                                </If>
                               </View>
                               <View class="flex-row items-baseline gap-1 shrink-0">
                                 <Text
-                                  class={`text-[12px] font-medium tabular-nums ${
-                                    item().overBudget ? "text-destructive" : "text-foreground"
+                                  class={`text-[12px] tabular-nums ${
+                                    item()!.overBudget
+                                      ? "text-destructive font-medium"
+                                      : isPool()
+                                        ? "text-muted-foreground"
+                                        : "text-foreground font-medium"
                                   }`}
                                 >
-                                  {formatAmount(item().spentCents, defaultCurrency())}
+                                  {formatAmount(item()!.spentCents, defaultCurrency())}
                                 </Text>
                                 <Text class="text-[11px] text-muted-foreground tabular-nums">
-                                  / {formatAmount(item().targetCents, defaultCurrency())}
+                                  / {formatAmount(item()!.targetCents, defaultCurrency())}
                                 </Text>
                               </View>
                             </View>
-
                             <View class="flex-row items-center gap-2 min-w-0">
                               <Progress
                                 value={barPct()}
@@ -1492,13 +1612,16 @@ export function BudgetView() {
                                 class="flex-1 min-w-0"
                                 trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
                                 indicatorClass={`h-full rounded-full ${
-                                  item().overBudget ? "bg-destructive" : "bg-success"
+                                  item()!.overBudget
+                                    ? "bg-destructive"
+                                    : isPool()
+                                      ? "bg-muted-foreground/50"
+                                      : "bg-primary/80"
                                 }`}
                               />
                               <Text
-                                testID={`budget-progress-percent-${asBudget()!.row.budget.id}`}
                                 class={`text-[11px] tabular-nums w-[36px] text-right shrink-0 ${
-                                  item().overBudget
+                                  item()!.overBudget
                                     ? "text-destructive font-medium"
                                     : "text-muted-foreground"
                                 }`}
@@ -1506,16 +1629,135 @@ export function BudgetView() {
                                 {formatPercentValue(actualPct())}
                               </Text>
                             </View>
+                          </View>
+                        </View>
+                      }
+                    >
+                      <View
+                        class={`w-full min-h-12 flex-row items-stretch ${
+                          asBudget()!.isChild
+                            ? isLastChild()
+                              ? "border-b border-border/60"
+                              : ""
+                            : isParentGroup()
+                              ? "bg-muted/20 border-b border-border/30"
+                              : "border-b border-border/60"
+                        }`}
+                      >
+                        <If when={asBudget()!.isChild}>{renderBranchRail("h-[19px]")}</If>
+                        <If when={asBudget()!.isTreeParent && asBudget()!.parentId !== null}>
+                          <Button
+                            testID={`budget-mobile-toggle-${asBudget()!.parentId!}`}
+                            accessibilityLabel={
+                              collapsedParentIds().has(asBudget()!.parentId!)
+                                ? t("budget.list.expandBranch")
+                                : t("budget.list.collapseBranch")
+                            }
+                            class="w-[26px] pl-1 pr-1.5 pt-[11px] items-start justify-start shrink-0 active:bg-accent/50"
+                            onPress={() => toggleBranch(asBudget()!.parentId!)}
+                          >
+                            <View class="w-4 h-4 items-center justify-center transition-transform duration-150 group-aria-expanded:rotate-90">
+                              <ActionIcon name="chevron-right" tone="muted" size={12} />
+                            </View>
                           </Button>
                         </If>
-                      );
-                    }}
-                  </Each>
-                </View>
-              </If>
-            </DashboardCard>
-          </View>
-        </Scroll>
+                        <Button
+                          testID={`budget-mobile-card-${asBudget()!.row.budget.id}`}
+                          class={`flex-1 min-w-0 justify-center gap-1.5 py-2.5 text-left active:bg-accent/50 ${
+                            asBudget()!.isChild
+                              ? `pr-0.5 ${isLastChild() ? "" : "border-b border-border/30"}`
+                              : asBudget()!.isTreeParent
+                                ? "pr-1"
+                                : "px-1"
+                          }`}
+                          onPress={() => {
+                            const current = asBudget();
+                            if (current) actionTarget.set(current.row);
+                          }}
+                        >
+                          <View class="flex-row items-center justify-between gap-2 min-w-0">
+                            <View class="flex-row items-center gap-1.5 min-w-0 flex-1">
+                              <Text
+                                class={`text-[13px] truncate ${
+                                  isParentGroup()
+                                    ? "font-semibold text-foreground"
+                                    : asBudget()!.isChild
+                                      ? "font-normal text-foreground"
+                                      : "font-medium text-foreground"
+                                }`}
+                              >
+                                {asBudget()!.displayName}
+                              </Text>
+                              <If when={item()!.period === "yearly"}>
+                                <Text class="text-[10px] text-muted-foreground shrink-0">
+                                  {t("budget.period.yearly")}
+                                </Text>
+                              </If>
+                              <If when={isDeletedCategory(asBudget()!.row)}>
+                                <Text class="text-[10px] text-warning shrink-0">
+                                  {t("budget.list.categoryDeleted")}
+                                </Text>
+                              </If>
+                              <If when={asBudget()!.overAllocatedCents > 0}>
+                                <Text class="text-[10px] font-medium text-warning shrink-0 tabular-nums">
+                                  {t("budget.list.overAllocated", {
+                                    amount: formatAmount(
+                                      asBudget()!.overAllocatedCents,
+                                      defaultCurrency(),
+                                    ),
+                                  })}
+                                </Text>
+                              </If>
+                              <If when={item()!.overBudget}>
+                                <Text class="text-[10px] font-medium text-destructive shrink-0">
+                                  {t("budget.status.over")}
+                                </Text>
+                              </If>
+                            </View>
+                            <View class="flex-row items-baseline gap-1 shrink-0">
+                              <Text
+                                class={`text-[12px] font-medium tabular-nums ${
+                                  item()!.overBudget ? "text-destructive" : "text-foreground"
+                                }`}
+                              >
+                                {formatAmount(item()!.spentCents, defaultCurrency())}
+                              </Text>
+                              <Text class="text-[11px] text-muted-foreground tabular-nums">
+                                / {formatAmount(item()!.targetCents, defaultCurrency())}
+                              </Text>
+                            </View>
+                          </View>
+
+                          <View class="flex-row items-center gap-2 min-w-0">
+                            <Progress
+                              value={barPct()}
+                              accessibilityLabel={t("budget.list.colProgress")}
+                              class="flex-1 min-w-0"
+                              trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
+                              indicatorClass={`h-full rounded-full ${
+                                item()!.overBudget ? "bg-destructive" : "bg-success"
+                              }`}
+                            />
+                            <Text
+                              testID={`budget-progress-percent-${asBudget()!.row.budget.id}`}
+                              class={`text-[11px] tabular-nums w-[36px] text-right shrink-0 ${
+                                item()!.overBudget
+                                  ? "text-destructive font-medium"
+                                  : "text-muted-foreground"
+                              }`}
+                            >
+                              {formatPercentValue(actualPct())}
+                            </Text>
+                          </View>
+                        </Button>
+                      </View>
+                    </If>
+                  );
+                }}
+              />
+            </If>
+          </DashboardCard>
+        </View>
       </If>
 
       <AppDialog

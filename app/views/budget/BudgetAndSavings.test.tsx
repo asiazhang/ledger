@@ -1163,8 +1163,13 @@ test("BudgetView mobile list shows envelope tree grouping and only opens actions
   expect(takeoutBox!.y).toBeLessThan(poolBox!.y);
   expect(summaryBox!.y).toBeLessThan(rentBox!.y);
 
-  await expect(app.press("id:budget-mobile-summary-housing")).rejects.toThrow();
+  await app.press("id:budget-mobile-summary-housing");
+  await app.waitUntil(() => !app.shows("id:budget-mobile-card-b-rent"));
   expect(app.shows("id:budget-row-actions-dialog")).toBe(false);
+  await app.press("id:budget-mobile-summary-housing");
+  await app.waitFor("id:budget-mobile-card-b-rent");
+  expect(app.shows("id:budget-row-actions-dialog")).toBe(false);
+
   await expect(app.press("id:budget-mobile-pool-dining")).rejects.toThrow();
   expect(app.shows("id:budget-row-actions-dialog")).toBe(false);
 

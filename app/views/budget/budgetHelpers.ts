@@ -1,3 +1,4 @@
+import type { TreeItem } from "nsh/base";
 import { pad2 } from "../../dateUtils";
 import type { PinyinOption } from "../../components/pinyinFilter";
 import type { BudgetPeriod, BudgetProgress, Category } from "../../types";
@@ -20,6 +21,7 @@ export type BudgetDisplayRow =
       row: BudgetProgress;
       parentId: string | null;
       isChild: boolean;
+      isLastChild: boolean;
       hasChildren: boolean;
       isTreeParent: boolean;
       displayName: string;
@@ -45,6 +47,7 @@ export type BudgetDisplayRow =
       id: string;
       parentId: string;
       parentBudgetId: string;
+      isLastChild: boolean;
       period: BudgetPeriod;
       targetCents: number;
       spentCents: number;
@@ -143,6 +146,7 @@ export function toBudgetDisplayRow(
     displayName: string;
     parentId?: string | null;
     isChild?: boolean;
+    isLastChild?: boolean;
     hasChildren?: boolean;
     isTreeParent?: boolean;
   },
@@ -153,6 +157,7 @@ export function toBudgetDisplayRow(
     row,
     parentId: options.parentId ?? null,
     isChild: options.isChild ?? false,
+    isLastChild: options.isLastChild ?? false,
     hasChildren: options.hasChildren ?? false,
     isTreeParent: options.isTreeParent ?? false,
     displayName: options.displayName,
@@ -226,25 +231,28 @@ export function buildBudgetTreeRows(
           }),
         ];
         if (hasChildren && !collapsedIds.has(parentId)) {
-          for (const child of children) {
+          const hasPool = parent.unallocated_pool !== null;
+          children.forEach((child, idx) => {
             out.push(
               toBudgetDisplayRow(child, {
                 displayName: resolveBudgetDisplayName(child, resolveName),
                 parentId,
                 isChild: true,
+                isLastChild: !hasPool && idx === children.length - 1,
               }),
             );
-          }
-          if (parent.unallocated_pool !== null) {
+          });
+          if (hasPool) {
             out.push({
               kind: "unallocated_pool",
               id: `pool:${parentId}`,
               parentId,
               parentBudgetId: parent.budget.id,
+              isLastChild: true,
               period: parent.budget.period,
-              targetCents: parent.unallocated_pool.target_cents,
-              spentCents: parent.unallocated_pool.spent_cents,
-              overBudget: parent.unallocated_pool.over_budget,
+              targetCents: parent.unallocated_pool!.target_cents,
+              spentCents: parent.unallocated_pool!.spent_cents,
+              overBudget: parent.unallocated_pool!.over_budget,
             });
           }
         }
@@ -277,15 +285,16 @@ export function buildBudgetTreeRows(
           },
         ];
         if (!collapsedIds.has(parentId)) {
-          for (const child of sortedChildren) {
+          sortedChildren.forEach((child, idx) => {
             out.push(
               toBudgetDisplayRow(child, {
                 displayName: resolveBudgetDisplayName(child, resolveName),
                 parentId,
                 isChild: true,
+                isLastChild: idx === sortedChildren.length - 1,
               }),
             );
-          }
+          });
         }
         return out;
       },
@@ -294,6 +303,75 @@ export function buildBudgetTreeRows(
 
   branches.sort((a, b) => a.sortKey.localeCompare(b.sortKey, "zh") * sortDir);
   return branches.flatMap((b) => b.emit());
+}
+
+export interface BudgetTreeModel {
+  items: TreeItem[];
+  metaById: Map<string, BudgetDisplayRow>;
+  folderParentById: Map<string, string>;
+}
+
+export function buildBudgetTreeModel(
+  rows: readonly BudgetProgress[],
+  options: {
+    sortDir?: 1 | -1;
+    resolveCategoryName?: (categoryId: string) => string | undefined;
+  } = {},
+): BudgetTreeModel {
+  const flat = buildBudgetTreeRows(rows, {
+    collapsedIds: new Set(),
+    sortDir: options.sortDir,
+    resolveCategoryName: options.resolveCategoryName,
+  });
+  const items: TreeItem[] = [];
+  const metaById = new Map<string, BudgetDisplayRow>();
+  const folderParentById = new Map<string, string>();
+  const childrenByParent = new Map<string, TreeItem[]>();
+  const rootEntries: { parentId: string; item: TreeItem }[] = [];
+
+  for (const row of flat) {
+    metaById.set(row.id, row);
+    if (row.kind === "parent_summary") {
+      const node: TreeItem = { id: row.id, label: row.displayName, children: [] };
+      folderParentById.set(row.id, row.parentId);
+      childrenByParent.set(row.parentId, node.children!);
+      rootEntries.push({ parentId: row.parentId, item: node });
+    } else if (row.kind === "budget" && row.isTreeParent && row.parentId !== null) {
+      const node: TreeItem = { id: row.id, label: row.displayName, children: [] };
+      folderParentById.set(row.id, row.parentId);
+      childrenByParent.set(row.parentId, node.children!);
+      rootEntries.push({ parentId: row.parentId, item: node });
+    } else if (row.kind === "budget" && row.isChild && row.parentId !== null) {
+      childrenByParent.get(row.parentId)?.push({ id: row.id, label: row.displayName });
+    } else if (row.kind === "unallocated_pool") {
+      childrenByParent.get(row.parentId)?.push({
+        id: row.id,
+        label: row.id,
+        disabled: true,
+      });
+    } else if (row.kind === "budget") {
+      rootEntries.push({ parentId: "", item: { id: row.id, label: row.displayName } });
+    }
+  }
+
+  for (const entry of rootEntries) {
+    items.push(entry.item);
+  }
+  return { items, metaById, folderParentById };
+}
+
+export function buildBudgetFlatTreeModel(rows: readonly BudgetDisplayRow[]): BudgetTreeModel {
+  const items: TreeItem[] = [];
+  const metaById = new Map<string, BudgetDisplayRow>();
+  for (const row of rows) {
+    metaById.set(row.id, row);
+    items.push({
+      id: row.id,
+      label: row.kind === "unallocated_pool" ? row.id : row.displayName,
+      disabled: row.kind === "unallocated_pool",
+    });
+  }
+  return { items, metaById, folderParentById: new Map() };
 }
 
 export function resolveBranchPeriodConstraint(
