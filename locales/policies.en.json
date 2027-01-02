@@ -52,7 +52,7 @@
       "transactionsTitle": "Linked Transactions",
       "transactionsCount": "%{count} total",
       "loading": "Loading linked transactions…",
-      "emptyTransactions": "No linked transactions yet. Attach this policy when creating or editing an expense (premium) or income (claim/surrender/maturity) transaction.",
+      "emptyTransactions": "No linked transactions yet. Record one under “Premium” or “Claim”, or auto-charge via a payment agreement.",
       "kindPremium": "Premium",
       "kindInflow": "Inflow",
       "linkLabel": "Policy",

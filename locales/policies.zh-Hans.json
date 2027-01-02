@@ -52,7 +52,7 @@
       "transactionsTitle": "关联交易明细",
       "transactionsCount": "共 %{count} 笔",
       "loading": "正在加载关联交易…",
-      "emptyTransactions": "暂无关联交易流水：新建或编辑支出（保费）/ 收入（理赔、退保、满期返还）交易时可关联本保单。",
+      "emptyTransactions": "暂无关联交易流水：记一笔选择「保费」或「理赔」，或在保单缴费协议中自动出账后将显示在此处。",
       "kindPremium": "保费支出",
       "kindInflow": "理赔/流入",
       "linkLabel": "关联保单",

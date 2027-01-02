@@ -1,4 +1,4 @@
-import { cleanup, effect, signal, Text, View } from "nsh";
+import { cleanup, effect, signal, Text, View, type InputRef } from "nsh";
 import { Input, NumberInput } from "nsh/base";
 import { centsToInputText, formatCentsFixed, parseYuanToCents } from "../money";
 
@@ -17,6 +17,7 @@ export interface MoneyInputProps {
   disabled?: boolean;
   showCentHint?: boolean;
   inputTestID?: string;
+  inputRef?: (ref: InputRef | null) => void;
   testID?: string;
 }
 
@@ -75,6 +76,7 @@ export function MoneyInput(props: MoneyInputProps) {
       >
         <Text class="text-[13px] font-medium text-muted-foreground">{props.symbol ?? "¥"}</Text>
         <Input
+          ref={props.inputRef}
           testID={props.inputTestID}
           value={draft()}
           disabled={props.disabled}

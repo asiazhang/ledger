@@ -443,35 +443,49 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
       class={`min-w-0 flex-row items-center rounded-[6px] border h-8 py-0 px-2.5 gap-1.5 ${shellClass()}`}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
-      onPress={() => openPicker()}
+      onPress={() => {
+        if (props.focusable === false) editing.set(true);
+        openPicker();
+      }}
     >
-      <Input
-        testID={props.inputTestID}
-        value={draft()}
-        focusable={props.focusable}
-        placeholder={props.placeholder ?? periodPlaceholder(props.mode)}
-        class="flex-1 min-w-0 min-h-6 text-[13px] text-foreground placeholder:text-muted-foreground bg-transparent"
-        onFocus={() => {
-          focused.set(true);
-          editing.set(true);
-          openPicker();
-        }}
-        onBlur={() => {
-          focused.set(false);
-          applyDraft(draft());
-          editing.set(false);
-        }}
-        onChange={(e: any) => {
-          draft.set(String(e.text ?? e.value ?? ""));
-          if (error()) error.set(null);
-        }}
-        onSubmit={() => {
-          if (applyDraft(draft())) {
-            open.set(false);
-          }
-          editing.set(false);
-        }}
-      />
+      {() =>
+        props.focusable === false && !open() && !editing() ? (
+          <View testID={props.inputTestID} class="flex-1 min-w-0 min-h-6 justify-center">
+            <Text class={`text-[13px] ${draft() ? "text-foreground" : "text-muted-foreground"}`}>
+              {draft() || (props.placeholder ?? periodPlaceholder(props.mode))}
+            </Text>
+          </View>
+        ) : (
+          <Input
+            testID={props.inputTestID}
+            value={draft()}
+            focusable={props.focusable}
+            autoFocus={props.focusable === false && editing()}
+            placeholder={props.placeholder ?? periodPlaceholder(props.mode)}
+            class="flex-1 min-w-0 min-h-6 text-[13px] text-foreground placeholder:text-muted-foreground bg-transparent"
+            onFocus={() => {
+              focused.set(true);
+              editing.set(true);
+              openPicker();
+            }}
+            onBlur={() => {
+              focused.set(false);
+              applyDraft(draft());
+              editing.set(false);
+            }}
+            onChange={(e: any) => {
+              draft.set(String(e.text ?? e.value ?? ""));
+              if (error()) error.set(null);
+            }}
+            onSubmit={() => {
+              if (applyDraft(draft())) {
+                open.set(false);
+              }
+              editing.set(false);
+            }}
+          />
+        )
+      }
       {() =>
         showClear() ? (
           <View
@@ -509,6 +523,7 @@ export function UnifiedPeriodPicker(props: UnifiedPeriodPickerProps) {
       open={open}
       onOpenChange={(next) => {
         if (next) syncViewFromValue();
+        else editing.set(false);
         open.set(next);
       }}
       placement="bottom"

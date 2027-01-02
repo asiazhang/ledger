@@ -95,7 +95,7 @@ function makeTx(overrides: Partial<Transaction> = {}): Transaction {
     funding_account_id: overrides.funding_account_id ?? null,
     category_id: overrides.category_id ?? "c1",
     merchant_id: overrides.merchant_id ?? null,
-    policy_id: null,
+    policy_id: overrides.policy_id ?? null,
     loan_id: null,
     source: null,
     convert: null,
@@ -467,6 +467,7 @@ function createCoreBackendMock(opts?: { rejectUpdate?: boolean }) {
             to_account_id: (input.to_account_id as string | null) ?? null,
             category_id: (input.category_id as string | null) ?? null,
             merchant_id: (input.merchant_id as string | null) ?? null,
+            policy_id: (input.policy_id as string | null) ?? null,
             refund_of_transaction_id: (input.refund_of_transaction_id as string | null) ?? null,
             fundings,
             note: (input.note as string | null) ?? null,
@@ -485,6 +486,12 @@ function createCoreBackendMock(opts?: { rejectUpdate?: boolean }) {
         if (typeof input.amount_cents === "number") found.amount_cents = input.amount_cents;
         if (typeof input.note !== "undefined") found.note = (input.note as string | null) ?? null;
         if (typeof input.date === "string") found.date = input.date;
+        if (typeof input.policy_id !== "undefined") {
+          found.policy_id = (input.policy_id as string | null) ?? null;
+        }
+        if (typeof input.merchant_id !== "undefined") {
+          found.merchant_id = (input.merchant_id as string | null) ?? null;
+        }
       },
       "LedgerTransactions.deleteTransaction": async (id: string) => {
         const found = txs.find((t) => t.id === id);
@@ -1437,4 +1444,206 @@ test("TransactionsView memoized columns, rows, and filter items render English l
 
   await enApp.press("id:tx-filter-category");
   await enApp.waitFor("text:Uncategorized");
+});
+
+test("TransactionModal sidebar splits premium and claim and removes policy field from daily tabs", async () => {
+  resetAllState();
+  const mock = createCoreBackendMock();
+  const native = mock.modules["ledger-native"] as Record<string, unknown>;
+  native["LedgerPolicy.listPolicies"] = async () => [
+    {
+      id: "pol-1",
+      insurer_id: "ins-1",
+      policy_number: "P-2026-01",
+      product_name: "重疾险",
+      start_date: "2026-01-01",
+      end_date: "2036-01-01",
+      coverage_amount_cents: 50000000,
+      coverage_currency_code: "CNY",
+      note: null,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "dev1",
+      is_deleted: false,
+    },
+  ];
+  mock.txs.push(
+    makeTx({
+      id: "tx-inflow",
+      date: "2026-12-16",
+      kind: "income",
+      amount_cents: 200000,
+      account_id: "a1",
+      category_id: "c3",
+      merchant_id: null,
+      policy_id: "pol-1",
+      note: "保单理赔款",
+    }),
+  );
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("transactions") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.waitFor("id:view-transactions");
+
+  await app.press("id:tx-create-btn");
+  await app.waitFor("id:tx-form-dialog");
+  await app.waitFor("id:tx-form-kind-sidebar");
+  expect(app.shows("id:tx-form-kind-strip")).toBe(false);
+  expect(app.shows("text:日常")).toBe(true);
+  expect(app.shows("text:专项")).toBe(true);
+  await app.waitFor("id:tx-form-kind-premium");
+  await app.waitFor("id:tx-form-kind-claim");
+  const expenseLayout = app.layout("id:tx-form-dialog");
+
+  expect(app.shows("id:tx-form-policy")).toBe(false);
+  expect(app.shows("id:tx-form-merchant")).toBe(true);
+
+  await app.keyboard.press("alt+2");
+  await app.waitUntil(() => app.texts("id:tx-form-title")[0]?.includes("收入") ?? false);
+  expect(app.shows("id:tx-form-policy")).toBe(false);
+  expect(app.shows("id:tx-form-merchant")).toBe(true);
+
+  await app.keyboard.press("alt+3");
+  await app.waitFor("id:tx-form-to-account");
+  expect(app.shows("id:tx-form-policy")).toBe(false);
+
+  await app.keyboard.press("alt+4");
+  await app.waitFor("id:tx-form-policy");
+  expect(app.texts("id:tx-form-title")[0]).toBe("记一笔 · 保费");
+  expect(app.shows("id:tx-form-merchant")).toBe(false);
+  expect(app.shows("id:tx-form-funding-toggle")).toBe(false);
+  const premiumLayout = app.layout("id:tx-form-dialog");
+  expect(premiumLayout?.height).toBe(expenseLayout?.height);
+  expect(premiumLayout?.y).toBe(expenseLayout?.y);
+
+  await app.type("id:tx-form-amount", "3000.00");
+  await app.press("id:tx-form-submit");
+  await app.waitFor("id:tx-form-error");
+  expect(app.texts("id:tx-form-error")[0]).toContain("请选择保单");
+
+  await app.press("id:tx-form-policy");
+  await app.waitFor("text:重疾险 (P-2026-01)");
+  await app.press("text:重疾险 (P-2026-01)");
+  await app.type("id:tx-form-note", "年度重疾保费");
+  await app.press("id:tx-form-submit");
+  await app.waitUntil(() => !app.shows("id:tx-form-dialog"));
+
+  const created = mock.txs.find((t) => t.note === "年度重疾保费");
+  expect(created).toBeDefined();
+  expect(created?.kind).toBe("expense");
+  expect(created?.policy_id).toBe("pol-1");
+  expect(created?.merchant_id).toBeNull();
+
+  await app.press("id:tx-create-btn");
+  await app.waitFor("id:tx-form-dialog");
+  await app.keyboard.press("alt+5");
+  await app.waitUntil(() => app.texts("id:tx-form-title")[0] === "记一笔 · 理赔");
+  expect(app.shows("id:tx-form-merchant")).toBe(false);
+  expect(app.shows("id:tx-form-funding-toggle")).toBe(false);
+  await app.type("id:tx-form-amount", "500.00");
+  await app.press("id:tx-form-policy");
+  await app.waitFor("text:重疾险 (P-2026-01)");
+  await app.press("text:重疾险 (P-2026-01)");
+  await app.type("id:tx-form-note", "门诊理赔");
+  await app.press("id:tx-form-submit");
+  await app.waitUntil(() => !app.shows("id:tx-form-dialog"));
+
+  const createdInflow = mock.txs.find((t) => t.note === "门诊理赔");
+  expect(createdInflow).toBeDefined();
+  expect(createdInflow?.kind).toBe("income");
+  expect(createdInflow?.policy_id).toBe("pol-1");
+  expect(createdInflow?.merchant_id).toBeNull();
+
+  await app.waitFor("text:年度重疾保费");
+  await app.press("text:年度重疾保费");
+  await app.press("text:年度重疾保费");
+  await app.waitFor("id:tx-form-dialog");
+  await app.waitFor("id:tx-form-policy");
+  expect(app.shows("id:tx-form-merchant")).toBe(false);
+  await app.clear("id:tx-form-note");
+  await app.type("id:tx-form-note", "年度重疾保费-已改");
+  await app.press("id:tx-form-submit");
+  await app.waitUntil(() => !app.shows("id:tx-form-dialog"));
+  expect(created?.note).toBe("年度重疾保费-已改");
+  expect(created?.policy_id).toBe("pol-1");
+  expect(created?.merchant_id).toBeNull();
+
+  await app.waitFor("text:保单理赔款");
+  await app.press("text:保单理赔款");
+  await app.press("text:保单理赔款");
+  await app.waitFor("id:tx-form-dialog");
+  await app.waitFor("id:tx-form-policy");
+  expect(app.shows("id:tx-form-merchant")).toBe(false);
+  await app.clear("id:tx-form-note");
+  await app.type("id:tx-form-note", "保单理赔款-已改");
+  await app.press("id:tx-form-submit");
+  await app.waitUntil(() => !app.shows("id:tx-form-dialog"));
+  const inflow = mock.txs.find((t) => t.id === "tx-inflow");
+  expect(inflow?.note).toBe("保单理赔款-已改");
+  expect(inflow?.policy_id).toBe("pol-1");
+  expect(inflow?.merchant_id).toBeNull();
+});
+
+test("TransactionModal premium mode shows empty policy hint when no policies exist", async () => {
+  resetAllState();
+  const mock = createCoreBackendMock();
+  const native = mock.modules["ledger-native"] as Record<string, unknown>;
+  native["LedgerPolicy.listPolicies"] = async () => [];
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("transactions") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.waitFor("id:view-transactions");
+  await app.press("id:tx-create-btn");
+  await app.waitFor("id:tx-form-dialog");
+  await app.press("id:tx-form-kind-premium");
+  await app.waitFor("id:tx-form-policy");
+  expect(app.shows("text:暂无可用保单，请先在保单页新建")).toBe(true);
+});
+
+test("TransactionModal uses horizontal pill strip instead of sidebar on phone tier", async () => {
+  resetAllState();
+  const mock = createCoreBackendMock();
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 360,
+    height: 780,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("transactions") },
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:view-transactions");
+  await app.press("id:tx-mobile-fab");
+  await app.waitFor("id:tx-fab-create-expense");
+  await app.press("id:tx-fab-create-expense");
+  await app.waitFor("id:tx-form-dialog");
+  await app.waitFor("id:tx-form-kind-strip");
+  expect(app.shows("id:tx-form-kind-sidebar")).toBe(false);
+  await app.press("id:tx-form-kind-claim");
+  await app.waitFor("id:tx-form-policy");
+  expect(app.shows("id:tx-form-merchant")).toBe(false);
 });

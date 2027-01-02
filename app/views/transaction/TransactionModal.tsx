@@ -1,5 +1,16 @@
-import { cleanup, effect, keymap, platform, Scroll, signal, Text, View, windowSize } from "nsh";
-import { Button, Input } from "nsh/base";
+import {
+  cleanup,
+  effect,
+  keymap,
+  platform,
+  Scroll,
+  signal,
+  Text,
+  View,
+  windowSize,
+  type InputRef,
+} from "nsh";
+import { Button, Input, Tab, Tabs } from "nsh/base";
 import { isAvailable as isDesktopAvailable } from "nsh/desktop";
 import { LedgerPolicy, LedgerTransactions } from "../../api";
 import {
@@ -44,6 +55,57 @@ import {
 import { toastSuccess, toastWarning } from "../../state/toast";
 
 export type EditableKind = "expense" | "income" | "transfer";
+type TransactionFormMode = EditableKind | "premium" | "claim";
+type FormModeGroupId = "daily" | "special";
+
+interface FormModeItem {
+  mode: TransactionFormMode;
+  dotClass: string;
+}
+
+interface FormModeGroup {
+  id: FormModeGroupId;
+  labelKey: "transactions.form.groupDaily" | "transactions.form.groupSpecial";
+  items: FormModeItem[];
+}
+
+const FORM_MODE_GROUPS: FormModeGroup[] = [
+  {
+    id: "daily",
+    labelKey: "transactions.form.groupDaily",
+    items: [
+      { mode: "expense", dotClass: "bg-destructive" },
+      { mode: "income", dotClass: "bg-success" },
+      { mode: "transfer", dotClass: "bg-info" },
+    ],
+  },
+  {
+    id: "special",
+    labelKey: "transactions.form.groupSpecial",
+    items: [
+      { mode: "premium", dotClass: "bg-warning" },
+      { mode: "claim", dotClass: "bg-success" },
+    ],
+  },
+];
+
+const FORM_MODE_ITEMS: FormModeItem[] = FORM_MODE_GROUPS.flatMap((g) => g.items);
+
+function shortcutIndexForMode(mode: TransactionFormMode): number {
+  return FORM_MODE_ITEMS.findIndex((item) => item.mode === mode);
+}
+
+function modeLabel(mode: TransactionFormMode): string {
+  if (mode === "premium") return t("transactions.form.premium");
+  if (mode === "claim") return t("transactions.form.claim");
+  return t(`transactions.kind.${mode}`);
+}
+
+function kindForMode(mode: TransactionFormMode): TransactionKind {
+  if (mode === "premium") return "expense";
+  if (mode === "claim") return "income";
+  return mode;
+}
 
 export interface FundingDraftRow {
   uid: number;
@@ -82,7 +144,12 @@ function makeFundingRow(
 export function TransactionModal(props: TransactionModalProps) {
   const defaultDate = props.today ?? todayIsoDate();
 
-  const kind = signal<TransactionKind>("expense");
+  const formMode = signal<TransactionFormMode>("expense");
+  const kind = (): TransactionKind => kindForMode(formMode());
+  const isPolicyMode = () => {
+    const m = formMode();
+    return m === "premium" || m === "claim";
+  };
   const amountCents = signal<number | null>(null);
   const amountError = signal<string | null>(null);
   const currencyCode = signal("CNY");
@@ -103,6 +170,7 @@ export function TransactionModal(props: TransactionModalProps) {
   let mounted = true;
   let lastHydrationKey: string | null = null;
   let unregisterConsumer: (() => void) | null = null;
+  let amountInputRef: InputRef | null = null;
 
   const unregisterDirty = registerDirtyChecker(() => props.open() && dirty());
   cleanup(() => {
@@ -118,14 +186,24 @@ export function TransactionModal(props: TransactionModalProps) {
   const isEditing = () => props.editing() !== null;
   const hasExistingFundings = () => (props.editing()?.fundings.length ?? 0) > 0;
   const showFundingSection = () =>
-    kind() === "expense" && (isDesktopAvailable || hasExistingFundings());
+    (formMode() === "expense" && isDesktopAvailable) ||
+    (kind() === "expense" && hasExistingFundings());
 
-  const selectEditableKind = (k: EditableKind) => {
-    if (kind() === k) return;
-    kind.set(k);
-    if (k !== "expense") fundingEnabled.set(false);
-    if (k === "transfer") policyId.set(null);
-    categoryId.set(null);
+  const selectFormMode = (next: TransactionFormMode) => {
+    const prev = formMode();
+    if (prev === next) return;
+    const prevKind = kindForMode(prev);
+    const nextKind = kindForMode(next);
+    formMode.set(next);
+    if (next !== "expense") fundingEnabled.set(false);
+    if (next === "premium" || next === "claim") {
+      merchantId.set(null);
+    } else {
+      policyId.set(null);
+    }
+    if ((prevKind === "income") !== (nextKind === "income") || nextKind === "transfer") {
+      categoryId.set(null);
+    }
     dirty.set(true);
   };
 
@@ -152,15 +230,14 @@ export function TransactionModal(props: TransactionModalProps) {
       ),
     ];
     if (!isEditing()) {
-      const kinds: EditableKind[] = ["expense", "income", "transfer"];
-      kinds.forEach((k, idx) => {
+      FORM_MODE_ITEMS.forEach((item, idx) => {
         unbinds.push(
           keymap.bind(
             `alt+${idx + 1}`,
             () => {
               const stack = openOverlayNames();
               if (stack[stack.length - 1] !== "dialog:tx-form") return;
-              selectEditableKind(k);
+              selectFormMode(item.mode);
             },
             { overFocused: true, when: "always" },
           ),
@@ -244,7 +321,7 @@ export function TransactionModal(props: TransactionModalProps) {
   }) => {
     const { editTx, dupTx, initKind, presetAcc, presetTo } = input;
     const key = editTx
-      ? `edit:${editTx.id}:${editTx.amount_cents}:${editTx.date}:${editTx.note ?? ""}`
+      ? `edit:${editTx.id}:${editTx.amount_cents}:${editTx.date}:${editTx.note ?? ""}:${editTx.policy_id ?? ""}`
       : dupTx
         ? `dup:${dupTx.id}`
         : `create:${initKind}:${presetAcc ?? ""}:${presetTo ?? ""}`;
@@ -256,13 +333,22 @@ export function TransactionModal(props: TransactionModalProps) {
     dirty.set(false);
 
     if (editTx) {
-      kind.set(editTx.kind);
+      const isPolicyTx =
+        Boolean(editTx.policy_id) && (editTx.kind === "expense" || editTx.kind === "income");
+      const nextMode: TransactionFormMode = isPolicyTx
+        ? editTx.kind === "income"
+          ? "claim"
+          : "premium"
+        : editTx.kind === "income" || editTx.kind === "transfer"
+          ? editTx.kind
+          : "expense";
+      formMode.set(nextMode);
       amountCents.set(editTx.amount_cents);
       currencyCode.set(editTx.currency_code);
       accountId.set(editTx.account_id ?? "");
       toAccountId.set(editTx.to_account_id ?? "");
       categoryId.set(editTx.category_id);
-      merchantId.set(editTx.merchant_id);
+      merchantId.set(isPolicyTx ? null : editTx.merchant_id);
       policyId.set(editTx.policy_id);
       date.set(editTx.date);
       note.set(editTx.note ?? "");
@@ -279,14 +365,23 @@ export function TransactionModal(props: TransactionModalProps) {
     }
 
     if (dupTx) {
-      kind.set(dupTx.kind);
+      const isDupPolicy =
+        Boolean(dupTx.policy_id) && (dupTx.kind === "expense" || dupTx.kind === "income");
+      const nextMode: TransactionFormMode = isDupPolicy
+        ? dupTx.kind === "income"
+          ? "claim"
+          : "premium"
+        : dupTx.kind === "income" || dupTx.kind === "transfer"
+          ? dupTx.kind
+          : "expense";
+      formMode.set(nextMode);
       amountCents.set(dupTx.amount_cents);
       currencyCode.set(dupTx.currency_code);
       accountId.set(dupTx.account_id ?? "");
       toAccountId.set(dupTx.to_account_id ?? "");
       categoryId.set(dupTx.category_id);
-      merchantId.set(dupTx.merchant_id);
-      policyId.set(dupTx.policy_id);
+      merchantId.set(isDupPolicy ? null : dupTx.merchant_id);
+      policyId.set(isDupPolicy ? dupTx.policy_id : null);
       date.set(defaultDate);
       note.set(dupTx.note ?? "");
       fundingEnabled.set(false);
@@ -296,7 +391,7 @@ export function TransactionModal(props: TransactionModalProps) {
 
     const firstAccount = presetAcc ?? selectableAccounts()[0]?.id ?? "";
     const firstAccObj = firstAccount ? accountById(firstAccount) : undefined;
-    kind.set(initKind);
+    formMode.set(initKind);
     amountCents.set(null);
     currencyCode.set(firstAccObj?.currency_code ?? baseCurrency());
     accountId.set(firstAccount);
@@ -332,6 +427,9 @@ export function TransactionModal(props: TransactionModalProps) {
         if (!unregisterConsumer) {
           unregisterConsumer = registerFormConsumer();
         }
+        queueMicrotask(() => {
+          if (mounted && props.open()) amountInputRef?.focus();
+        });
       });
     } else {
       lastHydrationKey = null;
@@ -459,6 +557,15 @@ export function TransactionModal(props: TransactionModalProps) {
       }
     }
 
+    if (isPolicyMode() && !policyId()) {
+      errorText.set(
+        policyOptions().length === 0
+          ? t("transactions.form.policyEmptyHint")
+          : t("transactions.form.policyRequired"),
+      );
+      return null;
+    }
+
     return {
       kind: k,
       amount_cents: amt,
@@ -468,8 +575,8 @@ export function TransactionModal(props: TransactionModalProps) {
       funding_account_id: null,
       funding: fundingPayload,
       category_id: k === "transfer" ? null : categoryId(),
-      merchant_id: k === "transfer" ? null : merchantId(),
-      policy_id: k === "transfer" ? null : policyId(),
+      merchant_id: k === "transfer" || isPolicyMode() ? null : merchantId(),
+      policy_id: isPolicyMode() ? policyId() : null,
       loan_id: props.editing()?.loan_id ?? null,
       refund_of_transaction_id: props.editing()?.refund_of_transaction_id ?? null,
       source_order_no: props.editing()?.source_order_no ?? null,
@@ -512,7 +619,355 @@ export function TransactionModal(props: TransactionModalProps) {
   const titleText = () =>
     isEditing()
       ? t("transactions.edit.title")
-      : t("transactions.create.titleWithKind", { kind: t(`transactions.kind.${kind()}`) });
+      : t("transactions.create.titleWithKind", { kind: modeLabel(formMode()) });
+
+  const showDesktopSidebar = () => !isEditing() && !isPhoneTier();
+  const dialogDesktopWidth = () => (isEditing() ? 560 : 680);
+  const desktopBodyHeight = () => Math.max(240, Math.min(420, windowSize().height - 220));
+
+  const renderFormFields = () => (
+    <View class="gap-3">
+      <If when={!isEditing() && isPhoneTier()}>
+        <Scroll horizontal scrollbar={false} class="w-full min-w-0 border-b border-border">
+          <Tabs
+            testID="tx-form-kind-strip"
+            orientation="horizontal"
+            accessibilityLabel={t("transactions.create.title")}
+            class="flex-row items-center gap-1"
+            indicatorClass="bottom-0 h-[2px] rounded-full bg-primary"
+          >
+            {FORM_MODE_ITEMS.map((item) => {
+              const selected = () => formMode() === item.mode;
+              return (
+                <Tab
+                  testID={`tx-form-kind-${item.mode}`}
+                  accessibilityLabel={modeLabel(item.mode)}
+                  selected={selected()}
+                  class={`min-h-9 py-1.5 px-3 rounded-t-[6px] flex-row items-center justify-center gap-1.5 shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
+                    selected() ? "" : "hover:bg-accent/40"
+                  }`}
+                  onPress={() => {
+                    selectFormMode(item.mode);
+                  }}
+                >
+                  <View class={`w-1.5 h-1.5 rounded-full shrink-0 ${item.dotClass}`} />
+                  <Text
+                    class={`text-[13px] whitespace-nowrap ${
+                      selected() ? "font-semibold text-primary" : "text-muted-foreground"
+                    }`}
+                  >
+                    {modeLabel(item.mode)}
+                  </Text>
+                </Tab>
+              );
+            })}
+          </Tabs>
+        </Scroll>
+      </If>
+
+      <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
+        <View class="flex-1">
+          <Field label={t("transactions.field.amount")} required error={() => amountError()}>
+            <View class="flex-row items-center gap-2">
+              <View class="flex-1 min-w-0">
+                <MoneyInput
+                  inputTestID="tx-form-amount"
+                  inputRef={(ref) => {
+                    amountInputRef = ref;
+                  }}
+                  cents={amountCents}
+                  symbol={currencySymbol()}
+                  minCents={1}
+                  required
+                  onCentsChange={(c) => {
+                    amountCents.set(c);
+                    dirty.set(true);
+                  }}
+                  onErrorChange={(err) => {
+                    amountError.set(err);
+                  }}
+                />
+              </View>
+              <View class="min-h-8 py-1 px-2 rounded-[6px] border border-border/70 bg-muted/40 items-center justify-center shrink-0">
+                <Text class="text-[11px] font-medium text-muted-foreground">{currencyCode()}</Text>
+              </View>
+            </View>
+          </Field>
+        </View>
+        <View class={isPhoneTier() ? "w-full" : "w-[180px]"}>
+          <Field label={t("transactions.form.date")} required>
+            <UnifiedPeriodPicker
+              mode="date"
+              name="tx-form-date"
+              inputTestID="tx-form-date"
+              focusable={false}
+              value={date}
+              today={defaultDate}
+              cleanable={false}
+              onChange={(v) => {
+                date.set(v);
+                dirty.set(true);
+              }}
+            />
+          </Field>
+        </View>
+      </View>
+
+      <If when={kind() !== "expense" || !fundingEnabled()}>
+        <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
+          <View class="flex-1">
+            <Field
+              label={
+                kind() === "transfer"
+                  ? t("transactions.field.fromAccount")
+                  : t("transactions.form.account")
+              }
+              required
+            >
+              <SingleSelect
+                name="tx-form-account"
+                triggerTestID="tx-form-account"
+                items={accountOptions()}
+                value={accountId}
+                onChange={(v) => {
+                  accountId.set(v);
+                  const acc = accountById(v);
+                  if (acc && !isEditing()) currencyCode.set(acc.currency_code);
+                  dirty.set(true);
+                }}
+              />
+            </Field>
+          </View>
+
+          <If when={kind() === "transfer"}>
+            <View class="flex-1">
+              <Field label={t("transactions.field.toAccount")} required>
+                <SingleSelect
+                  name="tx-form-to-account"
+                  triggerTestID="tx-form-to-account"
+                  items={accountOptions()}
+                  value={toAccountId}
+                  onChange={(v) => {
+                    toAccountId.set(v);
+                    dirty.set(true);
+                  }}
+                />
+              </Field>
+            </View>
+          </If>
+        </View>
+      </If>
+
+      <If when={kind() !== "transfer"}>
+        <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
+          <View class="flex-1">
+            <Field label={t("transactions.columns.category")}>
+              <PinyinCombobox
+                name="tx-form-category"
+                inputTestID="tx-form-category"
+                items={categoryOptions()}
+                value={categoryId}
+                placeholder="输入分类名或拼音首字母"
+                onChange={(v) => {
+                  categoryId.set(v);
+                  dirty.set(true);
+                }}
+              />
+            </Field>
+          </View>
+          <If
+            when={isPolicyMode()}
+            else={
+              <View class="flex-1">
+                <Field label={t("transactions.columns.merchant")}>
+                  <PinyinCombobox
+                    name="tx-form-merchant"
+                    inputTestID="tx-form-merchant"
+                    items={merchantOptions()}
+                    value={merchantId}
+                    placeholder="输入商户名或拼音首字母"
+                    onChange={(v) => {
+                      merchantId.set(v);
+                      dirty.set(true);
+                    }}
+                  />
+                </Field>
+              </View>
+            }
+          >
+            <View class="flex-1">
+              <Field
+                label={t("transactions.form.policy")}
+                required
+                helper={() =>
+                  policyOptions().length === 0 ? t("transactions.form.policyEmptyHint") : null
+                }
+              >
+                <PinyinCombobox
+                  name="tx-form-policy"
+                  inputTestID="tx-form-policy"
+                  items={policyOptions()}
+                  value={policyId}
+                  placeholder={t("transactions.form.policyPlaceholder")}
+                  onChange={(v) => {
+                    policyId.set(v);
+                    dirty.set(true);
+                  }}
+                />
+              </Field>
+            </View>
+          </If>
+        </View>
+      </If>
+
+      <If when={showFundingSection()}>
+        <View class="rounded-[10px] border border-border bg-background/60 p-3 gap-2.5">
+          <View class="flex-row items-center justify-between gap-2">
+            <View class="gap-0.5">
+              <Text class="text-[12px] font-semibold text-foreground">
+                多账户资金拆账（Funding）
+              </Text>
+              <Text class="text-[11px] text-muted-foreground">
+                单笔支出由多个账户共同出资时开启
+              </Text>
+            </View>
+            <Button
+              testID="tx-form-funding-toggle"
+              focusable={false}
+              class={`h-7 px-2.5 rounded-[6px] border items-center justify-center ${
+                fundingEnabled()
+                  ? "border-primary/50 bg-primary/15"
+                  : "border-border bg-card hover:bg-accent"
+              }`}
+              onPress={toggleFunding}
+            >
+              <Text
+                class={`text-[11px] font-medium whitespace-nowrap ${
+                  fundingEnabled() ? "text-primary" : "text-foreground"
+                }`}
+              >
+                {fundingEnabled() ? "已开启拆账" : "开启拆账"}
+              </Text>
+            </Button>
+          </View>
+
+          <If when={fundingEnabled()}>
+            <View class="gap-2 pt-1 border-t border-border/60">
+              <Each of={fundingRows()} key={(r) => String(r.uid)}>
+                {(row, idx) => (
+                  <View
+                    testID={`tx-funding-row-${idx()}`}
+                    class={isPhoneTier() ? "flex-col gap-2" : "flex-row items-center gap-2"}
+                  >
+                    <View class={isPhoneTier() ? "w-full" : "flex-1 min-w-[140px]"}>
+                      <SingleSelect
+                        name={`tx-funding-account-${row().uid}`}
+                        triggerTestID={`tx-funding-account-${idx()}`}
+                        items={fundingAccountOptions()}
+                        value={() => row().accountId}
+                        onChange={(v) => {
+                          updateFundingRow(row().uid, { accountId: v });
+                        }}
+                      />
+                    </View>
+                    <View class={isPhoneTier() ? "w-full" : "w-[126px]"}>
+                      <MoneyInput
+                        inputTestID={`tx-funding-amount-${idx()}`}
+                        cents={() => row().amountCents}
+                        symbol={currencySymbol()}
+                        minCents={1}
+                        onCentsChange={(c) => {
+                          updateFundingRow(row().uid, { amountCents: c });
+                        }}
+                      />
+                    </View>
+                    <View
+                      class={
+                        isPhoneTier()
+                          ? "flex-row items-center gap-2 w-full"
+                          : "flex-row items-center gap-2"
+                      }
+                    >
+                      <View class={isPhoneTier() ? "flex-1" : "w-[110px]"}>
+                        <Input
+                          testID={`tx-funding-label-${idx()}`}
+                          value={row().label}
+                          placeholder="标签（可选）"
+                          class="h-8 rounded-[6px] border border-border/80 bg-card px-2 text-[12px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70 placeholder:text-muted-foreground"
+                          onChange={(e: { value?: string; text?: string }) => {
+                            updateFundingRow(row().uid, {
+                              label: String(e.value ?? e.text ?? ""),
+                            });
+                          }}
+                        />
+                      </View>
+                      <Button
+                        testID={`tx-funding-remove-${idx()}`}
+                        focusable={false}
+                        disabled={fundingRows().length <= 2}
+                        class={`rounded-[6px] items-center justify-center hover:bg-destructive/12 disabled:opacity-30 ${
+                          isPhoneTier() ? "w-12 h-12" : "w-7 h-8"
+                        }`}
+                        onPress={() => {
+                          removeFundingRow(row().uid);
+                        }}
+                      >
+                        <Text class="text-[12px] text-destructive">×</Text>
+                      </Button>
+                    </View>
+                  </View>
+                )}
+              </Each>
+
+              <View class="flex-row items-center justify-between gap-2 pt-1">
+                <Button
+                  testID="tx-funding-add-row"
+                  focusable={false}
+                  class="h-7 px-2.5 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent"
+                  onPress={addFundingRow}
+                >
+                  <Text class="text-[11px] text-foreground whitespace-nowrap">+ 添加出资行</Text>
+                </Button>
+                <Text
+                  testID="tx-funding-summary"
+                  class={`text-[11px] tabular-nums ${
+                    fundingDeltaCents() === 0 && fundingSumCents() > 0
+                      ? "text-success"
+                      : "text-warning"
+                  }`}
+                >
+                  合计 {formatAmount(fundingSumCents(), activeCurrency())} · 差额{" "}
+                  {formatAmount(fundingDeltaCents(), activeCurrency())}
+                </Text>
+              </View>
+            </View>
+          </If>
+        </View>
+      </If>
+
+      <Field label={t("transactions.form.note")}>
+        <Input
+          testID="tx-form-note"
+          value={note()}
+          placeholder={t("transactions.form.notePlaceholder")}
+          class="min-h-8 py-1 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70 placeholder:text-muted-foreground"
+          onChange={(e: { value?: string; text?: string }) => {
+            note.set(String(e.value ?? e.text ?? ""));
+            dirty.set(true);
+          }}
+        />
+      </Field>
+
+      <If when={errorText() !== null}>
+        <View
+          testID="tx-form-error"
+          class="rounded-[8px] border border-destructive/40 bg-destructive/10 px-3 py-2"
+        >
+          <Text class="text-[12px] text-destructive">{errorText() ?? ""}</Text>
+        </View>
+      </If>
+    </View>
+  );
 
   return (
     <AppDialog
@@ -523,7 +978,10 @@ export function TransactionModal(props: TransactionModalProps) {
         if (!next) props.onClose();
       }}
     >
-      <View class={modalCardClass("w-[560px]")} style={modalCardStyle(560, 680)}>
+      <View
+        class={modalCardClass(isEditing() ? "w-[560px]" : "w-[680px]")}
+        style={modalCardStyle(dialogDesktopWidth(), 680)}
+      >
         <View class="shrink-0 px-5 py-3.5 border-b border-border flex-row items-center justify-between gap-2">
           <Text testID="tx-form-title" class="text-[15px] font-semibold text-card-foreground">
             {titleText()}
@@ -540,347 +998,87 @@ export function TransactionModal(props: TransactionModalProps) {
           </Button>
         </View>
 
-        <Scroll
-          class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "max-h-[420px] px-5 py-4"}
-          style={
-            isPhoneTier()
-              ? undefined
-              : { height: Math.max(240, Math.min(420, windowSize().height - 220)) }
+        <If
+          when={showDesktopSidebar()}
+          else={
+            <Scroll
+              class={isPhoneTier() ? "flex-1 min-h-0 px-5 py-4" : "px-5 py-4"}
+              style={isPhoneTier() ? undefined : { height: desktopBodyHeight() }}
+            >
+              {renderFormFields()}
+            </Scroll>
           }
         >
-          <View class="gap-3">
-            <If when={!isEditing()}>
-              <View class="flex-row rounded-[6px] border border-border bg-background p-0.5 gap-0.5">
-                {(["expense", "income", "transfer"] as EditableKind[]).map((k, idx) => {
-                  const hint = () => tabShortcutHint(2, idx);
-                  return (
-                    <Button
-                      testID={`tx-form-kind-${k}`}
-                      focusable={false}
-                      class={`flex-1 min-h-8 py-1 rounded-[5px] flex-row items-center justify-center gap-1.5 ${
-                        kind() === k ? "bg-primary" : "hover:bg-accent"
-                      }`}
-                      onPress={() => {
-                        selectEditableKind(k);
-                      }}
-                    >
-                      <Text
-                        class={`text-[12px] font-medium whitespace-nowrap ${
-                          kind() === k ? "text-primary-foreground" : "text-foreground"
-                        }`}
-                      >
-                        {t(`transactions.kind.${k}`)}
+          <View class="flex-row min-h-0">
+            <View
+              testID="tx-form-kind-sidebar"
+              class="w-[156px] shrink-0 border-r border-border bg-muted/20"
+            >
+              <Scroll style={{ height: desktopBodyHeight() }} class="pl-2 pr-2.5 py-3">
+                <Tabs
+                  orientation="vertical"
+                  accessibilityLabel={t("transactions.create.title")}
+                  class="gap-3"
+                  indicatorClass="-left-1 w-[2px] rounded-full bg-primary"
+                >
+                  {FORM_MODE_GROUPS.map((group) => (
+                    <View class="gap-1">
+                      <Text class="px-2 text-[11px] font-semibold text-muted-foreground">
+                        {t(group.labelKey)}
                       </Text>
-                      <If when={showShortcutHints() && hint() !== null}>
-                        <Text
-                          class={`text-[10px] whitespace-nowrap ${
-                            kind() === k ? "text-primary-foreground/75" : "text-muted-foreground/70"
-                          }`}
-                        >
-                          {hint()}
-                        </Text>
-                      </If>
-                    </Button>
-                  );
-                })}
-              </View>
-            </If>
-
-            <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
-              <View class="flex-1">
-                <Field label={t("transactions.field.amount")} required error={() => amountError()}>
-                  <View class="flex-row items-center gap-2">
-                    <View class="flex-1 min-w-0">
-                      <MoneyInput
-                        inputTestID="tx-form-amount"
-                        cents={amountCents}
-                        symbol={currencySymbol()}
-                        minCents={1}
-                        required
-                        onCentsChange={(c) => {
-                          amountCents.set(c);
-                          dirty.set(true);
-                        }}
-                        onErrorChange={(err) => {
-                          amountError.set(err);
-                        }}
-                      />
-                    </View>
-                    <View class="min-h-8 py-1 px-2 rounded-[6px] border border-border/70 bg-muted/40 items-center justify-center shrink-0">
-                      <Text class="text-[11px] font-medium text-muted-foreground">
-                        {currencyCode()}
-                      </Text>
-                    </View>
-                  </View>
-                </Field>
-              </View>
-              <View class={isPhoneTier() ? "w-full" : "w-[180px]"}>
-                <Field label={t("transactions.form.date")} required>
-                  <UnifiedPeriodPicker
-                    mode="date"
-                    name="tx-form-date"
-                    inputTestID="tx-form-date"
-                    focusable={false}
-                    value={date}
-                    today={defaultDate}
-                    cleanable={false}
-                    onChange={(v) => {
-                      date.set(v);
-                      dirty.set(true);
-                    }}
-                  />
-                </Field>
-              </View>
-            </View>
-
-            <If when={kind() !== "expense" || !fundingEnabled()}>
-              <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
-                <View class="flex-1">
-                  <Field
-                    label={
-                      kind() === "transfer"
-                        ? t("transactions.field.fromAccount")
-                        : t("transactions.form.account")
-                    }
-                    required
-                  >
-                    <SingleSelect
-                      name="tx-form-account"
-                      triggerTestID="tx-form-account"
-                      items={accountOptions()}
-                      value={accountId}
-                      onChange={(v) => {
-                        accountId.set(v);
-                        const acc = accountById(v);
-                        if (acc && !isEditing()) currencyCode.set(acc.currency_code);
-                        dirty.set(true);
-                      }}
-                    />
-                  </Field>
-                </View>
-
-                <If when={kind() === "transfer"}>
-                  <View class="flex-1">
-                    <Field label={t("transactions.field.toAccount")} required>
-                      <SingleSelect
-                        name="tx-form-to-account"
-                        triggerTestID="tx-form-to-account"
-                        items={accountOptions()}
-                        value={toAccountId}
-                        onChange={(v) => {
-                          toAccountId.set(v);
-                          dirty.set(true);
-                        }}
-                      />
-                    </Field>
-                  </View>
-                </If>
-              </View>
-            </If>
-
-            <If when={kind() !== "transfer"}>
-              <View class={isPhoneTier() ? "flex-col gap-3" : "flex-row gap-3"}>
-                <View class="flex-1">
-                  <Field label={t("transactions.columns.category")}>
-                    <PinyinCombobox
-                      name="tx-form-category"
-                      inputTestID="tx-form-category"
-                      items={categoryOptions()}
-                      value={categoryId}
-                      placeholder="输入分类名或拼音首字母"
-                      onChange={(v) => {
-                        categoryId.set(v);
-                        dirty.set(true);
-                      }}
-                    />
-                  </Field>
-                </View>
-                <View class="flex-1">
-                  <Field label={t("transactions.columns.merchant")}>
-                    <PinyinCombobox
-                      name="tx-form-merchant"
-                      inputTestID="tx-form-merchant"
-                      items={merchantOptions()}
-                      value={merchantId}
-                      placeholder="输入商户名或拼音首字母"
-                      onChange={(v) => {
-                        merchantId.set(v);
-                        if (v) policyId.set(null);
-                        dirty.set(true);
-                      }}
-                    />
-                  </Field>
-                </View>
-              </View>
-            </If>
-
-            <If when={kind() !== "transfer" && policyOptions().length > 0}>
-              <Field label={t("policies.detail.linkLabel")}>
-                <PinyinCombobox
-                  name="tx-form-policy"
-                  inputTestID="tx-form-policy"
-                  items={policyOptions()}
-                  value={policyId}
-                  placeholder={t("policies.detail.linkPlaceholder")}
-                  onChange={(v) => {
-                    policyId.set(v);
-                    if (v) merchantId.set(null);
-                    dirty.set(true);
-                  }}
-                />
-              </Field>
-            </If>
-
-            <If when={showFundingSection()}>
-              <View class="rounded-[10px] border border-border bg-background/60 p-3 gap-2.5">
-                <View class="flex-row items-center justify-between gap-2">
-                  <View class="gap-0.5">
-                    <Text class="text-[12px] font-semibold text-foreground">
-                      多账户资金拆账（Funding）
-                    </Text>
-                    <Text class="text-[11px] text-muted-foreground">
-                      单笔支出由多个账户共同出资时开启
-                    </Text>
-                  </View>
-                  <Button
-                    testID="tx-form-funding-toggle"
-                    focusable={false}
-                    class={`h-7 px-2.5 rounded-[6px] border items-center justify-center ${
-                      fundingEnabled()
-                        ? "border-primary/50 bg-primary/15"
-                        : "border-border bg-card hover:bg-accent"
-                    }`}
-                    onPress={toggleFunding}
-                  >
-                    <Text
-                      class={`text-[11px] font-medium whitespace-nowrap ${
-                        fundingEnabled() ? "text-primary" : "text-foreground"
-                      }`}
-                    >
-                      {fundingEnabled() ? "已开启拆账" : "开启拆账"}
-                    </Text>
-                  </Button>
-                </View>
-
-                <If when={fundingEnabled()}>
-                  <View class="gap-2 pt-1 border-t border-border/60">
-                    <Each of={fundingRows()} key={(r) => String(r.uid)}>
-                      {(row, idx) => (
-                        <View
-                          testID={`tx-funding-row-${idx()}`}
-                          class={isPhoneTier() ? "flex-col gap-2" : "flex-row items-center gap-2"}
-                        >
-                          <View class={isPhoneTier() ? "w-full" : "flex-1 min-w-[140px]"}>
-                            <SingleSelect
-                              name={`tx-funding-account-${row().uid}`}
-                              triggerTestID={`tx-funding-account-${idx()}`}
-                              items={fundingAccountOptions()}
-                              value={() => row().accountId}
-                              onChange={(v) => {
-                                updateFundingRow(row().uid, { accountId: v });
-                              }}
-                            />
-                          </View>
-                          <View class={isPhoneTier() ? "w-full" : "w-[126px]"}>
-                            <MoneyInput
-                              inputTestID={`tx-funding-amount-${idx()}`}
-                              cents={() => row().amountCents}
-                              symbol={currencySymbol()}
-                              minCents={1}
-                              onCentsChange={(c) => {
-                                updateFundingRow(row().uid, { amountCents: c });
-                              }}
-                            />
-                          </View>
-                          <View
-                            class={
-                              isPhoneTier()
-                                ? "flex-row items-center gap-2 w-full"
-                                : "flex-row items-center gap-2"
-                            }
-                          >
-                            <View class={isPhoneTier() ? "flex-1" : "w-[110px]"}>
-                              <Input
-                                testID={`tx-funding-label-${idx()}`}
-                                value={row().label}
-                                placeholder="标签（可选）"
-                                class="h-8 rounded-[6px] border border-border/80 bg-card px-2 text-[12px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70 placeholder:text-muted-foreground"
-                                onChange={(e: { value?: string; text?: string }) => {
-                                  updateFundingRow(row().uid, {
-                                    label: String(e.value ?? e.text ?? ""),
-                                  });
-                                }}
-                              />
-                            </View>
-                            <Button
-                              testID={`tx-funding-remove-${idx()}`}
-                              focusable={false}
-                              disabled={fundingRows().length <= 2}
-                              class={`rounded-[6px] items-center justify-center hover:bg-destructive/12 disabled:opacity-30 ${
-                                isPhoneTier() ? "w-12 h-12" : "w-7 h-8"
+                      <View class="gap-0.5">
+                        {group.items.map((item) => {
+                          const selected = () => formMode() === item.mode;
+                          const hint = () => tabShortcutHint(2, shortcutIndexForMode(item.mode));
+                          return (
+                            <Tab
+                              testID={`tx-form-kind-${item.mode}`}
+                              accessibilityLabel={modeLabel(item.mode)}
+                              selected={selected()}
+                              class={`min-h-8 py-1 w-full px-2.5 rounded-[6px] flex-row items-center justify-between gap-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-ring/70 ${
+                                selected() ? "bg-accent/60" : "hover:bg-accent/40"
                               }`}
                               onPress={() => {
-                                removeFundingRow(row().uid);
+                                selectFormMode(item.mode);
                               }}
                             >
-                              <Text class="text-[12px] text-destructive">×</Text>
-                            </Button>
-                          </View>
-                        </View>
-                      )}
-                    </Each>
-
-                    <View class="flex-row items-center justify-between gap-2 pt-1">
-                      <Button
-                        testID="tx-funding-add-row"
-                        focusable={false}
-                        class="h-7 px-2.5 rounded-[6px] border border-border bg-card items-center justify-center hover:bg-accent"
-                        onPress={addFundingRow}
-                      >
-                        <Text class="text-[11px] text-foreground whitespace-nowrap">
-                          + 添加出资行
-                        </Text>
-                      </Button>
-                      <Text
-                        testID="tx-funding-summary"
-                        class={`text-[11px] tabular-nums ${
-                          fundingDeltaCents() === 0 && fundingSumCents() > 0
-                            ? "text-success"
-                            : "text-warning"
-                        }`}
-                      >
-                        合计 {formatAmount(fundingSumCents(), activeCurrency())} · 差额{" "}
-                        {formatAmount(fundingDeltaCents(), activeCurrency())}
-                      </Text>
+                              <View class="flex-row items-center gap-2 min-w-0 flex-1">
+                                <View class={`w-2 h-2 rounded-full shrink-0 ${item.dotClass}`} />
+                                <Text
+                                  class={`text-[12px] truncate ${
+                                    selected()
+                                      ? "font-semibold text-foreground"
+                                      : "text-secondary-foreground"
+                                  }`}
+                                >
+                                  {modeLabel(item.mode)}
+                                </Text>
+                              </View>
+                              <If when={showShortcutHints() && hint() !== null}>
+                                <Text
+                                  class={`text-[10px] whitespace-nowrap shrink-0 ${
+                                    selected()
+                                      ? "text-muted-foreground"
+                                      : "text-muted-foreground/70"
+                                  }`}
+                                >
+                                  {hint()}
+                                </Text>
+                              </If>
+                            </Tab>
+                          );
+                        })}
+                      </View>
                     </View>
-                  </View>
-                </If>
-              </View>
-            </If>
-
-            <Field label={t("transactions.form.note")}>
-              <Input
-                testID="tx-form-note"
-                value={note()}
-                placeholder={t("transactions.form.notePlaceholder")}
-                class="min-h-8 py-1 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground focus:border-primary focus:outline-2 focus:outline-ring/70 placeholder:text-muted-foreground"
-                onChange={(e: { value?: string; text?: string }) => {
-                  note.set(String(e.value ?? e.text ?? ""));
-                  dirty.set(true);
-                }}
-              />
-            </Field>
-
-            <If when={errorText() !== null}>
-              <View
-                testID="tx-form-error"
-                class="rounded-[8px] border border-destructive/40 bg-destructive/10 px-3 py-2"
-              >
-                <Text class="text-[12px] text-destructive">{errorText() ?? ""}</Text>
-              </View>
-            </If>
+                  ))}
+                </Tabs>
+              </Scroll>
+            </View>
+            <Scroll style={{ height: desktopBodyHeight() }} class="flex-1 min-w-0 px-5 py-4">
+              {renderFormFields()}
+            </Scroll>
           </View>
-        </Scroll>
+        </If>
 
         <View class="px-5 py-3 border-t border-border bg-background/40 flex-row items-center justify-end gap-2">
           <Button
