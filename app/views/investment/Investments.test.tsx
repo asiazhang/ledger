@@ -1216,6 +1216,19 @@ test("HoldingsOverview fills desktop viewport height and aligns pagination with 
   expect(app.shows("id:holdings-page-size-100")).toBe(true);
   await app.press("id:holdings-page-size-50");
   expect(app.texts("id:holdings-page-indicator")[0]).toContain("第 1 / 1 页");
+
+  await app.press("id:sort:quantity");
+  await app.waitUntil(
+    () => app.layout("id:holding-link-i3")!.y < app.layout("id:holding-link-i1")!.y,
+  );
+  await app.press("id:sort:quantity");
+  await app.waitUntil(
+    () => app.layout("id:holding-link-i1")!.y < app.layout("id:holding-link-i3")!.y,
+  );
+  await app.press("id:sort:quantity");
+  await app.waitUntil(
+    () => app.layout("id:holding-link-i1")!.y < app.layout("id:holding-link-i3")!.y,
+  );
 });
 
 test("InstrumentBrowser debounces search and keeps latest response on out-of-order resolution", async () => {

@@ -1080,6 +1080,11 @@ export function HoldingsOverview() {
                   classes={{
                     header: "bg-muted/60 border-b border-border/80",
                     headerCell: "text-[11px] font-medium text-muted-foreground px-2",
+                    headerCellSorted: "text-primary font-semibold",
+                    headerContent: "gap-0.5",
+                    sortIndicator: "rounded-[4px] hover:bg-accent/70",
+                    sortAscending: "text-muted-foreground/35 selected:text-primary",
+                    sortDescending: "text-muted-foreground/35 selected:text-primary",
                     row: "border-b border-border/40",
                     rowOdd: "bg-muted/25",
                     rowHover: "bg-accent/50",
