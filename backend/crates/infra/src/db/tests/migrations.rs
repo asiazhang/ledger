@@ -1,8 +1,8 @@
-use rusqlite::{Connection, params};
+use rusqlite::{params, Connection};
 
 use ledger_test_support::{
-    FIXED_NOW, seed_account, seed_exchange_rate, seed_fx_rate_history, seed_instrument,
-    seed_price_history,
+    seed_account, seed_exchange_rate, seed_fx_rate_history, seed_instrument, seed_price_history,
+    FIXED_NOW,
 };
 
 use super::common::{
@@ -767,4 +767,383 @@ fn hard_delete_account_with_scheduled_plan_is_restricted() {
         "被定时交易强引用的账户硬删应被 RESTRICT 拒绝"
     );
     assert_eq!(count(&conn, "scheduled_transactions"), 3, "计划应全部保留");
+}
+
+fn open_at_v053(tag: &str) -> (Connection, ledger_test_support::ScratchDir) {
+    let dir = ledger_test_support::ScratchDir::new(tag);
+    let mut conn = crate::db::open_connection_unmounted(&dir.path().join("seed.db")).unwrap();
+    conn.execute_batch("ATTACH DATABASE ':memory:' AS sync;")
+        .unwrap();
+    crate::db::migrations()
+        .to_version(&mut conn, 52)
+        .expect("迁移到 V053 应成功");
+    let _ = conn.execute_batch("DETACH DATABASE sync;");
+    (conn, dir)
+}
+
+fn insert_test_category(conn: &Connection, id: &str, name: &str, parent_id: Option<&str>) {
+    conn.execute(
+        "INSERT INTO categories \
+         (id, name, kind, parent_id, created_at, updated_at, version, device_id, is_deleted) \
+         VALUES (?1, ?2, 'expense', ?3, ?4, ?4, 1, 'dev-1', 0)",
+        params![id, name, parent_id, FIXED_NOW],
+    )
+    .unwrap();
+}
+
+#[allow(clippy::too_many_arguments)]
+fn insert_test_budget(
+    conn: &Connection,
+    id: &str,
+    category_id: &str,
+    period: &str,
+    amount_cents: i64,
+    created_at: &str,
+    updated_at: &str,
+    version: i64,
+    is_deleted: i64,
+) {
+    conn.execute(
+        "INSERT INTO budgets \
+         (id, category_id, period, amount_cents, start_date, created_at, updated_at, version, device_id, is_deleted) \
+         VALUES (?1, ?2, ?3, ?4, '2026-01-01', ?5, ?6, ?7, 'dev-1', ?8)",
+        params![id, category_id, period, amount_cents, created_at, updated_at, version, is_deleted],
+    )
+    .unwrap();
+}
+
+fn fetch_budget_row(conn: &Connection, id: &str) -> (String, i64, i64, i64, String) {
+    conn.query_row(
+        "SELECT period, amount_cents, version, is_deleted, updated_at FROM budgets WHERE id = ?1",
+        params![id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+    )
+    .unwrap()
+}
+
+#[test]
+fn v054_dedupes_same_category_keeping_monthly_then_latest() {
+    let (mut conn, _dir) = open_at_v053("v054-dedupe");
+    insert_test_category(&conn, "cat-dual", "双周期", None);
+    insert_test_category(&conn, "cat-dup-upd", "同周期按更新时间", None);
+    insert_test_category(&conn, "cat-dup-crt", "同周期按创建时间", None);
+    insert_test_category(&conn, "cat-dup-id", "同周期按ID", None);
+
+    let old_ts = FIXED_NOW;
+    let new_ts = "2026-01-02T00:00:00Z";
+
+    insert_test_budget(
+        &conn, "b-dual-m", "cat-dual", "monthly", 260000, old_ts, old_ts, 1, 0,
+    );
+    insert_test_budget(
+        &conn, "b-dual-y", "cat-dual", "yearly", 3000000, new_ts, new_ts, 2, 0,
+    );
+    insert_test_budget(
+        &conn,
+        "b-dual-del",
+        "cat-dual",
+        "monthly",
+        100000,
+        old_ts,
+        old_ts,
+        5,
+        1,
+    );
+
+    insert_test_budget(
+        &conn,
+        "b-upd-old",
+        "cat-dup-upd",
+        "yearly",
+        100000,
+        old_ts,
+        old_ts,
+        1,
+        0,
+    );
+    insert_test_budget(
+        &conn,
+        "b-upd-new",
+        "cat-dup-upd",
+        "yearly",
+        200000,
+        old_ts,
+        new_ts,
+        3,
+        0,
+    );
+
+    insert_test_budget(
+        &conn,
+        "b-crt-old",
+        "cat-dup-crt",
+        "monthly",
+        10000,
+        old_ts,
+        new_ts,
+        1,
+        0,
+    );
+    insert_test_budget(
+        &conn,
+        "b-crt-new",
+        "cat-dup-crt",
+        "monthly",
+        20000,
+        new_ts,
+        new_ts,
+        1,
+        0,
+    );
+
+    insert_test_budget(
+        &conn,
+        "b-id-a",
+        "cat-dup-id",
+        "monthly",
+        10000,
+        old_ts,
+        old_ts,
+        1,
+        0,
+    );
+    insert_test_budget(
+        &conn,
+        "b-id-b",
+        "cat-dup-id",
+        "monthly",
+        20000,
+        old_ts,
+        old_ts,
+        1,
+        0,
+    );
+
+    crate::db::migrations().to_latest(&mut conn).unwrap();
+
+    assert_eq!(
+        fetch_budget_row(&conn, "b-dual-m"),
+        ("monthly".into(), 260000, 1, 0, old_ts.into())
+    );
+    let (_, _, dual_y_ver, dual_y_del, dual_y_upd) = fetch_budget_row(&conn, "b-dual-y");
+    assert_eq!(dual_y_del, 1);
+    assert_eq!(dual_y_ver, 3);
+    assert_ne!(dual_y_upd, new_ts);
+    assert_eq!(
+        fetch_budget_row(&conn, "b-dual-del"),
+        ("monthly".into(), 100000, 5, 1, old_ts.into())
+    );
+
+    assert_eq!(fetch_budget_row(&conn, "b-upd-old").3, 1);
+    assert_eq!(fetch_budget_row(&conn, "b-upd-old").2, 2);
+    assert_eq!(
+        fetch_budget_row(&conn, "b-upd-new"),
+        ("yearly".into(), 200000, 3, 0, new_ts.into())
+    );
+
+    assert_eq!(fetch_budget_row(&conn, "b-crt-old").3, 1);
+    assert_eq!(fetch_budget_row(&conn, "b-crt-old").2, 2);
+    assert_eq!(
+        fetch_budget_row(&conn, "b-crt-new"),
+        ("monthly".into(), 20000, 1, 0, new_ts.into())
+    );
+
+    assert_eq!(fetch_budget_row(&conn, "b-id-a").3, 1);
+    assert_eq!(fetch_budget_row(&conn, "b-id-a").2, 2);
+    assert_eq!(
+        fetch_budget_row(&conn, "b-id-b"),
+        ("monthly".into(), 20000, 1, 0, old_ts.into())
+    );
+}
+
+#[test]
+fn v054_aligns_parent_child_and_sibling_budget_periods() {
+    let (mut conn, _dir) = open_at_v053("v054-align");
+    let ts = FIXED_NOW;
+
+    insert_test_category(&conn, "p-y", "年父", None);
+    insert_test_category(&conn, "c-m", "月子", Some("p-y"));
+    insert_test_budget(&conn, "bp-y", "p-y", "yearly", 120000, ts, ts, 1, 0);
+    insert_test_budget(&conn, "bc-m", "c-m", "monthly", 1000, ts, ts, 2, 0);
+
+    insert_test_category(&conn, "p-m", "月父", None);
+    insert_test_category(&conn, "c-y-round", "年子常规", Some("p-m"));
+    insert_test_category(&conn, "c-y-min", "年子保底", Some("p-m"));
+    insert_test_category(&conn, "c-y-half", "年子半进", Some("p-m"));
+    insert_test_budget(&conn, "bp-m", "p-m", "monthly", 50000, ts, ts, 1, 0);
+    insert_test_budget(
+        &conn,
+        "bc-y-round",
+        "c-y-round",
+        "yearly",
+        25000,
+        ts,
+        ts,
+        1,
+        0,
+    );
+    insert_test_budget(&conn, "bc-y-min", "c-y-min", "yearly", 5, ts, ts, 1, 0);
+    insert_test_budget(&conn, "bc-y-half", "c-y-half", "yearly", 18, ts, ts, 1, 0);
+
+    insert_test_category(&conn, "p-none", "无预算父", None);
+    insert_test_category(&conn, "sib-m", "月兄", Some("p-none"));
+    insert_test_category(&conn, "sib-y", "年弟", Some("p-none"));
+    insert_test_budget(&conn, "bsib-m", "sib-m", "monthly", 3000, ts, ts, 1, 0);
+    insert_test_budget(&conn, "bsib-y", "sib-y", "yearly", 10000, ts, ts, 4, 0);
+
+    crate::db::migrations().to_latest(&mut conn).unwrap();
+
+    assert_eq!(
+        fetch_budget_row(&conn, "bp-y"),
+        ("yearly".into(), 120000, 1, 0, ts.into())
+    );
+    let (cm_p, cm_amt, cm_ver, cm_del, cm_upd) = fetch_budget_row(&conn, "bc-m");
+    assert_eq!(
+        (cm_p.as_str(), cm_amt, cm_ver, cm_del),
+        ("yearly", 12000, 3, 0)
+    );
+    assert_ne!(cm_upd, ts);
+
+    assert_eq!(
+        fetch_budget_row(&conn, "bp-m"),
+        ("monthly".into(), 50000, 1, 0, ts.into())
+    );
+    let (cy_p, cy_amt, cy_ver, cy_del, cy_upd) = fetch_budget_row(&conn, "bc-y-round");
+    assert_eq!(
+        (cy_p.as_str(), cy_amt, cy_ver, cy_del),
+        ("monthly", 2083, 2, 0)
+    );
+    assert_ne!(cy_upd, ts);
+    assert_eq!(fetch_budget_row(&conn, "bc-y-min").1, 1);
+    assert_eq!(fetch_budget_row(&conn, "bc-y-half").1, 2);
+
+    assert_eq!(
+        fetch_budget_row(&conn, "bsib-m"),
+        ("monthly".into(), 3000, 1, 0, ts.into())
+    );
+    let (sy_p, sy_amt, sy_ver, sy_del, sy_upd) = fetch_budget_row(&conn, "bsib-y");
+    assert_eq!(
+        (sy_p.as_str(), sy_amt, sy_ver, sy_del),
+        ("monthly", 833, 5, 0)
+    );
+    assert_ne!(sy_upd, ts);
+}
+
+#[test]
+fn v054_records_sync_dirty_for_modified_and_soft_deleted_budgets() {
+    let (mut conn, _dir) = open_at_v053("v054-sync-dirty");
+    let ts = FIXED_NOW;
+
+    insert_test_category(&conn, "p-sync", "父", None);
+    insert_test_category(&conn, "c-sync", "子", Some("p-sync"));
+    insert_test_category(&conn, "p-sib", "无预算父", None);
+    insert_test_category(&conn, "s-m", "月兄", Some("p-sib"));
+    insert_test_category(&conn, "s-y", "年弟", Some("p-sib"));
+
+    insert_test_budget(&conn, "b-keep", "p-sync", "monthly", 50000, ts, ts, 1, 0);
+    insert_test_budget(&conn, "b-dup-del", "p-sync", "yearly", 600000, ts, ts, 1, 0);
+    insert_test_budget(
+        &conn,
+        "b-child-conv",
+        "c-sync",
+        "yearly",
+        12000,
+        ts,
+        ts,
+        1,
+        0,
+    );
+    insert_test_budget(&conn, "b-sib-keep", "s-m", "monthly", 1000, ts, ts, 1, 0);
+    insert_test_budget(&conn, "b-sib-conv", "s-y", "yearly", 12000, ts, ts, 1, 0);
+
+    conn.execute("UPDATE sync_state SET enabled = 1 WHERE id = 1", [])
+        .unwrap();
+
+    crate::db::migrations().to_latest(&mut conn).unwrap();
+
+    let dirty: Vec<(String, String)> = conn
+        .prepare(
+            "SELECT entity_id, op FROM sync_dirty WHERE entity_type = 'budgets' ORDER BY entity_id",
+        )
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+
+    assert_eq!(
+        dirty,
+        vec![
+            ("b-child-conv".into(), "upsert".into()),
+            ("b-dup-del".into(), "upsert".into()),
+            ("b-sib-conv".into(), "upsert".into()),
+        ]
+    );
+}
+
+#[test]
+fn v054_unique_index_rejects_duplicate_active_category_budget() {
+    let conn = ledger_test_support::open_bare();
+    let ts = FIXED_NOW;
+
+    let idx_exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master \
+             WHERE type = 'index' AND tbl_name = 'budgets' AND name = 'idx_budgets_active_category'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(idx_exists, 1, "idx_budgets_active_category 唯一索引应存在");
+
+    insert_test_category(&conn, "cat-uniq", "唯一预算分类", None);
+    insert_test_budget(&conn, "b-act-1", "cat-uniq", "monthly", 1000, ts, ts, 1, 0);
+
+    let dup_err = conn.execute(
+        "INSERT INTO budgets \
+         (id, category_id, period, amount_cents, start_date, created_at, updated_at, version, device_id, is_deleted) \
+         VALUES ('b-act-2', 'cat-uniq', 'yearly', 12000, '2026-01-01', ?1, ?1, 1, 'dev-1', 0)",
+        params![ts],
+    );
+    assert!(
+        dup_err.is_err(),
+        "绕过应用层插入同分类第二条 is_deleted=0 预算应被唯一索引拒绝"
+    );
+
+    insert_test_budget(&conn, "b-del-2", "cat-uniq", "yearly", 12000, ts, ts, 1, 1);
+}
+
+#[test]
+fn v054_cleanup_sql_is_idempotent() {
+    let (mut conn, _dir) = open_at_v053("v054-idem");
+    let ts = FIXED_NOW;
+
+    insert_test_category(&conn, "p-idem", "父", None);
+    insert_test_category(&conn, "c-idem", "子", Some("p-idem"));
+    insert_test_budget(&conn, "b-p", "p-idem", "monthly", 50000, ts, ts, 1, 0);
+    insert_test_budget(&conn, "b-p-dup", "p-idem", "yearly", 600000, ts, ts, 1, 0);
+    insert_test_budget(&conn, "b-c", "c-idem", "yearly", 12000, ts, ts, 1, 0);
+
+    crate::db::migrations().to_latest(&mut conn).unwrap();
+    let before = vec![
+        fetch_budget_row(&conn, "b-p"),
+        fetch_budget_row(&conn, "b-p-dup"),
+        fetch_budget_row(&conn, "b-c"),
+    ];
+
+    conn.execute("UPDATE sync_state SET enabled = 1 WHERE id = 1", [])
+        .unwrap();
+    conn.execute_batch(crate::db::migrate::MIGRATION_CHAIN[52])
+        .unwrap();
+
+    let after = vec![
+        fetch_budget_row(&conn, "b-p"),
+        fetch_budget_row(&conn, "b-p-dup"),
+        fetch_budget_row(&conn, "b-c"),
+    ];
+    let dirty_count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM sync_dirty", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(after, before);
+    assert_eq!(dirty_count, 0);
 }
