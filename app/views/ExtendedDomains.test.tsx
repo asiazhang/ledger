@@ -1611,8 +1611,7 @@ test("PoliciesView stays contained and scrolls horizontally at 360x780 and 600x9
   });
 });
 
-test("PensionView overview scrolls vertically and stays contained at 360x780 on touch", async () => {
-  resetAllState();
+function createPensionOverviewMock() {
   const mock = createExtendedMock();
   const native = mock["ledger-native"] as Record<string, unknown>;
   native["LedgerPension.getPensionProfile"] = async () => ({
@@ -1710,6 +1709,12 @@ test("PensionView overview scrolls vertically and stays contained at 360x780 on 
     flexible_contribution_index: null,
     flexible_employment_monthly_cents_at_switch: null,
   });
+  return mock;
+}
+
+test("PensionView overview scrolls vertically and stays contained at 360x780 on touch", async () => {
+  resetAllState();
+  const mock = createPensionOverviewMock();
 
   const app = await open("../App.tsx", {
     locale: "zh-Hans",
@@ -1766,6 +1771,57 @@ test("PensionView overview scrolls vertically and stays contained at 360x780 on 
   expect(app.texts("id:pension-methodology-pv").some((txt) => txt.includes("你的当前测算"))).toBe(
     true,
   );
+});
+
+test("PensionView desktop overview shows profile summary on header left and omits empty alerts strip", async () => {
+  resetAllState();
+  const mock = createPensionOverviewMock();
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("pension") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.waitFor("id:pension-overview-header");
+  await app.waitFor("id:pension-overview-meta");
+  await app.waitFor("id:pension-kpi-strip");
+
+  const metaTexts = app.texts("id:pension-overview-meta").join(" ");
+  expect(metaTexts).toContain("北京");
+  expect(metaTexts).toContain("男职工");
+  expect(metaTexts).toContain("含个人储蓄");
+  expect(metaTexts).toContain("预期寿命 85 岁");
+  expect(metaTexts).toContain("不计入净资产");
+
+  const headerBox = app.layout("id:pension-overview-header");
+  const metaBox = app.layout("id:pension-overview-meta");
+  const methodologyBox = app.layout("id:pension-methodology-btn");
+  const kpiBox = app.layout("id:pension-kpi-strip");
+  expect(headerBox && metaBox && methodologyBox && kpiBox).toBeTruthy();
+  expect(metaBox!.x + metaBox!.width).toBeLessThanOrEqual(methodologyBox!.x);
+  expect(app.shows("id:pension-alerts-strip")).toBe(false);
+  expect(kpiBox!.y - (headerBox!.y + headerBox!.height)).toBeLessThanOrEqual(13);
+
+  const scaleBox = app.layout("id:pension-coverage-scale");
+  const currentMarker = app.layout("id:pension-coverage-marker-current");
+  const labelBox = app.layout("id:pension-coverage-marker-label");
+  expect(scaleBox && currentMarker && labelBox).toBeTruthy();
+  expect(app.shows("id:pension-coverage-marker-basic")).toBe(false);
+  expect(currentMarker!.x).toBeGreaterThanOrEqual(scaleBox!.x);
+  expect(currentMarker!.x + currentMarker!.width).toBeLessThanOrEqual(
+    scaleBox!.x + scaleBox!.width,
+  );
+  expect(labelBox!.x).toBeGreaterThanOrEqual(scaleBox!.x);
+  expect(labelBox!.x + labelBox!.width).toBeLessThanOrEqual(scaleBox!.x + scaleBox!.width);
+  expect(
+    Math.abs(labelBox!.x + labelBox!.width / 2 - (currentMarker!.x + currentMarker!.width / 2)),
+  ).toBeLessThanOrEqual(2);
+  expect(app.texts("id:pension-coverage-marker-label").join("")).toContain("59%");
 });
 
 test("LoanMethodologyModal renders visual guide sections within 360x780 on touch", async () => {

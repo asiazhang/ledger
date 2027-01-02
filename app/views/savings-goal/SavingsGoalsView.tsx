@@ -896,28 +896,31 @@ export function SavingsGoalsView() {
                             )}
                           </Text>
                         </View>
-                        <View class="flex-[1.1] min-w-[150px] rounded-[12px] border border-border bg-card p-4 gap-1.5">
+                        <View class="flex-[1.3] min-w-[170px] rounded-[12px] border border-border bg-card p-4 gap-1">
                           <Text class="text-[12px] text-muted-foreground">
                             {t("savingsGoals.summary.overallProgress")}
                           </Text>
-                          <Text
-                            testID="savings-goal-summary-percent"
-                            class="text-[20px] font-semibold tabular-nums text-card-foreground"
-                          >
-                            {formatPercentValue(activeSummary()!.percent)}
-                          </Text>
-                          <Progress
-                            value={
-                              amountPrivacyEnabled()
-                                ? 0
-                                : Math.max(0, Math.min(100, activeSummary()!.percent))
-                            }
-                            class="w-full"
-                            trackClass="h-1.5 rounded-full bg-secondary overflow-hidden"
-                            indicatorClass={`h-full rounded-full ${
-                              activeSummary()!.percent >= 100 ? "bg-success" : "bg-primary"
-                            }`}
-                          />
+                          <View class="flex-row items-center gap-3">
+                            <Text
+                              testID="savings-goal-summary-percent"
+                              class="text-[20px] font-semibold tabular-nums text-card-foreground shrink-0"
+                            >
+                              {formatPercentValue(activeSummary()!.percent)}
+                            </Text>
+                            <Progress
+                              testID="savings-goal-summary-progress"
+                              value={
+                                amountPrivacyEnabled()
+                                  ? 0
+                                  : Math.max(0, Math.min(100, activeSummary()!.percent))
+                              }
+                              class="flex-1 min-w-[48px]"
+                              trackClass="h-1.5 w-full rounded-full bg-secondary overflow-hidden"
+                              indicatorClass={`h-full rounded-full ${
+                                activeSummary()!.percent >= 100 ? "bg-success" : "bg-primary"
+                              }`}
+                            />
+                          </View>
                         </View>
                       </View>
                     }

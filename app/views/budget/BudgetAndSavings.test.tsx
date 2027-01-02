@@ -473,6 +473,17 @@ test("SavingsGoalsView supports create, edit, archive, unarchive conflict, delet
   await app.waitFor("id:view-savingsGoals");
   await app.waitFor("id:savings-goal-summary");
 
+  const percentBox = app.layout("id:savings-goal-summary-percent");
+  const progressBox = app.layout("id:savings-goal-summary-progress");
+  expect(percentBox).toBeTruthy();
+  expect(progressBox).toBeTruthy();
+  expect(progressBox!.x).toBeGreaterThanOrEqual(percentBox!.x + percentBox!.width);
+  expect(progressBox!.width).toBeGreaterThanOrEqual(48);
+  expect(progressBox!.y).toBeGreaterThanOrEqual(percentBox!.y);
+  expect(progressBox!.y + progressBox!.height).toBeLessThanOrEqual(
+    percentBox!.y + percentBox!.height,
+  );
+
   await app.press("id:savings-goal-new");
   await app.waitFor("id:savings-goal-form-modal");
   await app.type("id:savings-goal-name", "购车基金");

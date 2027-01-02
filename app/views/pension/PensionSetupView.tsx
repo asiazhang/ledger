@@ -28,7 +28,11 @@ import type {
   SavingsGoalProgress,
 } from "../../types";
 import { CITY_AVG_WAGE_BENCHMARK_YEAR, CITY_AVG_WAGES, findCityAvgWage } from "./cityAvgWages";
-import { PensionAlertsStrip, PensionMethodologyModal } from "./PensionAlertsStrip";
+import {
+  hasPensionAlerts,
+  PensionAlertsStrip,
+  PensionMethodologyModal,
+} from "./PensionAlertsStrip";
 import { PensionResultVisuals } from "./PensionResultVisuals";
 import {
   CONTRIBUTED_MONTHS_MAX,
@@ -1216,7 +1220,9 @@ export function PensionSetupView() {
 
       <If when={currentStep() === 4 && estimate() !== null}>
         <View testID="pension-wizard-step-4" class="gap-3">
-          <PensionAlertsStrip estimate={() => estimate()!} />
+          <If when={hasPensionAlerts(estimate()!)}>
+            <PensionAlertsStrip estimate={() => estimate()!} />
+          </If>
           <PensionResultVisuals estimate={() => estimate()!} />
         </View>
       </If>

@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { signal, Text, View, type ViewStyle } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { AMOUNT_PRIVACY_MASK, amountPrivacyEnabled, formatAmountFixed } from "../../money";
@@ -7,6 +7,7 @@ import { isPhoneTier } from "../../state/responsive";
 import type { PensionEstimate, PensionProfileInput } from "../../types";
 import {
   buildBreakdownLegs,
+  coverageScalePct,
   formatAgeText,
   formatCountdownText,
   formatDurationMonths,
@@ -29,6 +30,8 @@ export function PensionResultVisuals(props: {
   const cny = () => currencyByCode("CNY");
   const est = () => props.estimate();
   const legs = () => buildBreakdownLegs(est());
+  const coverageScaleWidth = signal(0);
+  const coveragePillWidth = signal(0);
 
   const comparisonMax = () =>
     Math.max(
@@ -43,6 +46,60 @@ export function PensionResultVisuals(props: {
     est().total_expense_coverage_rate !== null &&
     est().basic_expense_coverage_tier !== null &&
     est().total_expense_coverage_tier !== null;
+
+  const currentCoverageRate = () =>
+    est().personal_savings_enabled
+      ? est().total_expense_coverage_rate!
+      : est().basic_expense_coverage_rate!;
+
+  const coverageMarkerPct = (rate: number) => Math.max(1, Math.min(99, coverageScalePct(rate)));
+
+  const coverageMarkerStyle = (rate: number, widthPx: number): ViewStyle => {
+    const pct = coverageMarkerPct(rate);
+    const barW = coverageScaleWidth();
+    if (barW > 0) {
+      return {
+        position: "absolute",
+        left: Math.max(0, Math.min(barW - widthPx, (barW * pct) / 100 - widthPx / 2)),
+        top: 0,
+      };
+    }
+    return {
+      position: "absolute",
+      left: `${pct}%`,
+      top: 0,
+    };
+  };
+
+  const coveragePillStyle = (rate: number): ViewStyle => {
+    const pct = coverageMarkerPct(rate);
+    const barW = coverageScaleWidth();
+    const pillW = coveragePillWidth();
+    if (barW > 0 && pillW > 0) {
+      const center = (barW * pct) / 100;
+      return {
+        position: "absolute",
+        left: Math.max(0, Math.min(barW - pillW, center - pillW / 2)),
+        top: 0,
+      };
+    }
+    if (pct < 16) return { position: "absolute", left: "0%", top: 0 };
+    if (pct > 84) return { position: "absolute", right: "0%", top: 0 };
+    return {
+      position: "absolute",
+      left: `${Math.max(0, Math.min(76, pct - 10))}%`,
+      top: 0,
+    };
+  };
+
+  const coveragePillText = () =>
+    est().personal_savings_enabled
+      ? t("pension.overview.coverageMarkerTotal", {
+          rate: formatPctRate(est().total_expense_coverage_rate!),
+        })
+      : t("pension.overview.coverageMarkerBasic", {
+          rate: formatPctRate(est().basic_expense_coverage_rate!),
+        });
 
   const surplusClass = () => {
     const s = est().monthly_surplus_pv_cents;
@@ -466,40 +523,107 @@ export function PensionResultVisuals(props: {
           <Text class="text-[14px] font-semibold text-foreground">
             {t("pension.result.coverageTitle")}
           </Text>
-          <View class="gap-1.5">
-            <View class="h-5 w-full rounded-[6px] overflow-hidden flex-row">
-              <View
-                class="bg-destructive/25 items-center justify-center"
-                style={{ width: "36.6%" }}
-              >
-                <Text class="text-[10px] text-destructive">55%</Text>
-              </View>
-              <View class="bg-warning/25 items-center justify-center" style={{ width: "10%" }}>
-                <Text class="text-[10px] text-warning">70%</Text>
-              </View>
-              <View class="bg-success/25 items-center justify-center" style={{ width: "20%" }}>
-                <Text class="text-[10px] text-success">100%</Text>
-              </View>
-              <View class="bg-success/15 flex-1 items-center justify-center">
-                <Text class="text-[10px] text-success">150%</Text>
-              </View>
-            </View>
-            <View class="flex-row flex-wrap items-center justify-between gap-2">
-              <Text
-                testID="pension-coverage-basic"
-                class="text-[12px] text-foreground tabular-nums"
-              >
-                {t("pension.result.coverageBasicOnly")}：
-                {formatPctRate(est().basic_expense_coverage_rate!)}
-              </Text>
-              <If when={est().personal_savings_enabled}>
-                <Text
-                  testID="pension-coverage-total"
-                  class="text-[12px] font-semibold text-primary tabular-nums"
+          <View class="gap-1">
+            <If when={!amountPrivacyEnabled()}>
+              <View class="relative h-[22px] w-full">
+                <View
+                  testID="pension-coverage-marker-label"
+                  class="rounded-full bg-primary px-2 py-0.5 flex-row items-center gap-1"
+                  style={coveragePillStyle(currentCoverageRate())}
+                  onLayout={(e) => {
+                    const next = e.bounds.size.width;
+                    if (next > 0 && next !== coveragePillWidth()) coveragePillWidth.set(next);
+                  }}
                 >
-                  {t("pension.result.coverageWithSavings")}：
-                  {formatPctRate(est().total_expense_coverage_rate!)}
+                  <Text class="text-[10px] font-semibold text-primary-foreground tabular-nums whitespace-nowrap">
+                    {coveragePillText()}
+                  </Text>
+                </View>
+              </View>
+            </If>
+            <View
+              testID="pension-coverage-scale"
+              class="relative w-full py-1"
+              onLayout={(e) => {
+                const next = e.bounds.size.width;
+                if (next > 0 && next !== coverageScaleWidth()) coverageScaleWidth.set(next);
+              }}
+            >
+              <View class="h-4 w-full rounded-[6px] overflow-hidden flex-row">
+                <View class="bg-destructive/25 h-full" style={{ width: "36.6%" }} />
+                <View class="bg-warning/25 h-full" style={{ width: "10%" }} />
+                <View class="bg-success/25 h-full" style={{ width: "20%" }} />
+                <View class="bg-success/15 h-full flex-1" />
+              </View>
+              <If when={!amountPrivacyEnabled()}>
+                <View
+                  testID="pension-coverage-marker-current"
+                  class="w-[3px] h-6 rounded-full bg-primary"
+                  style={coverageMarkerStyle(currentCoverageRate(), 3)}
+                >
+                  <View
+                    class="w-2.5 h-2.5 rounded-full bg-primary border border-card"
+                    style={{ position: "absolute", left: -3.5, top: -3 }}
+                  />
+                </View>
+              </If>
+            </View>
+            <View class="relative h-4 w-full">
+              <Text
+                class="text-[10px] text-muted-foreground tabular-nums"
+                style={{ position: "absolute", left: "0%", top: 0 }}
+              >
+                0%
+              </Text>
+              <View
+                class="items-end pr-0.5"
+                style={{ position: "absolute", left: "0%", width: "36.6%", top: 0 }}
+              >
+                <Text class="text-[10px] text-destructive tabular-nums">55%</Text>
+              </View>
+              <Text
+                class="text-[10px] text-warning tabular-nums pl-0.5"
+                style={{ position: "absolute", left: "46.6%", top: 0 }}
+              >
+                70%
+              </Text>
+              <Text
+                class="text-[10px] text-success tabular-nums pl-0.5"
+                style={{ position: "absolute", left: "66.6%", top: 0 }}
+              >
+                100%
+              </Text>
+              <Text
+                class="text-[10px] text-success tabular-nums"
+                style={{ position: "absolute", right: "0%", top: 0 }}
+              >
+                150%
+              </Text>
+            </View>
+            <View class="flex-row flex-wrap items-center justify-between gap-2 pt-1">
+              <View class="flex-row items-center gap-1.5">
+                <If when={!est().personal_savings_enabled}>
+                  <View class="w-2 h-2 rounded-full bg-primary" />
+                </If>
+                <Text
+                  testID="pension-coverage-basic"
+                  class="text-[12px] text-foreground tabular-nums"
+                >
+                  {t("pension.result.coverageBasicOnly")}：
+                  {formatPctRate(est().basic_expense_coverage_rate!)}
                 </Text>
+              </View>
+              <If when={est().personal_savings_enabled}>
+                <View class="flex-row items-center gap-1.5">
+                  <View class="w-2 h-2 rounded-full bg-primary" />
+                  <Text
+                    testID="pension-coverage-total"
+                    class="text-[12px] font-semibold text-primary tabular-nums"
+                  >
+                    {t("pension.result.coverageWithSavings")}：
+                    {formatPctRate(est().total_expense_coverage_rate!)}
+                  </Text>
+                </View>
               </If>
             </View>
           </View>
