@@ -1114,6 +1114,16 @@ test("BudgetView renders collapsible envelope tree, unallocated pool, over-alloc
   await app.waitUntil(() => app.texts("id:budget-name-b-takeout")[0] === "餐饮 > 外卖");
   expect(app.shows("id:budget-parent-summary-housing")).toBe(false);
 
+  await app.press("id:sort:target");
+  await app.waitUntil(() => app.texts("id:budget-name-b-takeout")[0] === "餐饮 > 外卖");
+  expect(app.shows("id:budget-parent-summary-housing")).toBe(false);
+  expect(app.shows("id:budget-unallocated-pool-dining")).toBe(false);
+
+  await app.press("id:sort:period");
+  await app.waitUntil(() => app.texts("id:budget-name-b-takeout")[0] === "餐饮 > 外卖");
+  expect(app.shows("id:budget-parent-summary-housing")).toBe(false);
+  expect(app.shows("id:budget-unallocated-pool-dining")).toBe(false);
+
   await app.press("id:sort:category");
   await app.waitFor("id:budget-parent-summary-housing");
   await app.waitFor("id:budget-unallocated-pool-dining");

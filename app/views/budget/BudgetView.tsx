@@ -50,6 +50,7 @@ import {
   resolveBranchPeriodConstraint,
   resolveBudgetPathName,
   resolveEarliestBudgetYear,
+  toBudgetDisplayRow,
   type BudgetDisplayRow,
 } from "./budgetHelpers";
 
@@ -421,21 +422,9 @@ export function BudgetView() {
         resolveCategoryName,
       });
     }
-    return sortRows(list(), tableSort(), budgetSortComparators).map((row) => ({
-      kind: "budget" as const,
-      id: row.budget.id,
-      row,
-      parentId: null,
-      isChild: false,
-      hasChildren: false,
-      isTreeParent: false,
-      displayName: displayCategoryName(row),
-      period: row.budget.period,
-      targetCents: row.target_cents,
-      spentCents: row.spent_cents,
-      overBudget: row.over_budget,
-      overAllocatedCents: row.over_allocated_cents,
-    }));
+    return sortRows(list(), tableSort(), budgetSortComparators).map((row) =>
+      toBudgetDisplayRow(row, { displayName: displayCategoryName(row) }),
+    );
   });
 
   const mobileRows = computed<BudgetDisplayRow[]>(() =>

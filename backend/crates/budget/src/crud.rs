@@ -163,6 +163,7 @@ fn reject_branch_period_mismatch(
                  UNION \
                  SELECT c.id FROM categories c \
                  JOIN self_cat s ON s.parent_id IS NOT NULL AND c.parent_id = s.parent_id \
+                 JOIN categories p ON p.id = s.parent_id AND p.is_deleted=0 \
                  WHERE c.id != ?1 AND c.is_deleted=0 \
              ) \
              SELECT 1 FROM budgets b \

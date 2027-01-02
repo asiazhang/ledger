@@ -137,6 +137,47 @@ export function resolveBudgetPathName(
   return parentName ? `${parentName} > ${selfName}` : selfName;
 }
 
+export function toBudgetDisplayRow(
+  row: BudgetProgress,
+  options: {
+    displayName: string;
+    parentId?: string | null;
+    isChild?: boolean;
+    hasChildren?: boolean;
+    isTreeParent?: boolean;
+  },
+): Extract<BudgetDisplayRow, { kind: "budget" }> {
+  return {
+    kind: "budget",
+    id: row.budget.id,
+    row,
+    parentId: options.parentId ?? null,
+    isChild: options.isChild ?? false,
+    hasChildren: options.hasChildren ?? false,
+    isTreeParent: options.isTreeParent ?? false,
+    displayName: options.displayName,
+    period: row.budget.period,
+    targetCents: row.target_cents,
+    spentCents: row.spent_cents,
+    overBudget: row.over_budget,
+    overAllocatedCents: row.over_allocated_cents,
+  };
+}
+
+function sortChildrenByName(
+  children: readonly BudgetProgress[],
+  sortDir: 1 | -1,
+  resolveName: (categoryId: string) => string | undefined,
+): BudgetProgress[] {
+  return children.slice().sort((a, b) => {
+    const cmp = resolveBudgetDisplayName(a, resolveName).localeCompare(
+      resolveBudgetDisplayName(b, resolveName),
+      "zh",
+    );
+    return cmp * sortDir;
+  });
+}
+
 export function buildBudgetTreeRows(
   rows: readonly BudgetProgress[],
   options: {
@@ -171,51 +212,28 @@ export function buildBudgetTreeRows(
   for (const parent of topRows) {
     const parentId = parent.budget.category_id;
     const parentName = resolveBudgetDisplayName(parent, resolveName);
-    const children = (childrenByParent.get(parentId) ?? []).slice().sort((a, b) => {
-      const cmp = resolveBudgetDisplayName(a, resolveName).localeCompare(
-        resolveBudgetDisplayName(b, resolveName),
-        "zh",
-      );
-      return cmp * sortDir;
-    });
+    const children = sortChildrenByName(childrenByParent.get(parentId) ?? [], sortDir, resolveName);
     const hasChildren = children.length > 0;
     branches.push({
       sortKey: parentName,
       emit: () => {
         const out: BudgetDisplayRow[] = [
-          {
-            kind: "budget",
-            id: parent.budget.id,
-            row: parent,
+          toBudgetDisplayRow(parent, {
+            displayName: parentName,
             parentId: hasChildren ? parentId : null,
-            isChild: false,
             hasChildren,
             isTreeParent: hasChildren,
-            displayName: parentName,
-            period: parent.budget.period,
-            targetCents: parent.target_cents,
-            spentCents: parent.spent_cents,
-            overBudget: parent.over_budget,
-            overAllocatedCents: parent.over_allocated_cents,
-          },
+          }),
         ];
         if (hasChildren && !collapsedIds.has(parentId)) {
           for (const child of children) {
-            out.push({
-              kind: "budget",
-              id: child.budget.id,
-              row: child,
-              parentId,
-              isChild: true,
-              hasChildren: false,
-              isTreeParent: false,
-              displayName: resolveBudgetDisplayName(child, resolveName),
-              period: child.budget.period,
-              targetCents: child.target_cents,
-              spentCents: child.spent_cents,
-              overBudget: child.over_budget,
-              overAllocatedCents: child.over_allocated_cents,
-            });
+            out.push(
+              toBudgetDisplayRow(child, {
+                displayName: resolveBudgetDisplayName(child, resolveName),
+                parentId,
+                isChild: true,
+              }),
+            );
           }
           if (parent.unallocated_pool !== null) {
             out.push({
@@ -237,13 +255,7 @@ export function buildBudgetTreeRows(
 
   for (const [parentId, children] of childrenByParent) {
     if (budgetedTopIds.has(parentId)) continue;
-    const sortedChildren = children.slice().sort((a, b) => {
-      const cmp = resolveBudgetDisplayName(a, resolveName).localeCompare(
-        resolveBudgetDisplayName(b, resolveName),
-        "zh",
-      );
-      return cmp * sortDir;
-    });
+    const sortedChildren = sortChildrenByName(children, sortDir, resolveName);
     const parentName = resolveName(parentId) ?? sortedChildren[0]?.parent_name ?? "";
     const targetCents = sortedChildren.reduce((sum, c) => sum + c.target_cents, 0);
     const spentCents = sortedChildren.reduce((sum, c) => sum + c.spent_cents, 0);
@@ -266,21 +278,13 @@ export function buildBudgetTreeRows(
         ];
         if (!collapsedIds.has(parentId)) {
           for (const child of sortedChildren) {
-            out.push({
-              kind: "budget",
-              id: child.budget.id,
-              row: child,
-              parentId,
-              isChild: true,
-              hasChildren: false,
-              isTreeParent: false,
-              displayName: resolveBudgetDisplayName(child, resolveName),
-              period: child.budget.period,
-              targetCents: child.target_cents,
-              spentCents: child.spent_cents,
-              overBudget: child.over_budget,
-              overAllocatedCents: child.over_allocated_cents,
-            });
+            out.push(
+              toBudgetDisplayRow(child, {
+                displayName: resolveBudgetDisplayName(child, resolveName),
+                parentId,
+                isChild: true,
+              }),
+            );
           }
         }
         return out;

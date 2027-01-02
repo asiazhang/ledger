@@ -1,8 +1,8 @@
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 
 use ledger_test_support::{
-    seed_account, seed_exchange_rate, seed_fx_rate_history, seed_instrument, seed_price_history,
-    FIXED_NOW,
+    FIXED_NOW, seed_account, seed_exchange_rate, seed_fx_rate_history, seed_instrument,
+    seed_price_history,
 };
 
 use super::common::{
@@ -771,7 +771,7 @@ fn hard_delete_account_with_scheduled_plan_is_restricted() {
 
 fn open_at_v053(tag: &str) -> (Connection, ledger_test_support::ScratchDir) {
     let dir = ledger_test_support::ScratchDir::new(tag);
-    let mut conn = crate::db::open_connection_unmounted(&dir.path().join("seed.db")).unwrap();
+    let mut conn = crate::db::open_connection_unmounted(dir.path().join("seed.db")).unwrap();
     conn.execute_batch("ATTACH DATABASE ':memory:' AS sync;")
         .unwrap();
     crate::db::migrations()

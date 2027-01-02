@@ -361,7 +361,7 @@ fn create_budget_allows_same_period_over_allocation() {
 }
 
 #[test]
-fn create_budget_rejects_sibling_period_mismatch_when_parent_deleted() {
+fn create_budget_allows_sibling_period_mismatch_when_parent_deleted() {
     let conn = setup();
     insert_expense_category(&conn, "p-del", "已删父", None);
     insert_expense_category(&conn, "s-del-1", "子甲", Some("p-del"));
@@ -374,15 +374,12 @@ fn create_budget_rejects_sibling_period_mismatch_when_parent_deleted() {
         &budget_input("s-del-1", Some(BudgetPeriod::Monthly), 3000),
     )
     .unwrap();
-    let err = create_budget(
+    create_budget(
         &conn,
         &budget_input("s-del-2", Some(BudgetPeriod::Yearly), 4000),
     )
-    .unwrap_err();
-    assert!(
-        matches!(err, AppError::Coded { ref code, .. } if code == "budget.period-mismatch"),
-        "{err:?}"
-    );
+    .unwrap();
+    assert_eq!(budget_count(&conn), 2);
 }
 
 #[test]
@@ -1673,4 +1670,73 @@ fn progress_isolates_deleted_parent_and_keeps_deleted_child_history_under_active
     let pool = his_p.unallocated_pool.as_ref().unwrap();
     assert_eq!(pool.target_cents, 2000);
     assert_eq!(pool.spent_cents, 500);
+}
+
+#[test]
+fn progress_excludes_deleted_child_with_orphan_budget_from_parent_pool_and_keeps_unbudgeted() {
+    let conn = setup();
+    insert_dummy_account(&conn);
+    insert_expense_category(&conn, "orp-p", "活跃父", None);
+    insert_expense_category(&conn, "orp-act", "活跃子有预算", Some("orp-p"));
+    insert_expense_category(&conn, "orp-del-b", "已删子有孤立预算", Some("orp-p"));
+    insert_expense_category(&conn, "orp-del-u", "已删子无预算", Some("orp-p"));
+
+    create_budget(
+        &conn,
+        &budget_input("orp-p", Some(BudgetPeriod::Monthly), 5000),
+    )
+    .unwrap();
+    create_budget(
+        &conn,
+        &budget_input("orp-act", Some(BudgetPeriod::Monthly), 1000),
+    )
+    .unwrap();
+    insert_budget(
+        &conn,
+        "b-orp-del-b",
+        "orp-del-b",
+        "monthly",
+        2000,
+        "2026-07-01",
+    );
+    conn.execute(
+        "UPDATE categories SET is_deleted=1 WHERE id IN ('orp-del-b', 'orp-del-u')",
+        [],
+    )
+    .unwrap();
+
+    insert_expense_tx(&conn, "tx-orp-p", "orp-p", 200, "2026-07-01");
+    insert_expense_tx(&conn, "tx-orp-act", "orp-act", 300, "2026-07-02");
+    insert_expense_tx(&conn, "tx-orp-del-b", "orp-del-b", 600, "2026-07-03");
+    insert_expense_tx(&conn, "tx-orp-del-u", "orp-del-u", 400, "2026-07-04");
+
+    let rows = budget_progress_rows(&conn, today()).unwrap();
+    let parent = rows
+        .iter()
+        .find(|r| r.budget.category_id == "orp-p")
+        .unwrap();
+    assert_eq!(parent.spent_cents, 900);
+    let pool = parent.unallocated_pool.as_ref().unwrap();
+    assert_eq!(pool.target_cents, 4000);
+    assert_eq!(pool.spent_cents, 600);
+
+    let active_child = rows
+        .iter()
+        .find(|r| r.budget.category_id == "orp-act")
+        .unwrap();
+    assert_eq!(active_child.parent_id.as_deref(), Some("orp-p"));
+    assert_eq!(active_child.spent_cents, 300);
+
+    let orphan = rows
+        .iter()
+        .find(|r| r.budget.category_id == "orp-del-b")
+        .unwrap();
+    assert_eq!(orphan.parent_id, None);
+    assert_eq!(orphan.parent_name, None);
+    assert_eq!(orphan.spent_cents, 600);
+
+    let summary = budget_annual_summary(&conn, today()).unwrap();
+    assert_eq!(summary.spent_cents, parent.spent_cents + orphan.spent_cents);
+    assert_eq!(summary.spent_cents, 1500);
+    assert_eq!(summary.annual_budget_total_cents, 5000 * 12 + 2000 * 12);
 }

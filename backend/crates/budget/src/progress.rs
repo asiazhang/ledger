@@ -32,7 +32,10 @@ pub(crate) fn budget_progress_sql() -> String {
              FROM cat_spend cs \
              JOIN categories tc ON tc.id = cs.category_id \
              JOIN categories tp ON tp.id = tc.parent_id AND tp.is_deleted = 0 \
-             WHERE tc.parent_id IS NOT NULL AND tc.parent_id != tc.id \
+             LEFT JOIN budgets ob ON ob.category_id = tc.id AND ob.is_deleted = 0 \
+             WHERE tc.parent_id IS NOT NULL \
+               AND tc.parent_id != tc.id \
+               AND (tc.is_deleted = 0 OR ob.id IS NULL) \
          ), \
          rolled AS ( \
              SELECT cat_id, SUM(year_spent) AS year_spent, SUM(month_spent) AS month_spent \
