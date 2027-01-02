@@ -15,6 +15,7 @@ import {
 import { loadCargoPackages, scopeEventForGithubEvent } from "./affected-packages.ts";
 import {
   BACKEND_TEST_SCOPE_E2E_ENV_VAR,
+  EXT_CRATE_TEST_SCOPES,
   planBackendTestScope,
   type BackendTestScopeEvent,
   type BackendTestScopePlan,
@@ -647,6 +648,76 @@ export function parseEntryWiring(content: string): EntryWiring {
   return { tests, doc, docWorkspace, parallel };
 }
 
+export interface DiscoveredExtTarget {
+  package: string;
+  dir: string;
+  manifestPath: string;
+  cwd: string;
+  targets: DiscoveredTarget[];
+}
+
+export interface ExtDiscovery {
+  extTargets: DiscoveredExtTarget[];
+  problems: string[];
+}
+
+function hasAnyExtDir(rootDir: string): boolean {
+  return EXT_CRATE_TEST_SCOPES.some((scope) => existsSync(join(rootDir, scope.dir)));
+}
+
+export function discoverExtTargets(rootDir: string): ExtDiscovery {
+  const extTargets: DiscoveredExtTarget[] = [];
+  const problems: string[] = [];
+  for (const scope of EXT_CRATE_TEST_SCOPES) {
+    const dir = join(rootDir, scope.dir);
+    const manifestPath = join(scope.dir, "Cargo.toml");
+    const tables = readManifest(dir);
+    if (tables === null) {
+      problems.push(`✗ 外部 crate 目标发现：清单不存在：${scope.crate}（${manifestPath}）`);
+      continue;
+    }
+    if (tables.package.name !== scope.crate) {
+      problems.push(
+        `✗ 外部 crate 目标发现：登记名 ${scope.crate} 与清单包名 ${tables.package.name ?? "（缺 name）"} 不一致（${manifestPath}）`,
+      );
+      continue;
+    }
+    const found = discoverPackage(dir, scope.dir, tables);
+    problems.push(...found.problems);
+    extTargets.push({
+      package: scope.crate,
+      dir: scope.dir,
+      manifestPath,
+      cwd: dir,
+      targets: found.targets,
+    });
+  }
+  return { extTargets, problems };
+}
+
+export function selectExtTargetsForScope(
+  extTargets: readonly DiscoveredExtTarget[],
+  plan: BackendTestScopePlan | null,
+  packages: ReadonlySet<string> | null,
+): DiscoveredExtTarget[] {
+  if (plan?.mode === "scoped") {
+    const wanted = new Set(plan.extCrates);
+    return extTargets.filter((entry) => wanted.has(entry.package));
+  }
+  if (packages !== null) return extTargets.filter((entry) => packages.has(entry.package));
+  return [...extTargets];
+}
+
+export function extBuildArgsForTarget(extTarget: DiscoveredExtTarget): string[] {
+  const hasLib = extTarget.targets.some((t) => t.kind === "lib");
+  const hasTest = extTarget.targets.some((t) => t.kind === "test");
+  const args = ["test", "--manifest-path", extTarget.manifestPath, "--workspace"];
+  if (hasLib) args.push("--lib");
+  if (hasTest) args.push("--test", "*");
+  args.push("--no-run", "--message-format=json-render-diagnostics");
+  return args;
+}
+
 export interface CoverageResult {
   problems: string[];
   targets: DiscoveredTarget[];
@@ -826,6 +897,19 @@ export function checkCoverage(rootDir: string): CoverageResult {
   }
   problems.push(...cargoRuntimeEnvProblems(rootDir));
   problems.push(...testFalseBinProblems(rootDir, discovery.testFalseBins));
+  if (hasAnyExtDir(rootDir)) {
+    const extDiscovery = discoverExtTargets(rootDir);
+    problems.push(...extDiscovery.problems);
+    for (const entry of extDiscovery.extTargets) {
+      for (const t of entry.targets) {
+        if (t.kind !== "bin") continue;
+        if (EXEMPT_BINS.some((e) => e.package === t.package && e.target === t.target)) continue;
+        problems.push(
+          `✗ 覆盖守门：外部 crate bin 单测未登记豁免：${targetKey(t)}::bin（test = true）`,
+        );
+      }
+    }
+  }
 
   return {
     problems,
@@ -910,6 +994,30 @@ function parseCargoMessage(line: string): CargoMessage | null {
   }
 }
 
+function collectCargoTestExecutables(stdout: string): {
+  executables: Map<string, string>;
+  buildFinishedSuccess: boolean | null;
+} {
+  const executables = new Map<string, string>();
+  let buildFinishedSuccess: boolean | null = null;
+  for (const line of stdout.split("\n")) {
+    const message = parseCargoMessage(line);
+    if (message === null) continue;
+    if (message.reason === "build-finished") buildFinishedSuccess = message.success === true;
+    if (message.reason !== "compiler-artifact") continue;
+    if (message.profile?.test !== true) continue;
+    const executable = message.executable;
+    if (executable === null || executable === undefined) continue;
+    const packageName = packageNameFromId(message.package_id ?? "");
+    const targetName = message.target?.name ?? "";
+    if (packageName === "" || targetName === "") continue;
+    const kind = artifactTargetKind(message.target?.kind ?? []);
+    if (kind === null) continue;
+    executables.set(`${packageName}::${targetName}::${kind}`, executable);
+  }
+  return { executables, buildFinishedSuccess };
+}
+
 async function buildTestBinaries(
   cargo: string,
   backendDir: string,
@@ -930,23 +1038,8 @@ async function buildTestBinaries(
   );
   const ms = Date.now() - start;
   const problems: string[] = [];
-  const executables = new Map<string, string>();
-  let buildSucceeded = result.code === 0;
-  for (const line of result.stdout.split("\n")) {
-    const message = parseCargoMessage(line);
-    if (message === null) continue;
-    if (message.reason === "build-finished") buildSucceeded = message.success === true;
-    if (message.reason !== "compiler-artifact") continue;
-    if (message.profile?.test !== true) continue;
-    const executable = message.executable;
-    if (executable === null || executable === undefined) continue;
-    const packageName = packageNameFromId(message.package_id ?? "");
-    const targetName = message.target?.name ?? "";
-    if (packageName === "" || targetName === "") continue;
-    const kind = artifactTargetKind(message.target?.kind ?? []);
-    if (kind === null) continue;
-    executables.set(`${packageName}::${targetName}::${kind}`, executable);
-  }
+  const { executables, buildFinishedSuccess } = collectCargoTestExecutables(result.stdout);
+  const buildSucceeded = buildFinishedSuccess ?? result.code === 0;
   if (!buildSucceeded) {
     problems.push(
       "✗ 构建失败：`cargo test --workspace --lib --test '*' --no-run` 非零退出（编译错误见上方 cargo 输出）",
@@ -955,11 +1048,38 @@ async function buildTestBinaries(
   return { executables, problems, ms };
 }
 
-function packageNameFromId(id: string): string {
+async function buildExtTestBinaries(
+  cargo: string,
+  rootDir: string,
+  extTarget: DiscoveredExtTarget,
+): Promise<{ executables: Map<string, string>; problems: string[]; ms: number }> {
+  const start = Date.now();
+  const args = extBuildArgsForTarget(extTarget);
+  const result = await runChild(cargo, args, { cwd: rootDir, streamStderr: true });
+  const ms = Date.now() - start;
+  const problems: string[] = [];
+  const { executables, buildFinishedSuccess } = collectCargoTestExecutables(result.stdout);
+  const buildSucceeded = buildFinishedSuccess ?? result.code === 0;
+  if (!buildSucceeded) {
+    problems.push(
+      `✗ 构建失败：\`cargo ${args.slice(0, -1).join(" ")}\` 非零退出（编译错误见上方 cargo 输出）`,
+    );
+  }
+  return { executables, problems, ms };
+}
+
+export function packageNameFromId(id: string): string {
   const hash = id.indexOf("#");
-  const tail = hash === -1 ? id : id.slice(hash + 1);
-  const at = tail.indexOf("@");
-  return at === -1 ? tail : tail.slice(0, at);
+  if (hash !== -1) {
+    const tail = id.slice(hash + 1);
+    const at = tail.indexOf("@");
+    if (at !== -1) return tail.slice(0, at);
+    const base = id.slice(0, hash);
+    const slash = base.lastIndexOf("/");
+    return slash === -1 ? base : base.slice(slash + 1);
+  }
+  const at = id.indexOf("@");
+  return at === -1 ? id : id.slice(0, at);
 }
 
 function artifactTargetKind(kinds: string[]): TargetKind | null {
@@ -1046,6 +1166,7 @@ interface RunOptions {
   packages: ReadonlySet<string> | null;
   filters: readonly string[];
   scopePlan: BackendTestScopePlan | null;
+  skipExt: boolean;
 }
 
 async function runAll(options: RunOptions): Promise<number> {
@@ -1054,46 +1175,12 @@ async function runAll(options: RunOptions): Promise<number> {
   if (coverage.problems.length > 0) printProblems(coverage.problems, "❌ 测试执行覆盖守门失败");
   else console.log(summarizeCoverage(coverage));
 
-  const backendDir = join(rootDir, BACKEND_DIR_NAME);
-  const cargo = process.env.CARGO ?? "cargo";
-  console.log(
-    `▶ 构建测试二进制（一次构建全部 target）：cargo test --workspace --lib --test '*' --no-run` +
-      `（CI PR 口径同款，bin 单测不入面；缓存命中时秒级返回；冷构建的编译耗时见 cargo 输出）`,
-  );
-  const build = await buildTestBinaries(cargo, backendDir);
-  console.log(`  · 构建阶段 ${formatSeconds(build.ms)}`);
-  if (build.ms > FRESH_RELINK_HINT_MS) {
-    console.log(
-      `  · 提示：构建阶段超过 3s = 测试二进制被重新链接——macOS 对新链接的二进制` +
-        `首次执行有一次性安全扫描/页入开销（大体量二进制可达秒级），下方 per-binary` +
-        ` 耗时含该一次性成本，不代表测试或夹具的真实耗时（issue #1787 的误诊源头）`,
-    );
-  }
-  const problems = [...coverage.problems, ...build.problems];
-
-  const exemptKeys = new Set(coverage.exempt.map(runKey));
-  const expected = new Map(
-    coverage.targets
-      .filter((t) => t.kind !== "doc" && !exemptKeys.has(runKey(t)))
-      .map((t) => [runKey(t), t] as const),
-  );
-  for (const key of expected.keys()) {
-    if (!build.executables.has(key)) {
-      problems.push(
-        `✗ 执行面漂移：目标清单里的 ${key} 未被 cargo 构建（cargo test --workspace --lib --test '*' --no-run 无对应可执行文件）`,
-      );
-    }
-  }
-  for (const key of build.executables.keys()) {
-    if (!expected.has(key)) {
-      problems.push(
-        `✗ 执行面漂移：cargo 构建出清单外的测试二进制 ${key}——目标发现逻辑漏项，` +
-          `该目标会被静默漏跑（请扩展 scripts/test-exec.ts 的目标发现）`,
-      );
-    }
-  }
-  if (problems.length > 0) {
-    printProblems(problems, "❌ 测试执行前检查失败");
+  const extDiscovery =
+    options.skipExt || !hasAnyExtDir(rootDir)
+      ? { extTargets: [], problems: [] }
+      : discoverExtTargets(rootDir);
+  if (extDiscovery.problems.length > 0) {
+    printProblems(extDiscovery.problems, "❌ 外部 crate 目标发现失败");
   }
 
   const scopePlan = options.scopePlan;
@@ -1102,21 +1189,117 @@ async function runAll(options: RunOptions): Promise<number> {
       scopePlan.mode === "full"
         ? `  · 测试范围：full（${scopePlan.fullReason ?? "forced-full"}）`
         : `  · 测试范围：scoped（域 [${scopePlan.domains.join(", ")}]，crate [${scopePlan.crates.join(", ")}]，` +
+            `外部 crate [${scopePlan.extCrates.join(", ")}]，` +
             `直接依赖者 [${scopePlan.dependentCrates.join(", ")}]，集成 target [${scopePlan.integrationTargets.join(", ")}]，` +
             `feature [${scopePlan.features.join(", ")}]，${BACKEND_TEST_SCOPE_E2E_ENV_VAR}=${scopePlan.e2eFeaturesEnvValue || "(无)"}）`,
     );
   }
+
+  const exemptKeys = new Set(coverage.exempt.map(runKey));
+  const expected = new Map(
+    coverage.targets
+      .filter((t) => t.kind !== "doc" && !exemptKeys.has(runKey(t)))
+      .map((t) => [runKey(t), t] as const),
+  );
   const selectedTargets = selectTargetsForScope(
     [...expected.values()],
     scopePlan,
     options.packages,
   );
-  const queue = orderForScheduling(selectedTargets);
+  const selectedExtTargets = options.skipExt
+    ? []
+    : selectExtTargetsForScope(extDiscovery.extTargets, scopePlan, options.packages);
+
+  const backendDir = join(rootDir, BACKEND_DIR_NAME);
+  const cargo = process.env.CARGO ?? "cargo";
+  const allExecutables = new Map<string, string>();
+  const problems = [...coverage.problems];
+  let totalBuildMs = 0;
+
+  if (selectedTargets.length > 0) {
+    console.log(
+      `▶ 构建测试二进制（一次构建全部 target）：cargo test --workspace --lib --test '*' --no-run` +
+        `（CI PR 口径同款，bin 单测不入面；缓存命中时秒级返回；冷构建的编译耗时见 cargo 输出）`,
+    );
+    const build = await buildTestBinaries(cargo, backendDir);
+    totalBuildMs += build.ms;
+    console.log(`  · 构建阶段 ${formatSeconds(build.ms)}`);
+    if (build.ms > FRESH_RELINK_HINT_MS) {
+      console.log(
+        `  · 提示：构建阶段超过 3s = 测试二进制被重新链接——macOS 对新链接的二进制` +
+          `首次执行有一次性安全扫描/页入开销（大体量二进制可达秒级），下方 per-binary` +
+          ` 耗时含该一次性成本，不代表测试或夹具的真实耗时（issue #1787 的误诊源头）`,
+      );
+    }
+    problems.push(...build.problems);
+    for (const key of expected.keys()) {
+      if (!build.executables.has(key)) {
+        problems.push(
+          `✗ 执行面漂移：目标清单里的 ${key} 未被 cargo 构建（cargo test --workspace --lib --test '*' --no-run 无对应可执行文件）`,
+        );
+      }
+    }
+    for (const key of build.executables.keys()) {
+      if (!expected.has(key)) {
+        problems.push(
+          `✗ 执行面漂移：cargo 构建出清单外的测试二进制 ${key}——目标发现逻辑漏项，` +
+            `该目标会被静默漏跑（请扩展 scripts/test-exec.ts 的目标发现）`,
+        );
+      }
+    }
+    for (const [key, executable] of build.executables) allExecutables.set(key, executable);
+  } else if (selectedExtTargets.length > 0 || options.skipExt) {
+    console.log("  · 后端 workspace 无选中目标，跳过 backend 构建");
+  }
+
+  const extRunnableTargets: DiscoveredTarget[] = [];
+  for (const extTarget of selectedExtTargets) {
+    const extExpected = new Map(
+      extTarget.targets
+        .filter((t) => t.kind !== "doc" && t.kind !== "bin")
+        .map((t) => [runKey(t), t] as const),
+    );
+    if (extExpected.size === 0) continue;
+    const args = extBuildArgsForTarget(extTarget);
+    console.log(
+      `▶ 构建外部 crate 测试二进制（独立 manifest）：cargo ${args.slice(0, -1).join(" ")}`,
+    );
+    const extBuild = await buildExtTestBinaries(cargo, rootDir, extTarget);
+    totalBuildMs += extBuild.ms;
+    console.log(`  · ${extTarget.package} 构建阶段 ${formatSeconds(extBuild.ms)}`);
+    problems.push(...extBuild.problems);
+    for (const key of extExpected.keys()) {
+      if (!extBuild.executables.has(key)) {
+        problems.push(
+          `✗ 外部 crate 执行面漂移：目标清单里的 ${key} 未被 cargo 构建（${extTarget.manifestPath}）`,
+        );
+      }
+    }
+    for (const key of extBuild.executables.keys()) {
+      if (!extExpected.has(key)) {
+        problems.push(
+          `✗ 外部 crate 执行面漂移：cargo 构建出清单外的测试二进制 ${key}（${extTarget.manifestPath}）`,
+        );
+      }
+    }
+    for (const [key, executable] of extBuild.executables) allExecutables.set(key, executable);
+    extRunnableTargets.push(...extExpected.values());
+  }
+
+  if (problems.length > 0) {
+    printProblems(problems, "❌ 测试执行前检查失败");
+  }
+
+  const queue = orderForScheduling([...selectedTargets, ...extRunnableTargets]);
   if (scopePlan === null && options.packages !== null) {
     console.log(
       `  · 受影响包过滤：仅执行 [${[...options.packages].sort().join(", ")}] 的测试二进制` +
-        `（全量并发面 ${expected.size} 个中 ${queue.length} 个；覆盖守门仍按全量清单核对）`,
+        `（后端全量并发面 ${expected.size} 个，选中 ${queue.length} 个；覆盖守门仍按全量清单核对）`,
     );
+  }
+  if (queue.length === 0) {
+    console.log("\n✅ 并发入口结果：0/0 个二进制选中，跳过执行");
+    return 0;
   }
   const cpuCount = cpus().length;
   const budget = Math.max(1, jobs);
@@ -1147,7 +1330,7 @@ async function runAll(options: RunOptions): Promise<number> {
     (target) => threadWeightForTarget(target, budget),
     async (target) => {
       const key = runKey(target);
-      const executable = build.executables.get(key);
+      const executable = allExecutables.get(key);
       if (executable === undefined) return;
       const itemStart = Date.now();
       const result = await runChild(executable, target.harnessFalse ? [] : [...options.filters], {
@@ -1205,7 +1388,7 @@ async function runAll(options: RunOptions): Promise<number> {
   );
   console.log(
     `  · 墙钟 ${formatSeconds(wallMs)}（线程预算 ${budget}）；各二进制耗时之和 ${formatSeconds(sumMs)}；` +
-      `串行等价 ≈ ${formatSeconds(sumMs + build.ms)}；加速 ${(sumMs / Math.max(wallMs, 1)).toFixed(2)}x` +
+      `串行等价 ≈ ${formatSeconds(sumMs + totalBuildMs)}；加速 ${(sumMs / Math.max(wallMs, 1)).toFixed(2)}x` +
       (slowest !== null ? `；最长 ${slowest.key} ${formatSeconds(slowest.ms)}` : ""),
   );
   return failed.length === 0 ? 0 : 1;
@@ -1224,6 +1407,7 @@ interface CliOptions {
   packages: string[];
   filters: string[];
   scoped: boolean;
+  skipExt: boolean;
   all: boolean;
   event: BackendTestScopeEvent | undefined;
   base: string | null;
@@ -1240,6 +1424,7 @@ function parseArgs(
   const packages: string[] = [];
   const filters: string[] = [];
   let scoped = false;
+  let skipExt = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "run" || arg === "check" || arg === "plan") command = arg;
@@ -1272,14 +1457,16 @@ function parseArgs(
       filters.push(value);
     } else if (arg === "--affected" || arg === "--scoped") {
       scoped = true;
+    } else if (arg === "--skip-ext") {
+      skipExt = true;
     } else {
       console.error(
-        `✗ 未知参数：${arg}（用法：bun scripts/test-exec.ts [run|check|plan] [--jobs N] [--root DIR] [--package NAME]... [--filter SUBSTR]... [--scoped|--all] [--event EVENT] [--base REF] [--paths CSV]）`,
+        `✗ 未知参数：${arg}（用法：bun scripts/test-exec.ts [run|check|plan] [--jobs N] [--root DIR] [--package NAME]... [--filter SUBSTR]... [--scoped|--all] [--skip-ext] [--event EVENT] [--base REF] [--paths CSV]）`,
       );
       process.exit(2);
     }
   }
-  return { command, rootDir, jobs, packages, filters, scoped };
+  return { command, rootDir, jobs, packages, filters, scoped, skipExt };
 }
 
 function resolvePackages(options: CliOptions): ReadonlySet<string> | null {
@@ -1329,7 +1516,7 @@ async function main(): Promise<void> {
       forceFullFlags: ["--all"],
       supportPositionalPaths: false,
       usage:
-        "bun scripts/test-exec.ts [run|check|plan] [--jobs N] [--root DIR] [--package NAME]... [--filter SUBSTR]... [--scoped|--all] [--event EVENT] [--base REF] [--paths CSV]",
+        "bun scripts/test-exec.ts [run|check|plan] [--jobs N] [--root DIR] [--package NAME]... [--filter SUBSTR]... [--scoped|--all] [--skip-ext] [--event EVENT] [--base REF] [--paths CSV]",
     });
   } catch (error) {
     console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
@@ -1347,6 +1534,13 @@ async function main(): Promise<void> {
   if (options.command === "plan") {
     const discovery = discoverTargets(options.rootDir);
     if (discovery.problems.length > 0) printProblems(discovery.problems, "❌ 目标发现失败");
+    const extDiscovery =
+      options.skipExt || !hasAnyExtDir(options.rootDir)
+        ? { extTargets: [], problems: [] }
+        : discoverExtTargets(options.rootDir);
+    if (extDiscovery.problems.length > 0) {
+      printProblems(extDiscovery.problems, "❌ 外部 crate 目标发现失败");
+    }
     const exemptKeys = new Set(
       discovery.targets
         .filter(
@@ -1357,6 +1551,9 @@ async function main(): Promise<void> {
         .map(runKey),
     );
     let visible: DiscoveredTarget[];
+    const visibleExt = options.skipExt
+      ? []
+      : selectExtTargetsForScope(extDiscovery.extTargets, scopePlan, packages);
     if (scopePlan?.mode === "scoped") {
       const selected = new Set(
         selectTargetsForScope(
@@ -1371,6 +1568,7 @@ async function main(): Promise<void> {
       );
       console.log(
         `scope: mode=scoped domains=[${scopePlan.domains.join(",")}] crates=[${scopePlan.crates.join(",")}] ` +
+          `extCrates=[${scopePlan.extCrates.join(",")}] ` +
           `dependentCrates=[${scopePlan.dependentCrates.join(",")}] integrationTargets=[${scopePlan.integrationTargets.join(",")}] ` +
           `features=[${scopePlan.features.join(",")}] ${BACKEND_TEST_SCOPE_E2E_ENV_VAR}=${scopePlan.e2eFeaturesEnvValue}`,
       );
@@ -1398,6 +1596,13 @@ async function main(): Promise<void> {
         }
       }
       console.log(`${target.kind.padEnd(5)} ${targetKey(target)}${note}`);
+    }
+    for (const extEntry of visibleExt) {
+      for (const target of extEntry.targets) {
+        console.log(
+          `${target.kind.padEnd(5)} ${targetKey(target)}  --manifest-path ${extEntry.manifestPath}`,
+        );
+      }
     }
     return;
   }

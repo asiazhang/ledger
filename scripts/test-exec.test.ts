@@ -6,10 +6,14 @@ import { gateScript, runGateScript } from "./run-gate-script.test-helper.ts";
 import { planBackendTestScope } from "./backend-test-scope.ts";
 import {
   envForTarget,
+  extBuildArgsForTarget,
   isHeavyTarget,
   orderForScheduling,
+  packageNameFromId,
+  selectExtTargetsForScope,
   selectTargetsForScope,
   threadWeightForTarget,
+  type DiscoveredExtTarget,
   type DiscoveredTarget,
 } from "./test-exec.ts";
 
@@ -691,6 +695,144 @@ describe("调度增强与 backend-test-scope 接入（issue #2670）", () => {
     expect(r.output).toContain("ledger-loan::");
     expect(r.output).toContain("ledger-integration-tests::e2e");
     expect(r.output).not.toContain("ledger-infra::");
+    expect(r.output).not.toContain("ledger-native::");
+  });
+});
+
+describe("外部 crate ext/ledger-native 选跑与接线守门（issue #2849）", () => {
+  it("真实仓库 plan --scoped 命中 ext/ledger-native：仅列独立 manifest 目标，不拉起后端 crate", () => {
+    const r = run(["plan", "--scoped", "--paths", "ext/ledger-native/src/agent/mod.rs"]);
+    expect(r.status, r.output).toBe(0);
+    expect(r.output).toContain("extCrates=[ledger-native]");
+    expect(r.output).toContain(
+      "lib   ledger-native::ledger_native  --manifest-path ext/ledger-native/Cargo.toml",
+    );
+    expect(r.output).not.toContain("ledger-loan::");
+    expect(r.output).not.toContain("ledger-infra::");
+  });
+
+  it("真实仓库 plan --package ledger-native 与 --all 均识别独立 manifest，--skip-ext 可排除", () => {
+    const pkgPlan = run(["plan", "--package", "ledger-native"]);
+    expect(pkgPlan.status, pkgPlan.output).toBe(0);
+    expect(pkgPlan.output).toContain(
+      "lib   ledger-native::ledger_native  --manifest-path ext/ledger-native/Cargo.toml",
+    );
+    expect(pkgPlan.output).not.toContain("ledger-loan::");
+
+    const allPlan = run(["plan", "--all"]);
+    expect(allPlan.status, allPlan.output).toBe(0);
+    expect(allPlan.output).toContain("--manifest-path ext/ledger-native/Cargo.toml");
+
+    const skipScoped = run([
+      "plan",
+      "--scoped",
+      "--skip-ext",
+      "--paths",
+      "ext/ledger-native/src/lib.rs",
+    ]);
+    expect(skipScoped.status, skipScoped.output).toBe(0);
+    expect(skipScoped.output).not.toContain("ledger-native::");
+  });
+
+  it("extBuildArgsForTarget 仅在存在对应目标时传 --lib / --test *，且始终带 --manifest-path 与 --workspace", () => {
+    const libOnly: DiscoveredExtTarget = {
+      package: "ledger-native",
+      dir: "ext/ledger-native",
+      manifestPath: "ext/ledger-native/Cargo.toml",
+      cwd: "/tmp/ext/ledger-native",
+      targets: [
+        {
+          package: "ledger-native",
+          target: "ledger_native",
+          kind: "lib",
+          harnessFalse: false,
+          cwd: "/tmp/ext/ledger-native",
+        },
+      ],
+    };
+    expect(extBuildArgsForTarget(libOnly)).toEqual([
+      "test",
+      "--manifest-path",
+      "ext/ledger-native/Cargo.toml",
+      "--workspace",
+      "--lib",
+      "--no-run",
+      "--message-format=json-render-diagnostics",
+    ]);
+    const withIntegration: DiscoveredExtTarget = {
+      ...libOnly,
+      targets: [
+        ...libOnly.targets,
+        {
+          package: "ledger-native",
+          target: "smoke",
+          kind: "test",
+          harnessFalse: false,
+          cwd: "/tmp/ext/ledger-native",
+        },
+      ],
+    };
+    expect(extBuildArgsForTarget(withIntegration)).toContain("--test");
+    expect(extBuildArgsForTarget(withIntegration)).toContain("*");
+  });
+
+  it("selectExtTargetsForScope 按 scoped extCrates 与 --package 精确过滤，缺失登记即不选中", () => {
+    const extTarget: DiscoveredExtTarget = {
+      package: "ledger-native",
+      dir: "ext/ledger-native",
+      manifestPath: "ext/ledger-native/Cargo.toml",
+      cwd: "/tmp/ext/ledger-native",
+      targets: [],
+    };
+    const extPlan = planBackendTestScope(["ext/ledger-native/src/lib.rs"]);
+    expect(selectExtTargetsForScope([extTarget], extPlan, null)).toEqual([extTarget]);
+    const backendOnlyPlan = planBackendTestScope(["backend/crates/loan/src/lib.rs"]);
+    expect(selectExtTargetsForScope([extTarget], backendOnlyPlan, null)).toEqual([]);
+    expect(selectExtTargetsForScope([extTarget], null, new Set(["ledger-native"]))).toEqual([
+      extTarget,
+    ]);
+    expect(selectExtTargetsForScope([extTarget], null, new Set(["ledger-loan"]))).toEqual([]);
+  });
+
+  it("夹具 ext/ledger-native 清单缺失或包名漂移时 check 变红（删登记清单即红）", () => {
+    const missingManifest = run([
+      "check",
+      "--root",
+      makeFixture({
+        files: { "ext/ledger-native/src/lib.rs": "pub fn x() {}\n" },
+      }),
+    ]);
+    expect(missingManifest.status).toBe(1);
+    expect(missingManifest.output).toContain("ledger-native");
+    expect(missingManifest.output).toContain("ext/ledger-native/Cargo.toml");
+
+    const renamedPkg = run([
+      "check",
+      "--root",
+      makeFixture({
+        files: {
+          "ext/ledger-native/Cargo.toml": '[package]\nname = "wrong-name"\nversion = "0.1.0"\n',
+          "ext/ledger-native/src/lib.rs": "pub fn x() {}\n",
+        },
+      }),
+    ]);
+    expect(renamedPkg.status).toBe(1);
+    expect(renamedPkg.output).toContain("不一致");
+    expect(renamedPkg.output).toContain("wrong-name");
+  });
+
+  it("packageNameFromId 同时兼容 cargo 显式包名与同目录名省略写法", () => {
+    expect(packageNameFromId("path+file:///repo/backend/crates/loan#ledger-loan@0.12.0")).toBe(
+      "ledger-loan",
+    );
+    expect(packageNameFromId("path+file:///repo/ext/ledger-native#0.1.0")).toBe("ledger-native");
+  });
+
+  it("run 执行面真实接线 discoverExtTargets / selectExtTargetsForScope / buildExtTestBinaries", () => {
+    const src = readFileSync(join(process.cwd(), "scripts/test-exec.ts"), "utf8");
+    expect(src).toContain("selectExtTargetsForScope(extDiscovery.extTargets");
+    expect(src).toContain("buildExtTestBinaries(cargo, rootDir, extTarget)");
+    expect(src).toContain('"--manifest-path", extTarget.manifestPath, "--workspace"');
   });
 });
 

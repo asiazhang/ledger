@@ -367,9 +367,11 @@ jobs:
       # LEDGER_E2E_FEATURES，main push/schedule 全量；覆盖面由 test-exec check 守门
       # （目标发现与构建执行面漂移即红），bin 单测仍不入面（EXEMPT_BINS 口径不变）。
       # doc-tests 仍不跑（issue #1112 起口径：本地 scripts/test.sh 尾部补跑）。
+      # --skip-ext：ext/ledger-native 单测与 doc-test 由 nsh-ui job 的 `nsh test`
+      # 携 ext/ledger-native/target 缓存执行，避免在本容器无缓存重复冷编（#2849）。
       - name: Rust 单元测试 + BDD/e2e 测试（cucumber）
         working-directory: .
-        run: bun scripts/test-exec.ts run --event ${{ github.event_name }} --base ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: bun scripts/test-exec.ts run --skip-ext --event ${{ github.event_name }} --base ${{ github.event.before || github.event.pull_request.base.sha }}
 
   # 后端静态检查：与 backend job 同挂预构建镜像（issue #1109），fmt/clippy 组件
   # 已烘进镜像，job 内零安装步骤（改前 apt 阶段缓存命中也有 22s）。

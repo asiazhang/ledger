@@ -26,10 +26,16 @@ export interface BackendTestScopePlan {
   readonly changedPaths: readonly string[];
   readonly domains: readonly string[];
   readonly crates: readonly string[];
+  readonly extCrates: readonly string[];
   readonly dependentCrates: readonly string[];
   readonly integrationTargets: readonly string[];
   readonly features: readonly string[];
   readonly e2eFeaturesEnvValue: string;
+}
+
+export interface ExtCrateTestScope {
+  readonly crate: string;
+  readonly dir: string;
 }
 
 export interface BackendTestScopeOptions {
@@ -192,6 +198,13 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
   },
 ];
 
+export const EXT_CRATE_TEST_SCOPES: readonly ExtCrateTestScope[] = [
+  {
+    crate: "ledger-native",
+    dir: "ext/ledger-native",
+  },
+];
+
 export const SHARED_BASE_CRATE_DIRS: Readonly<Record<string, string>> = {
   infra: "ledger-infra",
   "sync-protocol": "ledger-sync-protocol",
@@ -250,6 +263,10 @@ export function registeredCrateNames(): string[] {
     ...DOMAIN_TEST_SCOPES.map((scope) => scope.crate),
     ...FULL_ONLY_CRATE_NAMES,
   ]);
+}
+
+export function registeredExtCrateNames(): string[] {
+  return sortedUnique(EXT_CRATE_TEST_SCOPES.map((scope) => scope.crate));
 }
 
 export function registeredIntegrationTestTargets(): string[] {
@@ -363,6 +380,7 @@ function fullPlan(
     changedPaths: [...changedPaths],
     domains: [],
     crates: [],
+    extCrates: registeredExtCrateNames(),
     dependentCrates: [],
     integrationTargets: [],
     features: [],
@@ -389,6 +407,7 @@ function directDependentCrates(
 
 type PathClassification =
   | { readonly kind: "domains"; readonly domains: readonly string[] }
+  | { readonly kind: "ext"; readonly crate: string }
   | { readonly kind: "ignored" }
   | {
       readonly kind: "full";
@@ -442,6 +461,11 @@ function classifyTestPath(path: string): PathClassification {
 
 function classifyPath(rawPath: string): PathClassification {
   const path = normalizePath(rawPath);
+  for (const scope of EXT_CRATE_TEST_SCOPES) {
+    if (path === scope.dir || path.startsWith(`${scope.dir}/`)) {
+      return { kind: "ext", crate: scope.crate };
+    }
+  }
   if (path === "Cargo.toml" || path === "Cargo.lock") {
     return { kind: "full", fullReasonCode: "shared-base" };
   }
@@ -482,6 +506,7 @@ export function planBackendTestScope(
     return fullPlan(normalizedPaths, "forced-full", `forced-full: event=${options.event}`);
   }
   const seedDomains = new Set<string>();
+  const seedExtCrates = new Set<string>();
   for (const path of normalizedPaths) {
     const classification = classifyPath(path);
     if (classification.kind === "full") {
@@ -493,6 +518,8 @@ export function planBackendTestScope(
     }
     if (classification.kind === "domains") {
       for (const domain of classification.domains) seedDomains.add(domain);
+    } else if (classification.kind === "ext") {
+      seedExtCrates.add(classification.crate);
     }
   }
   if (seedDomains.size > MULTI_DOMAIN_THRESHOLD) {
@@ -519,6 +546,7 @@ export function planBackendTestScope(
     changedPaths: [...normalizedPaths],
     domains: sortedUnique(seedDomains),
     crates,
+    extCrates: sortedUnique(seedExtCrates),
     dependentCrates: directDependentCrates(crates, options.packages),
     integrationTargets,
     features,

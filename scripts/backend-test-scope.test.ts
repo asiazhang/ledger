@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { loadCargoPackages } from "./affected-packages.ts";
 import {
   BACKEND_TEST_SCOPE_E2E_ENV_VAR,
+  EXT_CRATE_TEST_SCOPES,
   MULTI_DOMAIN_THRESHOLD,
   discoverE2eFeatureStems,
   discoverIntegrationTestTargets,
@@ -12,8 +13,10 @@ import {
   planBackendTestScope,
   registeredCrateNames,
   registeredE2eFeatureStems,
+  registeredExtCrateNames,
   registeredIntegrationTestTargets,
 } from "./backend-test-scope.ts";
+import { EXT_CRATES } from "./check-structure.ts";
 
 const repoRoot = process.cwd();
 
@@ -34,6 +37,16 @@ describe("backend-test-scope 完整性守门（issue #2668）", () => {
     expect(registeredIntegrationTestTargets().sort()).toEqual(discovered);
     expect(discovered).toContain("e2e");
     expect(discovered).toContain("api_server");
+  });
+
+  it("EXT_CRATE_TEST_SCOPES 与 check-structure EXT_CRATES 一致且不入后端 CRATES（#2849）", () => {
+    const expected = EXT_CRATES.map((entry) => ({ crate: entry.name, dir: entry.dir })).sort(
+      (a, b) => a.crate.localeCompare(b.crate),
+    );
+    const actual = [...EXT_CRATE_TEST_SCOPES].sort((a, b) => a.crate.localeCompare(b.crate));
+    expect(actual).toEqual(expected);
+    expect(registeredExtCrateNames()).toEqual(["ledger-native"]);
+    expect(registeredCrateNames()).not.toContain("ledger-native");
   });
 
   it("tests/e2e/features 全部 .feature 必须显式登记或标 full-only", () => {
@@ -171,6 +184,32 @@ describe("backend-test-scope 选跑计划（issue #2668）", () => {
     expect(planBackendTestScope(path, { event: "schedule" }).fullReasonCode).toBe("forced-full");
     expect(planBackendTestScope(path, { event: "pull-request" }).mode).toBe("scoped");
     expect(planBackendTestScope(path, { event: "local" }).mode).toBe("scoped");
+  });
+
+  it("ext/ledger-native 改动精确命中外部 crate，不误触发后端全量（#2849）", () => {
+    for (const path of [
+      "ext/ledger-native/src/lib.rs",
+      "ext/ledger-native/src/agent/mod.rs",
+      "ext/ledger-native/Cargo.toml",
+    ]) {
+      const plan = planBackendTestScope([path]);
+      expect(plan.mode).toBe("scoped");
+      expect(plan.fullReasonCode).toBeNull();
+      expect(plan.domains).toEqual([]);
+      expect(plan.crates).toEqual([]);
+      expect(plan.dependentCrates).toEqual([]);
+      expect(plan.integrationTargets).toEqual([]);
+      expect(plan.extCrates).toEqual(["ledger-native"]);
+    }
+    const mixed = planBackendTestScope([
+      "ext/ledger-native/src/lib.rs",
+      "backend/crates/loan/src/lib.rs",
+    ]);
+    expect(mixed.mode).toBe("scoped");
+    expect(mixed.domains).toEqual(["loan"]);
+    expect(mixed.crates).toEqual(["ledger-loan"]);
+    expect(mixed.extCrates).toEqual(["ledger-native"]);
+    expect(planBackendTestScope([], { forceFull: true }).extCrates).toEqual(["ledger-native"]);
   });
 
   it("无改动给出空的 scoped 计划，非后端路径不拉起后端目标", () => {
