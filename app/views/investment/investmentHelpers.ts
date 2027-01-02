@@ -59,6 +59,18 @@ export interface PortfolioRow {
   valueCurrencyCode: string;
   priceChannel: InstrumentPriceChannel | null;
   instrumentType: InstrumentType | null;
+  priceDate: string | null;
+  priceStale: boolean;
+}
+
+export interface HoldingsFilteredSummary {
+  count: number;
+  pricedCount: number;
+  missingPriceCount: number;
+  missingRateCount: number;
+  staleCount: number;
+  marketValueNativeCents: number | null;
+  unrealizedPnlNativeCents: number | null;
 }
 
 export interface TrendChartPoint {
@@ -269,6 +281,8 @@ export function toPortfolioRow(
       name: string | null;
       price_channel: InstrumentPriceChannel;
       type: InstrumentType;
+      price_date?: string | null;
+      price_stale?: boolean;
     }
   >,
   accountMap: Map<string, Pick<Account, "name" | "currency_code">>,
@@ -295,6 +309,60 @@ export function toPortfolioRow(
     valueCurrencyCode: acct?.currency_code ?? h.cost_currency_code,
     priceChannel: inst?.price_channel ?? null,
     instrumentType: inst?.type ?? null,
+    priceDate: inst?.price_date ?? null,
+    priceStale: Boolean(inst?.price_stale),
+  };
+}
+
+export function holdingUnitCostPrice(costBasisCents: number, quantity: number): number | null {
+  if (!Number.isFinite(costBasisCents) || !Number.isFinite(quantity) || quantity <= 0) {
+    return null;
+  }
+  return Math.round((costBasisCents / quantity) * 100);
+}
+
+export function holdingUnrealizedPnlRate(row: PortfolioRow): number | null {
+  if (
+    row.unrealizedPnlCents === null ||
+    row.costBasisCents <= 0 ||
+    row.costCurrencyCode !== row.valueCurrencyCode
+  ) {
+    return null;
+  }
+  return row.unrealizedPnlCents / row.costBasisCents;
+}
+
+export function summarizeFilteredHoldings(rows: readonly PortfolioRow[]): HoldingsFilteredSummary {
+  let pricedCount = 0;
+  let missingPriceCount = 0;
+  let missingRateCount = 0;
+  let staleCount = 0;
+  let marketValueSum = 0;
+  let pnlSum = 0;
+  let pnlCount = 0;
+  for (const row of rows) {
+    if (row.priceStale) staleCount += 1;
+    if (row.marketValueCents === null) {
+      missingPriceCount += 1;
+    } else if (row.nativeMarketValueCents === null) {
+      missingRateCount += 1;
+    } else {
+      pricedCount += 1;
+      marketValueSum += row.nativeMarketValueCents;
+    }
+    if (row.nativeUnrealizedPnlCents !== null) {
+      pnlCount += 1;
+      pnlSum += row.nativeUnrealizedPnlCents;
+    }
+  }
+  return {
+    count: rows.length,
+    pricedCount,
+    missingPriceCount,
+    missingRateCount,
+    staleCount,
+    marketValueNativeCents: pricedCount > 0 ? marketValueSum : null,
+    unrealizedPnlNativeCents: pnlCount > 0 ? pnlSum : null,
   };
 }
 

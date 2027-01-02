@@ -54,6 +54,19 @@
       "filterAccount": "全部账户",
       "sortLabel": "排序：",
       "viewLedger": "查看流水",
+      "unitCost": "均价 %{price}",
+      "unitCostLabel": "成本均价",
+      "pnlRateLabel": "收益率",
+      "pageIndicator": "第 %{page} / %{total} 页",
+      "pageSize": "%{size}/页",
+      "mwrLoadFailed": "收益率加载失败",
+      "summary": {
+        "marketValue": "合计市值",
+        "unrealizedPnl": "持仓收益",
+        "missingPrice": "%{count} 只缺价未计入",
+        "missingRate": "%{count} 只缺汇率未计入",
+        "stale": "%{count} 只已过期"
+      },
       "columns": {
         "symbol": "标的",
         "name": "名称",

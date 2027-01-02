@@ -30,8 +30,11 @@ import { clearAllToasts } from "../../state/toast";
 import {
   filterHoldings,
   formatInstrumentSyncMessage,
+  holdingUnitCostPrice,
+  holdingUnrealizedPnlRate,
   resetInvestmentsSession,
   sortHoldings,
+  summarizeFilteredHoldings,
   toPortfolioRow,
   toTrendChartPoints,
   trendEmptyHint,
@@ -1887,4 +1890,121 @@ test("HoldingsOverview and instruments manager modal support desktop keyboard sh
 
   await app.keyboard.press("s");
   await app.waitUntil(() => syncCalls === 2);
+});
+
+test("HoldingsOverview shows summary bar, unit cost, P&L rate, stale badge, manual quote on priced row, and MWR error retry", async () => {
+  expect(holdingUnitCostPrice(14000000, 100)).toBe(14000000);
+  expect(holdingUnitCostPrice(1000, 0)).toBeNull();
+  const baseRow = toPortfolioRow(
+    {
+      id: "h-a",
+      account_id: "inv1",
+      instrument_id: "i1",
+      quantity: 100,
+      cost_basis_cents: 14000000,
+      cost_currency_code: "CNY",
+      latest_price_cents: 15000000,
+      latest_price_currency_code: "CNY",
+      latest_nav_date: "2026-12-20",
+      market_value_cents: 15000000,
+      unrealized_pnl_cents: 1000000,
+      native_market_value_cents: 15000000,
+      native_unrealized_pnl_cents: 1000000,
+      updated_at: "2026-12-20T00:00:00Z",
+    },
+    new Map([
+      [
+        "i1",
+        {
+          symbol: "600519",
+          name: "茅台",
+          price_channel: "quote",
+          type: "stock",
+          price_date: "2026-12-20",
+          price_stale: true,
+        },
+      ],
+    ]),
+    new Map([["inv1", { name: "招商证券", currency_code: "CNY" }]]),
+  );
+  expect(holdingUnrealizedPnlRate(baseRow)).toBeCloseTo(1000000 / 14000000, 6);
+  expect(
+    holdingUnrealizedPnlRate({ ...baseRow, costCurrencyCode: "USD", valueCurrencyCode: "CNY" }),
+  ).toBeNull();
+  expect(summarizeFilteredHoldings([baseRow])).toEqual({
+    count: 1,
+    pricedCount: 1,
+    missingPriceCount: 0,
+    missingRateCount: 0,
+    staleCount: 1,
+    marketValueNativeCents: 15000000,
+    unrealizedPnlNativeCents: 1000000,
+  });
+
+  resetAllState();
+  const mock = createInvestmentMock();
+  mock.instruments[0].price_stale = true;
+  const origListHoldings = (
+    mock.modules as Record<string, Record<string, (...args: unknown[]) => unknown>>
+  )["ledger-native"]["LedgerInvestment.listHoldings"];
+  const modules = {
+    ...mock.modules,
+    "ledger-native": {
+      ...(mock.modules as Record<string, Record<string, unknown>>)["ledger-native"],
+      "LedgerInvestment.listHoldings": async () => {
+        const list = (await origListHoldings()) as Holding[];
+        return list.map((h) =>
+          h.id === "h2"
+            ? {
+                ...h,
+                latest_price_cents: 100000,
+                latest_price_currency_code: "CNY",
+                market_value_cents: 500000,
+                unrealized_pnl_cents: 0,
+                native_market_value_cents: 500000,
+                native_unrealized_pnl_cents: 0,
+              }
+            : h,
+        );
+      },
+      "LedgerInvestment.moneyWeightedReturnSummary": async () => {
+        throw new Error("mwr boom");
+      },
+    },
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-data-table");
+  await app.waitFor("id:holdings-mwr-error");
+
+  const summaryText = app.texts("id:holdings-summary-bar").join(" ");
+  expect(summaryText).toContain("15,5000.00");
+  expect(summaryText).toContain("1,0000.00");
+  expect(summaryText).toContain("1 只已过期");
+
+  const tableText = app.texts("id:holdings-data-table").join(" ");
+  expect(tableText).toContain("均价");
+  expect(tableText).toContain("+7.14%");
+  expect(tableText).toContain("已过期");
+  expect(app.shows("id:quote-holding-inv1-i3")).toBe(true);
+  expect(app.shows("id:holdings-mwr-retry")).toBe(true);
+
+  await app.setViewport(360, 780);
+  await app.waitFor("id:holdings-mobile-list");
+  expect(app.shows("id:holdings-sort-mwr")).toBe(true);
+  await app.press("id:holding-row-h2");
+  await app.waitFor("id:holding-detail-h2");
+  expect(app.shows("id:quote-holding-inv1-i3")).toBe(true);
 });

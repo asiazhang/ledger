@@ -54,6 +54,19 @@
       "filterAccount": "All accounts",
       "sortLabel": "Sort:",
       "viewLedger": "View ledger",
+      "unitCost": "Avg %{price}",
+      "unitCostLabel": "Avg cost",
+      "pnlRateLabel": "Return",
+      "pageIndicator": "Page %{page} / %{total}",
+      "pageSize": "%{size}/pg",
+      "mwrLoadFailed": "Failed to load return rate",
+      "summary": {
+        "marketValue": "Total value",
+        "unrealizedPnl": "Unrealized P&L",
+        "missingPrice": "%{count} unpriced excluded",
+        "missingRate": "%{count} missing FX excluded",
+        "stale": "%{count} stale"
+      },
       "columns": {
         "symbol": "Instrument",
         "name": "Name",

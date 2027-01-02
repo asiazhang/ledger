@@ -2,7 +2,7 @@ import { cleanup, computed, fontScale, signal, Text, View, windowSize, type Inpu
 import { Button, Input, type DataTableColumn, type DataTableSort } from "nsh/base";
 import { LedgerInvestment, LedgerSync } from "../../api";
 import { t } from "nsh/i18n";
-import { formatAmountFixed, formatPrice, formatQuantity } from "../../money";
+import { formatAmountFixed, formatPrice, formatQuantity, formatRate } from "../../money";
 import {
   isMobileTier,
   isPhoneTier,
@@ -19,6 +19,7 @@ import { reportAppError } from "../../state/desktop";
 import {
   INVESTMENT_LEDGER_SCOPES,
   accounts,
+  baseCurrency,
   currencyByCode,
   subscribeLedgerChanged,
 } from "../../state/referenceStore";
@@ -28,6 +29,8 @@ import {
   drillToInstrumentLedger,
   filterHoldings,
   formatInstrumentSyncMessage,
+  holdingUnitCostPrice,
+  holdingUnrealizedPnlRate,
   holdingsAccountId,
   holdingsPage,
   holdingsPageSize,
@@ -39,6 +42,7 @@ import {
   investmentsActiveTab,
   selectableInvestmentAccounts,
   sortHoldings,
+  summarizeFilteredHoldings,
   toPortfolioRow,
   type HoldingsSortColumn,
   type PortfolioRow,
@@ -60,6 +64,7 @@ export function HoldingsOverview() {
   const error = signal<string | null>(null);
   const truncated = signal(initial?.truncated ?? false);
   const mwr = signal<MoneyWeightedReturnSummary | null>(initial?.mwr ?? null);
+  const mwrError = signal(false);
   const quoteTarget = signal<PriceQuoteTarget | null>(null);
   const instrumentsOpen = signal(false);
   const instrumentsTotal = signal<number | null>(null);
@@ -76,6 +81,7 @@ export function HoldingsOverview() {
     let nextRows: PortfolioRow[] | null = null;
     let nextTruncated: boolean | null = null;
     let nextMwr: MoneyWeightedReturnSummary | null = null;
+    mwrError.set(false);
     const mwrPromise = (
       LedgerInvestment.moneyWeightedReturnSummary(null) as Promise<MoneyWeightedReturnSummary>
     )
@@ -83,13 +89,17 @@ export function HoldingsOverview() {
         if (!mounted || seq !== loadSeq || epoch !== currentInvestmentsCacheEpoch()) return;
         nextMwr = mwrRes;
         mwr.set(mwrRes);
+        mwrError.set(false);
         writeInvestmentsCache(epoch, (cache) => {
           if (cache.holdings !== null) {
             cache.holdings.mwr = mwrRes;
           }
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!mounted || seq !== loadSeq) return;
+        mwrError.set(true);
+      });
     try {
       const [holdingsRes, investedRes] = await Promise.allSettled([
         LedgerInvestment.listHoldings() as Promise<Holding[]>,
@@ -215,6 +225,8 @@ export function HoldingsOverview() {
     ),
   );
 
+  const filteredSummary = computed(() => summarizeFilteredHoldings(filteredRows()));
+
   const pageCount = computed(() =>
     Math.max(1, Math.ceil(filteredRows().length / holdingsPageSize())),
   );
@@ -306,9 +318,9 @@ export function HoldingsOverview() {
 
   const scale = () => Math.max(1, fontScale());
   const colW = (textWidth: number, pad = 16) => Math.round(pad + textWidth * scale());
-  const tableRowHeight = () => Math.round(12 + 24 * scale());
+  const tableRowHeight = () => Math.round(14 + 28 * scale());
   const tableHeaderHeight = () => Math.round(10 + 22 * scale());
-  const cellTextClass = "text-[12px] leading-[18px]";
+  const cellTextClass = "text-[12px] leading-[16px]";
 
   const columns = (): DataTableColumn[] => [
     {
@@ -384,21 +396,32 @@ export function HoldingsOverview() {
     {
       key: "cost",
       title: t("investments.holdings.columns.cost"),
-      width: colW(70),
+      width: colW(84),
       align: "end",
       sortable: true,
-      renderCell: (cell) => (
-        <View class="flex-1 flex-row items-center justify-end">
-          <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
-            {cell.text}
-          </Text>
-        </View>
-      ),
+      renderCell: (cell) => {
+        const row = pagedRows()[cell.row];
+        if (!row) return <View />;
+        const unitCost = holdingUnitCostPrice(row.costBasisCents, row.quantity);
+        const cur = currencyByCode(row.costCurrencyCode);
+        return (
+          <View class="flex-1 justify-center items-end gap-0.5">
+            <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
+              {cell.text}
+            </Text>
+            <If when={unitCost !== null}>
+              <Text class="text-[10px] leading-[12px] tabular-nums text-muted-foreground whitespace-nowrap">
+                {t("investments.holdings.unitCost", { price: formatPrice(unitCost ?? 0, cur) })}
+              </Text>
+            </If>
+          </View>
+        );
+      },
     },
     {
       key: "price",
       title: t("investments.holdings.columns.price"),
-      width: colW(60),
+      width: colW(92),
       align: "end",
       sortable: true,
       renderCell: (cell) => {
@@ -406,13 +429,43 @@ export function HoldingsOverview() {
         if (!row) return <View />;
         if (row.latestPriceCents !== null) {
           return (
-            <View class="flex-1 flex-row items-center justify-end">
-              <Text class={`${cellTextClass} tabular-nums text-foreground whitespace-nowrap`}>
-                {formatPrice(
-                  row.latestPriceCents,
-                  currencyByCode(row.latestPriceCurrencyCode ?? ""),
-                )}
-              </Text>
+            <View class="flex-1 justify-center items-end gap-0.5">
+              <View class="flex-row items-center gap-1">
+                <If when={row.priceStale}>
+                  <View class="px-1.5 h-4 rounded-full bg-warning/15 border border-warning/35 items-center justify-center shrink-0">
+                    <Text class="text-[9px] leading-[12px] text-warning whitespace-nowrap">
+                      {t("investments.browser.staleTag")}
+                    </Text>
+                  </View>
+                </If>
+                <Text
+                  class={`${cellTextClass} tabular-nums whitespace-nowrap ${
+                    row.priceStale ? "text-warning" : "text-foreground"
+                  }`}
+                >
+                  {formatPrice(
+                    row.latestPriceCents,
+                    currencyByCode(row.latestPriceCurrencyCode ?? ""),
+                  )}
+                </Text>
+              </View>
+              <If when={row.priceChannel === "manual"}>
+                <Button
+                  testID={`quote-holding-${row.accountId}-${row.instrumentId}`}
+                  class="min-h-4 px-1.5 rounded-[4px] hover:bg-accent items-center justify-center"
+                  onPress={() => {
+                    quoteTarget.set({
+                      id: row.instrumentId,
+                      symbol: row.symbol ?? row.instrumentName ?? "",
+                      currency_code: row.latestPriceCurrencyCode ?? row.costCurrencyCode,
+                    });
+                  }}
+                >
+                  <Text class="text-[10px] leading-[12px] text-primary whitespace-nowrap">
+                    {t("investments.holdings.missingPrice.quote")}
+                  </Text>
+                </Button>
+              </If>
             </View>
           );
         }
@@ -439,7 +492,8 @@ export function HoldingsOverview() {
             <If when={row.priceChannel === "quote" || row.priceChannel === "fund_nav"}>
               <Button
                 testID={`missing-price-sync-${row.accountId}-${row.instrumentId}`}
-                class="min-h-5 py-0.5 px-1.5 rounded-[4px] hover:bg-accent items-center justify-center"
+                disabled={instrumentSyncBusy()}
+                class="min-h-5 py-0.5 px-1.5 rounded-[4px] hover:bg-accent disabled:opacity-50 items-center justify-center"
                 onPress={() => {
                   void runSync();
                 }}
@@ -470,7 +524,7 @@ export function HoldingsOverview() {
     {
       key: "marketValue",
       title: t("investments.holdings.columns.marketValue"),
-      width: colW(70),
+      width: colW(84),
       align: "end",
       sortable: true,
       renderCell: (cell) => (
@@ -484,7 +538,7 @@ export function HoldingsOverview() {
     {
       key: "unrealizedPnl",
       title: t("investments.holdings.columns.unrealizedPnl"),
-      width: colW(72),
+      width: colW(88),
       align: "end",
       sortable: true,
       renderCell: (cell) => {
@@ -496,14 +550,24 @@ export function HoldingsOverview() {
             </View>
           );
         }
+        const rate = holdingUnrealizedPnlRate(row);
+        const color = pnlSemanticColor(row.unrealizedPnlCents, activeTheme());
         return (
-          <View class="flex-1 flex-row items-center justify-end">
+          <View class="flex-1 justify-center items-end gap-0.5">
             <Text
               class={`${cellTextClass} font-medium tabular-nums whitespace-nowrap`}
-              style={{ color: pnlSemanticColor(row.unrealizedPnlCents, activeTheme()) }}
+              style={{ color }}
             >
               {formatAmountFixed(row.unrealizedPnlCents, currencyByCode(row.valueCurrencyCode))}
             </Text>
+            <If when={rate !== null}>
+              <Text
+                class="text-[10px] leading-[12px] tabular-nums whitespace-nowrap"
+                style={{ color }}
+              >
+                {formatRate(rate ?? 0)}
+              </Text>
+            </If>
           </View>
         );
       },
@@ -545,7 +609,10 @@ export function HoldingsOverview() {
         account: r.accountName ?? "-",
         quantity: formatQuantity(r.quantity),
         cost: formatAmountFixed(r.costBasisCents, currencyByCode(r.costCurrencyCode)),
-        price: "",
+        price:
+          r.latestPriceCents === null
+            ? "-"
+            : formatPrice(r.latestPriceCents, currencyByCode(r.latestPriceCurrencyCode ?? "")),
         navDate:
           r.latestNavDate ??
           (r.instrumentType === "fund"
@@ -555,7 +622,10 @@ export function HoldingsOverview() {
           r.marketValueCents === null
             ? "-"
             : formatAmountFixed(r.marketValueCents, currencyByCode(r.valueCurrencyCode)),
-        unrealizedPnl: "",
+        unrealizedPnl:
+          r.unrealizedPnlCents === null
+            ? "-"
+            : formatAmountFixed(r.unrealizedPnlCents, currencyByCode(r.valueCurrencyCode)),
         mwr: entry ? `${entry.basis}:${entry.rate ?? "null"}` : "",
       };
     });
@@ -582,7 +652,8 @@ export function HoldingsOverview() {
       <If when={row.priceChannel === "quote" || row.priceChannel === "fund_nav"}>
         <Button
           testID={`missing-price-sync-${row.accountId}-${row.instrumentId}`}
-          class="min-h-7 py-1 px-2.5 rounded-[6px] border border-primary/40 bg-primary/10 items-center justify-center"
+          disabled={instrumentSyncBusy()}
+          class="min-h-7 py-1 px-2.5 rounded-[6px] border border-primary/40 bg-primary/10 disabled:opacity-50 items-center justify-center"
           onPress={() => {
             void runSync();
           }}
@@ -614,6 +685,8 @@ export function HoldingsOverview() {
           const showNavDate = row.latestNavDate !== null || row.instrumentType === "fund";
           const navDateText =
             row.latestNavDate ?? t("investments.holdings.columns.navDateUndisclosed");
+          const unitCost = holdingUnitCostPrice(row.costBasisCents, row.quantity);
+          const pnlRate = holdingUnrealizedPnlRate(row);
 
           return (
             <View class="border-b border-border/50">
@@ -625,9 +698,18 @@ export function HoldingsOverview() {
                 }}
               >
                 <View class="flex-1 min-w-0 gap-1">
-                  <Text class="text-[14px] font-medium text-foreground truncate">
-                    {row.instrumentName ?? row.symbol ?? "-"}
-                  </Text>
+                  <View class="flex-row items-center gap-1.5 min-w-0">
+                    <Text class="text-[14px] font-medium text-foreground truncate flex-1 min-w-0">
+                      {row.instrumentName ?? row.symbol ?? "-"}
+                    </Text>
+                    <If when={row.priceStale}>
+                      <View class="px-1.5 h-[18px] rounded-full bg-warning/15 border border-warning/35 items-center justify-center shrink-0">
+                        <Text class="text-[10px] leading-[12px] text-warning whitespace-nowrap">
+                          {t("investments.browser.staleTag")}
+                        </Text>
+                      </View>
+                    </If>
+                  </View>
                   <View class="flex-row items-center gap-1.5 min-w-0">
                     <Text class="text-[11px] font-medium text-primary shrink-0">
                       {row.symbol ?? "-"}
@@ -709,9 +791,45 @@ export function HoldingsOverview() {
                   <View class="flex-row gap-3">
                     <View class="flex-1 min-w-0 gap-0.5">
                       <Text class="text-[11px] text-muted-foreground">
-                        {t("investments.holdings.columns.price")}
+                        {t("investments.holdings.unitCostLabel")}
                       </Text>
                       <Text class="text-[12px] font-medium tabular-nums text-foreground">
+                        {unitCost !== null
+                          ? formatPrice(unitCost, currencyByCode(row.costCurrencyCode))
+                          : "-"}
+                      </Text>
+                    </View>
+                    <View class="flex-1 min-w-0 gap-0.5">
+                      <Text class="text-[11px] text-muted-foreground">
+                        {t("investments.holdings.pnlRateLabel")}
+                      </Text>
+                      <Text
+                        class={`text-[12px] font-medium tabular-nums ${
+                          pnlRate !== null ? "" : "text-muted-foreground"
+                        }`}
+                        style={
+                          pnlRate !== null
+                            ? {
+                                color: pnlSemanticColor(row.unrealizedPnlCents ?? 0, activeTheme()),
+                              }
+                            : undefined
+                        }
+                      >
+                        {pnlRate !== null ? formatRate(pnlRate) : "-"}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View class="flex-row gap-3">
+                    <View class="flex-1 min-w-0 gap-0.5">
+                      <Text class="text-[11px] text-muted-foreground">
+                        {t("investments.holdings.columns.price")}
+                      </Text>
+                      <Text
+                        class={`text-[12px] font-medium tabular-nums ${
+                          row.priceStale ? "text-warning" : "text-foreground"
+                        }`}
+                      >
                         {row.latestPriceCents !== null
                           ? formatPrice(
                               row.latestPriceCents,
@@ -732,10 +850,27 @@ export function HoldingsOverview() {
                     </If>
                   </View>
 
-                  <View class="flex-row justify-end">
+                  <View class="flex-row flex-wrap justify-end gap-2">
+                    <If when={row.priceChannel === "manual"}>
+                      <Button
+                        testID={`quote-holding-${row.accountId}-${row.instrumentId}`}
+                        class="min-h-10 py-1 px-3 rounded-[6px] border border-primary/40 bg-primary/10 active:bg-primary/20 items-center justify-center"
+                        onPress={() => {
+                          quoteTarget.set({
+                            id: row.instrumentId,
+                            symbol: row.symbol ?? row.instrumentName ?? "",
+                            currency_code: row.latestPriceCurrencyCode ?? row.costCurrencyCode,
+                          });
+                        }}
+                      >
+                        <Text class="text-[12px] font-medium text-primary">
+                          {t("investments.holdings.missingPrice.quote")}
+                        </Text>
+                      </Button>
+                    </If>
                     <Button
                       testID={`holding-detail-ledger-${row.holdingId}`}
-                      class="min-h-12 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
+                      class="min-h-10 py-1 px-3 rounded-[6px] border border-border bg-card active:bg-accent items-center justify-center"
                       onPress={() =>
                         drillToInstrumentLedger(
                           row.instrumentId,
@@ -765,6 +900,7 @@ export function HoldingsOverview() {
         [
           ["market_value", t("investments.holdings.columns.marketValue")],
           ["unrealized_pnl", t("investments.holdings.columns.unrealizedPnl")],
+          ["mwr", t("investments.holdings.columns.mwrShort")],
           ["quantity", t("investments.holdings.columns.quantity")],
         ] as [HoldingsSortColumn, string][]
       ).map(([key, label]) => {
@@ -811,14 +947,17 @@ export function HoldingsOverview() {
               onPress={() => holdingsPage.set(Math.max(1, currentPage() - 1))}
             >
               <Text class="text-[11px] text-foreground whitespace-nowrap">
-                {showShortcutHints() ? "上一页 [" : "上一页"}
+                {showShortcutHints() ? `${t("common.prev")} [` : t("common.prev")}
               </Text>
             </Button>
             <Text
               testID="holdings-page-indicator"
               class="text-[11px] text-foreground min-w-[76px] text-center tabular-nums whitespace-nowrap"
             >
-              第 {currentPage()} / {pageCount()} 页
+              {t("investments.holdings.pageIndicator", {
+                page: currentPage(),
+                total: pageCount(),
+              })}
             </Text>
             <Button
               testID="holdings-next-page"
@@ -829,7 +968,7 @@ export function HoldingsOverview() {
               onPress={() => holdingsPage.set(Math.min(pageCount(), currentPage() + 1))}
             >
               <Text class="text-[11px] text-foreground whitespace-nowrap">
-                {showShortcutHints() ? "下一页 ]" : "下一页"}
+                {showShortcutHints() ? `${t("common.next")} ]` : t("common.next")}
               </Text>
             </Button>
             <Text
@@ -862,7 +1001,7 @@ export function HoldingsOverview() {
                         : "text-muted-foreground"
                     }`}
                   >
-                    {sz}/页
+                    {t("investments.holdings.pageSize", { size: sz })}
                   </Text>
                 </Button>
               ))}
@@ -881,14 +1020,17 @@ export function HoldingsOverview() {
           class="min-h-9 py-1 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center shrink-0"
           onPress={() => holdingsPage.set(Math.max(1, currentPage() - 1))}
         >
-          <Text class="text-[12px] text-foreground whitespace-nowrap">‹ 上一页</Text>
+          <Text class="text-[12px] text-foreground whitespace-nowrap">‹ {t("common.prev")}</Text>
         </Button>
         <View class="flex-1 min-w-0 items-center gap-0.5">
           <Text
             testID="holdings-page-indicator"
             class="text-[11px] font-medium text-foreground tabular-nums"
           >
-            第 {currentPage()} / {pageCount()} 页
+            {t("investments.holdings.pageIndicator", {
+              page: currentPage(),
+              total: pageCount(),
+            })}
           </Text>
           <Text testID="holdings-total" class="text-[10px] text-muted-foreground tabular-nums">
             {t("investments.ledger.total", { n: filteredRows().length })}
@@ -900,7 +1042,7 @@ export function HoldingsOverview() {
           class="min-h-9 py-1 px-3 rounded-[6px] border border-border bg-card disabled:opacity-40 active:bg-accent items-center justify-center shrink-0"
           onPress={() => holdingsPage.set(Math.min(pageCount(), currentPage() + 1))}
         >
-          <Text class="text-[12px] text-foreground whitespace-nowrap">下一页 ›</Text>
+          <Text class="text-[12px] text-foreground whitespace-nowrap">{t("common.next")} ›</Text>
         </Button>
       </View>
     </If>
@@ -943,8 +1085,17 @@ export function HoldingsOverview() {
       </If>
 
       <If when={!loading() && error() === null && rows().length === 0}>
-        <View testID="holdings-empty" class="py-10 items-center">
+        <View testID="holdings-empty" class="py-10 items-center gap-3">
           <Text class="text-[12px] text-muted-foreground">{t("investments.holdings.empty")}</Text>
+          <Button
+            testID="holdings-empty-manage-instruments"
+            class="min-h-8 px-3 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center"
+            onPress={() => instrumentsOpen.set(true)}
+          >
+            <Text class="text-[12px] text-secondary-foreground whitespace-nowrap">
+              {t("investments.holdings.manageInstruments")}
+            </Text>
+          </Button>
         </View>
       </If>
 
@@ -1003,6 +1154,97 @@ export function HoldingsOverview() {
 
                   <View class="flex-row flex-wrap items-center gap-2">{syncButton()}</View>
                 </View>
+
+                <If when={filteredSummary().count > 0 || mwrError()}>
+                  <View
+                    testID="holdings-summary-bar"
+                    class="flex-row flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50"
+                  >
+                    <View class="flex-row flex-wrap items-center gap-4">
+                      <View class="flex-row items-baseline gap-1.5">
+                        <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
+                          {t("investments.holdings.summary.marketValue")}
+                        </Text>
+                        <Text class="text-[12px] font-semibold tabular-nums text-foreground whitespace-nowrap">
+                          {filteredSummary().marketValueNativeCents !== null
+                            ? formatAmountFixed(
+                                filteredSummary().marketValueNativeCents ?? 0,
+                                currencyByCode(baseCurrency()),
+                              )
+                            : "-"}
+                        </Text>
+                      </View>
+                      <View class="flex-row items-baseline gap-1.5">
+                        <Text class="text-[11px] text-muted-foreground whitespace-nowrap">
+                          {t("investments.holdings.summary.unrealizedPnl")}
+                        </Text>
+                        <Text
+                          class={`text-[12px] font-semibold tabular-nums whitespace-nowrap ${
+                            filteredSummary().unrealizedPnlNativeCents !== null
+                              ? ""
+                              : "text-muted-foreground"
+                          }`}
+                          style={
+                            filteredSummary().unrealizedPnlNativeCents !== null
+                              ? {
+                                  color: pnlSemanticColor(
+                                    filteredSummary().unrealizedPnlNativeCents ?? 0,
+                                    activeTheme(),
+                                  ),
+                                }
+                              : undefined
+                          }
+                        >
+                          {filteredSummary().unrealizedPnlNativeCents !== null
+                            ? formatAmountFixed(
+                                filteredSummary().unrealizedPnlNativeCents ?? 0,
+                                currencyByCode(baseCurrency()),
+                              )
+                            : "-"}
+                        </Text>
+                      </View>
+                      <If when={filteredSummary().missingPriceCount > 0}>
+                        <Text class="text-[11px] text-warning whitespace-nowrap">
+                          {t("investments.holdings.summary.missingPrice", {
+                            count: filteredSummary().missingPriceCount,
+                          })}
+                        </Text>
+                      </If>
+                      <If when={filteredSummary().missingRateCount > 0}>
+                        <Text class="text-[11px] text-warning whitespace-nowrap">
+                          {t("investments.holdings.summary.missingRate", {
+                            count: filteredSummary().missingRateCount,
+                          })}
+                        </Text>
+                      </If>
+                      <If when={filteredSummary().staleCount > 0}>
+                        <Text class="text-[11px] text-warning whitespace-nowrap">
+                          {t("investments.holdings.summary.stale", {
+                            count: filteredSummary().staleCount,
+                          })}
+                        </Text>
+                      </If>
+                    </View>
+                    <If when={mwrError()}>
+                      <View testID="holdings-mwr-error" class="flex-row items-center gap-1.5">
+                        <Text class="text-[11px] text-warning whitespace-nowrap">
+                          {t("investments.holdings.mwrLoadFailed")}
+                        </Text>
+                        <Button
+                          testID="holdings-mwr-retry"
+                          class="min-h-6 px-2 rounded-[5px] border border-warning/40 bg-warning/10 hover:bg-warning/20 items-center justify-center"
+                          onPress={() => {
+                            void load();
+                          }}
+                        >
+                          <Text class="text-[11px] text-warning whitespace-nowrap">
+                            {t("investments.overview.retry")}
+                          </Text>
+                        </Button>
+                      </View>
+                    </If>
+                  </View>
+                </If>
               </View>
             }
           >
