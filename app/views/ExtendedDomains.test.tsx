@@ -1565,7 +1565,6 @@ test("PoliciesView stays contained and scrolls horizontally at 360x780 and 600x9
 
   await app.scroll("id:policies-data-table-scroll", -800);
   await app.drag("id:policies-data-table-scroll", { x: -550, y: 0 });
-  await app.scroll("id:policies-data-table-scroll", 800);
   await app.waitUntil(() => {
     const op = app.layout("id:policies-data-table >> text:操作");
     return Boolean(op && !op.clipped && op.x + op.width <= 600.5);
@@ -2296,6 +2295,43 @@ test("ItemsView renders colored status badges and filters items by period picker
   expect(app.shows("id:items-unit-year")).toBe(true);
   expect(app.shows("id:items-period-input")).toBe(true);
 
+  const findCenterY = (testID: string): number | null => {
+    const walk = (node: {
+      testID?: string | null;
+      frame: { y: number; height: number };
+      children: (typeof node)[];
+    }): number | null => {
+      if (node.testID === testID) return node.frame.y + node.frame.height / 2;
+      for (const child of node.children) {
+        const hit = walk(child);
+        if (hit !== null) return hit;
+      }
+      return null;
+    };
+    const tree = app.layoutTree() as unknown as
+      | Parameters<typeof walk>[0]
+      | Parameters<typeof walk>[0][];
+    if (Array.isArray(tree)) {
+      for (const root of tree) {
+        const hit = walk(root);
+        if (hit !== null) return hit;
+      }
+      return null;
+    }
+    return walk(tree);
+  };
+  const toolbarCenters = [
+    findCenterY("items-unit-month"),
+    findCenterY("items-period-input"),
+    findCenterY("items-search"),
+    findCenterY("items-status-filter-all"),
+    findCenterY("items-guide-btn"),
+    findCenterY("items-go-transactions-btn"),
+  ];
+  expect(toolbarCenters.every((y) => y !== null)).toBe(true);
+  const ys = toolbarCenters as number[];
+  expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(4);
+
   await app.press("id:items-unit-year");
   await app.waitFor("id:items-period-clear");
   expect(app.shows("text:MacBook Pro")).toBe(false);
@@ -2307,6 +2343,298 @@ test("ItemsView renders colored status badges and filters items by period picker
   await app.keyboard.press("escape");
   await app.waitUntil(() => app.shows("text:MacBook Pro") && app.shows("text:旧手机"));
   expect(app.shows("id:items-period-clear")).toBe(false);
+});
+
+test("ItemsView distinguishes disposal methods with distinct semantic badge colors", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  const baseItem = {
+    purchase_date: "2025-01-01",
+    total_cost_cents: 100_000,
+    currency_code: "CNY",
+    cost_native_cents: 100_000,
+    disposal_date: "2026-01-01",
+    residual_value_cents: 0,
+    disposal_note: null,
+    used_days: 365,
+    numerator_cents: 100_000,
+    per_day_cents: 274,
+    note: null,
+    purchase_transaction_id: null,
+  };
+  native["LedgerItem.listItems"] = async () => [
+    {
+      ...baseItem,
+      id: "it-in-use",
+      name: "在用电脑",
+      status: "in_use",
+      disposal_date: null,
+      residual_value_cents: null,
+      disposal_method: null,
+    },
+    { ...baseItem, id: "it-sold", name: "出售相机", status: "disposed", disposal_method: "sold" },
+    {
+      ...baseItem,
+      id: "it-trade-in",
+      name: "换新手机",
+      status: "disposed",
+      disposal_method: "trade_in",
+    },
+    {
+      ...baseItem,
+      id: "it-gifted",
+      name: "赠送平板",
+      status: "disposed",
+      disposal_method: "gifted",
+    },
+    {
+      ...baseItem,
+      id: "it-scrapped",
+      name: "报废耳机",
+      status: "disposed",
+      disposal_method: "scrapped",
+    },
+    { ...baseItem, id: "it-lost", name: "遗失雨伞", status: "disposed", disposal_method: "lost" },
+    {
+      ...baseItem,
+      id: "it-legacy",
+      name: "旧处置物",
+      status: "disposed",
+      disposal_method: null,
+    },
+  ];
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("items") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:items-view");
+  await app.waitFor("text:旧处置物");
+
+  const badgeBg = (idx: number) => app.viewStyle(`id:item-status-badge-${idx}`)?.backgroundColor;
+  const badgeTextColor = (idx: number, text: string) =>
+    app.spanStyle(`id:item-status-badge-${idx} >> text:${text}`).color;
+
+  const inUseBg = badgeBg(0);
+  const soldBg = badgeBg(1);
+  const tradeInBg = badgeBg(2);
+  const giftedBg = badgeBg(3);
+  const scrappedBg = badgeBg(4);
+  const lostBg = badgeBg(5);
+  const legacyBg = badgeBg(6);
+
+  expect(scrappedBg).toBe(legacyBg);
+  expect(new Set([inUseBg, soldBg, tradeInBg, giftedBg, scrappedBg, lostBg]).size).toBe(6);
+
+  expect(
+    new Set([
+      badgeTextColor(0, "在用"),
+      badgeTextColor(1, "出售 2026-01-01"),
+      badgeTextColor(2, "以旧换新 2026-01-01"),
+      badgeTextColor(3, "赠送 2026-01-01"),
+      badgeTextColor(4, "报废 2026-01-01"),
+      badgeTextColor(5, "遗失 2026-01-01"),
+    ]).size,
+  ).toBe(6);
+  expect(badgeTextColor(4, "报废 2026-01-01")).toBe(badgeTextColor(6, "已处置 2026-01-01"));
+});
+
+test("ItemsView renders layered cost, duration, and daily cost cells with progress bars", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  native["LedgerItem.listItems"] = async () => [
+    {
+      id: "it-falling",
+      name: "新耳机",
+      purchase_date: "2026-01-01",
+      total_cost_cents: 100_000,
+      currency_code: "CNY",
+      cost_native_cents: 100_000,
+      status: "in_use",
+      disposal_date: null,
+      residual_value_cents: null,
+      disposal_method: null,
+      disposal_note: null,
+      used_days: 15,
+      numerator_cents: 100_000,
+      per_day_cents: 6_667,
+      note: null,
+      purchase_transaction_id: null,
+    },
+    {
+      id: "it-frozen-res",
+      name: "二手相机",
+      purchase_date: "2024-10-01",
+      total_cost_cents: 1_000_000,
+      currency_code: "CNY",
+      cost_native_cents: 1_000_000,
+      status: "disposed",
+      disposal_date: "2026-01-01",
+      residual_value_cents: 200_000,
+      disposal_method: "sold",
+      disposal_note: null,
+      used_days: 455,
+      numerator_cents: 800_000,
+      per_day_cents: 1_758,
+      note: null,
+      purchase_transaction_id: null,
+    },
+    {
+      id: "it-breakeven",
+      name: "回本显卡",
+      purchase_date: "2024-01-01",
+      total_cost_cents: 500_000,
+      currency_code: "CNY",
+      cost_native_cents: 500_000,
+      status: "disposed",
+      disposal_date: "2025-12-26",
+      residual_value_cents: 550_000,
+      disposal_method: "sold",
+      disposal_note: null,
+      used_days: 725,
+      numerator_cents: 0,
+      per_day_cents: 0,
+      note: null,
+      purchase_transaction_id: null,
+    },
+  ];
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("items") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:items-view");
+  await app.waitFor("text:回本显卡");
+
+  expect(app.shows("id:item-residual-bar-0")).toBe(false);
+  expect(app.shows("id:item-residual-bar-1")).toBe(true);
+  expect(app.shows("id:item-residual-bar-2")).toBe(true);
+  expect(app.shows("id:item-total-cost-1 >> text:残值 ¥2000 · 20%")).toBe(true);
+  expect(app.shows("id:item-total-cost-2 >> text:残值 ¥5500 · 100%")).toBe(true);
+
+  expect(app.shows("id:item-used-days-bar-0")).toBe(true);
+  expect(app.shows("id:item-used-days-bar-1")).toBe(true);
+  expect(app.shows("id:item-used-days-1 >> text:≈ 1年3个月")).toBe(true);
+  expect(app.shows("id:item-used-days-2 >> text:≈ 2年")).toBe(true);
+
+  expect(app.shows("id:item-per-day-0 >> text:每天在降")).toBe(true);
+  expect(app.shows("id:item-per-day-1 >> text:不再变化")).toBe(true);
+  expect(app.shows("id:item-per-day-2 >> text:已回本")).toBe(true);
+
+  const fallingColor = app.spanStyle("id:item-per-day-0 >> text:每天在降").color;
+  const frozenColor = app.spanStyle("id:item-per-day-1 >> text:不再变化").color;
+  const breakEvenColor = app.spanStyle("id:item-per-day-2 >> text:已回本").color;
+  expect(new Set([fallingColor, frozenColor, breakEvenColor]).size).toBe(3);
+});
+
+test("ItemsView displays source transaction category under item name and filters by category", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  native["LedgerCategories.listCategories"] = async () => [
+    {
+      id: "cat-parent",
+      name: "数码",
+      kind: "expense",
+      parent_id: null,
+      icon: null,
+      sort_order: 0,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "d1",
+      is_deleted: false,
+    },
+    {
+      id: "cat-child",
+      name: "相机",
+      kind: "expense",
+      parent_id: "cat-parent",
+      icon: null,
+      sort_order: 1,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "d1",
+      is_deleted: false,
+    },
+  ];
+  native["LedgerItem.listItems"] = async () => [
+    {
+      id: "it-cam",
+      name: "索尼 A7M4",
+      category_id: "cat-child",
+      purchase_date: "2026-01-01",
+      total_cost_cents: 1_500_000,
+      currency_code: "CNY",
+      cost_native_cents: 1_500_000,
+      status: "in_use",
+      disposal_date: null,
+      residual_value_cents: null,
+      disposal_method: null,
+      disposal_note: null,
+      used_days: 30,
+      numerator_cents: 1_500_000,
+      per_day_cents: 50_000,
+      note: null,
+      purchase_transaction_id: "tx-1",
+    },
+    {
+      id: "it-legacy",
+      name: "旧桌子",
+      category_id: null,
+      purchase_date: "2025-01-01",
+      total_cost_cents: 200_000,
+      currency_code: "CNY",
+      cost_native_cents: 200_000,
+      status: "in_use",
+      disposal_date: null,
+      residual_value_cents: null,
+      disposal_method: null,
+      disposal_note: null,
+      used_days: 365,
+      numerator_cents: 200_000,
+      per_day_cents: 548,
+      note: null,
+      purchase_transaction_id: null,
+    },
+  ];
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 800,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("items") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:items-view");
+  await app.waitFor("text:旧桌子");
+  await app.waitFor("id:item-category-0");
+  expect(app.texts("id:item-category-0").join("")).toBe("数码 > 相机");
+  expect(app.shows("id:item-category-1")).toBe(false);
+
+  await app.type("id:items-search", "数码");
+  await app.waitUntil(() => app.shows("text:索尼 A7M4") && !app.shows("text:旧桌子"));
 });
 
 test("ItemDisposeModal supports method selection, zero residual, live preview, validation, and restore", async () => {
@@ -2675,6 +3003,11 @@ test("PoliciesView shows linked transaction details, fixed-term progress bar, an
   await app.waitFor("id:policies-view");
   await app.waitFor("id:policy-period-progress-pol-term");
   expect(app.shows("id:policy-period-progress-pol-life")).toBe(false);
+  expect(app.shows("id:policy-insurer-tag-pol-term")).toBe(true);
+  expect(app.shows("id:policy-status-badge-pol-term")).toBe(true);
+  expect(app.shows("text:长期/终身保障")).toBe(true);
+  expect(app.shows("id:policy-paid-pol-term >> text:查看流水 ›")).toBe(true);
+  expect(app.shows("id:policy-inflow-pol-term >> text:查看流水 ›")).toBe(true);
 
   await app.press("id:policy-detail-btn-pol-term");
   await app.waitFor("id:policy-detail-modal");
@@ -2695,4 +3028,394 @@ test("PoliciesView shows linked transaction details, fixed-term progress bar, an
   await app.press("id:insurers-manager-close-btn");
   await app.waitUntil(() => !app.shows("id:insurers-manager-modal"));
   await app.waitFor("id:policies-data-table");
+});
+
+test("InsurerManager supports inline create, duplicate hint, policy counts, search empty state, inline edit/delete, and layered Escape", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  const insurerRows: Array<{
+    id: string;
+    name: string;
+    is_deleted: boolean;
+    updated_at: string;
+    version: number;
+    device_id: string;
+  }> = [
+    {
+      id: "ins-used",
+      name: "平安保险",
+      is_deleted: false,
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "d1",
+    },
+    {
+      id: "ins-free",
+      name: "友邦保险",
+      is_deleted: false,
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "d1",
+    },
+  ];
+  native["LedgerInsurer.listInsurers"] = async () => insurerRows.map((row) => ({ ...row }));
+  native["LedgerInsurer.createInsurer"] = async (input: { name: string }) => {
+    const created = {
+      id: `ins-${insurerRows.length + 1}`,
+      name: input.name,
+      is_deleted: false,
+      updated_at: "2026-01-02T00:00:00Z",
+      version: 1,
+      device_id: "d1",
+    };
+    insurerRows.push(created);
+    return created;
+  };
+  native["LedgerInsurer.updateInsurer"] = async (id: string, input: { name?: string }) => {
+    const found = insurerRows.find((r) => r.id === id);
+    if (found && input.name) found.name = input.name;
+    return found;
+  };
+  native["LedgerInsurer.deleteInsurer"] = async (id: string) => {
+    const idx = insurerRows.findIndex((r) => r.id === id);
+    if (idx >= 0) insurerRows.splice(idx, 1);
+  };
+  native["LedgerPolicy.listPolicies"] = async () => [
+    {
+      id: "pol-1",
+      insurer_id: "ins-used",
+      policy_number: "PA-001",
+      product_name: "重疾险",
+      start_date: "2025-01-01",
+      end_date: "2035-01-01",
+      coverage_amount_cents: 50_000_000,
+      coverage_currency_code: "CNY",
+      note: null,
+      created_at: "2025-01-01T00:00:00Z",
+      updated_at: "2025-01-01T00:00:00Z",
+      version: 1,
+      device_id: "d1",
+      is_deleted: false,
+    },
+  ];
+  native["LedgerPolicy.listPolicyStats"] = async () => [];
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("policies") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:policies-view");
+  await app.press("id:policy-manage-insurers");
+  await app.waitFor("id:insurers-manager-modal");
+  await app.waitFor("id:insurer-row-ins-used");
+  expect(app.texts("id:insurers-manager-count").join("")).toContain("共 2 家");
+  expect(app.texts("id:insurer-policy-count-ins-used").join("")).toContain("1 张保单");
+  expect(app.texts("id:insurer-policy-count-ins-free").join("")).toContain("未使用");
+
+  await app.type("id:insurer-create-input", "平安保险");
+  await app.waitFor("id:insurer-create-duplicate");
+
+  await app.clear("id:insurer-create-input");
+  await app.type("id:insurer-create-input", "泰康人寿");
+  await app.press("id:insurer-create-btn");
+  await app.waitFor("id:insurer-row-ins-3");
+  expect(app.texts("id:insurers-manager-count").join("")).toContain("共 3 家");
+
+  await app.clear("id:insurer-search");
+  await app.type("id:insurer-search", "不存在的保司");
+  await app.waitFor("id:insurer-empty-state");
+  expect(app.texts("id:insurer-empty-state").join("")).toContain("未找到匹配的保险公司");
+  await app.press("id:insurer-search-clear-btn");
+  await app.waitFor("id:insurer-row-ins-used");
+
+  await app.press("id:insurer-edit-ins-free");
+  await app.waitFor("id:insurer-name-input");
+  await app.clear("id:insurer-name-input");
+  await app.type("id:insurer-name-input", "平安保险");
+  await app.waitFor("id:insurer-edit-duplicate");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:insurer-name-input"));
+  expect(app.shows("id:insurers-manager-modal")).toBe(true);
+
+  await app.press("id:insurer-edit-ins-free");
+  await app.waitFor("id:insurer-name-input");
+  await app.clear("id:insurer-name-input");
+  await app.type("id:insurer-name-input", "AIA 友邦");
+  await app.press("id:insurer-save-btn");
+  await app.waitUntil(() => !app.shows("id:insurer-name-input"));
+  expect(app.texts("id:insurer-row-ins-free").join("")).toContain("AIA 友邦");
+
+  await app.press("id:insurer-delete-ins-used");
+  await app.waitFor("id:insurer-delete-confirm-btn");
+  expect(app.texts("id:insurer-row-ins-used").join("")).toContain("关联 1 张保单");
+  await app.press("id:insurer-delete-confirm-btn");
+  await app.waitUntil(() => !app.shows("id:insurer-row-ins-used"));
+  expect(app.texts("id:insurers-manager-count").join("")).toContain("共 2 家");
+});
+
+test("ItemsView and PoliciesView support keyboard-first shortcuts without leaving the view", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  native["LedgerPolicy.listPolicies"] = async () => [
+    {
+      id: "pol-active",
+      insurer_id: "ins-1",
+      policy_number: "AC-001",
+      product_name: "重疾守护",
+      start_date: "2025-01-01",
+      end_date: "2035-01-01",
+      coverage_amount_cents: 50_000_000,
+      coverage_currency_code: "CNY",
+      note: null,
+      created_at: "2025-01-01T00:00:00Z",
+      updated_at: "2025-01-01T00:00:00Z",
+      version: 1,
+      device_id: "d1",
+      is_deleted: false,
+    },
+    {
+      id: "pol-expired",
+      insurer_id: "ins-1",
+      policy_number: "EX-002",
+      product_name: "旧医疗险",
+      start_date: "2020-01-01",
+      end_date: "2021-01-01",
+      coverage_amount_cents: 10_000_000,
+      coverage_currency_code: "CNY",
+      note: null,
+      created_at: "2020-01-01T00:00:00Z",
+      updated_at: "2020-01-01T00:00:00Z",
+      version: 1,
+      device_id: "d1",
+      is_deleted: false,
+    },
+  ];
+  native["LedgerPolicy.listPolicyStats"] = async () => [];
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("items") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:items-view");
+  await app.waitFor("text:MacBook Pro");
+  await app.keyboard.press("/");
+  await app.keyboard.press("m");
+  await app.keyboard.press("a");
+  await app.keyboard.press("c");
+  await app.waitUntil(() => app.shows("text:MacBook Pro") && !app.shows("text:旧手机"));
+  expect(app.shows("id:items-view")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.shows("text:MacBook Pro") && app.shows("text:旧手机"));
+
+  await app.press("id:group-more-assets");
+  await app.waitFor("id:more-tab-policies");
+  await app.press("id:more-tab-policies");
+  await app.waitFor("id:policies-view");
+  await app.waitFor("text:重疾守护");
+  expect(app.shows("text:旧医疗险")).toBe(true);
+
+  await app.keyboard.press("u");
+  await app.waitUntil(() => app.shows("text:重疾守护") && !app.shows("text:旧医疗险"));
+  await app.keyboard.press("d");
+  await app.waitUntil(() => !app.shows("text:重疾守护") && app.shows("text:旧医疗险"));
+  await app.keyboard.press("a");
+  await app.waitUntil(() => app.shows("text:重疾守护") && app.shows("text:旧医疗险"));
+
+  await app.keyboard.press("/");
+  await app.keyboard.press("a");
+  await app.keyboard.press("c");
+  await app.waitUntil(() => app.shows("text:重疾守护") && !app.shows("text:旧医疗险"));
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.shows("text:重疾守护") && app.shows("text:旧医疗险"));
+
+  await app.keyboard.press("c");
+  await app.waitFor("id:insurers-manager-modal");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:insurers-manager-modal"));
+
+  await app.keyboard.press("n");
+  await app.waitFor("id:policy-form-modal-card");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:policy-form-modal-card"));
+});
+
+test("PhysicalAssetsView renders layered rows, unified toolbar, keyboard shortcuts, and fixed dispose labels", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  const allAssets = [
+    {
+      id: "pa-home",
+      name: "自住房产",
+      purchase_date: "2020-05-01",
+      purchase_price_cents: 200_000_000,
+      purchase_currency_code: "CNY",
+      status: "holding",
+      disposal_date: null,
+      disposal_price_cents: null,
+      disposal_currency_code: null,
+      created_at: "2020-05-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "d1",
+      is_deleted: false,
+      current_valuation_cents: 220_000_000,
+      current_valuation_currency_code: "CNY",
+      current_valuation_date: "2025-01-01",
+      current_valuation_native_cents: 220_000_000,
+      native_currency: "CNY",
+      valuation_history: [
+        { valuation_date: "2020-05-01", amount_cents: 200_000_000, currency_code: "CNY" },
+        { valuation_date: "2023-01-01", amount_cents: 235_000_000, currency_code: "CNY" },
+        { valuation_date: "2025-01-01", amount_cents: 220_000_000, currency_code: "CNY" },
+      ],
+    },
+    {
+      id: "pa-piano",
+      name: "旧钢琴",
+      purchase_date: "2019-01-01",
+      purchase_price_cents: 5_000_000,
+      purchase_currency_code: "CNY",
+      status: "disposed",
+      disposal_date: "2025-12-01",
+      disposal_price_cents: 0,
+      disposal_currency_code: "CNY",
+      created_at: "2019-01-01T00:00:00Z",
+      updated_at: "2025-12-01T00:00:00Z",
+      version: 2,
+      device_id: "d1",
+      is_deleted: false,
+      current_valuation_cents: 3_000_000,
+      current_valuation_currency_code: "CNY",
+      current_valuation_date: "2025-11-01",
+      current_valuation_native_cents: 3_000_000,
+      native_currency: "CNY",
+    },
+    {
+      id: "pa-watch",
+      name: "Overseas Watch",
+      purchase_date: null,
+      purchase_price_cents: null,
+      purchase_currency_code: null,
+      status: "holding",
+      disposal_date: null,
+      disposal_price_cents: null,
+      disposal_currency_code: null,
+      created_at: "2025-06-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+      version: 1,
+      device_id: "d1",
+      is_deleted: false,
+      current_valuation_cents: 100_000,
+      current_valuation_currency_code: "USD",
+      current_valuation_date: "2026-01-01",
+      current_valuation_native_cents: 720_000,
+      native_currency: "CNY",
+    },
+  ];
+  const requestedStatuses: Array<string | null> = [];
+  native["LedgerPhysicalAsset.listPhysicalAssets"] = async (status: string | null) => {
+    requestedStatuses.push(status);
+    const filtered = status ? allAssets.filter((a) => a.status === status) : allAssets;
+    return {
+      assets: filtered,
+      holding_total_native_cents: 220_720_000,
+      native_currency: "CNY",
+    };
+  };
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("physicalAssets") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:physical-assets-view");
+  await app.waitFor("id:physical-asset-name-pa-home");
+  expect(app.shows("id:physical-asset-stale-summary")).toBe(true);
+  expect(app.shows("id:physical-asset-allocation-strip")).toBe(true);
+  expect(app.shows("id:physical-asset-freshness-bar-pa-home")).toBe(true);
+  expect(app.shows("id:physical-asset-trend-pa-home")).toBe(true);
+  expect(app.texts("id:physical-asset-trend-pa-home").join(" ")).toContain("3 次估值");
+  expect(app.shows("id:physical-asset-trend-pa-watch")).toBe(false);
+  expect(app.texts("id:physical-asset-name-pa-home").join(" ")).toContain("购于 2020-05-01");
+  expect(app.texts("id:physical-asset-valuation-pa-home").join(" ")).toContain("较购入");
+  expect(app.texts("id:physical-asset-valuation-pa-watch").join(" ")).toContain("原币");
+  expect(app.texts("id:physical-asset-val-date-pa-home").join(" ")).toContain("待更新");
+  expect(app.texts("id:physical-asset-disposal-pa-piano").join(" ")).toContain("零回收");
+
+  await app.press("id:physical-asset-guide-btn");
+  await app.waitFor("id:physical-asset-guide-modal");
+  expect(app.shows("id:physical-asset-guide-chart")).toBe(true);
+  expect(app.shows("id:physical-asset-guide-compare")).toBe(true);
+  expect(app.shows("id:physical-asset-guide-scope")).toBe(true);
+  expect(app.texts("id:physical-asset-guide-modal").join(" ")).toContain("自住房产");
+  expect(app.texts("id:physical-asset-guide-chart").join(" ")).toContain("3 次真实估值记录");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:physical-asset-guide-modal"));
+
+  await app.press("id:physical-asset-card-pa-home >> id:physical-asset-update-valuation");
+  await app.waitFor("id:physical-asset-valuation-dialog-card");
+  await app.waitFor("id:physical-asset-valuation-preview");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:physical-asset-valuation-dialog-card"));
+
+  const holdingBg = app.viewStyle("id:physical-asset-status-pa-home")?.backgroundColor;
+  const disposedBg = app.viewStyle("id:physical-asset-status-pa-piano")?.backgroundColor;
+  expect(holdingBg).not.toBe(disposedBg);
+
+  await app.press("id:physical-asset-dispose-pa-piano");
+  await app.waitFor("id:physical-asset-dispose-dialog-card");
+  const disposeText = app.texts("id:physical-asset-dispose-dialog-card").join(" ");
+  expect(disposeText).toContain("处置信息");
+  expect(disposeText).toContain("处置日期");
+  expect(disposeText).toContain("处置价（可选）");
+  expect(disposeText).not.toContain("购买价");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:physical-asset-dispose-dialog-card"));
+
+  await app.keyboard.press("/");
+  await app.keyboard.press("w");
+  await app.keyboard.press("a");
+  await app.waitUntil(
+    () =>
+      app.shows("id:physical-asset-card-pa-watch") && !app.shows("id:physical-asset-card-pa-home"),
+  );
+  await app.keyboard.press("escape");
+  await app.waitUntil(
+    () =>
+      app.shows("id:physical-asset-card-pa-home") && app.shows("id:physical-asset-card-pa-watch"),
+  );
+
+  await app.keyboard.press("u");
+  await app.waitUntil(() => requestedStatuses.includes("holding"));
+  await app.keyboard.press("d");
+  await app.waitUntil(() => requestedStatuses.includes("disposed"));
+  await app.keyboard.press("a");
+  await app.waitUntil(() => requestedStatuses.length >= 4);
+
+  await app.keyboard.press("n");
+  await app.waitFor("id:physical-asset-form-modal-card");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:physical-asset-form-modal-card"));
 });
