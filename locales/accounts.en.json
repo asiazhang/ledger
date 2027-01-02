@@ -23,11 +23,27 @@
       "colType": "Type",
       "colCurrency": "Currency",
       "colBalance": "Balance",
+      "colUtilization": "Credit Usage",
       "colActions": "Actions",
+      "flowShort": "Ledger",
+      "adjustShort": "Adjust",
+      "profileShort": "Profile",
       "moreActions": "More actions",
       "emptyGuide": "No accounts yet — use Add above to create your first account",
       "emptyGuideMobile": "No accounts yet — tap \"+ Add Account\" above to create your first account",
       "allArchivedGuide": "All accounts are archived — expand the \"Archived\" section below to restore one, or create a new account."
+    },
+    "summary": {
+      "assets": "Total Assets",
+      "liabilities": "Total Liabilities",
+      "net": "Net Balance",
+      "accountCount": "%{count} accounts",
+      "multiCurrencyHint": "Shown per currency; not summed across currencies"
+    },
+    "filter": {
+      "groupAll": "All",
+      "groupAssets": "Assets",
+      "groupLiabilities": "Liabilities"
     },
     "edit": {
       "title": "Edit Account",
@@ -48,6 +64,8 @@
       "deltaIn": "Will transfer in %{amount} from 无",
       "deltaOut": "Will transfer out %{amount} to 无",
       "hint": "(Creates a transfer with 无; deleting that transfer undoes the adjustment)",
+      "noteLabel": "Note",
+      "notePlaceholder": "Reconciliation note (optional)",
       "confirm": "Confirm Adjustment"
     },
     "plansLoadFailed": "Scheduled plans could not be loaded, so affected plans cannot be confirmed — please check before proceeding.",
@@ -76,6 +94,7 @@
     },
     "archived": {
       "title": "Archived",
+      "sectionTitle": "Archived Accounts (%{count})",
       "summary": "%{count} accounts · total %{total}",
       "summarySeparator": "; ",
       "expand": "Expand archived accounts",
@@ -133,6 +152,12 @@
       "utilizationTip": "Used % = debt ÷ credit limit; it turns warning-colored at %{percent}% or more.",
       "utilizationTipAria": "Credit utilization details",
       "usageLabel": "Credit Usage",
+      "usedLabel": "Used",
+      "availableLabel": "Available",
+      "daysSummary": "Statement %{statement} · Due %{due}",
+      "statementDayShort": "Statement %{day}",
+      "dueDayShort": "Due %{day}",
+      "dayRangeError": "Statement / due day must be an integer from 1 to 31",
       "usageSummary": "%{used} used · %{available} available · %{percent}% used",
       "usageUnset": "Credit limit not set yet",
       "nextLabel": "Next Statement Cycle",

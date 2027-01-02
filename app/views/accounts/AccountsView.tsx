@@ -1,9 +1,10 @@
-import { cleanup, computed, linkedSignal, signal, Text, View } from "nsh";
+import { cleanup, computed, keymap, linkedSignal, platform, signal, Text, View } from "nsh";
 import { Button, Input, type DataTableColumn } from "nsh/base";
 import { LedgerAccounts, LedgerTransactions } from "../../api";
 import {
   ActionIcon,
   AppDialog,
+  AppPopover,
   Field,
   ModalCard,
   MoneyInput,
@@ -12,7 +13,7 @@ import {
   UnifiedPeriodPicker,
 } from "../../components";
 import { t } from "nsh/i18n";
-import { formatAmount } from "../../money";
+import { amountPrivacyEnabled, formatAmount } from "../../money";
 import type {
   AccountBalance,
   AccountInput,
@@ -32,7 +33,9 @@ import {
   txPage,
 } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
-import { isMobileTier, touchControlHeight } from "../../state/responsive";
+import { hasOpenOverlay } from "../../overlayRegistry";
+import { isMobileTier, showShortcutHints, touchControlHeight } from "../../state/responsive";
+import { onEscapeShortcut, onSearchFocusShortcut, onTabShortcut } from "../../state/shortcuts";
 import {
   baseCurrency,
   currencies,
@@ -54,6 +57,81 @@ const ALL_ACCOUNT_TYPES: AccountType[] = [
   "other",
 ];
 
+const LIABILITY_TYPES = new Set<AccountType>(["credit", "debt"]);
+const INVEST_RECEIVABLE_TYPES = new Set<AccountType>(["investment", "receivable"]);
+
+const ACCOUNT_GROUPS: readonly AccountCategoryGroup[] = ["all", "assets", "liabilities"];
+const GROUP_SHORTCUT_HINT: Record<AccountCategoryGroup, string> = {
+  all: "1",
+  assets: "2",
+  liabilities: "3",
+};
+
+type AccountCategoryGroup = "all" | "assets" | "liabilities";
+
+function accountTypeDotClass(type: AccountType): string {
+  if (LIABILITY_TYPES.has(type)) return "bg-warning";
+  if (INVEST_RECEIVABLE_TYPES.has(type)) return "bg-success";
+  if (type === "other") return "bg-muted-foreground/60";
+  return "bg-info";
+}
+
+function accountTypeBadgeClass(type: AccountType): string {
+  if (LIABILITY_TYPES.has(type)) return "border-warning/30 bg-warning/10";
+  if (INVEST_RECEIVABLE_TYPES.has(type)) return "border-success/30 bg-success/10";
+  if (type === "other") return "border-border bg-muted";
+  return "border-info/30 bg-info/10";
+}
+
+function accountTypeBadgeTextClass(type: AccountType): string {
+  if (LIABILITY_TYPES.has(type)) return "text-warning";
+  if (INVEST_RECEIVABLE_TYPES.has(type)) return "text-success";
+  if (type === "other") return "text-muted-foreground";
+  return "text-info";
+}
+
+interface CurrencyBreakdown {
+  code: string;
+  count: number;
+  assetsCents: number;
+  liabilitiesCents: number;
+  netCents: number;
+}
+
+function computeCurrencyBreakdowns(rows: readonly AccountBalance[]): CurrencyBreakdown[] {
+  const map = new Map<string, CurrencyBreakdown>();
+  for (const row of rows) {
+    const code = row.account.currency_code;
+    const item = map.get(code) ?? {
+      code,
+      count: 0,
+      assetsCents: 0,
+      liabilitiesCents: 0,
+      netCents: 0,
+    };
+    item.count += 1;
+    if (row.balance_cents >= 0) item.assetsCents += row.balance_cents;
+    else item.liabilitiesCents += row.balance_cents;
+    item.netCents += row.balance_cents;
+    map.set(code, item);
+  }
+  return [...map.values()];
+}
+
+function formatCreditDaysLine(
+  statementDay: number | null | undefined,
+  dueDay: number | null | undefined,
+): string {
+  const hasSt = statementDay != null;
+  const hasDue = dueDay != null;
+  if (hasSt && hasDue) {
+    return t("accounts.credit.daysSummary", { statement: statementDay, due: dueDay });
+  }
+  if (hasSt) return t("accounts.credit.statementDayShort", { day: statementDay });
+  if (hasDue) return t("accounts.credit.dueDayShort", { day: dueDay });
+  return "";
+}
+
 function parseDayField(raw: string): { ok: true; value: number | null } | { ok: false } {
   const trimmed = raw.trim();
   if (!trimmed) return { ok: true, value: null };
@@ -68,9 +146,12 @@ export function AccountsView() {
   const loadError = signal<string | null>(null);
 
   const searchQuery = signal("");
+  const filterGroup = signal<AccountCategoryGroup>("all");
   const filterType = signal<string>("");
   const filterCurrency = signal<string>("");
   const archivedExpanded = signal(false);
+  const openMenuAccountId = signal<string | null>(null);
+  let searchInputRef: { focus: () => void; blur: () => void } | null = null;
 
   const newName = signal("");
   const newType = signal<AccountType>("cash");
@@ -127,17 +208,62 @@ export function AccountsView() {
     return Promise.all([refreshReferenceKinds(["accounts"]), loadBalances()]);
   };
   cleanup(() => ledgerSub.unsubscribe());
+  const offSearchFocus = onSearchFocusShortcut(() => {
+    searchInputRef?.focus();
+  });
+  const offTabShortcut = onTabShortcut(1, (index) => {
+    const next = ACCOUNT_GROUPS[index];
+    if (next) filterGroup.set(next);
+  });
+  const offEscape = onEscapeShortcut(() => {
+    if (
+      searchQuery().length > 0 ||
+      filterGroup() !== "all" ||
+      filterType() !== "" ||
+      filterCurrency() !== ""
+    ) {
+      searchQuery.set("");
+      filterGroup.set("all");
+      filterType.set("");
+      filterCurrency.set("");
+    }
+    searchInputRef?.blur();
+  });
+  const unbindLocalKeys = platform.desktop
+    ? keymap.bind(
+        {
+          n: () => {
+            if (hasOpenOverlay()) return;
+            createDialogOpen.set(true);
+          },
+        },
+        { when: "notEditing" },
+      )
+    : undefined;
+  cleanup(() => {
+    offSearchFocus();
+    offTabShortcut();
+    offEscape();
+    unbindLocalKeys?.();
+  });
 
+  const masked = () => amountPrivacyEnabled();
   const normalRows = computed(() => balances().filter((r) => !r.account.is_archived));
   const archivedRows = computed(() => balances().filter((r) => r.account.is_archived));
 
-  const filteredRows = computed(() =>
-    filterAccountBalances(normalRows(), {
+  const currencyBreakdowns = computed(() => computeCurrencyBreakdowns(normalRows()));
+
+  const filteredRows = computed(() => {
+    const group = filterGroup();
+    const base = filterAccountBalances(normalRows(), {
       search: searchQuery(),
       type: filterType() === "" ? null : (filterType() as AccountType),
       currencyCode: filterCurrency() === "" ? null : filterCurrency(),
-    }),
-  );
+    });
+    if (group === "assets") return base.filter((r) => !LIABILITY_TYPES.has(r.account.type));
+    if (group === "liabilities") return base.filter((r) => LIABILITY_TYPES.has(r.account.type));
+    return base;
+  });
 
   const typeOptions = () =>
     ALL_ACCOUNT_TYPES.map((k) => ({ value: k, title: t(`accounts.type.${k}`) }));
@@ -160,8 +286,6 @@ export function AccountsView() {
       }),
     ];
   };
-
-  const mainSummary = () => formatPerCurrencySummary(normalRows(), (code) => currencyByCode(code));
 
   const archivedSummary = () =>
     formatPerCurrencySummary(archivedRows(), (code) => currencyByCode(code));
@@ -188,7 +312,7 @@ export function AccountsView() {
       const stDay = parseDayField(newStatementDay());
       const dDay = parseDayField(newDueDay());
       if (!stDay.ok || !dDay.ok) {
-        toastWarning("账单日 / 还款日须为 1–31 的整数");
+        toastWarning(t("accounts.credit.dayRangeError"));
         return;
       }
       if (stDay.value !== null) input.statement_day = stDay.value;
@@ -255,7 +379,7 @@ export function AccountsView() {
       const stDay = parseDayField(editStatementDay());
       const dDay = parseDayField(editDueDay());
       if (!stDay.ok || !dDay.ok) {
-        toastWarning("账单日 / 还款日须为 1–31 的整数");
+        toastWarning(t("accounts.credit.dayRangeError"));
         return;
       }
       payload.credit_limit_cents = editCreditLimitCents();
@@ -368,28 +492,72 @@ export function AccountsView() {
     rowsProvider: () => AccountBalance[],
     archived: boolean,
   ): DataTableColumn[] => [
-    { key: "name", title: "账户名称", width: 200, grow: 1 },
+    {
+      key: "name",
+      title: t("accounts.list.colName"),
+      width: 220,
+      grow: 1,
+      renderCell: (cell) => {
+        const row = rowsProvider()[cell.row];
+        if (!row) return <View />;
+        const creditMeta =
+          row.account.type === "credit"
+            ? formatCreditDaysLine(row.account.statement_day, row.account.due_day)
+            : "";
+        return (
+          <View class="flex-1 flex-row items-center gap-2 min-w-0">
+            <View
+              class={`w-2 h-2 rounded-full shrink-0 ${
+                archived ? "bg-muted-foreground/45" : accountTypeDotClass(row.account.type)
+              }`}
+            />
+            <View class="flex-1 min-w-0 justify-center gap-0.5">
+              <Text class="text-[12px] text-foreground truncate">{row.account.name}</Text>
+              <If when={creditMeta.length > 0}>
+                <Text class="text-[11px] text-muted-foreground tabular-nums truncate">
+                  {creditMeta}
+                </Text>
+              </If>
+            </View>
+          </View>
+        );
+      },
+    },
     {
       key: "type",
-      title: "类型",
+      title: t("accounts.list.colType"),
       width: 96,
-      renderCell: (cell) => (
-        <View class="flex-1 flex-row items-center">
-          <View class="rounded-full border border-border bg-muted px-2 h-5 flex-row items-center shrink-0">
-            <Text class="text-[11px] text-foreground whitespace-nowrap">{cell.text}</Text>
+      renderCell: (cell) => {
+        const row = rowsProvider()[cell.row];
+        if (!row) return <View />;
+        return (
+          <View class="flex-1 flex-row items-center">
+            <View
+              class={`rounded-full border px-2 h-5 flex-row items-center shrink-0 ${accountTypeBadgeClass(
+                row.account.type,
+              )}`}
+            >
+              <Text
+                class={`text-[11px] font-medium whitespace-nowrap ${accountTypeBadgeTextClass(
+                  row.account.type,
+                )}`}
+              >
+                {cell.text}
+              </Text>
+            </View>
           </View>
-        </View>
-      ),
+        );
+      },
     },
-    { key: "currency", title: "币种", width: 68 },
+    { key: "currency", title: t("accounts.list.colCurrency"), width: 64 },
     {
       key: "balance",
-      title: "余额",
+      title: t("accounts.list.colBalance"),
       width: 140,
       align: "end",
       renderCell: (cell) => {
         const row = rowsProvider()[cell.row];
-        const neg = (row?.balance_cents ?? 0) < 0;
+        const neg = !masked() && (row?.balance_cents ?? 0) < 0;
         return (
           <View class="flex-1 flex-row items-center justify-end gap-1.5">
             <Text
@@ -405,99 +573,176 @@ export function AccountsView() {
     },
     {
       key: "utilization",
-      title: "额度使用",
-      width: 96,
+      title: t("accounts.list.colUtilization"),
+      width: 132,
       align: "end",
       renderCell: (cell) => {
         const row = rowsProvider()[cell.row];
         const cp = row ? creditProfile(row.account, row.balance_cents) : null;
-        if (!cp || cp.utilizationPercent === null || cp.usedCents <= 0) {
+        if (!row || !cp) {
           return (
             <View class="flex-1 flex-row items-center justify-end">
               <Text class="text-[11px] text-muted-foreground">—</Text>
             </View>
           );
         }
-        const warn = cp.utilizationPercent >= CREDIT_UTILIZATION_WARNING_PERCENT;
+        if (cp.utilizationPercent === null) {
+          return (
+            <View class="flex-1 flex-row items-center justify-end">
+              <Button
+                testID={`account-profile-${row.account.id}`}
+                accessibilityLabel={t("accounts.menu.viewCreditProfile")}
+                class="h-7 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
+                onPress={() => profileRow.set(row)}
+              >
+                <Text class="text-[11px] text-muted-foreground">—</Text>
+              </Button>
+            </View>
+          );
+        }
+        const pct = masked() ? 0 : Math.max(0, Math.min(100, cp.utilizationPercent));
+        const warn = !masked() && cp.utilizationPercent >= CREDIT_UTILIZATION_WARNING_PERCENT;
         return (
           <View class="flex-1 flex-row items-center justify-end">
-            <Text
-              class={`text-[11px] font-medium tabular-nums whitespace-nowrap ${
-                warn ? "text-warning" : "text-muted-foreground"
-              }`}
+            <Button
+              testID={`account-profile-${row.account.id}`}
+              accessibilityLabel={t("accounts.menu.viewCreditProfile")}
+              class="h-7 px-1.5 rounded-[5px] hover:bg-accent flex-row items-center justify-end gap-2"
+              onPress={() => profileRow.set(row)}
             >
-              {cp.utilizationPercent}%
-            </Text>
+              <View class="w-14 h-1.5 rounded-full bg-secondary overflow-hidden shrink-0">
+                <View
+                  class={`h-full rounded-full ${warn ? "bg-warning" : "bg-primary"}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </View>
+              <Text
+                class={`text-[11px] tabular-nums whitespace-nowrap w-8 text-right ${
+                  warn ? "text-warning font-medium" : "text-muted-foreground"
+                }`}
+              >
+                {masked() ? "••" : `${cp.utilizationPercent}%`}
+              </Text>
+            </Button>
           </View>
         );
       },
     },
     {
       key: "actions",
-      title: "操作",
-      width: archived ? 170 : 300,
+      title: t("accounts.list.colActions"),
+      width: 148,
       renderCell: (cell) => {
         const row = rowsProvider()[cell.row];
         if (!row) return <View />;
+        const menuOpen = () => openMenuAccountId() === row.account.id;
+        const closeMenu = () => {
+          if (openMenuAccountId() === row.account.id) openMenuAccountId.set(null);
+        };
         return (
-          <View class="flex-1 flex-row items-center gap-1">
+          <View class="flex-1 flex-row items-center justify-end gap-1">
             <Button
               testID={`account-view-${row.account.id}`}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
+              class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
               onPress={() => goAccountTransactions(row)}
             >
-              <Text class="text-[11px] text-primary whitespace-nowrap">流水</Text>
+              <Text class="text-[11px] text-primary whitespace-nowrap">
+                {t("accounts.list.flowShort")}
+              </Text>
             </Button>
-            <If when={row.account.type === "credit"}>
-              <Button
-                testID={`account-profile-${row.account.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
-                onPress={() => profileRow.set(row)}
-              >
-                <Text class="text-[11px] text-foreground whitespace-nowrap">档案</Text>
-              </Button>
-            </If>
             <If when={!archived}>
               <Button
-                testID={`account-edit-${row.account.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
-                onPress={() => openEdit(row)}
-              >
-                <Text class="text-[11px] text-foreground whitespace-nowrap">编辑</Text>
-              </Button>
-              <Button
                 testID={`account-adjust-${row.account.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
+                class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
                 onPress={() => openAdjust(row)}
               >
-                <Text class="text-[11px] text-foreground whitespace-nowrap">调整</Text>
+                <Text class="text-[11px] text-foreground whitespace-nowrap">
+                  {t("accounts.list.adjustShort")}
+                </Text>
               </Button>
-              <Button
-                testID={`account-archive-${row.account.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
-                onPress={() => archiveTarget.set(row)}
+              <AppPopover
+                name={`account-row-menu-${row.account.id}`}
+                open={menuOpen}
+                onOpenChange={(next) => {
+                  if (next) openMenuAccountId.set(row.account.id);
+                  else closeMenu();
+                }}
+                placement="bottom"
+                align="end"
+                popupClass="w-[144px] rounded-[10px] border border-border bg-popover shadow-2xl p-1 gap-0.5"
+                trigger={
+                  <Button
+                    testID={`account-more-${row.account.id}`}
+                    accessibilityLabel={t("accounts.list.moreActions")}
+                    class="w-7 h-7 rounded-[5px] hover:bg-accent items-center justify-center"
+                  >
+                    <Text class="text-[14px] leading-[1] text-muted-foreground">⋯</Text>
+                  </Button>
+                }
               >
-                <Text class="text-[11px] text-warning whitespace-nowrap">归档</Text>
-              </Button>
+                <View class="gap-0.5">
+                  <Button
+                    testID={`account-edit-${row.account.id}`}
+                    class={`${touchControlHeight("h-8")} w-full px-2.5 rounded-[6px] hover:bg-accent flex-row items-center`}
+                    onPress={() => {
+                      closeMenu();
+                      openEdit(row);
+                    }}
+                  >
+                    <Text class="text-[12px] text-popover-foreground whitespace-nowrap">
+                      {t("accounts.menu.edit")}
+                    </Text>
+                  </Button>
+                  <Button
+                    testID={`account-archive-${row.account.id}`}
+                    class={`${touchControlHeight("h-8")} w-full px-2.5 rounded-[6px] hover:bg-accent flex-row items-center`}
+                    onPress={() => {
+                      closeMenu();
+                      archiveTarget.set(row);
+                    }}
+                  >
+                    <Text class="text-[12px] text-warning whitespace-nowrap">
+                      {t("accounts.menu.archive")}
+                    </Text>
+                  </Button>
+                  <View class="my-0.5 h-[1px] bg-border/70" />
+                  <Button
+                    testID={`account-delete-${row.account.id}`}
+                    class={`${touchControlHeight("h-8")} w-full px-2.5 rounded-[6px] hover:bg-destructive/12 flex-row items-center`}
+                    onPress={() => {
+                      closeMenu();
+                      deleteTarget.set(row);
+                    }}
+                  >
+                    <Text class="text-[12px] text-destructive whitespace-nowrap">
+                      {t("accounts.menu.delete")}
+                    </Text>
+                  </Button>
+                </View>
+              </AppPopover>
             </If>
             <If when={archived}>
               <Button
                 testID={`account-restore-${row.account.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
+                class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center"
                 onPress={() => {
                   void restoreAccount(row);
                 }}
               >
-                <Text class="text-[11px] text-success whitespace-nowrap">恢复</Text>
+                <Text class="text-[11px] text-success whitespace-nowrap">
+                  {t("accounts.menu.restore")}
+                </Text>
+              </Button>
+              <Button
+                testID={`account-delete-${row.account.id}`}
+                class="h-7 px-2 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
+                onPress={() => deleteTarget.set(row)}
+              >
+                <Text class="text-[11px] text-destructive whitespace-nowrap">
+                  {t("accounts.menu.delete")}
+                </Text>
               </Button>
             </If>
-            <Button
-              testID={`account-delete-${row.account.id}`}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
-              onPress={() => deleteTarget.set(row)}
-            >
-              <Text class="text-[11px] text-destructive whitespace-nowrap">删除</Text>
-            </Button>
           </View>
         );
       },
@@ -517,19 +762,170 @@ export function AccountsView() {
 
   return (
     <View testID="view-accounts" class="flex-1 min-h-0 gap-3 pb-4">
-      <View class="flex-1 min-h-[220px] rounded-[12px] border border-border bg-card overflow-hidden">
-        <View class="px-3.5 py-2.5 border-b border-border/70 flex-row flex-wrap items-center justify-between gap-2 min-w-0">
+      <View
+        testID="accounts-top-bar"
+        class="rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5"
+      >
+        <View class="min-h-[32px] flex-row flex-wrap items-center justify-between gap-2 min-w-0">
+          <If
+            when={normalRows().length > 0}
+            else={
+              <Text class="text-[14px] font-semibold text-card-foreground whitespace-nowrap">
+                {t("accounts.list.title")}
+              </Text>
+            }
+          >
+            <View
+              testID="accounts-main-summary"
+              class="flex-row flex-wrap items-center content-center gap-x-5 gap-y-1.5 flex-1 min-w-0"
+            >
+              <Each of={currencyBreakdowns()} key={(item) => item.code}>
+                {(item) => {
+                  const row = item();
+                  const cur = () => currencyByCode(row.code);
+                  const multi = () => currencyBreakdowns().length > 1;
+                  return (
+                    <View class="flex-row flex-wrap items-baseline gap-x-4 gap-y-1">
+                      <If when={multi()}>
+                        <View class="rounded-full border border-border bg-secondary px-2 h-5 items-center justify-center self-center">
+                          <Text class="text-[10px] font-semibold text-foreground tabular-nums">
+                            {row.code} · {t("accounts.summary.accountCount", { count: row.count })}
+                          </Text>
+                        </View>
+                      </If>
+                      <View class="flex-row items-baseline gap-1.5">
+                        <Text class="text-[12px] text-muted-foreground whitespace-nowrap">
+                          {t("accounts.summary.assets")}
+                        </Text>
+                        <Text class="text-[18px] font-semibold tabular-nums text-card-foreground whitespace-nowrap">
+                          {formatAmount(row.assetsCents, cur())}
+                        </Text>
+                      </View>
+                      <View class="flex-row items-baseline gap-1.5">
+                        <Text class="text-[12px] text-muted-foreground whitespace-nowrap">
+                          {t("accounts.summary.liabilities")}
+                        </Text>
+                        <Text
+                          class={`text-[18px] font-semibold tabular-nums whitespace-nowrap ${
+                            !masked() && row.liabilitiesCents < 0
+                              ? "text-destructive"
+                              : "text-card-foreground"
+                          }`}
+                        >
+                          {formatAmount(Math.abs(row.liabilitiesCents), cur())}
+                        </Text>
+                      </View>
+                      <View class="flex-row items-baseline gap-1.5">
+                        <Text class="text-[12px] text-muted-foreground whitespace-nowrap">
+                          {t("accounts.summary.net")}
+                        </Text>
+                        <Text
+                          class={`text-[18px] font-semibold tabular-nums whitespace-nowrap ${
+                            !masked() && row.netCents < 0
+                              ? "text-destructive"
+                              : !masked()
+                                ? "text-primary"
+                                : "text-card-foreground"
+                          }`}
+                        >
+                          {formatAmount(row.netCents, cur())}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                }}
+              </Each>
+            </View>
+          </If>
+          <View class="flex-row items-center gap-2 shrink-0">
+            <If when={currencyBreakdowns().length === 1}>
+              <Text class="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap">
+                {t("accounts.summary.accountCount", { count: normalRows().length })}
+              </Text>
+            </If>
+            <Button
+              class="h-8 px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent items-center justify-center shrink-0"
+              onPress={() => navigate("reports")}
+            >
+              <Text class="text-[12px] font-medium text-primary whitespace-nowrap">
+                {t("accounts.list.balanceSheetLink")} ›
+              </Text>
+            </Button>
+            <Button
+              testID="account-create-open"
+              class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 shrink-0"
+              onPress={() => createDialogOpen.set(true)}
+            >
+              <ActionIcon name="plus" tone="onPrimary" size={13} />
+              <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
+                {t("accounts.create.add")}
+              </Text>
+              <If when={showShortcutHints()}>
+                <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">n</Text>
+              </If>
+            </Button>
+          </View>
+        </View>
+
+        <View class="min-h-[32px] flex-row flex-wrap items-center justify-between gap-2 min-w-0">
           <View
             class={
               isMobileTier()
                 ? "w-full min-w-0 gap-2"
-                : "flex-row flex-wrap items-center gap-2 min-w-0"
+                : "flex-row flex-wrap items-center content-center gap-2 min-w-0 flex-1"
             }
           >
+            <View class="shrink-0 h-8 flex-row items-center rounded-[6px] border border-border/80 bg-background p-0.5">
+              <Each of={ACCOUNT_GROUPS} key={(g) => g}>
+                {(g) => {
+                  const active = () => filterGroup() === g();
+                  const hintKey = () => GROUP_SHORTCUT_HINT[g()];
+                  const labelKey = () =>
+                    g() === "assets"
+                      ? "accounts.filter.groupAssets"
+                      : g() === "liabilities"
+                        ? "accounts.filter.groupLiabilities"
+                        : "accounts.filter.groupAll";
+                  return (
+                    <Button
+                      testID={`accounts-group-${g()}`}
+                      class={`rounded-[4px] px-2.5 h-[26px] flex-row items-center justify-center gap-1 ${
+                        active() ? "bg-primary/15" : "hover:bg-accent"
+                      }`}
+                      onPress={() => filterGroup.set(g())}
+                    >
+                      <Text
+                        class={`text-[12px] whitespace-nowrap ${
+                          active() ? "text-primary font-medium" : "text-foreground"
+                        }`}
+                      >
+                        {t(labelKey())}
+                      </Text>
+                      <If when={showShortcutHints()}>
+                        <Text
+                          class={`text-[10px] whitespace-nowrap ${
+                            active() ? "text-primary/75" : "text-muted-foreground"
+                          }`}
+                        >
+                          {hintKey()}
+                        </Text>
+                      </If>
+                    </Button>
+                  );
+                }}
+              </Each>
+            </View>
             <Input
+              ref={(node) => {
+                searchInputRef = node;
+              }}
               testID="accounts-search"
               value={searchQuery()}
-              placeholder={t("accounts.list.searchPlaceholder")}
+              placeholder={
+                showShortcutHints()
+                  ? `${t("accounts.list.searchPlaceholder")} (/)`
+                  : t("accounts.list.searchPlaceholder")
+              }
               class={`h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[12px] text-foreground ${
                 isMobileTier() ? "w-full min-w-0" : "w-[180px]"
               } placeholder:text-muted-foreground`}
@@ -552,55 +948,27 @@ export function AccountsView() {
                   onChange={(v) => filterType.set(v)}
                 />
               </View>
-              <View class={isMobileTier() ? "flex-1 min-w-0" : "w-[150px]"}>
-                <SingleSelect
-                  name="accounts-filter-currency"
-                  items={filterCurrencyOptions()}
-                  value={filterCurrency}
-                  onChange={(v) => filterCurrency.set(v)}
-                />
-              </View>
-            </View>
-          </View>
-          <View
-            class={
-              isMobileTier()
-                ? "w-full min-w-0 flex-row items-center justify-between gap-2"
-                : "flex-row items-center gap-3 shrink-0"
-            }
-          >
-            <View class="flex-row items-center gap-2 min-w-0 flex-1">
-              <If when={normalRows().length > 0}>
-                <Text
-                  testID="accounts-main-summary"
-                  class="text-[12px] text-muted-foreground truncate"
-                >
-                  {mainSummary()}
-                  {isMixedCurrency() ? "（多币种分列）" : ""}
-                </Text>
+              <If when={currencyBreakdowns().length > 1}>
+                <View class={isMobileTier() ? "flex-1 min-w-0" : "w-[150px]"}>
+                  <SingleSelect
+                    name="accounts-filter-currency"
+                    items={filterCurrencyOptions()}
+                    value={filterCurrency}
+                    onChange={(v) => filterCurrency.set(v)}
+                  />
+                </View>
               </If>
-              <Button
-                class="h-7 px-2 rounded-[5px] hover:bg-accent items-center justify-center shrink-0"
-                onPress={() => navigate("reports")}
-              >
-                <Text class="text-[11px] text-primary whitespace-nowrap">
-                  {t("accounts.list.balanceSheetLink")}
-                </Text>
-              </Button>
             </View>
-            <Button
-              testID="account-create-open"
-              class="h-8 px-3 rounded-[6px] bg-primary flex-row items-center justify-center gap-1.5 shrink-0"
-              onPress={() => createDialogOpen.set(true)}
-            >
-              <ActionIcon name="plus" tone="onPrimary" size={13} />
-              <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
-                {t("accounts.create.add")}
-              </Text>
-            </Button>
           </View>
+          <If when={isMixedCurrency()}>
+            <Text class="text-[11px] text-muted-foreground whitespace-nowrap shrink-0">
+              {t("accounts.list.mixedCurrencySortHint")}
+            </Text>
+          </If>
         </View>
+      </View>
 
+      <View class="flex-1 min-h-[220px] rounded-[12px] border border-border bg-card overflow-hidden">
         <If when={loadError() !== null}>
           <View class="px-3.5 py-2 bg-destructive/10 border-b border-destructive/30">
             <Text class="text-[12px] text-destructive">{loadError() ?? ""}</Text>
@@ -611,7 +979,7 @@ export function AccountsView() {
           testID="accounts-data-table"
           columns={buildColumns(filteredRows, false)}
           data={toTableData(filteredRows())}
-          rowHeight={36}
+          rowHeight={44}
           headerHeight={32}
           stripe
           loading={loading()}
@@ -649,17 +1017,18 @@ export function AccountsView() {
             onPress={() => archivedExpanded.set(!archivedExpanded())}
           >
             <Text class="text-[12px] font-semibold text-muted-foreground">
-              {archivedExpanded() ? "▾" : "▸"} 已归档账户（{archivedRows().length}）
+              {archivedExpanded() ? "▾" : "▸"}{" "}
+              {t("accounts.archived.sectionTitle", { count: archivedRows().length })}
             </Text>
-            <Text class="text-[11px] text-muted-foreground">{archivedSummary()}</Text>
+            <Text class="text-[11px] text-muted-foreground tabular-nums">{archivedSummary()}</Text>
           </Button>
           <If when={archivedExpanded()}>
-            <View class="h-[180px] border-t border-border/70">
+            <View class="h-[196px] border-t border-border/70">
               <ScrollableDataTable
                 testID="accounts-archived-table"
                 columns={buildColumns(archivedRows, true)}
                 data={toTableData(archivedRows())}
-                rowHeight={36}
+                rowHeight={44}
                 headerHeight={32}
                 class="h-full w-full"
                 classes={{
@@ -729,6 +1098,9 @@ export function AccountsView() {
               allowNegative
               onCentsChange={(c) => newInitialCents.set(c)}
             />
+            <Text class="text-[11px] text-muted-foreground leading-[16px]">
+              {t(`accounts.typeHint.${newType()}`)} {t("accounts.create.initialBalanceHint")}
+            </Text>
           </Field>
           <If when={newType() === "credit"}>
             <Field label={t("accounts.credit.limit")}>
@@ -791,6 +1163,9 @@ export function AccountsView() {
               <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
                 {t("accounts.create.add")}
               </Text>
+              <If when={showShortcutHints()}>
+                <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">n</Text>
+              </If>
             </Button>
           </View>
         </ModalCard>
@@ -805,7 +1180,9 @@ export function AccountsView() {
         }}
       >
         <ModalCard testID="account-edit-dialog-card" width={440} contentClass="p-5 gap-3">
-          <Text class="text-[15px] font-semibold text-card-foreground">编辑账户</Text>
+          <Text class="text-[15px] font-semibold text-card-foreground">
+            {t("accounts.edit.title")}
+          </Text>
           <Field label={t("accounts.create.name")} required>
             <Input
               testID="account-edit-name"
@@ -824,8 +1201,40 @@ export function AccountsView() {
               disabled={editCurrencyLocked()}
               onChange={(v) => editCurrency.set(v)}
             />
+            <Text class="text-[11px] text-muted-foreground leading-[16px]">
+              {editCurrencyLocked()
+                ? t("accounts.edit.currencyLockedHint")
+                : t("accounts.edit.currencyRuleHint")}
+            </Text>
           </Field>
           <If when={editingRow()?.account.type === "credit"}>
+            {() => {
+              const row = editingRow()!;
+              const cur = () => currencyByCode(row.account.currency_code);
+              const cp = creditProfile(row.account, row.balance_cents);
+              if (!cp) return null;
+              return (
+                <View class="rounded-[8px] border border-border/75 bg-muted/40 px-3 py-2 gap-0.5">
+                  <Text class="text-[11px] text-foreground tabular-nums">
+                    {cp.availableCents !== null && cp.utilizationPercent !== null
+                      ? t("accounts.credit.usageSummary", {
+                          used: formatAmount(cp.usedCents, cur()),
+                          available: formatAmount(cp.availableCents, cur()),
+                          percent: cp.utilizationPercent,
+                        })
+                      : t("accounts.credit.usageUnset")}
+                  </Text>
+                  <Text class="text-[11px] text-muted-foreground tabular-nums">
+                    {cp.nextStatementDate && cp.nextDueDate
+                      ? t("accounts.credit.nextNodes", {
+                          statement: cp.nextStatementDate,
+                          due: cp.nextDueDate,
+                        })
+                      : t("accounts.credit.nextNodesUnset")}
+                  </Text>
+                </View>
+              );
+            }}
             <Field label={t("accounts.credit.limit")}>
               <MoneyInput
                 inputTestID="account-edit-credit-limit"
@@ -897,18 +1306,27 @@ export function AccountsView() {
       >
         <ModalCard testID="account-adjust-dialog-card" width={440} contentClass="p-5 gap-3">
           <Text class="text-[15px] font-semibold text-card-foreground">
-            调整账户余额（黑洞转账）
+            {t("accounts.adjust.title")}
           </Text>
           <If when={adjustRow() !== null}>
-            <Text class="text-[12px] text-muted-foreground">
-              {adjustRow()!.account.name} · 当前余额{" "}
-              {formatAmount(
-                adjustRow()!.balance_cents,
-                currencyByCode(adjustRow()!.account.currency_code),
-              )}
-            </Text>
+            <View class="rounded-[10px] border border-border/75 bg-muted/40 px-3 py-2.5 flex-row items-center justify-between gap-2">
+              <View class="flex-1 min-w-0 gap-0.5">
+                <Text class="text-[13px] font-semibold text-foreground truncate">
+                  {adjustRow()!.account.name}
+                </Text>
+                <Text class="text-[11px] text-muted-foreground">
+                  {t("accounts.adjust.currentBalance")}
+                </Text>
+              </View>
+              <Text class="text-[15px] font-semibold text-foreground tabular-nums shrink-0">
+                {formatAmount(
+                  adjustRow()!.balance_cents,
+                  currencyByCode(adjustRow()!.account.currency_code),
+                )}
+              </Text>
+            </View>
           </If>
-          <Field label="目标余额" required>
+          <Field label={t("accounts.adjust.targetBalance")} required>
             <MoneyInput
               inputTestID="account-adjust-target"
               cents={adjustTargetCents}
@@ -919,17 +1337,31 @@ export function AccountsView() {
             />
           </Field>
           <If when={adjustDeltaCents() !== null && adjustDeltaCents() !== 0}>
-            <Text testID="account-adjust-delta" class="text-[12px] font-medium text-primary">
-              {() => {
-                const d = adjustDeltaCents() ?? 0;
-                const cur = currencyByCode(adjustRow()?.account.currency_code ?? "CNY");
-                return d > 0
-                  ? t("accounts.adjust.deltaIn", { amount: formatAmount(Math.abs(d), cur) })
-                  : t("accounts.adjust.deltaOut", { amount: formatAmount(Math.abs(d), cur) });
-              }}
-            </Text>
+            <View
+              testID="account-adjust-delta"
+              class={`rounded-[8px] border px-3 py-2 gap-0.5 ${
+                (adjustDeltaCents() ?? 0) > 0
+                  ? "border-success/30 bg-success/10"
+                  : "border-warning/30 bg-warning/10"
+              }`}
+            >
+              <Text
+                class={`text-[12px] font-medium tabular-nums ${
+                  (adjustDeltaCents() ?? 0) > 0 ? "text-success" : "text-warning"
+                }`}
+              >
+                {() => {
+                  const d = adjustDeltaCents() ?? 0;
+                  const cur = currencyByCode(adjustRow()?.account.currency_code ?? "CNY");
+                  return d > 0
+                    ? t("accounts.adjust.deltaIn", { amount: formatAmount(Math.abs(d), cur) })
+                    : t("accounts.adjust.deltaOut", { amount: formatAmount(Math.abs(d), cur) });
+                }}
+              </Text>
+              <Text class="text-[11px] text-muted-foreground">{t("accounts.adjust.hint")}</Text>
+            </View>
           </If>
-          <Field label="调整日期" required>
+          <Field label={t("accounts.adjust.date")} required>
             <UnifiedPeriodPicker
               mode="date"
               name="account-adjust-date"
@@ -939,11 +1371,11 @@ export function AccountsView() {
               onChange={(v) => adjustDate.set(v)}
             />
           </Field>
-          <Field label="备注">
+          <Field label={t("accounts.adjust.noteLabel")}>
             <Input
               testID="account-adjust-note"
               value={adjustNote()}
-              placeholder="余额核对说明（可选）"
+              placeholder={t("accounts.adjust.notePlaceholder")}
               class="h-8 rounded-[6px] border border-border/80 bg-background px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground"
               onChange={(e: { value?: string; text?: string }) =>
                 adjustNote.set(String(e.value ?? e.text ?? ""))
@@ -967,7 +1399,9 @@ export function AccountsView() {
                 void submitAdjust();
               }}
             >
-              <Text class="text-[12px] font-medium text-primary-foreground">确认调整</Text>
+              <Text class="text-[12px] font-medium text-primary-foreground">
+                {t("accounts.adjust.confirm")}
+              </Text>
             </Button>
           </View>
         </ModalCard>
@@ -981,49 +1415,116 @@ export function AccountsView() {
           if (!next) profileRow.set(null);
         }}
       >
-        <ModalCard testID="account-profile-dialog-card" width={420} contentClass="p-5 gap-3">
-          <Text class="text-[15px] font-semibold text-card-foreground">
-            信用卡档案 · {profileRow()?.account.name ?? ""}
-          </Text>
+        <ModalCard testID="account-profile-dialog-card" width={420} contentClass="p-5 gap-3.5">
+          <View class="gap-0.5">
+            <Text class="text-[15px] font-semibold text-card-foreground">
+              {t("accounts.creditProfile.title")}
+            </Text>
+            <Text class="text-[12px] text-muted-foreground">
+              {profileRow()?.account.name ?? ""}
+            </Text>
+          </View>
           <If when={profileRow() !== null}>
             {() => {
               const row = profileRow()!;
-              const cur = currencyByCode(row.account.currency_code);
+              const cur = () => currencyByCode(row.account.currency_code);
               const cp = creditProfile(row.account, row.balance_cents);
               if (!cp) return null;
+              const pct = masked() ? 0 : Math.max(0, Math.min(100, cp.utilizationPercent ?? 0));
+              const warn =
+                !masked() &&
+                cp.utilizationPercent !== null &&
+                cp.utilizationPercent >= CREDIT_UTILIZATION_WARNING_PERCENT;
               return (
-                <View class="gap-1.5">
-                  <Text class="text-[13px] text-foreground">
-                    信用额度：
-                    {cp.limitCents != null ? formatAmount(cp.limitCents, cur) : "未设置"}
-                  </Text>
-                  <Text class="text-[13px] text-foreground">
-                    {cp.availableCents !== null && cp.utilizationPercent !== null
-                      ? t("accounts.credit.usageSummary", {
-                          used: formatAmount(cp.usedCents, cur),
-                          available: formatAmount(cp.availableCents, cur),
-                          percent: cp.utilizationPercent,
-                        })
-                      : t("accounts.credit.usageUnset")}
-                  </Text>
-                  <Text class="text-[13px] text-muted-foreground">
-                    {cp.nextStatementDate && cp.nextDueDate
-                      ? t("accounts.credit.nextNodes", {
-                          statement: cp.nextStatementDate,
-                          due: cp.nextDueDate,
-                        })
-                      : t("accounts.credit.nextNodesUnset")}
-                  </Text>
+                <View class="gap-3">
+                  <If
+                    when={cp.limitCents != null && cp.limitCents > 0}
+                    else={
+                      <View class="rounded-[10px] border border-border/80 bg-muted/40 px-3.5 py-3">
+                        <Text class="text-[12px] text-muted-foreground">
+                          {t("accounts.credit.usageUnset")}
+                        </Text>
+                      </View>
+                    }
+                  >
+                    <View class="rounded-[10px] border border-border/80 bg-background/60 p-3.5 gap-3">
+                      <View class="flex-row items-stretch gap-2">
+                        <View class="flex-1 min-w-0 rounded-[8px] bg-muted/40 px-2.5 py-2 gap-0.5">
+                          <Text class="text-[10px] text-muted-foreground">
+                            {t("accounts.credit.limit")}
+                          </Text>
+                          <Text class="text-[13px] font-semibold text-foreground tabular-nums">
+                            {formatAmount(cp.limitCents ?? 0, cur())}
+                          </Text>
+                        </View>
+                        <View class="flex-1 min-w-0 rounded-[8px] bg-muted/40 px-2.5 py-2 gap-0.5">
+                          <Text class="text-[10px] text-muted-foreground">
+                            {t("accounts.credit.usedLabel")}
+                          </Text>
+                          <Text
+                            class={`text-[13px] font-semibold tabular-nums ${
+                              warn ? "text-warning" : "text-foreground"
+                            }`}
+                          >
+                            {formatAmount(cp.usedCents, cur())}
+                          </Text>
+                        </View>
+                        <View class="flex-1 min-w-0 rounded-[8px] bg-muted/40 px-2.5 py-2 gap-0.5">
+                          <Text class="text-[10px] text-muted-foreground">
+                            {t("accounts.credit.availableLabel")}
+                          </Text>
+                          <Text class="text-[13px] font-semibold text-success tabular-nums">
+                            {formatAmount(cp.availableCents ?? 0, cur())}
+                          </Text>
+                        </View>
+                      </View>
+                      <View class="gap-1.5">
+                        <View class="flex-row items-center justify-between">
+                          <Text class="text-[11px] text-muted-foreground">
+                            {t("accounts.credit.usageLabel")}
+                          </Text>
+                          <Text
+                            class={`text-[11px] font-semibold tabular-nums ${
+                              warn ? "text-warning" : "text-foreground"
+                            }`}
+                          >
+                            {masked() ? "••••" : `${cp.utilizationPercent ?? 0}%`}
+                          </Text>
+                        </View>
+                        <View class="h-2 w-full rounded-full bg-secondary overflow-hidden">
+                          <View
+                            class={`h-full rounded-full ${warn ? "bg-warning" : "bg-primary"}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </View>
+                      </View>
+                    </View>
+                  </If>
+                  <View class="rounded-[10px] border border-border/80 bg-muted/35 px-3.5 py-2.5 gap-0.5">
+                    <Text class="text-[11px] font-medium text-muted-foreground">
+                      {t("accounts.credit.nextLabel")}
+                    </Text>
+                    <Text class="text-[12px] text-foreground tabular-nums">
+                      {cp.nextStatementDate && cp.nextDueDate
+                        ? t("accounts.credit.nextNodes", {
+                            statement: cp.nextStatementDate,
+                            due: cp.nextDueDate,
+                          })
+                        : t("accounts.credit.nextNodesUnset")}
+                    </Text>
+                  </View>
                 </View>
               );
             }}
           </If>
           <View class="flex-row justify-end pt-1">
             <Button
-              class={`${touchControlHeight("h-8")} px-3.5 rounded-[6px] bg-primary items-center justify-center`}
+              class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-primary items-center justify-center`}
               onPress={() => profileRow.set(null)}
             >
-              <Text class="text-[12px] font-medium text-primary-foreground">关闭</Text>
+              <Text class="text-[12px] font-medium text-primary-foreground">
+                {t("common.close")}
+              </Text>
             </Button>
           </View>
         </ModalCard>

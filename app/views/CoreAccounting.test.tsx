@@ -745,6 +745,18 @@ test("accounts and merchants views support create, adjust, archive, credit profi
   await app.waitFor("id:view-accounts");
   await app.waitUntil(() => app.shows("id:accounts-main-summary"));
 
+  await app.keyboard.press("3");
+  await app.waitUntil(() => !app.shows("id:account-view-a1") && app.shows("id:account-view-a3"));
+  await app.keyboard.press("2");
+  await app.waitUntil(() => app.shows("id:account-view-a1") && !app.shows("id:account-view-a3"));
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.shows("id:account-view-a1") && app.shows("id:account-view-a3"));
+
+  await app.keyboard.press("n");
+  await app.waitFor("id:account-create-dialog");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:account-create-dialog"));
+
   await app.press("id:account-create-open");
   await app.waitFor("id:account-create-dialog");
   await app.type("id:account-create-name", "零钱包");
@@ -1079,6 +1091,8 @@ test("ModalCard adapts CategoryManager (680px) and account dialogs across 360px 
   await app.waitFor("id:desktop-shell");
   await app.press("id:nav-item-accounts");
   await app.waitFor("id:view-accounts");
+  await app.waitFor("id:account-more-a1");
+  await app.press("id:account-more-a1");
   await app.waitFor("id:account-edit-a1");
   await app.press("id:account-edit-a1");
   await app.waitFor("id:account-edit-dialog-card");
@@ -1086,6 +1100,8 @@ test("ModalCard adapts CategoryManager (680px) and account dialogs across 360px 
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:account-edit-dialog"));
 
+  await app.waitFor("id:account-more-a1");
+  await app.press("id:account-more-a1");
   await app.waitFor("id:account-delete-a1");
   await app.press("id:account-delete-a1");
   await app.waitFor("id:account-delete-dialog-card");

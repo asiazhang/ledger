@@ -23,11 +23,27 @@
       "colType": "类型",
       "colCurrency": "币种",
       "colBalance": "余额",
+      "colUtilization": "额度使用",
       "colActions": "操作",
+      "flowShort": "流水",
+      "adjustShort": "调整",
+      "profileShort": "档案",
       "moreActions": "更多操作",
       "emptyGuide": "还没有账户，点击上方「添加」创建第一个账户",
       "emptyGuideMobile": "还没有账户，点击上方「+ 新增账户」创建第一个账户",
       "allArchivedGuide": "账户都已归档——在下方「已归档」分区展开即可恢复，或先新建账户。"
+    },
+    "summary": {
+      "assets": "总资产",
+      "liabilities": "总负债",
+      "net": "账户净额",
+      "accountCount": "%{count} 个账户",
+      "multiCurrencyHint": "多币种分列展示，不跨币种相加"
+    },
+    "filter": {
+      "groupAll": "全部",
+      "groupAssets": "资产",
+      "groupLiabilities": "负债"
     },
     "edit": {
       "title": "编辑账户",
@@ -48,6 +64,8 @@
       "deltaIn": "将从「无」转入 %{amount}",
       "deltaOut": "将转出 %{amount} 至「无」",
       "hint": "（生成一笔与「无」的转账，删除该转账即撤销调整）",
+      "noteLabel": "备注",
+      "notePlaceholder": "余额核对说明（可选）",
       "confirm": "确认调整"
     },
     "plansLoadFailed": "定时计划加载失败，无法确认受影响的计划，请先核对后再继续。",
@@ -76,6 +94,7 @@
     },
     "archived": {
       "title": "已归档",
+      "sectionTitle": "已归档账户（%{count}）",
       "summary": "%{count} 个账户 · 合计 %{total}",
       "summarySeparator": "；",
       "expand": "展开已归档账户",
@@ -133,6 +152,12 @@
       "utilizationTip": "已用 % = 欠款 ÷ 信用额度；达到 %{percent}% 时变色提醒。",
       "utilizationTipAria": "已用百分比口径说明",
       "usageLabel": "额度使用",
+      "usedLabel": "已用额度",
+      "availableLabel": "可用额度",
+      "daysSummary": "账单日 %{statement} · 还款日 %{due}",
+      "statementDayShort": "账单日 %{day}",
+      "dueDayShort": "还款日 %{day}",
+      "dayRangeError": "账单日 / 还款日须为 1–31 的整数",
       "usageSummary": "已用 %{used} · 可用 %{available} · 使用率 %{percent}%",
       "usageUnset": "尚未填写信用额度",
       "nextLabel": "下次账单节点",
