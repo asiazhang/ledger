@@ -823,8 +823,38 @@ test("accounts and merchants views support create, adjust, archive, credit profi
   await app.waitFor("id:merchant-edit-dialog");
   await app.clear("id:merchant-edit-name");
   await app.type("id:merchant-edit-name", "星巴克");
+  await app.waitFor("id:merchant-edit-duplicate-hint");
   await app.press("id:merchant-edit-save");
   await app.waitUntil(() => app.shows("id:merchant-edit-dialog"));
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:merchant-edit-dialog"));
+
+  await app.keyboard.press("n");
+  await app.waitFor("id:merchant-add-dialog");
+  await app.type("id:merchant-add-name", "星巴克");
+  await app.waitFor("id:merchant-add-duplicate-hint");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:merchant-add-dialog"));
+  await app.keyboard.press("n");
+  await app.waitFor("id:merchant-add-dialog");
+  expect(app.value("id:merchant-add-name")).toBe("");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:merchant-add-dialog"));
+
+  expect(app.shows("id:merchant-sort-toggle")).toBe(false);
+  await app.press("id:merchant-data-table >> text:关联交易");
+  await app.waitUntil(() => {
+    const first = app.layout("id:merchant-count-link-m1")?.y ?? 0;
+    const second = app.layout("id:merchant-count-link-m2")?.y ?? 0;
+    return first !== second;
+  });
+  await app.keyboard.press("s");
+
+  await app.type("id:merchant-search-input", "不存在的商户XYZ");
+  await app.waitFor("id:merchant-search-clear");
+  expect(app.shows("text:没有匹配的商户")).toBe(true);
+  await app.press("id:merchant-search-clear");
+  await app.waitUntil(() => !app.shows("id:merchant-search-clear"));
 });
 
 test("transactions view covers transfer, edit failure draft preservation, single delete, and shortcut suppression", async () => {

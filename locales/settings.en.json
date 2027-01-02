@@ -115,6 +115,18 @@
         "delete": "Delete"
       },
       "deleteConfirm": "Delete this merchant? Past transactions will still show its name.",
+      "deleteConfirmWithCount": "Delete this merchant? It is linked to %{n} transactions; past transactions will still show its name.",
+      "duplicateHint": "A merchant with this name already exists",
+      "countsLoadFailed": "Failed to load transaction counts",
+      "empty": "No merchants yet",
+      "emptyFiltered": "No matching merchants",
+      "clearSearch": "Clear",
+      "zeroCountBadge": "%{n} unused",
+      "sort": {
+        "name": "Name",
+        "countDesc": "Most used",
+        "countAsc": "Least used"
+      },
       "editModal": {
         "title": "Edit Merchant",
         "renameHint": "Renaming changes only this merchant's name; past transactions are not automatically merged into another merchant with the same name."

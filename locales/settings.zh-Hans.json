@@ -115,6 +115,18 @@
         "delete": "删除"
       },
       "deleteConfirm": "确认删除该商户？历史交易仍会显示它的名字。",
+      "deleteConfirmWithCount": "确认删除该商户？当前关联 %{n} 笔交易，历史交易仍会显示它的名字。",
+      "duplicateHint": "已存在同名商户",
+      "countsLoadFailed": "关联交易数加载失败",
+      "empty": "暂无商户",
+      "emptyFiltered": "没有匹配的商户",
+      "clearSearch": "清空",
+      "zeroCountBadge": "零交易 %{n}",
+      "sort": {
+        "name": "名称",
+        "countDesc": "交易最多",
+        "countAsc": "交易最少"
+      },
       "editModal": {
         "title": "编辑商户",
         "renameHint": "改名只改本条名称，历史交易不会自动合并到同名商户名下。"
