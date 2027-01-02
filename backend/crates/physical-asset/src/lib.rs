@@ -28,4 +28,5 @@ pub use crud::{
 pub use model::{
     PhysicalAsset, PhysicalAssetDisposeInput, PhysicalAssetInput, PhysicalAssetList,
     PhysicalAssetStatus, PhysicalAssetUpdateInput, PhysicalAssetValuationInput,
+    PhysicalAssetValuationPoint,
 };

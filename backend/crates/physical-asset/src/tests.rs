@@ -169,3 +169,51 @@ fn physical_asset_detail_native_share_one_snapshot() {
         "折算基准币种不应漂移"
     );
 }
+
+#[test]
+fn list_and_get_return_chronological_valuation_history() {
+    let conn = ledger_test_support::open_bare();
+    ledger_currencies::install_base_currency_hook();
+
+    let id = create_physical_asset(
+        &conn,
+        PhysicalAssetInput {
+            name: "房产".into(),
+            purchase_date: Some("2020-01-01".into()),
+            purchase_price_cents: Some(200_000_000),
+            purchase_currency_code: Some("CNY".into()),
+            initial_valuation_cents: Some(210_000_000),
+            initial_valuation_currency_code: Some("CNY".into()),
+            initial_valuation_date: Some("2021-01-01".into()),
+        },
+        &mut || {},
+    )
+    .expect("创建实物资产失败");
+
+    update_physical_asset_valuation(
+        &conn,
+        &id,
+        valuation_input(230_000_000, "2023-01-01"),
+        &mut || {},
+    )
+    .unwrap();
+    update_physical_asset_valuation(
+        &conn,
+        &id,
+        valuation_input(220_000_000, "2022-01-01"),
+        &mut || {},
+    )
+    .unwrap();
+
+    let list = list_physical_assets(&conn, None).unwrap();
+    let history = &list.assets[0].valuation_history;
+    assert_eq!(history.len(), 3);
+    assert_eq!(history[0].valuation_date, "2021-01-01");
+    assert_eq!(history[1].valuation_date, "2022-01-01");
+    assert_eq!(history[2].valuation_date, "2023-01-01");
+    assert_eq!(history[2].amount_cents, 230_000_000);
+
+    let detail = get_physical_asset(&conn, &id).unwrap();
+    assert_eq!(detail.valuation_history.len(), 3);
+    assert_eq!(detail.valuation_history[0].valuation_date, "2021-01-01");
+}

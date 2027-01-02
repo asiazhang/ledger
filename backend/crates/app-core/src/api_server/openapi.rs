@@ -28,6 +28,7 @@ use ledger_pension::{
 use ledger_physical_asset::{
     PhysicalAsset, PhysicalAssetDisposeInput, PhysicalAssetInput, PhysicalAssetList,
     PhysicalAssetStatus, PhysicalAssetUpdateInput, PhysicalAssetValuationInput,
+    PhysicalAssetValuationPoint,
 };
 use ledger_policy::{Insurer, InsurerInput, InsurerUpdateInput, Policy, PolicyInput, PolicyStats};
 use ledger_savings_goal::{
@@ -233,6 +234,7 @@ use super::handlers::stocks::StockLookup;
         PhysicalAssetStatus,
         PhysicalAssetUpdateInput,
         PhysicalAssetValuationInput,
+        PhysicalAssetValuationPoint,
         Policy,
         PolicyInput,
         PolicyStats,

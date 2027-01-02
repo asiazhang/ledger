@@ -1,9 +1,12 @@
 use rusqlite::{Connection, OptionalExtension};
 
+use std::collections::HashMap;
+
 use super::command::{PhysicalAssetCommand, ValuationCommandRow, record_local};
 use super::model::{
     AssetRecord, PhysicalAsset, PhysicalAssetDisposeInput, PhysicalAssetInput, PhysicalAssetList,
     PhysicalAssetStatus, PhysicalAssetUpdateInput, PhysicalAssetValuationInput,
+    PhysicalAssetValuationPoint,
 };
 use super::validation::{
     validate_dispose_input, validate_input, validate_update_input, validate_valuation_input,
@@ -117,6 +120,56 @@ fn write_create(conn: &Connection, asset: &NewAssetRows<'_>) -> Result<()> {
     Ok(())
 }
 
+fn load_all_valuation_histories(
+    conn: &Connection,
+) -> Result<HashMap<String, Vec<PhysicalAssetValuationPoint>>> {
+    let mut stmt = conn.prepare(
+        "SELECT asset_id, valuation_date, amount_cents, currency_code \
+         FROM physical_asset_valuations \
+         ORDER BY asset_id, valuation_date ASC, id ASC",
+    )?;
+    let mut map: HashMap<String, Vec<PhysicalAssetValuationPoint>> = HashMap::new();
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            PhysicalAssetValuationPoint {
+                valuation_date: r.get(1)?,
+                amount_cents: r.get(2)?,
+                currency_code: r.get(3)?,
+            },
+        ))
+    })?;
+    for row in rows {
+        let (asset_id, point) = row?;
+        map.entry(asset_id).or_default().push(point);
+    }
+    Ok(map)
+}
+
+fn load_asset_valuation_history(
+    conn: &Connection,
+    asset_id: &str,
+) -> Result<Vec<PhysicalAssetValuationPoint>> {
+    let mut stmt = conn.prepare(
+        "SELECT valuation_date, amount_cents, currency_code \
+         FROM physical_asset_valuations \
+         WHERE asset_id=?1 \
+         ORDER BY valuation_date ASC, id ASC",
+    )?;
+    let rows = stmt.query_map([asset_id], |r| {
+        Ok(PhysicalAssetValuationPoint {
+            valuation_date: r.get(0)?,
+            amount_cents: r.get(1)?,
+            currency_code: r.get(2)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(row?);
+    }
+    Ok(out)
+}
+
 pub fn list_physical_assets(conn: &Connection, status: Option<&str>) -> Result<PhysicalAssetList> {
     ensure_transaction(conn, || {
         let filter = match status {
@@ -134,15 +187,18 @@ pub fn list_physical_assets(conn: &Connection, status: Option<&str>) -> Result<P
             [],
         )?;
 
+        let mut histories = load_all_valuation_histories(conn)?;
         let native_currency = default_currency_code(conn)?;
         let mut assets = Vec::with_capacity(records.len());
         let mut holding_total_native_cents = 0i64;
         for record in records {
+            let history = histories.remove(&record.id).unwrap_or_default();
             let asset = into_entity(
                 conn,
                 record,
                 &mut holding_total_native_cents,
                 &native_currency,
+                history,
             )?;
             if asset.status == filter {
                 assets.push(asset);
@@ -162,6 +218,7 @@ fn into_entity(
     record: AssetRecord,
     holding_total: &mut i64,
     native_currency: &str,
+    valuation_history: Vec<PhysicalAssetValuationPoint>,
 ) -> Result<PhysicalAsset> {
     let current_valuation_native_cents = match record.status {
         PhysicalAssetStatus::Holding => {
@@ -195,6 +252,7 @@ fn into_entity(
         current_valuation_date: record.current_valuation_date,
         current_valuation_native_cents,
         native_currency: native_currency.to_string(),
+        valuation_history,
     })
 }
 
@@ -552,8 +610,9 @@ pub fn get_physical_asset(conn: &Connection, id: &str) -> Result<PhysicalAsset> 
             )
         })?;
 
+        let history = load_asset_valuation_history(conn, &record.id)?;
         let native_currency = default_currency_code(conn)?;
         let mut unused_total = 0i64;
-        into_entity(conn, record, &mut unused_total, &native_currency)
+        into_entity(conn, record, &mut unused_total, &native_currency, history)
     })
 }

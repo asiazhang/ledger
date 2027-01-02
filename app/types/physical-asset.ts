@@ -2,6 +2,12 @@ import type { Syncable } from "./common";
 
 export type PhysicalAssetStatus = "holding" | "disposed";
 
+export interface PhysicalAssetValuationPoint {
+  valuation_date: string;
+  amount_cents: number;
+  currency_code: string;
+}
+
 export interface PhysicalAsset extends Syncable {
   id: string;
   name: string;
@@ -18,6 +24,7 @@ export interface PhysicalAsset extends Syncable {
   current_valuation_date: string;
   current_valuation_native_cents: number | null;
   native_currency: string;
+  valuation_history?: PhysicalAssetValuationPoint[];
 }
 
 export interface PhysicalAssetInput {

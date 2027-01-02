@@ -9,8 +9,100 @@
     "emptyDisposedGuide": "暂无已处置资产",
     "emptyAllGuide": "还没有实物资产档案",
     "emptySearchGuide": "未找到匹配的实物资产",
+    "clearSearch": "清空搜索",
+    "staleCountHint": "%{n} 项待更新估值",
     "searchPlaceholder": "搜索资产名称",
     "statusFilterAria": "资产状态筛选",
+    "row": {
+      "purchasedOn": "购于 %{date}",
+      "purchasedMeta": "购入 %{amount}",
+      "nativeOriginal": "原币 %{amount}",
+      "vsPurchase": "较购入 %{delta}",
+      "staleHint": "%{age} · 待更新",
+      "disposalPrice": "处置价 %{amount}",
+      "disposalZero": "零回收",
+      "disposalNoPrice": "未记录处置价",
+      "shareOfHolding": "占在持 %{pct}%",
+      "allocationTitle": "在持估值构成",
+      "valuationTrendMeta": "%{from} ~ %{to} · %{n} 次估值"
+    },
+    "valuation": {
+      "title": "更新估值",
+      "today": "今天",
+      "previewBefore": "当前估值",
+      "previewAfter": "新估值",
+      "label": {
+        "asset": "资产",
+        "currentValuation": "当前估值",
+        "amount": "估值金额",
+        "date": "估值日期"
+      },
+      "placeholder": {
+        "amount": "如 800000",
+        "date": "选择估值日期"
+      },
+      "dateHint": "留空 = 今天；每次更新追加一条历史，旧值保留",
+      "msg": {
+        "amountRequired": "请填写估值金额",
+        "amountInvalid": "估值金额必须大于 0",
+        "currencyRequired": "请选择估值币种"
+      }
+    },
+    "guide": {
+      "button": "使用说明",
+      "title": "实物资产使用说明",
+      "overviewTitle": "购入价、当前估值与处置价怎么区分",
+      "sourceLive": "你的当前资产",
+      "sourceSample": "示例口径",
+      "cardPurchase": "购入价",
+      "cardPurchaseSub": "纯档案记录",
+      "cardValuation": "当前估值",
+      "cardValuationSub": "计入净资产",
+      "cardDisposal": "处置价",
+      "cardDisposalSub": "纯档案记录",
+      "badgeExcluded": "× 仅记录",
+      "badgeIncluded": "✓ 计入净资产",
+      "liveResultLabel": "当前示例：%{name}",
+      "liveMeta": "最新估值 %{date} · %{status}",
+      "sampleResultLabel": "示例：购入 2,000,000、当前估值 2,200,000",
+      "sampleMeta": "按最新一条估值折算本位币计入净资产",
+      "overviewNote": "仅「在持」资产的最新当前估值按本位币折算后计入净资产；购入价与处置价都是档案记录，不进入合计或收支流水。",
+      "chartTitle": "估值走势与净资产节点",
+      "chartNodeHistory": "手动估值点（计入净资产）",
+      "chartNodeStale": "超 90 天待更新",
+      "chartNodeDisposed": "处置退出合计",
+      "chartCaptionLive": "展示 %{name} 的 %{n} 次真实估值记录，虚线段示意后续提醒与退出。",
+      "chartCaptionSample": "示例曲线：每次手动更新追加一个点，处置后保留历史但退出净资产合计。",
+      "compareTitle": "该记在哪个模块？",
+      "compareItemTitle": "物品",
+      "compareItemExamples": "手机 / 电脑 / 耳机",
+      "compareItemRule": "算每天使用成本",
+      "compareAssetTitle": "实物资产",
+      "compareAssetExamples": "房子 / 车子 / 钢琴",
+      "compareAssetRule": "手动估值 · 计入净资产",
+      "compareInvestTitle": "投资",
+      "compareInvestExamples": "黄金 / 基金 / 股票",
+      "compareInvestRule": "跟踪行情与收益",
+      "lifecycleTitle": "从建档到退出",
+      "step1Title": "1. 建档录估值",
+      "step1Desc": "填写初始估值",
+      "step2Title": "2. 手动更新",
+      "step2Desc": "超 90 天提醒",
+      "step3Title": "3. 处置归档",
+      "step3Desc": "退出净资产合计",
+      "manualRule": "估值口径：全手动录入、只追加历史，不支持自动刷新；拒绝未来日期。",
+      "shortcutRule": "快捷键：/ 或 s 搜索，a / u / d 切换全部 / 在持 / 已处置，n 新建资产。",
+      "shortcutSearch": "搜索",
+      "shortcutFilter": "全部 / 在持 / 已处置",
+      "shortcutCreate": "新建资产",
+      "scopeTitle": "边界与不做什么",
+      "scopeItems": {
+        "disjointItem": "与「物品」互斥分家（需要看日均使用成本的日常大件放「物品」，跟踪市值估值的放这里）",
+        "noGold": "不含黄金等贵金属（贵金属请走「投资」模块管理）",
+        "disposalPlain": "处置价不进入任何金额或流水口径（仅作档案记录）",
+        "manualOnly": "不自动抓取市价估值（每条估值由你手动录入并保留历史）"
+      }
+    },
     "columns": {
       "name": "名称",
       "valuation": "当前估值",
@@ -38,25 +130,6 @@
       "all": "全部",
       "holding": "在持",
       "disposed": "已处置"
-    },
-    "valuation": {
-      "title": "更新估值",
-      "label": {
-        "asset": "资产",
-        "currentValuation": "当前估值",
-        "amount": "估值金额",
-        "date": "估值日期"
-      },
-      "placeholder": {
-        "amount": "如 800000",
-        "date": "选择估值日期"
-      },
-      "dateHint": "留空 = 今天；每次更新追加一条历史，旧值保留",
-      "msg": {
-        "amountRequired": "请填写估值金额",
-        "amountInvalid": "估值金额必须大于 0",
-        "currencyRequired": "请选择估值币种"
-      }
     },
     "dispose": {
       "title": "处置资产",

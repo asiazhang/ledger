@@ -585,6 +585,7 @@ const PHYSICAL_ASSET_SCHEMAS: &[&str] = &[
     "PhysicalAssetStatus",
     "PhysicalAssetUpdateInput",
     "PhysicalAssetValuationInput",
+    "PhysicalAssetValuationPoint",
 ];
 
 const PENSION_ENDPOINTS: &[EndpointRef] = &[

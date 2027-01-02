@@ -120,6 +120,14 @@ impl FromRow for AssetRecord {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(ToSchema))]
+pub struct PhysicalAssetValuationPoint {
+    pub valuation_date: String,
+    pub amount_cents: i64,
+    pub currency_code: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(ToSchema))]
 pub struct PhysicalAsset {
     pub id: String,
     pub name: String,
@@ -140,6 +148,8 @@ pub struct PhysicalAsset {
     pub current_valuation_date: String,
     pub current_valuation_native_cents: Option<i64>,
     pub native_currency: String,
+    #[serde(default)]
+    pub valuation_history: Vec<PhysicalAssetValuationPoint>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

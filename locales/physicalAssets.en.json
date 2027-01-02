@@ -9,8 +9,100 @@
     "emptyDisposedGuide": "No disposed physical assets yet.",
     "emptyAllGuide": "No physical assets yet.",
     "emptySearchGuide": "No matching physical assets",
+    "clearSearch": "Clear search",
+    "staleCountHint": "%{n} stale",
     "searchPlaceholder": "Search asset name",
     "statusFilterAria": "Filter assets by status",
+    "row": {
+      "purchasedOn": "Bought %{date}",
+      "purchasedMeta": "Cost %{amount}",
+      "nativeOriginal": "Orig. %{amount}",
+      "vsPurchase": "vs cost %{delta}",
+      "staleHint": "%{age} · Needs update",
+      "disposalPrice": "Proceeds %{amount}",
+      "disposalZero": "Zero recovery",
+      "disposalNoPrice": "No price recorded",
+      "shareOfHolding": "%{pct}% of holding",
+      "allocationTitle": "Holding Allocation",
+      "valuationTrendMeta": "%{from} ~ %{to} · %{n} records"
+    },
+    "valuation": {
+      "title": "Update Valuation",
+      "today": "Today",
+      "previewBefore": "Current",
+      "previewAfter": "New value",
+      "label": {
+        "asset": "Asset",
+        "currentValuation": "Current Value",
+        "amount": "Value",
+        "date": "Valued At"
+      },
+      "placeholder": {
+        "amount": "e.g. 800000",
+        "date": "Select valuation date"
+      },
+      "dateHint": "Empty = today; each update appends a history row, old values are kept",
+      "msg": {
+        "amountRequired": "Value amount is required",
+        "amountInvalid": "Value must be greater than 0",
+        "currencyRequired": "Please select a currency"
+      }
+    },
+    "guide": {
+      "button": "How it works",
+      "title": "How Physical Assets Work",
+      "overviewTitle": "Purchase price, valuation, and disposal price",
+      "sourceLive": "Your current asset",
+      "sourceSample": "Sample",
+      "cardPurchase": "Purchase",
+      "cardPurchaseSub": "Archive only",
+      "cardValuation": "Valuation",
+      "cardValuationSub": "In net worth",
+      "cardDisposal": "Disposal",
+      "cardDisposalSub": "Archive only",
+      "badgeExcluded": "× Record only",
+      "badgeIncluded": "✓ In net worth",
+      "liveResultLabel": "Current example: %{name}",
+      "liveMeta": "Latest value %{date} · %{status}",
+      "sampleResultLabel": "Sample: cost 2,000,000, value 2,200,000",
+      "sampleMeta": "Latest valuation converts to base currency for net worth",
+      "overviewNote": "Only holding assets' latest valuations (converted to base currency) count in net worth. Purchase and disposal prices are archive records only.",
+      "chartTitle": "Valuation curve & net worth lifecycle",
+      "chartNodeHistory": "Manual valuation (counted)",
+      "chartNodeStale": "Stale > 90 days",
+      "chartNodeDisposed": "Disposed (excluded)",
+      "chartCaptionLive": "Shows %{n} real valuation records for %{name}; dashed tail illustrates reminders and disposal.",
+      "chartCaptionSample": "Sample curve: each manual update appends a point; disposal keeps history but exits net worth.",
+      "compareTitle": "Which module fits?",
+      "compareItemTitle": "Items",
+      "compareItemExamples": "Phone / Laptop / Headphones",
+      "compareItemRule": "Daily usage cost",
+      "compareAssetTitle": "Physical Assets",
+      "compareAssetExamples": "House / Car / Piano",
+      "compareAssetRule": "Manual value · In net worth",
+      "compareInvestTitle": "Investments",
+      "compareInvestExamples": "Gold / Funds / Stocks",
+      "compareInvestRule": "Market quotes & returns",
+      "lifecycleTitle": "Lifecycle",
+      "step1Title": "1. Create archive",
+      "step1Desc": "Log initial value",
+      "step2Title": "2. Manual update",
+      "step2Desc": "Stale after 90 days",
+      "step3Title": "3. Dispose",
+      "step3Desc": "Exits net worth",
+      "manualRule": "Valuation rule: manual append-only history, never auto-refreshed; future dates are rejected.",
+      "shortcutRule": "Shortcuts: / or s to search, a / u / d to filter All / Holding / Disposed, n to create.",
+      "shortcutSearch": "Search",
+      "shortcutFilter": "All / Holding / Disposed",
+      "shortcutCreate": "New asset",
+      "scopeTitle": "Scope & what is excluded",
+      "scopeItems": {
+        "disjointItem": "Mutually exclusive with Items (use Items for daily usage cost, Physical Assets for market valuation)",
+        "noGold": "Excludes gold and precious metals (track them in Investments)",
+        "disposalPlain": "Disposal price never enters totals or cashflow (archive record only)",
+        "manualOnly": "No automatic market quotes (every valuation is logged manually)"
+      }
+    },
     "columns": {
       "name": "Name",
       "valuation": "Current Value",
@@ -38,25 +130,6 @@
       "all": "All",
       "holding": "Holding",
       "disposed": "Disposed"
-    },
-    "valuation": {
-      "title": "Update Valuation",
-      "label": {
-        "asset": "Asset",
-        "currentValuation": "Current Value",
-        "amount": "Value",
-        "date": "Valued At"
-      },
-      "placeholder": {
-        "amount": "e.g. 800000",
-        "date": "Select valuation date"
-      },
-      "dateHint": "Empty = today; each update appends a history row, old values are kept",
-      "msg": {
-        "amountRequired": "Value amount is required",
-        "amountInvalid": "Value must be greater than 0",
-        "currencyRequired": "Please select a currency"
-      }
     },
     "dispose": {
       "title": "Dispose Asset",
