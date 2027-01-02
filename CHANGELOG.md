@@ -2,6 +2,22 @@
 
 本文件记录开源记账（OpenLedger）各版本对使用者可见的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)规则。
 
+## [Unreleased]
+
+### BREAKING
+
+- **两级信封树预算模型与约束（相对 `v0.22.0`）**：每个未删除支出分类最多保留 1 条未删除预算（数据库部分唯一索引 `idx_budgets_active_category`），同一分支（父分类、子分类与兄弟分类）的预算周期必须一致，移动分类（变更 `parent_id`）同步执行分支周期守卫。错误码 `budget.duplicate-monthly` / `budget.duplicate-yearly` 替换为 `budget.duplicate-category` 与 `budget.period-mismatch`，并新增分类移动错误码 `category.budget-period-mismatch`（ADR-0052 修订、#2860）。
+- **存量冲突预算自动迁移（`V054__budget_envelope_tree.sql`）**：从 `v0.22.0` 及以前版本升级时，`V054` 按确定性规则自动清理存量冲突并建立 `idx_budgets_active_category` 唯一索引（所有被修改或软删除的行均递增 `version`、更新 `updated_at`，并经 `trg_sync_budgets_upd` 触发同步脏标传播）：
+  - 同分类存在多条未删除预算时，优先保留 `monthly`（同周期按 `updated_at DESC, created_at DESC, id DESC` 留最新），其余软删除；
+  - 父子分类同时存在未删除预算且周期不一致时，以父周期为准折算子预算（`monthly → yearly` 乘 12，`yearly → monthly` 取 `MAX(1, ROUND(amount / 12.0))`）；
+  - 父分类无未删除预算但兄弟子预算周期不一致时，将 `yearly` 兄弟统一折算为 `monthly`（`MAX(1, ROUND(amount / 12.0))`）；
+  - 同步清理内置演示账本 `demo_seed/budgets.sql` 中「教育」「金融保险」重复的年度预算，保留月度预算。
+- **年度预算总额、年度汇总与财务自由度分母口径修正**：`AnnualBudgetTotal`（及 ADR-0048 `FinancialFreedom` 分母）改为按顶级分支有效预算年化求和（父有预算取父、父无预算取已设预算子分类之和，已删分类或父已删的子分类独立成顶层分支），修复此前父子并存时的双计虚高；`BudgetAnnualSummary.spent_cents` 对齐同一分支口径（父有预算覆盖父与全部直接子类，父无预算仅覆盖已设预算子类）。升级后，此前同时设有父子预算的账本其年度预算总额会下降、财务自由度百分比会相应提高。
+
+### Added
+
+- **预算进度树元数据与两级可折叠信封树界面**：`BudgetProgress` 新增只读字段 `parent_id`、`parent_name`、`over_allocated_cents` 与 `unallocated_pool`（与 `target_cents` 同单位，互斥返回，不改变既有 `amount_cents` / `target_cents` / `spent_cents` / `over_budget` 语义）；预算页在默认及按「分类」排序时改为两级可折叠信封树表呈现，支持自动派生只读「其他（未单列）」池、父行「超额分配」警示与无预算父分类只读汇总行（按数值/周期列排序时切回真实预算行的扁平「父 > 子」路径视图）；新建与编辑预算弹窗自动对齐并锁定同分支周期，已设预算分类标记禁用。
+
 ## [0.22.0] - 2027-01-01
 
 ### BREAKING
