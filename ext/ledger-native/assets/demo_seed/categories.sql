@@ -96,3 +96,5 @@ INSERT OR REPLACE INTO categories (id,name,kind,parent_id,icon,sort_order,create
 ('f6674c96-20d0-58c0-96c0-146b195408d0','违章罚款','expense','6b978f24-2393-56a4-b3df-50c5d054cbc9',NULL,0,'2026-09-08T03:12:17Z','2026-09-08T03:12:17Z',1,'seed',0),
 ('f8c8fd81-a550-51b9-b3d4-774b2c788f42','美容改装','expense','6b978f24-2393-56a4-b3df-50c5d054cbc9',NULL,0,'2026-09-08T03:12:17Z','2026-09-08T03:12:17Z',1,'seed',0),
 ('f9cff38f-1143-5c92-a35f-d0ba08a45649','金融费用','expense','cabb2911-56c1-51b8-b6c7-e4cffbcabac4',NULL,0,'2026-09-08T03:12:17Z','2026-09-08T03:12:17Z',1,'seed',0);
+INSERT OR REPLACE INTO categories (id,name,kind,parent_id,icon,sort_order,created_at,updated_at,version,device_id,is_deleted) VALUES
+('01949000-0001-7000-8000-000000000001','车贷','expense','6b978f24-2393-56a4-b3df-50c5d054cbc9',NULL,0,'2025-01-01T10:00:00Z','2025-01-01T10:00:00Z',1,'01a083e7-bd72-7768-823f-5701d9becdc6',0);
