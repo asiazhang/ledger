@@ -9,7 +9,6 @@ use ledger_infra::db::connection::is_main_db_path;
 use ledger_infra::db::{init_db, open_connection, sync_db_path};
 
 use super::bench_common::{FlagSpec, Parsed, parse_flags, parse_nonneg_int};
-use super::books;
 use super::investments::{self, MarketData, Portfolio, TradeKind};
 use super::plans;
 use super::rng::{Rng, time_ordered_id};
@@ -276,8 +275,6 @@ pub(crate) fn run(cli: GenerateCli) -> Result<(), String> {
     let counts = generate_into(&mut conn, &params)?;
     drop(conn);
 
-    let books_dirs = books::generate_attached_books(&cli.out, &params)?;
-
     println!(
         "生成完成：核心域 {} accounts / {} categories（迁移种子另计）/ {} merchants / {} transactions\
          （软删 {}、转账 {}、退款 {}）/ 购买项 {} 行",
@@ -309,12 +306,6 @@ pub(crate) fn run(cli: GenerateCli) -> Result<(), String> {
         counts.exchange_rates,
         counts.fx_rate_history,
         counts.fx_rate_history / 3,
-    );
-    println!(
-        "附属账本：{} 本 × {} 交易（{}）",
-        books_dirs.len(),
-        books::ATTACHED_BOOK_TRANSACTIONS,
-        books::attached_books_root(&cli.out).display(),
     );
     println!(
         "输出：{}（耗时 {:.1?}）",

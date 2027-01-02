@@ -29,6 +29,7 @@ import { reportAppError } from "../../state/desktop";
 import { showShortcutHints, touchControlHeight } from "../../state/responsive";
 import {
   onEscapeShortcut,
+  onGuideShortcut,
   onItemStatusShortcut,
   onSearchFocusShortcut,
 } from "../../state/shortcuts";
@@ -196,12 +197,16 @@ export function PoliciesView() {
         { when: "notEditing" },
       )
     : undefined;
+  const offGuide = onGuideShortcut(() => {
+    guideOpen.set(true);
+  });
   cleanup(() => {
     mounted = false;
     ledgerSub.unsubscribe();
     offSearchFocus();
     offStatusShortcut();
     offEscape();
+    offGuide();
     unbindLocalKeys?.();
   });
 

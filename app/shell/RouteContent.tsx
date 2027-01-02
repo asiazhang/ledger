@@ -1,6 +1,5 @@
 import { computed, View } from "nsh";
 import { BudgetView } from "../views/budget/BudgetView";
-import { CrossBookSummaryView } from "../views/cross-book/CrossBookSummaryView";
 import { DashboardView } from "../views/dashboard/DashboardView";
 import { InvestmentsView } from "../views/investment/InvestmentsView";
 import { SavingsGoalsView } from "../views/savings-goal/SavingsGoalsView";
@@ -33,7 +32,6 @@ export function RouteContent(props: { routeName: () => RouteName; embedded?: boo
         if (name === "accounts") return <AccountsView />;
         if (name === "merchants") return <MerchantManager />;
         if (name === "investments") return <InvestmentsView embedded={props.embedded} />;
-        if (name === "cross-book-summary") return <CrossBookSummaryView />;
         if (name === "budget") return <BudgetView />;
         if (name === "savingsGoals") return <SavingsGoalsView />;
         if (name === "subscriptions") {

@@ -1,6 +1,6 @@
 # 领域词汇表：投资域
 
-> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0019、ADR-0020、ADR-0036、ADR-0038、ADR-0048、ADR-0064、ADR-0067、ADR-0081、ADR-0096、ADR-0097、ADR-0099、ADR-0106、ADR-0107、ADR-0109、ADR-0114、ADR-0115、ADR-0122、ADR-0126、ADR-0130、ADR-0135。
+> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0019、ADR-0020、ADR-0036、ADR-0038、ADR-0048、ADR-0064、ADR-0067、ADR-0081、ADR-0096、ADR-0097、ADR-0099、ADR-0106、ADR-0107、ADR-0109、ADR-0115、ADR-0122、ADR-0126、ADR-0130、ADR-0135。
 
 ## Holding（持仓）
 
@@ -73,12 +73,6 @@
 
 - **定义**：`InvestableAssets × 3% ÷ AnnualBudgetTotal × 100%`（提取率常量不可配置，ADR-0048）。
 - **别名**：不使用「FIRE 指数」「自由率」。
-
-## 跨账本投资汇总（CrossBookInvestmentSummary）
-
-- **定义**：逐本只读合并各非演示账本投资口径并按活动账本 `ExchangeRate` 折算（ADR-0114、ADR-0162）。
-- **边界**：**「不跨本汇总」规则的唯一例外**；未解锁非活动加密账本显式标未计入。
-- **别名**：不使用「全局视图」「合并账本」。
 
 ## 投资概览（InvestmentOverview）
 

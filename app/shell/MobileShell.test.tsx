@@ -715,21 +715,6 @@ test("toolbars, tabs, pagination bars, and InfoTip stay within 360x780 and 600x9
         },
         remaining_principal_cents: 95_000_000,
       }),
-      "LedgerCrossBook.crossBookInvestmentSummary": async () => ({
-        target_currency: "CNY",
-        converted: true,
-        market_value_cents: 15_000_000,
-        unrealized_pnl_cents: 1_000_000,
-        cumulative_pnl_cents: 1_500_000,
-        investable_assets_cents: 20_000_000,
-        books: [
-          {
-            id: "b1",
-            name: "Primary Household Long Term Investment Portfolio Book Name",
-            status: "included",
-          },
-        ],
-      }),
       "LedgerPension.getPensionProfile": async () => ({
         profile: null,
         recent_monthly_income_reference_cents: 1_500_000,
@@ -833,27 +818,12 @@ test("toolbars, tabs, pagination bars, and InfoTip stay within 360x780 and 600x9
   assertFitsViewport("loan-detail-view", 600);
 });
 
-test("pension setup, cross-book summary, and category manager fit within 360x780 and 600x900", async () => {
+test("pension setup and category manager fit within 360x780 and 600x900", async () => {
   resetAllState();
   const base = createMobileMockModules();
   const modules = {
     "ledger-native": {
       ...base.modules["ledger-native"],
-      "LedgerCrossBook.crossBookInvestmentSummary": async () => ({
-        target_currency: "CNY",
-        converted: true,
-        market_value_cents: 15_000_000,
-        unrealized_pnl_cents: 1_000_000,
-        cumulative_pnl_cents: 1_500_000,
-        investable_assets_cents: 20_000_000,
-        books: [
-          {
-            id: "b1",
-            name: "Primary Household Long Term Investment Portfolio Book Name",
-            status: "included",
-          },
-        ],
-      }),
       "LedgerPension.getPensionProfile": async () => ({
         profile: null,
         recent_monthly_income_reference_cents: 1_500_000,
@@ -891,32 +861,6 @@ test("pension setup, cross-book summary, and category manager fit within 360x780
     () => (pensionApp.layout("id:pension-setup-wizard")?.width ?? 0) >= 500,
   );
   assertFits(pensionApp, "pension-setup-wizard", 600);
-
-  resetAllState();
-  const crossBookApp = await open("../App.tsx", {
-    locale: "en",
-    clock: {},
-    platform: "linux",
-    width: 360,
-    height: 780,
-    colorScheme: "light",
-    storage: {
-      last_route_name: JSON.stringify("cross-book-summary"),
-      locale_setting: JSON.stringify("en"),
-    },
-    modules,
-  });
-  await crossBookApp.waitFor("id:cross-book-books-card");
-  await crossBookApp.waitFor("id:summary-book-b1");
-  assertFits(crossBookApp, "cross-book-books-card", 360);
-  assertFits(crossBookApp, "cross-book-refresh", 360);
-  assertFits(crossBookApp, "summary-book-b1", 360);
-  await crossBookApp.setViewport(600, 900);
-  await crossBookApp.waitUntil(
-    () => (crossBookApp.layout("id:cross-book-books-card")?.width ?? 0) >= 500,
-  );
-  assertFits(crossBookApp, "cross-book-books-card", 600);
-  assertFits(crossBookApp, "summary-book-b1", 600);
 
   resetAllState();
   const settingsApp = await open("../App.tsx", {

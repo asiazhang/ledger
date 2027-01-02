@@ -12,7 +12,6 @@ import type {
   TransactionKind,
   TrendRange,
 } from "../../types";
-import type { StatCardValue } from "../dashboard/dashboardHelpers";
 import { resetInvestmentsCache } from "./investmentSnapshot";
 
 export type InvestmentsTab = "overview" | "pnl" | "holdings" | "ledger" | "instruments";
@@ -270,42 +269,6 @@ export function toPortfolioRow(
     valueCurrencyCode: acct?.currency_code ?? h.cost_currency_code,
     priceChannel: inst?.price_channel ?? null,
     instrumentType: inst?.type ?? null,
-  };
-}
-
-function nativeRowTotal(rows: { cents: number | null; nativeCents: number | null }[]) {
-  let cents: number | null = null;
-  let missingPriceCount = 0;
-  let rateMissingCount = 0;
-  for (const r of rows) {
-    if (r.cents === null) missingPriceCount += 1;
-    else if (r.nativeCents === null) rateMissingCount += 1;
-    else cents = (cents ?? 0) + r.nativeCents;
-  }
-  if (rateMissingCount > 0) cents = null;
-  return { cents, missingPriceCount, rateMissingCount };
-}
-
-export function rowStatCardValues(rows: readonly PortfolioRow[]): {
-  marketValue: StatCardValue;
-  unrealizedPnl: StatCardValue;
-} {
-  return {
-    marketValue: {
-      ...nativeRowTotal(
-        rows.map((r) => ({ cents: r.marketValueCents, nativeCents: r.nativeMarketValueCents })),
-      ),
-      error: null,
-    },
-    unrealizedPnl: {
-      ...nativeRowTotal(
-        rows.map((r) => ({
-          cents: r.unrealizedPnlCents,
-          nativeCents: r.nativeUnrealizedPnlCents,
-        })),
-      ),
-      error: null,
-    },
   };
 }
 

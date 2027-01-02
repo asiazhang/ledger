@@ -13,6 +13,7 @@ import { isFeatureClosed } from "../../state/featureToggles";
 import { accountById, currencyByCode, subscribeLedgerChanged } from "../../state/referenceStore";
 import { isMobileTier, isPhoneTier, isTouchUi, touchControlHeight } from "../../state/responsive";
 import { navigate } from "../../state/router";
+import { onGuideShortcut } from "../../state/shortcuts";
 import { toastError, toastSuccess } from "../../state/toast";
 import { SavingsGoalFormModal } from "./SavingsGoalFormModal";
 import {
@@ -71,7 +72,13 @@ export function SavingsGoalsView() {
     ledgerSub.markRefreshed();
     return refresh();
   };
-  cleanup(() => ledgerSub.unsubscribe());
+  const offGuide = onGuideShortcut(() => {
+    guideOpen.set(true);
+  });
+  cleanup(() => {
+    ledgerSub.unsubscribe();
+    offGuide();
+  });
 
   const activeGoals = computed(() => goals().filter((g) => g.goal.status === "active"));
   const archivedGoals = computed(() => goals().filter((g) => g.goal.status === "archived"));

@@ -28,7 +28,6 @@ use super::bench_sync::{
     self, BENCH_SYNC_PASSPHRASE, BenchSyncCli, EntryForm, SOURCE_DEVICE_ID, SyncBenchConfig,
     generate_batch, generate_wire,
 };
-use super::books;
 use super::generate::{
     GenCounts, GenerateCli, GenerateParams, NOTE_SUBJECTS, NOTE_SUFFIXES, PURCHASE_BRANDS,
     PURCHASE_CATEGORIES, PURCHASE_ITEM_MAX, PURCHASE_REPEAT_SKUS, generate_into,
@@ -57,7 +56,7 @@ fn run_cli(args: &[&str]) -> GenerateCli {
 #[test]
 fn bench_smoke_runs_all_benchmarks() {
     let (_dir, path) = temp_db("bench-smoke");
-    build_with_books(&path, 1_000, NaiveDate::from_ymd_opt(2025, 12, 31).unwrap());
+    build(&path, 1_000, NaiveDate::from_ymd_opt(2025, 12, 31).unwrap());
     let conn = open_connection(&path).unwrap();
 
     let results = bench::run_benchmarks(
@@ -68,7 +67,6 @@ fn bench_smoke_runs_all_benchmarks() {
             search_term: "咖啡".to_string(),
             purchase_search_term: "猫粮".to_string(),
             high_freq_search_term: "餐饮".to_string(),
-            books_dir: books::attached_books_root(&path),
         },
     )
     .unwrap();
@@ -94,7 +92,6 @@ fn bench_smoke_runs_all_benchmarks() {
             "投资组合趋势",
             "资金加权收益率",
             "财务自由度",
-            "跨账本投资汇总",
             "支出节奏",
             "账户流向汇总",
             "固定与变动支出",
@@ -133,113 +130,6 @@ fn bench_smoke_runs_all_benchmarks() {
         high_freq_search.context.contains("命中"),
         "高频关键词搜索基准备注应含命中数：{}",
         high_freq_search.context
-    );
-    let cross_book = results.iter().find(|r| r.name == "跨账本投资汇总").unwrap();
-    assert!(
-        cross_book
-            .context
-            .contains(&format!("{} 本计入", books::ATTACHED_BOOK_TOTAL + 1)),
-        "跨账本基准备注应报告计入本数（附属 + 主库）：{}",
-        cross_book.context
-    );
-}
-
-#[test]
-fn bench_fails_fast_when_attached_books_missing() {
-    let (_dir, path) = temp_db("cross-book-missing");
-    build(&path, 1_000, NaiveDate::from_ymd_opt(2025, 12, 31).unwrap());
-    let conn = open_connection(&path).unwrap();
-
-    let err = bench::run_benchmarks(
-        &conn,
-        &BenchConfig {
-            warmup: 0,
-            iterations: 1,
-            search_term: "咖啡".to_string(),
-            purchase_search_term: "猫粮".to_string(),
-            high_freq_search_term: "餐饮".to_string(),
-            books_dir: books::attached_books_root(&path),
-        },
-    )
-    .unwrap_err();
-    assert!(
-        err.contains("附属账本"),
-        "探测错误应指向附属账本夹具缺失：{err}"
-    );
-}
-
-#[test]
-fn attached_books_fixture_is_complete_multibook_dataset() {
-    let (_dir, path) = temp_db("attached-books");
-    build_with_books(&path, 1_000, NaiveDate::from_ymd_opt(2025, 12, 31).unwrap());
-    let main = open_connection(&path).unwrap();
-    let version = ledger_infra::db::schema_version(&main).unwrap();
-    let discovered =
-        books::discover_attached_books(&books::attached_books_root(&path), version).unwrap();
-    assert_eq!(
-        discovered.len(),
-        books::ATTACHED_BOOK_TOTAL,
-        "附属账本本数应与常量一致"
-    );
-
-    for book in &discovered {
-        let conn =
-            open_connection(book.dir.join(ledger_infra::db::data_location::DB_FILE_NAME)).unwrap();
-        let total: i64 = conn
-            .query_row("SELECT COUNT(*) FROM transactions", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(total as u64, books::ATTACHED_BOOK_TRANSACTIONS);
-        let trades: i64 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM transactions WHERE kind IN ('buy','sell')",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert!(trades > 0, "附属账本应含标的交易");
-        let holdings = investment::list_holdings(&conn).unwrap();
-        assert!(!holdings.is_empty(), "附属账本应有批次持仓");
-        let instruments = investment::list_instruments(&conn, &InstrumentListFilter::default())
-            .unwrap()
-            .items;
-        assert_eq!(instruments.len(), 20);
-        assert_eq!(
-            ledger_transaction::amount::default_currency_code(&conn).unwrap(),
-            "CNY"
-        );
-    }
-
-    std::fs::remove_dir_all(&discovered[0].dir).unwrap();
-    assert!(
-        books::discover_attached_books(&books::attached_books_root(&path), version).is_err(),
-        "附属账本缺本时前置探测必须失败"
-    );
-}
-
-#[test]
-fn attached_books_deterministic_across_regenerations() {
-    let end = NaiveDate::from_ymd_opt(2025, 12, 31).unwrap();
-    let (_dir_a, path_a) = temp_db("books-det-a");
-    let (_dir_b, path_b) = temp_db("books-det-b");
-    build_with_books(&path_a, 1_000, end);
-    build_with_books(&path_b, 1_000, end);
-
-    let book_db =
-        |root: &Path, i: usize| books::attached_book_db_path(&books::attached_books_root(root), i);
-    for i in 0..books::ATTACHED_BOOK_TOTAL {
-        let digest_a = digest_db(&book_db(&path_a, i)).unwrap();
-        let digest_b = digest_db(&book_db(&path_b, i)).unwrap();
-        assert_eq!(
-            digest_a, digest_b,
-            "同参数两次生成的附属账本（book-{:02}）摘要必须一致",
-            i
-        );
-    }
-    let d0 = digest_db(&book_db(&path_a, 0)).unwrap();
-    let d1 = digest_db(&book_db(&path_a, 1)).unwrap();
-    assert_ne!(
-        d0["transactions"], d1["transactions"],
-        "种子派生应使各附属账本内容互不相同"
     );
 }
 
@@ -835,17 +725,11 @@ fn bench_cli_projects_into_config_via_from() {
         "交通",
     ])
     .unwrap();
-    let db = cli.db.clone();
     let cfg = BenchConfig::from(cli);
     assert_eq!(cfg.warmup, 7);
     assert_eq!(cfg.iterations, 9);
     assert_eq!(cfg.search_term, "牛奶");
     assert_eq!(cfg.high_freq_search_term, "交通");
-    assert_eq!(
-        cfg.books_dir,
-        books::attached_books_root(&db),
-        "books_dir 应由 --db 同级派生（From 投影内派生，不进 Config 字段）"
-    );
 }
 
 #[test]
@@ -1121,20 +1005,6 @@ fn build(path: &Path, transactions: u64, end_date: NaiveDate) -> GenCounts {
         },
     )
     .unwrap()
-}
-
-fn build_with_books(path: &Path, transactions: u64, end_date: NaiveDate) -> GenCounts {
-    let counts = build(path, transactions, end_date);
-    books::generate_attached_books(
-        path,
-        &GenerateParams {
-            seed: 42,
-            transactions,
-            end_date,
-        },
-    )
-    .unwrap();
-    counts
 }
 
 #[test]
@@ -1685,22 +1555,6 @@ fn regeneration_overwrites_existing_file() {
         .unwrap();
     assert_eq!(total, 500, "重复生成不叠加交易");
     drop(conn);
-    for i in 0..books::ATTACHED_BOOK_TOTAL {
-        let book_conn = open_connection(books::attached_book_db_path(
-            &books::attached_books_root(&path),
-            i,
-        ))
-        .unwrap();
-        let total: i64 = book_conn
-            .query_row("SELECT COUNT(*) FROM transactions", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(
-            total as u64,
-            books::ATTACHED_BOOK_TRANSACTIONS,
-            "重复生成不叠加附属账本交易（book-{:02}）",
-            i
-        );
-    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

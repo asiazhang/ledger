@@ -5,7 +5,7 @@ import { t, type TranslationKey } from "nsh/i18n";
 import type { PriceStaleness } from "../../types";
 import { onLedgerEvent, subscribeLedgerChanged } from "../../state/referenceStore";
 import { isPhoneTier, showShortcutHints } from "../../state/responsive";
-import { currentRoute, groupMoreIdOf, navigate } from "../../state/router";
+import { currentRoute, groupMoreIdOf } from "../../state/router";
 import { onTabShortcut, tabShortcutHint } from "../../state/shortcuts";
 import { HistoryBackfillIndicator } from "./HistoryBackfillIndicator";
 import { HoldingsOverview } from "./HoldingsOverview";
@@ -198,16 +198,6 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
             </Tabs>
           </Scroll>
         </If>
-
-        <Button
-          testID="investments-go-cross-book"
-          class="min-h-7 py-1 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center shrink-0"
-          onPress={() => navigate("cross-book-summary")}
-        >
-          <Text class="text-[11px] text-secondary-foreground whitespace-nowrap">
-            {t("common.nav.cross-book-summary")}
-          </Text>
-        </Button>
       </View>
 
       <If

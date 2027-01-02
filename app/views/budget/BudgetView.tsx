@@ -36,7 +36,7 @@ import {
 import { currentRoute, navigate, replaceRoute } from "../../state/router";
 import { hasOpenOverlay } from "../../overlayRegistry";
 import { isMobileTier, showShortcutHints, touchControlHeight } from "../../state/responsive";
-import { onEscapeShortcut, onPeriodStepShortcut } from "../../state/shortcuts";
+import { onEscapeShortcut, onGuideShortcut, onPeriodStepShortcut } from "../../state/shortcuts";
 import { toastError, toastSuccess, toastWarning } from "../../state/toast";
 import { BudgetGuideModal } from "./BudgetGuideModal";
 import {
@@ -258,9 +258,14 @@ export function BudgetView() {
         { when: "notEditing" },
       )
     : undefined;
+  const offGuide = onGuideShortcut(() => {
+    if (currentRoute().name !== "budget") return;
+    guideOpen.set(true);
+  });
   cleanup(() => {
     offPeriodStep();
     offEscape();
+    offGuide();
     unbindLocalKeys?.();
   });
 

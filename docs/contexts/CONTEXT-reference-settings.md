@@ -1,6 +1,6 @@
 # 领域词汇表：参考数据与设置
 
-> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0017、ADR-0019、ADR-0026、ADR-0028、ADR-0089、ADR-0091、ADR-0112、ADR-0114、ADR-0116、ADR-0119、ADR-0142、ADR-0144、ADR-0160、ADR-0164。跨域术语见 `CONTEXT-core.md`、`CONTEXT-investment.md`、`CONTEXT-backup-datafiles.md`。
+> 全部分域与规则见 `CONTEXT-MAP.md`；决策记录见 ADR-0017、ADR-0019、ADR-0026、ADR-0028、ADR-0089、ADR-0091、ADR-0112、ADR-0116、ADR-0119、ADR-0142、ADR-0144、ADR-0160、ADR-0164。跨域术语见 `CONTEXT-core.md`、`CONTEXT-investment.md`、`CONTEXT-backup-datafiles.md`。
 
 ## Reference Data（参考数据）
 
@@ -71,13 +71,13 @@
 ## 账本（Book）
 
 - **定义**：独立完整的数据宇宙（单库目录 + 库外账本注册表内的展示名与本机句柄），各本互不可见、不跨本汇总（ADR-0089）。
-- **边界**：唯一跨本例外为 `CrossBookInvestmentSummary`（ADR-0114）；注册表为「无独立配置文件」规则的唯一例外；切换触发原位重引导（ADR-0080）。
+- **边界**：注册表为「无独立配置文件」规则的唯一例外；切换触发原位重引导（ADR-0080）。
 - **别名**：英文禁用 Ledger；不使用「工作区/空间」「账套」。
 
 ## 演示账本（Demo Book）
 
 - **定义**：随包分发的示例 Book，以完整快照建立、可读写，供用户在真实账本之外浏览各模块效果（ADR-0162）。
-- **边界**：按注册表标记而非展示名唯一识别；不参与跨本投资汇总、自动备份与同步，内部各模块按普通本运作。
+- **边界**：按注册表标记而非展示名唯一识别；不参与自动备份与同步，内部各模块按普通本运作。
 - **别名**：不使用「示例账本」「样例账本」「演示模式」。
 
 ## 账本指纹（Book Fingerprint）

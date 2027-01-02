@@ -74,7 +74,7 @@ fn overview_equals_two_legs_sum_binding_existing_single_point() {
     assert_eq!(
         overview.investable_assets_cents,
         super::super::query_investable_assets_cents(&conn).unwrap(),
-        "拆分后与既有可投资资产单点恒等（财务自由度分子 / 跨账本汇总同源）"
+        "拆分后与既有可投资资产单点恒等（财务自由度分子同源）"
     );
     assert_eq!(overview.missing_price_holding_count, 0);
     assert!(overview.has_investment_account);

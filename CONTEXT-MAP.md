@@ -15,7 +15,7 @@ Ledger 的领域词汇表按自然域拆分。**动手前按改动主题选读�
 |---|------|------|----------|
 | 1 | 核心交易 | [`docs/contexts/CONTEXT-core.md`](docs/contexts/CONTEXT-core.md) | Transaction、InvolvingAccount、出资账户、出资项（Funding）、购买项（Purchase Line）、Amount Model、Transaction Kind Mapping、债权债务往来、Category、Merchant、DefaultCurrency、TransactionSearch、报表下钻口径、来源列 |
 | 2 | 定时计划 | [`docs/contexts/CONTEXT-scheduled-plans.md`](docs/contexts/CONTEXT-scheduled-plans.md) | ScheduledTransaction、InstallmentPlan、Subscription、SubscriptionSpend、ScheduledTransfer、Occurrence、Auto Execution |
-| 3 | 投资域 | [`docs/contexts/CONTEXT-investment.md`](docs/contexts/CONTEXT-investment.md) | Holding、QuantityTolerance、时点持仓、Conversion、Split、Dividend、DividendReinvestment、InvestedInstrument、盈亏涨跌色；PortfolioValueTrend、NetWorth、InvestableAssets、FinancialFreedom、跨账本投资汇总、投资概览、盈亏展示口径、RealizedPnl、RealizedGain、CumulativePnl、MoneyWeightedReturn、OpeningBalance；Instrument、Market、MarketPrice、PriceHistory、PriceChannel、价格恒定标的、FxRateHistory、手动报价、PriceScale、InstrumentInfoSync |
+| 3 | 投资域 | [`docs/contexts/CONTEXT-investment.md`](docs/contexts/CONTEXT-investment.md) | Holding、QuantityTolerance、时点持仓、Conversion、Split、Dividend、DividendReinvestment、InvestedInstrument、盈亏涨跌色；PortfolioValueTrend、NetWorth、InvestableAssets、FinancialFreedom、投资概览、盈亏展示口径、RealizedPnl、RealizedGain、CumulativePnl、MoneyWeightedReturn、OpeningBalance；Instrument、Market、MarketPrice、PriceHistory、PriceChannel、价格恒定标的、FxRateHistory、手动报价、PriceScale、InstrumentInfoSync |
 | 4 | AI 导入 | [`docs/contexts/CONTEXT-ai-import.md`](docs/contexts/CONTEXT-ai-import.md) | AI API、AI 工具、模型白名单、思考等级、会话临时令牌、终止会话运行态、写入门控、AI 记账、AIReadbackVerification、AICleanupDeletion、AICleanupModify、ImportDedup、IdempotencyKey、BlackHoleAccount |
 | 5 | 参考数据与设置 | [`docs/contexts/CONTEXT-reference-settings.md`](docs/contexts/CONTEXT-reference-settings.md) | Reference Data、ExchangeRate、信用卡档案、账户归档、BalanceAdjustment、AppSettings、轻量设置项、界面主题、文字大小、LedgerLevelSetting、功能开关、账本（Book）、演示账本、账本指纹、DataLocation |
 | 6 | 备份与数据文件 | [`docs/contexts/CONTEXT-backup-datafiles.md`](docs/contexts/CONTEXT-backup-datafiles.md) | Backup、Restore、RestoreSafetyBackup、PreUpdateBackup、ManagedBackup、BackupRetentionLimit、AutoBackup、加密模式、主口令、解锁、自动解锁 |
@@ -33,7 +33,7 @@ Ledger 的领域词汇表按自然域拆分。**动手前按改动主题选读�
 - **核心交易为全库底座**：各域写入最终落为核心域交易流水或以其口径为基准。
 - **商户（核心交易）** → 被定时计划（保单缴费除外，ADR-0051）与 AI 导入复用或即建（ADR-0028）。
 - **定时计划 → 核心交易**：三类模板按期次生成流水（ADR-0001）。
-- **投资域 → 核心交易 + 预算**：投资 kind 消费核心域模型与出资账户（ADR-0038/0096/0099/0106/0109）；`FinancialFreedom` 以 `AnnualBudgetTotal` 为分母（ADR-0048）；跨账本投资汇总是唯一跨本例外（ADR-0114）。
+- **投资域 → 核心交易 + 预算**：投资 kind 消费核心域模型与出资账户（ADR-0038/0096/0099/0106/0109）；`FinancialFreedom` 以 `AnnualBudgetTotal` 为分母（ADR-0048）。
 - **AI 导入 → 核心交易 + 参考数据 + 投资域**：经 AI API 幂等写入流水、参考数据与标的（ADR-0081/0090）；`BlackHoleAccount` 归本域。
 - **参考数据与设置 ↔ 核心交易 / 备份**：提供外键字典、当期汇率与 `AppSettings`；账本注册表住库外引导文件（ADR-0089）；信用卡档案与归档不进金额口径（ADR-0119/0142）。
 - **备份与数据文件 ↔ 各域正交**：单库 `ledger.db` 文件级快照（ADR-0007/0139），按账本指纹归属（ADR-0144），不含设备偏好。

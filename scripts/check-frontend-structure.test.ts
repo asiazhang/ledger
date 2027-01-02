@@ -26,13 +26,12 @@ describe("check-frontend-structure（前端结构守门）", () => {
   });
 
   describe("src 目录登记与 kebab-case 命名（#2733）", () => {
-    it("登记表固化全部 19 个业务目录（统一位于 views/ 下，含保留复数的 views/accounts）", () => {
+    it("登记表固化全部 18 个业务目录（统一位于 views/ 下，含保留复数的 views/accounts）", () => {
       expect(NSH_UI_SRC_DIRS).toEqual([
         "app/views/accounts",
         "app/views/ai",
         "app/views/budget",
         "app/views/categories",
-        "app/views/cross-book",
         "app/views/dashboard",
         "app/views/investment",
         "app/views/item",

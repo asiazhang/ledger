@@ -12,6 +12,7 @@ import {
   subscribeLedgerChanged,
 } from "../../state/referenceStore";
 import { sharePercentClamped } from "./investmentHelpers";
+import { InvestmentGuideButton } from "./InvestmentGuideModal";
 import {
   currentInvestmentsCacheEpoch,
   readInvestmentsCache,
@@ -110,6 +111,7 @@ export function InvestmentOverviewPanel() {
             {t("investments.overview.title")}
           </Text>
         }
+        extra={<InvestmentGuideButton tab="overview" testID="overview-guide-btn" />}
       >
         <If when={error() !== null}>
           <SlotAlert

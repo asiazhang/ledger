@@ -1,23 +1,16 @@
 use chrono::Local;
-use ledger_app_core::cross_book_summary::{
-    collect_other_books, merge_book_readings, read_active_book_and_merge,
-};
 use ledger_app_core::ledger_budget as budget_domain;
 use ledger_app_core::ledger_dashboard as dashboard_domain;
-use ledger_app_core::ledger_infra::db::{book_registry, run_db, schema_version};
-use ledger_app_core::ledger_infra::error::AppError;
 use ledger_app_core::ledger_infra::signals::WriteOp;
 use ledger_app_core::ledger_investment as investment_domain;
 use ledger_app_core::ledger_reports as reports_domain;
 use ledger_app_core::ledger_savings_goal as savings_goal_domain;
-use ledger_app_core::read_entry::read_entry;
 use ledger_app_core::write_entry::Outcome;
 use nsh_core::JsonValue;
 use nsh_core::prelude::*;
 
 use crate::support::{
-    check_gate, finish_json, from_json, gated_read, gated_read_on_write, gated_write_string,
-    gated_write_unit, to_js_error,
+    from_json, gated_read, gated_read_on_write, gated_write_string, gated_write_unit, to_js_error,
 };
 
 #[module]
@@ -282,62 +275,6 @@ impl LedgerSavingsGoal {
             move |conn| savings_goal_domain::delete_savings_goal(conn, &id).map(Outcome::Silent),
         )
         .await
-    }
-}
-
-#[module]
-#[doc = "跨账本汇总查询模块。"]
-pub struct LedgerCrossBook;
-
-#[module]
-impl LedgerCrossBook {
-    #[doc = "汇总当前及其他账本的投资概况。"]
-    pub async fn cross_book_investment_summary() -> Result<JsonValue, JsError> {
-        let rt = check_gate("cross_book_investment_summary").map_err(to_js_error)?;
-        let default_dir = rt.default_data_dir().to_path_buf();
-        let registry =
-            run_db(
-                "cross_book_summary:registry",
-                move || match book_registry::read_registry(&default_dir) {
-                    book_registry::RegistryRead::Resolved(registry) => Ok(registry),
-                    _ => Err(AppError::coded(
-                        "book.registry-unavailable",
-                        "账本注册表尚未就绪，请重启应用后再试",
-                    )),
-                },
-            )
-            .await
-            .map_err(to_js_error)?;
-        let read_handle = rt.read_handle().map_err(to_js_error)?;
-        let active_schema_version = read_entry(
-            "cross_book_summary:schema_version",
-            read_handle.clone(),
-            schema_version,
-        )
-        .await
-        .map_err(to_js_error)?;
-        let active_is_demo = registry.active().is_some_and(book_registry::is_demo_book);
-        let books = registry.books;
-        let active_id = registry.active_id;
-        let (rows, readings) = run_db("cross_book_summary:books", move || {
-            Ok(collect_other_books(
-                &books,
-                &active_id,
-                active_schema_version,
-            ))
-        })
-        .await
-        .map_err(to_js_error)?;
-        finish_json(
-            read_entry("cross_book_summary", read_handle, move |conn| {
-                if active_is_demo {
-                    merge_book_readings(readings, rows, conn)
-                } else {
-                    read_active_book_and_merge(readings, rows, conn)
-                }
-            })
-            .await,
-        )
     }
 }
 

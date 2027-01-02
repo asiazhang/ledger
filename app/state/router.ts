@@ -19,7 +19,6 @@ export type RouteName =
   | "accounts"
   | "reports"
   | "investments"
-  | "cross-book-summary"
   | "subscriptions"
   | "installments"
   | "transfers"
@@ -58,7 +57,6 @@ const ROUTE_META: Record<RouteName, RouteMeta> = {
   accounts: {},
   reports: { feature: "reports" },
   investments: { feature: "investments" },
-  "cross-book-summary": { feature: "investments", navKey: "investments" },
   subscriptions: { feature: "scheduled", containmentGroup: "bookkeeping" },
   installments: { feature: "scheduled", containmentGroup: "bookkeeping" },
   transfers: { feature: "scheduled", containmentGroup: "bookkeeping" },

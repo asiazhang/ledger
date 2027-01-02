@@ -27,7 +27,6 @@ fn native(registry: &mut Registry) {
     registry.module::<analytics::LedgerReports>();
     registry.module::<analytics::LedgerBudget>();
     registry.module::<analytics::LedgerSavingsGoal>();
-    registry.module::<analytics::LedgerCrossBook>();
     registry.module::<analytics::LedgerFinancialFreedom>();
     registry.module::<investment::LedgerInvestment>();
     registry.module::<investment::LedgerSync>();

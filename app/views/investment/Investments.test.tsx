@@ -11,7 +11,6 @@ import {
 import { resetOverlays } from "../../overlayRegistry";
 import type {
   Account,
-  CrossBookInvestmentSummary,
   Holding,
   Instrument,
   InvestmentTransactionRow,
@@ -80,8 +79,6 @@ function makeAccount(overrides: Partial<Account> = {}): Account {
 
 function createInvestmentMock(opts?: {
   trendOverride?: PortfolioValueTrend;
-  crossBookOverride?: CrossBookInvestmentSummary;
-  crossBookError?: boolean;
   ledgerTotalOverride?: number;
 }) {
   let idSeq = 200;
@@ -535,23 +532,6 @@ function createInvestmentMock(opts?: {
         if (idx >= 0) ledgerRows.splice(idx, 1);
       },
       "LedgerSync.syncInstrumentInfo": async () => ({ synced: 1 }),
-      "LedgerCrossBook.crossBookInvestmentSummary": async () => {
-        if (opts?.crossBookError) throw new Error("账本注册表不可用");
-        return (
-          opts?.crossBookOverride ?? {
-            target_currency: "CNY",
-            converted: false,
-            market_value_cents: 15000000,
-            unrealized_pnl_cents: 1000000,
-            cumulative_pnl_cents: 1500000,
-            investable_assets_cents: 20000000,
-            books: [
-              { id: "b1", name: "主账本", status: "included" },
-              { id: "b2", name: "家庭账本", status: "locked" },
-            ],
-          }
-        );
-      },
     },
   };
 
@@ -643,6 +623,14 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
 
   await app.press("id:investments-tab-ledger");
   await app.waitFor("id:investment-ledger-table");
+  const ledgerUnitBox = app.layout("id:ledger-unit-month")!;
+  const ledgerKindBox = app.layout("id:ledger-kind-buy")!;
+  const ledgerAcctBox = app.layout("id:ledger-account-filter")!;
+  const ledgerClearBox = app.layout("id:ledger-clear-filters")!;
+  const ledgerCreateBox = app.layout("id:ledger-create-buy")!;
+  for (const box of [ledgerKindBox, ledgerAcctBox, ledgerClearBox, ledgerCreateBox]) {
+    expect(Math.abs(box.y - ledgerUnitBox.y)).toBeLessThanOrEqual(6);
+  }
   await app.waitUntil(() => {
     const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
     return last?.page_size === 100 && last?.page === 1;
@@ -791,7 +779,7 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
   expect(mock.instruments.some((i) => i.symbol === "600036")).toBe(true);
 });
 
-test("PortfolioTrendPanel displays 3-state backfill empty hint and CrossBookSummaryView handles partial books", async () => {
+test("PortfolioTrendPanel displays 3-state backfill empty hint and InvestmentLedgerTab paginates", async () => {
   resetAllState();
   const mock = createInvestmentMock({
     ledgerTotalOverride: 250,
@@ -818,6 +806,14 @@ test("PortfolioTrendPanel displays 3-state backfill empty hint and CrossBookSumm
 
   await app.press("id:investments-tab-ledger");
   await app.waitFor("id:investment-ledger-table");
+  const ledgerUnitBox = app.layout("id:ledger-unit-month")!;
+  const ledgerKindBox = app.layout("id:ledger-kind-buy")!;
+  const ledgerAcctBox = app.layout("id:ledger-account-filter")!;
+  const ledgerClearBox = app.layout("id:ledger-clear-filters")!;
+  const ledgerCreateBox = app.layout("id:ledger-create-buy")!;
+  for (const box of [ledgerKindBox, ledgerAcctBox, ledgerClearBox, ledgerCreateBox]) {
+    expect(Math.abs(box.y - ledgerUnitBox.y)).toBeLessThanOrEqual(6);
+  }
   await app.waitUntil(() => {
     const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
     return last?.page_size === 100 && last?.page === 1;
@@ -830,11 +826,24 @@ test("PortfolioTrendPanel displays 3-state backfill empty hint and CrossBookSumm
   await app.press("id:ledger-page-size-50");
   await app.waitUntil(() => app.texts("id:ledger-page-indicator")[0] === "第 1 / 5 页");
 
-  await app.press("id:investments-go-cross-book");
-  await app.waitFor("id:cross-book-summary");
-  await app.waitFor("id:cross-book-partial-note");
-  await app.waitFor("id:summary-book-b1");
-  await app.waitFor("id:summary-book-b2");
+  await app.keyboard.press("b");
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return Array.isArray(last?.kinds) && last.kinds.length === 1 && last.kinds[0] === "buy";
+  });
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return last?.kinds === undefined;
+  });
+  await app.keyboard.press("a");
+  await app.waitFor("id:investment-trade-dialog");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-trade-dialog"));
+  await app.keyboard.press("shift+a");
+  await app.waitFor("id:investment-trade-dialog");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-trade-dialog"));
 
   await app.press("id:nav-item-dashboard");
   await app.waitFor("id:dashboard-view");
@@ -985,9 +994,6 @@ test("HoldingsOverview renders mobile list without horizontal overflow at 360x78
     "holdings-search",
     "holdings-account-filter",
     "holdings-clear-filters",
-    "total-market-value",
-    "total-unrealized-pnl",
-    "total-cumulative-pnl",
     "holdings-mobile-list",
   ]) {
     const box = app.layout(`id:${id}`);
@@ -995,12 +1001,9 @@ test("HoldingsOverview renders mobile list without horizontal overflow at 360x78
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(360.5);
   }
-
-  const mvBox = app.layout("id:total-market-value")!;
-  const pnlBox = app.layout("id:total-unrealized-pnl")!;
-  const cumBox = app.layout("id:total-cumulative-pnl")!;
-  expect(pnlBox.y).toBeGreaterThan(mvBox.y + mvBox.height - 1);
-  expect(Math.abs(pnlBox.y - cumBox.y)).toBeLessThanOrEqual(2);
+  expect(app.shows("id:total-market-value")).toBe(false);
+  expect(app.shows("id:total-unrealized-pnl")).toBe(false);
+  expect(app.shows("id:total-cumulative-pnl")).toBe(false);
 
   await app.press("id:holding-row-h1");
   await app.waitFor("id:holding-detail-h1");
@@ -1570,4 +1573,119 @@ test("HoldingsOverview has no text overflow at enlarged fontScale on desktop and
     const view = findLayoutNode(app.layoutTree(), "view-investments");
     expect(collectTextOverflows(view)).toEqual([]);
   }
+});
+
+test("Each investment tab renders its own standalone guide button and modal with visible footer on desktop and mobile", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  expect(app.shows("id:investments-guide-btn")).toBe(false);
+
+  for (const tab of ["overview", "pnl", "holdings", "ledger", "instruments"] as const) {
+    await app.press(`id:investments-tab-${tab}`);
+    await app.waitFor(`id:${tab}-guide-btn`);
+    await app.keyboard.press("shift+/");
+    await app.waitFor(`id:investment-guide-modal-${tab}`);
+    await app.waitFor(`id:investment-guide-${tab}`);
+    expect(app.shows(`id:investment-guide-tab-${tab}`)).toBe(false);
+    const card = app.layout(`id:investment-guide-modal-card-${tab}`)!;
+    const closeBtn = app.layout(`id:investment-guide-footer-close-${tab}`)!;
+    expect(closeBtn.y + closeBtn.height).toBeLessThanOrEqual(card.y + card.height + 1);
+    expect(closeBtn.y + closeBtn.height).toBeLessThanOrEqual(820.5);
+    await app.keyboard.press("escape");
+    await app.waitUntil(() => !app.shows(`id:investment-guide-modal-${tab}`));
+  }
+
+  await app.setViewport(360, 780);
+  await app.waitFor("id:mobile-shell");
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-guide-btn");
+  await app.press("id:holdings-guide-btn");
+  await app.waitFor("id:investment-guide-modal-holdings");
+  await app.waitFor("id:investment-guide-holdings");
+  const mobileClose = app.layout("id:investment-guide-footer-close-holdings")!;
+  expect(mobileClose.y + mobileClose.height).toBeLessThanOrEqual(780.5);
+  expect(mobileClose.x + mobileClose.width).toBeLessThanOrEqual(360.5);
+  await app.press("id:investment-guide-footer-close-holdings");
+  await app.waitUntil(() => !app.shows("id:investment-guide-modal-holdings"));
+});
+
+test("Shift+/ guide modal closes cleanly with Escape without leaving ghost overlays blocking shortcuts", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: mock.modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-data-table");
+
+  await app.keyboard.press("shift+/");
+  await app.waitFor("id:investment-guide-modal-holdings");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-guide-modal-holdings"));
+
+  await app.keyboard.press("shift+/");
+  await app.waitFor("id:investment-guide-modal-holdings");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-guide-modal-holdings"));
+
+  await app.type("id:holdings-search", "贵州");
+  expect(app.texts("id:holdings-search")).toBeTruthy();
+
+  await app.press("id:investments-tab-ledger");
+  await app.waitFor("id:investment-ledger-table");
+  await app.keyboard.press("shift+/");
+  await app.waitFor("id:investment-guide-modal-ledger");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-guide-modal-ledger"));
+
+  await app.keyboard.press("b");
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return Array.isArray(last?.kinds) && last.kinds.length === 1 && last.kinds[0] === "buy";
+  });
+  await app.keyboard.press("escape");
+  await app.keyboard.press("shift+/");
+  await app.waitFor("id:investment-guide-modal-ledger");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-guide-modal-ledger"));
+
+  await app.press("id:investments-tab-holdings");
+  await app.waitFor("id:holdings-search");
+  await app.press("id:holdings-guide-btn");
+  await app.waitFor("id:investment-guide-modal-holdings");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-guide-modal-holdings"));
+  await app.keyboard.press("shift+/");
+  await app.waitFor("id:investment-guide-modal-holdings");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-guide-modal-holdings"));
+  await app.keyboard.press("1");
+  await app.waitFor("id:investment-overview");
+  await app.keyboard.press("shift+/");
+  await app.waitFor("id:investment-guide-modal-overview");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:investment-guide-modal-overview"));
+  await app.keyboard.press("3");
+  await app.waitFor("id:holdings-data-table");
 });

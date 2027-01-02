@@ -61,7 +61,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "accounts",
     crate: "ledger-accounts",
     features: ["accounts", "books"],
-    integrationTargets: ["api_server", "cross_book_summary"],
+    integrationTargets: ["api_server"],
   },
   {
     domain: "backup",
@@ -91,7 +91,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "dashboard",
     crate: "ledger-dashboard",
     features: ["dashboard", "financial_freedom"],
-    integrationTargets: ["cross_book_summary"],
+    integrationTargets: [],
   },
   {
     domain: "investment",
@@ -156,7 +156,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
     domain: "reports",
     crate: "ledger-reports",
     features: ["reports", "reports_category", "reports_date_range", "reports_period"],
-    integrationTargets: ["cross_book_summary", "realized_pnl_summary"],
+    integrationTargets: ["realized_pnl_summary"],
   },
   {
     domain: "savings-goal",
@@ -188,7 +188,7 @@ export const DOMAIN_TEST_SCOPES: readonly DomainTestScope[] = [
       "transactions_source",
       "transactions_write",
     ],
-    integrationTargets: ["api_server", "cross_book_summary"],
+    integrationTargets: ["api_server"],
   },
 ];
 

@@ -9,7 +9,6 @@ export * from "./budget";
 export * from "./categories";
 export * from "./common";
 export * from "./currencies";
-export * from "./cross-book";
 export * from "./data-location";
 export * from "./dashboard";
 export * from "./encryption";

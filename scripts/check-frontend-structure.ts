@@ -10,7 +10,6 @@ export const NSH_UI_SRC_DIRS: readonly string[] = [
   "app/views/ai",
   "app/views/budget",
   "app/views/categories",
-  "app/views/cross-book",
   "app/views/dashboard",
   "app/views/investment",
   "app/views/item",

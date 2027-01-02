@@ -27,7 +27,7 @@ import {
 } from "../../state/referenceStore";
 import { isMobileTier, showShortcutHints } from "../../state/responsive";
 import { currentRoute, navigate } from "../../state/router";
-import { onEscapeShortcut, onPaginationShortcut } from "../../state/shortcuts";
+import { onEscapeShortcut, onGuideShortcut, onPaginationShortcut } from "../../state/shortcuts";
 import { TransactionDetailModal } from "../transaction/TransactionDetailModal";
 import { SearchGuideModal } from "./SearchGuideModal";
 
@@ -188,10 +188,16 @@ export function SearchView(props: { debounceMs?: number }) {
     clearAll();
   });
 
+  const offGuide = onGuideShortcut(() => {
+    if (currentRoute().name !== "search") return;
+    guideOpen.set(true);
+  });
+
   cleanup(() => {
     if (timer !== undefined) clearTimeout(timer);
     offPage();
     offEscape();
+    offGuide();
   });
 
   if (hasAnyQuery() && !composing()) {

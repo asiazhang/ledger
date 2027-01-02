@@ -1,4 +1,4 @@
-import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
+import { cleanup, effect, keymap, platform, Scroll, signal, Text, View } from "nsh";
 import { Button, type DataTableColumn } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../../api";
 import { t } from "nsh/i18n";
@@ -27,6 +27,7 @@ import {
   type PeriodUnit,
 } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
+import { hasOpenOverlay } from "../../overlayRegistry";
 import {
   accountById,
   accounts,
@@ -40,6 +41,7 @@ import {
   touchControlHeight,
 } from "../../state/responsive";
 import {
+  onCreateTransactionShortcut,
   onEscapeShortcut,
   onGranularityShortcut,
   onPaginationShortcut,
@@ -63,9 +65,18 @@ import {
   selectableInvestmentAccounts,
 } from "./investmentHelpers";
 import { InvestmentDetailModal } from "./InvestmentDetailModal";
+import { InvestmentGuideButton } from "./InvestmentGuideModal";
 import { InvestmentTradeModal } from "./InvestmentTradeModal";
 
 const LEDGER_KINDS: TransactionKind[] = ["buy", "sell", "convert", "split", "dividend"];
+
+const LEDGER_KIND_SHORTCUTS: Record<string, string> = {
+  buy: "b",
+  sell: "x",
+  convert: "c",
+  split: "p",
+  dividend: "f",
+};
 
 export function InvestmentLedgerTab() {
   const rows = signal<InvestmentTransactionRow[]>([]);
@@ -166,10 +177,46 @@ export function InvestmentLedgerTab() {
 
   const offEscape = onEscapeShortcut(() => {
     if (investmentsActiveTab() !== "ledger") return;
-    if (ledgerFilterPeriod() === null) return;
-    ledgerFilterPeriod.set(null);
-    ledgerPage.set(1);
+    if (!filtersActive()) return;
+    resetLedgerFilters();
   });
+
+  const offCreateBuy = onCreateTransactionShortcut(() => {
+    if (investmentsActiveTab() !== "ledger") return;
+    createKind.set("buy");
+  });
+
+  const unbindLocalKeys = platform.desktop
+    ? keymap.bind(
+        {
+          "shift+a": () => {
+            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
+            createKind.set("sell");
+          },
+          b: () => {
+            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
+            toggleKind("buy");
+          },
+          x: () => {
+            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
+            toggleKind("sell");
+          },
+          c: () => {
+            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
+            toggleKind("convert");
+          },
+          p: () => {
+            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
+            toggleKind("split");
+          },
+          f: () => {
+            if (investmentsActiveTab() !== "ledger" || hasOpenOverlay()) return;
+            toggleKind("dividend");
+          },
+        },
+        { when: "notEditing" },
+      )
+    : undefined;
 
   cleanup(() => {
     mounted = false;
@@ -178,6 +225,8 @@ export function InvestmentLedgerTab() {
     offStep();
     offPage();
     offEscape();
+    offCreateBuy();
+    unbindLocalKeys?.();
   });
 
   const filtersActive = () =>
@@ -429,35 +478,42 @@ export function InvestmentLedgerTab() {
     <View class="flex-row items-center gap-1.5 shrink-0">
       <Button
         testID="ledger-create-buy"
-        class={`${btnHeightClass} px-3 rounded-[6px] bg-primary items-center justify-center`}
+        class={`${btnHeightClass} px-2.5 rounded-[6px] bg-primary flex-row items-center justify-center gap-1`}
         onPress={() => createKind.set("buy")}
       >
         <Text class="text-[12px] font-medium text-primary-foreground whitespace-nowrap">
           {t("investments.ledger.createBuy")}
         </Text>
+        <If when={showShortcutHints()}>
+          <Text class="text-[10px] text-primary-foreground/75 whitespace-nowrap">a</Text>
+        </If>
       </Button>
       <Button
         testID="ledger-create-sell"
-        class={`${btnHeightClass} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent`}
+        class={`${btnHeightClass} px-2.5 rounded-[6px] border border-border bg-secondary flex-row items-center justify-center gap-1 hover:bg-accent`}
         onPress={() => createKind.set("sell")}
       >
         <Text class="text-[12px] text-secondary-foreground whitespace-nowrap">
           {t("investments.ledger.createSell")}
         </Text>
+        <If when={showShortcutHints()}>
+          <Text class="text-[10px] text-muted-foreground whitespace-nowrap">⇧A</Text>
+        </If>
       </Button>
     </View>
   );
 
-  const renderKindChips = (btnHeightClass: string) => (
-    <View class="flex-row items-center gap-1.5">
+  const renderKindChips = (btnHeightClass: string, wrap = false) => (
+    <View class={`flex-row items-center gap-1 ${wrap ? "flex-wrap" : ""}`}>
       <Each of={LEDGER_KINDS} key={(k) => k}>
         {(k) => {
           const kind = k();
           const selected = () => ledgerKinds().includes(kind);
+          const hintKey = LEDGER_KIND_SHORTCUTS[kind] ?? "";
           return (
             <Button
               testID={`ledger-kind-${kind}`}
-              class={`${btnHeightClass} px-2.5 rounded-[6px] border items-center justify-center shrink-0 ${
+              class={`${btnHeightClass} px-2 rounded-[6px] border flex-row items-center justify-center gap-1 shrink-0 ${
                 selected()
                   ? "border-primary bg-primary/12"
                   : "border-border bg-background hover:bg-accent"
@@ -471,6 +527,15 @@ export function InvestmentLedgerTab() {
               >
                 {t(`transactions.kind.${kind}`)}
               </Text>
+              <If when={showShortcutHints() && hintKey.length > 0}>
+                <Text
+                  class={`text-[10px] whitespace-nowrap ${
+                    selected() ? "text-primary/75" : "text-muted-foreground"
+                  }`}
+                >
+                  {hintKey}
+                </Text>
+              </If>
             </Button>
           );
         }}
@@ -708,53 +773,47 @@ export function InvestmentLedgerTab() {
         else={
           <View
             testID="ledger-top-bar"
-            class="rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5"
+            class="rounded-[12px] border border-border bg-card px-3 py-2.5 flex-row flex-wrap items-center justify-between gap-2"
           >
-            <View class="flex-row flex-wrap items-center justify-between gap-2">
-              <View class="flex-row flex-wrap items-center gap-2">
-                {renderUnitButtons("min-h-[26px] py-0.5")}
+            <View class="flex-row flex-wrap items-center content-center gap-1.5 min-w-0 flex-1">
+              {renderUnitButtons("min-h-[26px] py-0.5")}
 
-                <View class={isMobileTier() ? "flex-1 min-w-[160px]" : "w-[208px]"}>
-                  <UnifiedPeriodPicker
-                    mode={ledgerFilterUnit()}
-                    name="ledger-list-period"
-                    value={ledgerFilterPeriod}
-                    onChange={(v) => {
-                      ledgerFilterPeriod.set(v);
-                      ledgerPage.set(1);
-                    }}
-                    showStepper
-                    stepShortcutHints={showShortcutHints() ? [",", "."] : undefined}
-                    inputTestID="ledger-period-input"
-                  />
-                </View>
-
-                <If when={ledgerFilterPeriod() !== null}>
-                  <Button
-                    testID="ledger-period-clear"
-                    class={`px-2.5 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1 ${
-                      isMobileTier() ? "min-h-9 py-1" : "min-h-8 py-1"
-                    }`}
-                    onPress={() => {
-                      ledgerFilterPeriod.set(null);
-                      ledgerPage.set(1);
-                    }}
-                  >
-                    <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
-                    <If when={showShortcutHints()}>
-                      <Text class="text-[10px] text-muted-foreground">Esc</Text>
-                    </If>
-                  </Button>
-                </If>
+              <View class={isMobileTier() ? "w-[168px]" : "w-[178px]"}>
+                <UnifiedPeriodPicker
+                  mode={ledgerFilterUnit()}
+                  name="ledger-list-period"
+                  value={ledgerFilterPeriod}
+                  onChange={(v) => {
+                    ledgerFilterPeriod.set(v);
+                    ledgerPage.set(1);
+                  }}
+                  showStepper
+                  stepShortcutHints={showShortcutHints() ? [",", "."] : undefined}
+                  inputTestID="ledger-period-input"
+                />
               </View>
 
-              {renderCreateButtons("min-h-8 py-1")}
-            </View>
+              <If when={ledgerFilterPeriod() !== null}>
+                <Button
+                  testID="ledger-period-clear"
+                  class={`px-2 rounded-[6px] border border-border bg-background hover:bg-accent flex-row items-center justify-center gap-1 ${
+                    isMobileTier() ? "min-h-9 py-1" : "min-h-8 py-1"
+                  }`}
+                  onPress={() => {
+                    ledgerFilterPeriod.set(null);
+                    ledgerPage.set(1);
+                  }}
+                >
+                  <Text class="text-[12px] text-foreground whitespace-nowrap">全部</Text>
+                  <If when={showShortcutHints()}>
+                    <Text class="text-[10px] text-muted-foreground">Esc</Text>
+                  </If>
+                </Button>
+              </If>
 
-            <View class="flex-row flex-wrap items-center gap-2">
-              {renderKindChips("min-h-8 py-1")}
+              {renderKindChips("min-h-8 py-1", true)}
 
-              <View class="w-[160px]">
+              <View class="w-[132px]">
                 <SingleSelect
                   name="ledger-account-filter"
                   triggerTestID="ledger-account-filter"
@@ -772,7 +831,7 @@ export function InvestmentLedgerTab() {
               <Button
                 testID="ledger-clear-filters"
                 disabled={!filtersActive()}
-                class="min-h-8 py-1 px-2.5 rounded-[6px] hover:bg-accent disabled:opacity-40 items-center justify-center"
+                class="min-h-8 py-1 px-2 rounded-[6px] hover:bg-accent disabled:opacity-40 items-center justify-center shrink-0"
                 onPress={() => resetLedgerFilters()}
               >
                 <Text class="text-[12px] text-primary whitespace-nowrap">
@@ -780,13 +839,21 @@ export function InvestmentLedgerTab() {
                 </Text>
               </Button>
             </View>
+
+            <View class="flex-row items-center gap-1.5 shrink-0">
+              {renderCreateButtons("min-h-8 py-1")}
+              <InvestmentGuideButton tab="ledger" testID="ledger-guide-btn" compact />
+            </View>
           </View>
         }
       >
         <View class="gap-2">
           <View class="flex-row items-center justify-between gap-2 min-w-0">
             {renderUnitButtons("h-8", "h-[38px]")}
-            {renderCreateButtons("h-9")}
+            <View class="flex-row items-center gap-1.5 shrink-0">
+              {renderCreateButtons("h-9")}
+              <InvestmentGuideButton tab="ledger" testID="ledger-guide-btn" compact />
+            </View>
           </View>
 
           <View class="flex-row items-center gap-2 min-w-0">

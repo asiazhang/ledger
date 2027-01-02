@@ -9,9 +9,6 @@ use super::bench_common::{
     parse_gate_ms, parse_nonneg_int, summarize,
 };
 use ledger_accounts as accounts;
-use ledger_app_core::cross_book_summary::{
-    CrossBookBookStatus, collect_other_books, merge_readings, read_book_investment,
-};
 use ledger_budget as budget_domain;
 use ledger_dashboard as dashboard_domain;
 use ledger_infra::db::open_connection;
@@ -22,14 +19,11 @@ use ledger_investment::{
     query_money_weighted_return_summary, query_portfolio_value_trend,
 };
 use ledger_reports as reports_domain;
-use ledger_transaction::amount;
 use ledger_transaction::{
     TransactionListFilter, list_transactions_internal, search_transactions_internal,
 };
 
 const PAGE_SIZE: usize = 20;
-
-const ACTIVE_BOOK_ID: &str = "ledger-perf-main";
 
 pub(crate) const PER_BENCH_MAX_P95_MS: &[(&str, f64)] = &[];
 
@@ -143,7 +137,6 @@ pub(crate) struct BenchConfig {
     pub search_term: String,
     pub purchase_search_term: String,
     pub high_freq_search_term: String,
-    pub books_dir: PathBuf,
 }
 
 impl From<BenchCli> for BenchConfig {
@@ -154,7 +147,6 @@ impl From<BenchCli> for BenchConfig {
             search_term: cli.search,
             purchase_search_term: cli.purchase_search,
             high_freq_search_term: cli.high_freq_search,
-            books_dir: super::books::attached_books_root(&cli.db),
         }
     }
 }
@@ -265,11 +257,6 @@ pub(crate) fn run_benchmarks(
         .checked_sub_months(Months::new(12))
         .map(|d| d.to_string())
         .ok_or_else(|| "日期窗口起点计算失败".to_string())?;
-
-    let active_schema_version =
-        ledger_infra::db::schema_version(conn).map_err(|e| e.to_string())?;
-    let attached_books =
-        super::books::discover_attached_books(&cfg.books_dir, active_schema_version)?;
 
     let first_page_filter = TransactionListFilter {
         page_size: Some(PAGE_SIZE),
@@ -552,32 +539,6 @@ pub(crate) fn run_benchmarks(
                             o.coverage_years
                         )
                     })
-            }),
-        ),
-        (
-            "跨账本投资汇总",
-            Box::new(move |conn| {
-                let (rows, mut readings) =
-                    collect_other_books(&attached_books, ACTIVE_BOOK_ID, active_schema_version);
-                readings.push(read_book_investment(conn).map_err(|e| e.to_string())?);
-                let target_currency =
-                    amount::default_currency_code(conn).map_err(|e| e.to_string())?;
-                let totals = merge_readings(&readings, &target_currency, &mut |cents, currency| {
-                    amount::convert_to_native_current(conn, cents, currency)
-                })
-                .map_err(|e| e.to_string())?;
-                let included = rows
-                    .iter()
-                    .filter(|r| r.status == CrossBookBookStatus::Included)
-                    .count()
-                    + 1;
-                Ok(format!(
-                    "{included}/{} 本计入（{} 附属 + 主库），市值合计 {} 分，可投资资产 {} 分",
-                    rows.len() + 1,
-                    attached_books.len(),
-                    totals.market_value_cents,
-                    totals.investable_assets_cents,
-                ))
             }),
         ),
         (

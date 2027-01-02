@@ -51,10 +51,6 @@ name = "boot_normalization"
 path = "../../tests/boot_normalization.rs"
 
 [[test]]
-name = "cross_book_summary"
-path = "../../tests/cross_book_summary.rs"
-
-[[test]]
 name = "daily_fx_sync"
 path = "../../tests/daily_fx_sync.rs"
 

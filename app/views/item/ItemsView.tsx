@@ -25,6 +25,7 @@ import { navigate } from "../../state/router";
 import {
   onEscapeShortcut,
   onGranularityShortcut,
+  onGuideShortcut,
   onItemStatusShortcut,
   onPeriodStepShortcut,
   onSearchFocusShortcut,
@@ -198,6 +199,9 @@ export function ItemsView() {
     }
     searchInputRef?.blur();
   });
+  const offGuide = onGuideShortcut(() => {
+    guideOpen.set(true);
+  });
   cleanup(() => {
     ledgerSub.unsubscribe();
     offStatusShortcut();
@@ -205,6 +209,7 @@ export function ItemsView() {
     offStep();
     offSearchFocus();
     offEscape();
+    offGuide();
   });
 
   const filteredItems = computed(() => {

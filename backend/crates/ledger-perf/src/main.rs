@@ -15,7 +15,6 @@ mod bench_common;
 mod bench_import;
 mod bench_market;
 mod bench_sync;
-mod books;
 mod generate;
 mod investments;
 mod plans;

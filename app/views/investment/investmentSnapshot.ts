@@ -12,7 +12,6 @@ import type { PortfolioRow } from "./investmentHelpers";
 export interface HoldingsSnapshot {
   rows: PortfolioRow[];
   truncated: boolean;
-  cumulative: { cents: number; currencyCode: string } | null;
   mwr: MoneyWeightedReturnSummary | null;
 }
 

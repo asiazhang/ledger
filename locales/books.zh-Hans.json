@@ -2,8 +2,7 @@
   "books": {
     "entry": {
       "label": "账本",
-      "open": "账本入口：查看与切换账本",
-      "summary": "全部账本（投资汇总）"
+      "open": "账本入口：查看与切换账本"
     },
     "panel": {
       "current": "当前",

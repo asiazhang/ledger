@@ -7,6 +7,7 @@ import { formatAmount } from "../../money";
 import { reportAppError } from "../../state/desktop";
 import { subscribeLedgerChanged } from "../../state/referenceStore";
 import { currentRoute, navigate, replaceRoute } from "../../state/router";
+import { onGuideShortcut } from "../../state/shortcuts";
 import type { LoanSummary } from "../../types";
 import { AutoExecStatusIcon } from "../scheduled/AutoExecStatusIcon";
 import { LoanMethodologyModal } from "./LoanActionModals";
@@ -50,8 +51,13 @@ export function LoansView() {
     },
     { scopes: ["loans", "accounts", "transactions", "scheduled", "currencies"] },
   );
+  const offGuide = onGuideShortcut(() => {
+    if (currentRoute().name !== "loans") return;
+    showMethodology.set(true);
+  });
   cleanup(() => {
     ledgerSub.unsubscribe();
+    offGuide();
   });
 
   const activeLoans = () => loans().filter((r) => r.loan.status === "active");

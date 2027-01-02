@@ -26,9 +26,7 @@ import {
   switchBook,
 } from "../state/bookStore";
 import { pickFolder } from "../state/desktop";
-import { isFeatureClosed } from "../state/featureToggles";
 import { modalCardClass, modalCardStyle, touchControlHeight } from "../state/responsive";
-import { navigate } from "../state/router";
 import { toastError } from "../state/toast";
 
 type NameModalIntent = { mode: "create" } | { mode: "rename"; book: Book } | null;
@@ -51,9 +49,6 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
       });
     }
   });
-
-  const summaryAvailable = () =>
-    booksMutable() && !booksLoadFailed() && !isFeatureClosed("investments");
 
   const openCreate = () => {
     nameDraft.set("");
@@ -192,20 +187,6 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
                 <Text class="text-[12px] text-primary">{t("books.panel.retry")}</Text>
               </Button>
             </View>
-          </If>
-
-          <If when={summaryAvailable()}>
-            <Button
-              testID="book-summary-entry"
-              class="h-8 px-2 rounded-[6px] flex-row items-center justify-between hover:bg-accent"
-              onPress={() => {
-                panelOpen.set(false);
-                navigate("cross-book-summary");
-              }}
-            >
-              <Text class="text-[12px] text-foreground">{t("books.entry.summary")}</Text>
-              <Text class="text-[12px] text-muted-foreground">›</Text>
-            </Button>
           </If>
 
           <View class="gap-0.5">

@@ -46,6 +46,8 @@ export const TEXT_SCALE_INCREASE_SHORTCUT = "mod+=";
 export const TEXT_SCALE_INCREASE_ALT_SHORTCUT = "mod+plus";
 export const TEXT_SCALE_DECREASE_SHORTCUT = "mod+-";
 export const TEXT_SCALE_RESET_SHORTCUT = "mod+shift+0";
+export const GUIDE_SHORTCUT = "shift+/";
+export const GUIDE_SHORTCUT_HINT = "?";
 
 export function deriveViewShortcuts(
   orders: SidebarGroupOrders,
@@ -101,6 +103,7 @@ const tabListeners: Record<TabShortcutLevel, Set<(index: number) => void>> = {
 };
 const itemStatusListeners = new Set<(status: ItemStatusFilterShortcut) => void>();
 const escapeListeners = new Set<() => void>();
+const guideListeners = new Set<() => void>();
 
 export function onGranularityShortcut(handler: (g: PeriodGranularity) => void): () => void {
   granularityListeners.add(handler);
@@ -171,6 +174,13 @@ export function onEscapeShortcut(handler: () => void): () => void {
   };
 }
 
+export function onGuideShortcut(handler: () => void): () => void {
+  guideListeners.add(handler);
+  return () => {
+    guideListeners.delete(handler);
+  };
+}
+
 export function triggerGranularity(g: PeriodGranularity): void {
   activeGranularity.set(g);
   lastShortcutAction.set(`granularity:${g}`);
@@ -222,6 +232,12 @@ export function triggerItemStatusShortcut(status: ItemStatusFilterShortcut): voi
   if (itemStatusListeners.size === 0) return;
   lastShortcutAction.set(`items-status:${status}`);
   for (const listener of itemStatusListeners) listener(status);
+}
+
+export function triggerGuideShortcut(): void {
+  if (guideListeners.size === 0) return;
+  lastShortcutAction.set("guide");
+  for (const listener of guideListeners) listener();
 }
 
 function guardUnlockedAndNoOverlay(isInteractive: () => boolean, action: () => void): void {
@@ -423,6 +439,9 @@ export function registerGlobalShortcuts(isInteractive: () => boolean): () => voi
         },
         r: () => {
           guardUnlockedAndNoOverlay(isInteractive, () => triggerKindToggleShortcut(3));
+        },
+        [GUIDE_SHORTCUT]: () => {
+          guardUnlockedAndNoOverlay(isInteractive, () => triggerGuideShortcut());
         },
       },
       { when: "notEditing" },

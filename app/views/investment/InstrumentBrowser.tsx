@@ -22,6 +22,7 @@ import { AddInstrumentModal } from "./AddInstrumentModal";
 import { EditInstrumentModal } from "./EditInstrumentModal";
 import { loadOnlyInvestedPref, saveOnlyInvestedPref } from "./investmentHelpers";
 import { ManualPriceModal, type PriceQuoteTarget } from "./ManualPriceModal";
+import { InvestmentGuideButton } from "./InvestmentGuideModal";
 
 const PAGE_SIZE = 50;
 const SEARCH_DEBOUNCE_MS = 200;
@@ -557,6 +558,7 @@ export function InstrumentBrowser() {
             </View>
 
             <View class="flex-row flex-wrap items-center gap-2">
+              <InvestmentGuideButton tab="instruments" testID="instruments-guide-btn" />
               <Button
                 testID="add-instrument"
                 class="min-h-8 py-1 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center hover:bg-accent"
@@ -636,6 +638,7 @@ export function InstrumentBrowser() {
           </View>
 
           <View class="flex-row items-center gap-2 min-w-0">
+            <InvestmentGuideButton tab="instruments" testID="instruments-guide-btn" compact />
             <Button
               testID="add-instrument"
               class="flex-1 h-9 px-3 rounded-[6px] border border-border bg-secondary items-center justify-center active:bg-accent"

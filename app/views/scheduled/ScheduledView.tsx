@@ -28,6 +28,7 @@ import { currentRoute } from "../../state/router";
 import {
   onEscapeShortcut,
   onGranularityShortcut,
+  onGuideShortcut,
   onPeriodStepShortcut,
 } from "../../state/shortcuts";
 import type {
@@ -202,9 +203,13 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     ledgerSub.markRefreshed();
     return loadPlans();
   };
+  const offGuide = onGuideShortcut(() => {
+    subGuideOpen.set(true);
+  });
   cleanup(() => {
     mounted = false;
     ledgerSub.unsubscribe();
+    offGuide();
   });
 
   const guideLabel = () => {

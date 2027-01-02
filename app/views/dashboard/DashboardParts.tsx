@@ -13,6 +13,7 @@ export function DashboardCard(props: {
   bodyClass?: string;
   children: any;
 }) {
+  const extra = props.extra;
   return (
     <View
       testID={props.testID}
@@ -20,10 +21,8 @@ export function DashboardCard(props: {
     >
       <View class="min-h-[24px] flex-row flex-wrap items-center justify-between gap-2 min-w-0">
         <View class="flex-row items-center gap-1.5 min-w-0">{props.title}</View>
-        <If when={props.extra !== undefined && props.extra !== null}>
-          <View class="flex-row flex-wrap items-center gap-2 min-w-0 max-w-full">
-            {props.extra}
-          </View>
+        <If when={extra !== undefined && extra !== null}>
+          <View class="flex-row flex-wrap items-center gap-2 min-w-0 max-w-full">{extra}</View>
         </If>
       </View>
       <View class={`gap-2 min-w-0 ${props.bodyClass ?? ""}`}>{props.children}</View>

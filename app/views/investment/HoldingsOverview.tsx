@@ -7,15 +7,9 @@ import { isMobileTier, isPhoneTier, showShortcutHints } from "../../state/respon
 import { TX_PAGE_SIZE_OPTIONS } from "../../state/coreDomain";
 import { onPaginationShortcut } from "../../state/shortcuts";
 import { activeTheme, pnlSemanticColor } from "../../theme";
-import type {
-  CumulativePnlNativeTotal,
-  Holding,
-  InstrumentListResult,
-  MoneyWeightedReturnSummary,
-} from "../../types";
+import type { Holding, InstrumentListResult, MoneyWeightedReturnSummary } from "../../types";
 import { ScrollableDataTable, SingleSelect } from "../../components";
 import { SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
-import { PortfolioStatsCards } from "../dashboard/PortfolioStatsCards";
 import { reportAppError } from "../../state/desktop";
 import {
   INVESTMENT_LEDGER_SCOPES,
@@ -35,7 +29,6 @@ import {
   holdingsSorter,
   instrumentDisplayLabel,
   investmentsActiveTab,
-  rowStatCardValues,
   selectableInvestmentAccounts,
   sortHoldings,
   toPortfolioRow,
@@ -48,6 +41,7 @@ import {
   writeInvestmentsCache,
 } from "./investmentSnapshot";
 import { ManualPriceModal, type PriceQuoteTarget } from "./ManualPriceModal";
+import { InvestmentGuideButton } from "./InvestmentGuideModal";
 import { MwrRateCell } from "./MwrRateCell";
 
 export function HoldingsOverview() {
@@ -55,10 +49,6 @@ export function HoldingsOverview() {
   const rows = signal<PortfolioRow[]>(initial?.rows ?? []);
   const loading = signal(false);
   const error = signal<string | null>(null);
-  const cumulative = signal<{ cents: number; currencyCode: string } | null>(
-    initial?.cumulative ?? null,
-  );
-  const cumulativeError = signal<string | null>(null);
   const truncated = signal(initial?.truncated ?? false);
   const mwr = signal<MoneyWeightedReturnSummary | null>(initial?.mwr ?? null);
   const syncing = signal(false);
@@ -74,7 +64,6 @@ export function HoldingsOverview() {
     loading.set(true);
     let nextRows: PortfolioRow[] | null = null;
     let nextTruncated: boolean | null = null;
-    let nextCumulative: { cents: number; currencyCode: string } | null = null;
     let nextMwr: MoneyWeightedReturnSummary | null = null;
     const mwrPromise = (
       LedgerInvestment.moneyWeightedReturnSummary(null) as Promise<MoneyWeightedReturnSummary>
@@ -91,13 +80,12 @@ export function HoldingsOverview() {
       })
       .catch(() => {});
     try {
-      const [holdingsRes, investedRes, cumRes] = await Promise.allSettled([
+      const [holdingsRes, investedRes] = await Promise.allSettled([
         LedgerInvestment.listHoldings() as Promise<Holding[]>,
         LedgerInvestment.listInstruments({
           only_invested: true,
           page_size: INVESTED_INSTRUMENT_FETCH_LIMIT,
         }) as Promise<InstrumentListResult>,
-        LedgerInvestment.cumulativePnlNativeTotal() as Promise<CumulativePnlNativeTotal>,
       ]);
       if (!mounted || seq !== loadSeq) return;
       if (holdingsRes.status === "fulfilled" && investedRes.status === "fulfilled") {
@@ -117,22 +105,11 @@ export function HoldingsOverview() {
               : "加载失败";
         error.set(reportAppError(reason));
       }
-      if (cumRes.status === "fulfilled") {
-        nextCumulative = {
-          cents: cumRes.value.total_cents,
-          currencyCode: cumRes.value.native_currency,
-        };
-        cumulative.set(nextCumulative);
-        cumulativeError.set(null);
-      } else {
-        cumulativeError.set(reportAppError(cumRes.reason));
-      }
       if (nextRows !== null) {
         writeInvestmentsCache(epoch, (cache) => {
           cache.holdings = {
             rows: nextRows!,
             truncated: nextTruncated ?? false,
-            cumulative: nextCumulative ?? cache.holdings?.cumulative ?? null,
             mwr: nextMwr ?? cache.holdings?.mwr ?? null,
           };
         });
@@ -212,14 +189,6 @@ export function HoldingsOverview() {
   const pagedRows = computed(() => {
     const start = (currentPage() - 1) * holdingsPageSize();
     return filteredRows().slice(start, start + holdingsPageSize());
-  });
-
-  const statCards = computed(() => rowStatCardValues(filteredRows()));
-  const cumulativeStat = () => ({
-    cents: cumulative()?.cents ?? null,
-    missingPriceCount: 0,
-    rateMissingCount: 0,
-    error: cumulativeError(),
   });
 
   const filtersActive = () => holdingsSearch().trim() !== "" || holdingsAccountId() !== null;
@@ -986,20 +955,6 @@ export function HoldingsOverview() {
 
                   <View class="flex-row flex-wrap items-center gap-2">{syncButton()}</View>
                 </View>
-
-                <View class="border-t border-border/50 pt-2.5">
-                  <PortfolioStatsCards
-                    testIdPrefix="total-"
-                    marketValue={() => statCards().marketValue}
-                    unrealizedPnl={() => statCards().unrealizedPnl}
-                    cumulativePnl={cumulativeStat}
-                    nativeCurrency={() => cumulative()?.currencyCode ?? null}
-                    fixedDecimals
-                    onRetry={() => {
-                      void load();
-                    }}
-                  />
-                </View>
               </View>
             }
           >
@@ -1052,20 +1007,6 @@ export function HoldingsOverview() {
             </Text>
           </If>
 
-          <If when={isPhoneTier()}>
-            <PortfolioStatsCards
-              testIdPrefix="total-"
-              marketValue={() => statCards().marketValue}
-              unrealizedPnl={() => statCards().unrealizedPnl}
-              cumulativePnl={cumulativeStat}
-              nativeCurrency={() => cumulative()?.currencyCode ?? null}
-              fixedDecimals
-              onRetry={() => {
-                void load();
-              }}
-            />
-          </If>
-
           <If
             when={isPhoneTier()}
             else={
@@ -1112,18 +1053,21 @@ export function HoldingsOverview() {
   );
 
   const syncButton = () => (
-    <Button
-      testID="holdings-sync-instrument-info"
-      disabled={syncing()}
-      class="min-h-8 py-1 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center disabled:opacity-50"
-      onPress={() => {
-        void runSync();
-      }}
-    >
-      <Text class="text-[12px] font-medium text-secondary-foreground whitespace-nowrap">
-        {t("investments.holdings.sync")}
-      </Text>
-    </Button>
+    <View class="flex-row items-center gap-1.5 shrink-0">
+      <InvestmentGuideButton tab="holdings" testID="holdings-guide-btn" />
+      <Button
+        testID="holdings-sync-instrument-info"
+        disabled={syncing()}
+        class="min-h-8 py-1 px-2.5 rounded-[6px] border border-border bg-secondary hover:bg-accent items-center justify-center disabled:opacity-50"
+        onPress={() => {
+          void runSync();
+        }}
+      >
+        <Text class="text-[12px] font-medium text-secondary-foreground whitespace-nowrap">
+          {t("investments.holdings.sync")}
+        </Text>
+      </Button>
+    </View>
   );
 
   return (

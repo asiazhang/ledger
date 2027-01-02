@@ -40,6 +40,7 @@ import { isMobileTier, showShortcutHints, touchControlHeight } from "../../state
 import { themeToken } from "../../theme";
 import {
   onEscapeShortcut,
+  onGuideShortcut,
   onItemStatusShortcut,
   onSearchFocusShortcut,
 } from "../../state/shortcuts";
@@ -265,12 +266,16 @@ export function PhysicalAssetsView() {
         { when: "notEditing" },
       )
     : undefined;
+  const offGuide = onGuideShortcut(() => {
+    guideOpen.set(true);
+  });
   cleanup(() => {
     mounted = false;
     ledgerSub.unsubscribe();
     offSearchFocus();
     offStatusShortcut();
     offEscape();
+    offGuide();
     unbindLocalKeys?.();
   });
 

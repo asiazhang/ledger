@@ -38,7 +38,6 @@ pub mod agent;
 #[cfg(feature = "api-server")]
 pub mod api_server;
 pub mod app_info;
-pub mod cross_book_summary;
 pub mod gates;
 pub mod hooks;
 pub mod logger;

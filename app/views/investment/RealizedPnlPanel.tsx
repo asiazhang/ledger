@@ -33,6 +33,7 @@ import {
   writeInvestmentsCache,
 } from "./investmentSnapshot";
 import { MwrRateCell } from "./MwrRateCell";
+import { InvestmentGuideButton } from "./InvestmentGuideModal";
 
 interface MwrRow {
   scope: string;
@@ -361,8 +362,14 @@ export function RealizedPnlPanel() {
             : "rounded-[12px] border border-border bg-card px-4 py-3 gap-2.5"
         }
       >
-        <View class={isMobileTier() ? "flex-col gap-2" : "flex-row flex-wrap items-center gap-2"}>
-          <View class={isMobileTier() ? "w-full min-w-0" : "w-[180px]"}>
+        <View
+          class={
+            isMobileTier()
+              ? "flex-row items-center justify-between gap-2"
+              : "flex-row flex-wrap items-center justify-between gap-2"
+          }
+        >
+          <View class={isMobileTier() ? "flex-1 min-w-0" : "w-[180px]"}>
             <SingleSelect
               name="pnl-account-filter"
               triggerTestID="pnl-account-filter"
@@ -376,6 +383,7 @@ export function RealizedPnlPanel() {
               }}
             />
           </View>
+          <InvestmentGuideButton tab="pnl" testID="pnl-guide-btn" />
         </View>
         <If when={!isMobileTier() && summary() !== null}>
           <View class="border-t border-border/50 pt-2">
