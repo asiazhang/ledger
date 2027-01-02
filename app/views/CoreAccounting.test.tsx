@@ -1354,7 +1354,7 @@ test("TransactionsView adds an expense transaction to items via row menu and pre
   expect(app.shows("id:add-item-modal")).toBe(false);
 });
 
-test("TransactionsView memoized columns, rows, and filter items react to reference updates and locale", async () => {
+test("TransactionsView memoized tableRows and merchantItems react to reference updates", async () => {
   resetAllState();
   const mock = createCoreBackendMock();
   const latte = mock.txs.find((t) => t.id === "tx1");
@@ -1393,8 +1393,6 @@ test("TransactionsView memoized columns, rows, and filter items react to referen
   await app.waitFor("id:desktop-shell");
   await app.waitFor("id:view-transactions");
   await app.waitFor("text:星巴克");
-  await app.waitFor("text:商户");
-  await app.waitFor("text:支出");
   await app.waitUntil(() => emitEvents !== null);
 
   merchantName = "星巴克臻选";
@@ -1407,7 +1405,17 @@ test("TransactionsView memoized columns, rows, and filter items react to referen
   });
   await app.waitFor("text:星巴克臻选");
 
+  await app.press("id:tx-filter-merchant");
+  await app.waitFor("role:option");
+  expect(app.texts("role:option").some((txt) => txt.includes("星巴克臻选"))).toBe(true);
+});
+
+test("TransactionsView memoized columns, rows, and filter items render English locale", async () => {
   resetAllState();
+  const mock = createCoreBackendMock();
+  const latte = mock.txs.find((t) => t.id === "tx1");
+  if (latte) latte.date = todayIsoDate();
+
   const enApp = await open("../App.tsx", {
     locale: "en",
     clock: {},
