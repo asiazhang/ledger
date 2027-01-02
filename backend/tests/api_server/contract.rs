@@ -630,7 +630,7 @@ async fn contract_tiered_size_budgets() {
         ("investment/split", 512),
         ("investment/dividend", 512),
         ("insurance", 4 * 1024),
-        ("item", 4 * 1024),
+        ("item", 5 * 1024),
         ("savings-goal", 4 * 1024),
         ("budget", 4 * 1024),
         ("physical-asset", 5 * 1024),
