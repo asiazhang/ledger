@@ -3,8 +3,171 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import ts from "typescript";
+import { parseSync, visitorKeys } from "oxc-parser";
 import { walkTextFiles } from "./gate-primitives.ts";
+
+interface AstNode {
+  type: string;
+  start: number;
+  end: number;
+  [key: string]: unknown;
+}
+
+function isAstNode(value: unknown): value is AstNode {
+  return value !== null && typeof value === "object" && typeof (value as AstNode).type === "string";
+}
+
+function forEachChild(node: AstNode, cb: (child: AstNode) => void): void {
+  const keys = visitorKeys[node.type];
+  if (!keys) return;
+  for (const key of keys) {
+    const value = node[key];
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (isAstNode(item)) cb(item);
+      }
+    } else if (isAstNode(value)) {
+      cb(value);
+    }
+  }
+}
+
+function buildParentMap(root: AstNode): WeakMap<AstNode, AstNode> {
+  const parentMap = new WeakMap<AstNode, AstNode>();
+  const walk = (node: AstNode): void => {
+    forEachChild(node, (child) => {
+      parentMap.set(child, node);
+      walk(child);
+    });
+  };
+  walk(root);
+  return parentMap;
+}
+
+function computeLineStarts(content: string): number[] {
+  const starts = [0];
+  for (let i = 0; i < content.length; i += 1) {
+    if (content.charCodeAt(i) === 10) starts.push(i + 1);
+  }
+  return starts;
+}
+
+function getLineAndColumn(
+  lineStarts: number[],
+  offset: number,
+): { line: number; character: number } {
+  let lo = 0;
+  let hi = lineStarts.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lineStarts[mid] <= offset) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  const line = Math.max(0, hi);
+  return { line, character: offset - lineStarts[line] };
+}
+
+function asNode(value: unknown): AstNode | null {
+  return isAstNode(value) ? value : null;
+}
+
+function asNodeArray(value: unknown): AstNode[] {
+  return Array.isArray(value) ? value.filter(isAstNode) : [];
+}
+
+function isIdentifier(node: AstNode | null): node is AstNode & { name: string } {
+  return node !== null && node.type === "Identifier" && typeof node.name === "string";
+}
+
+function isJsxIdentifier(node: AstNode | null): node is AstNode & { name: string } {
+  return node !== null && node.type === "JSXIdentifier" && typeof node.name === "string";
+}
+
+function isJsxAttribute(node: AstNode | null): boolean {
+  return node !== null && node.type === "JSXAttribute";
+}
+
+function isJsxExpressionContainer(node: AstNode | null): boolean {
+  return node !== null && node.type === "JSXExpressionContainer";
+}
+
+function getJsxExpression(container: AstNode): AstNode | null {
+  const expr = asNode(container.expression);
+  if (!expr || expr.type === "JSXEmptyExpression") return null;
+  return expr;
+}
+
+function isFunctionLike(node: AstNode | null): boolean {
+  return (
+    node !== null &&
+    (node.type === "ArrowFunctionExpression" ||
+      node.type === "FunctionExpression" ||
+      node.type === "FunctionDeclaration")
+  );
+}
+
+function isStringLiteral(node: AstNode | null): node is AstNode & { value: string } {
+  return node !== null && node.type === "Literal" && typeof node.value === "string";
+}
+
+function isNumericLiteral(node: AstNode | null): node is AstNode & { value: number } {
+  return node !== null && node.type === "Literal" && typeof node.value === "number";
+}
+
+function templateElementText(node: AstNode): string {
+  const value = node.value as { cooked?: string | null; raw?: string } | undefined;
+  return value?.cooked ?? value?.raw ?? "";
+}
+
+function getStringLiteralLikeValue(node: AstNode | null): string | null {
+  if (!node) return null;
+  if (isStringLiteral(node)) return node.value;
+  if (node.type === "TemplateLiteral") {
+    const expressions = asNodeArray(node.expressions);
+    const quasis = asNodeArray(node.quasis);
+    if (expressions.length === 0 && quasis.length === 1) {
+      return templateElementText(quasis[0]);
+    }
+  }
+  return null;
+}
+
+function getMemberPropertyName(node: AstNode): string | null {
+  if (node.type !== "MemberExpression" || node.computed) return null;
+  const prop = asNode(node.property);
+  return isIdentifier(prop) ? prop.name : null;
+}
+
+function getJsxAttrName(attr: AstNode): string | null {
+  const name = asNode(attr.name);
+  return isJsxIdentifier(name) ? name.name : null;
+}
+
+function getJsxOpeningTagName(opening: AstNode): string {
+  const name = asNode(opening.name);
+  return isJsxIdentifier(name) ? name.name : "";
+}
+
+function getJsxAttributes(opening: AstNode): AstNode[] {
+  return asNodeArray(opening.attributes);
+}
+
+function getImportedName(spec: AstNode): string | null {
+  const imported = asNode(spec.imported);
+  if (isIdentifier(imported)) return imported.name;
+  if (isStringLiteral(imported)) return imported.value;
+  return null;
+}
+
+function getPropertyKeyName(prop: AstNode): string | null {
+  const key = asNode(prop.key);
+  if (!prop.computed && isIdentifier(key)) return key.name;
+  if (isStringLiteral(key)) return key.value;
+  return null;
+}
 
 const DEFAULT_REPO_ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const NSH_UI_EXTENSIONS = new Set([".tsx", ".jsx"]);
@@ -63,44 +226,45 @@ const RENDER_CELL_DIRECT_METHODS = new Set([
   "localeCompare",
 ]);
 
-function isAsyncFunction(
-  node: ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration,
-): boolean {
-  return Boolean(node.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword));
+function isAsyncFunction(node: AstNode): boolean {
+  return Boolean(node.async);
 }
 
-function isEventHandlerJsxAttr(node: ts.Node): boolean {
-  return ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && /^on[A-Z]/.test(node.name.text);
+function isEventHandlerJsxAttr(node: AstNode): boolean {
+  if (!isJsxAttribute(node)) return false;
+  const name = getJsxAttrName(node);
+  return name !== null && /^on[A-Z]/.test(name);
 }
 
-function isZeroArgFunctionLike(
-  node: ts.Node,
-): node is ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration {
+function isZeroArgFunctionLike(node: AstNode): boolean {
   return (
-    (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) &&
-    node.parameters.length === 0 &&
-    node.body !== undefined &&
+    isFunctionLike(node) &&
+    asNodeArray(node.params).length === 0 &&
+    asNode(node.body) !== null &&
     !isAsyncFunction(node)
   );
 }
 
-function collectLocalZeroArgFunctions(
-  scopeNode: ts.FunctionLikeDeclaration,
-): Map<string, ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration> {
-  const map = new Map<string, ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration>();
-  const body = scopeNode.body;
-  if (!body || !ts.isBlock(body)) return map;
-  for (const stmt of body.statements) {
-    if (ts.isFunctionDeclaration(stmt) && stmt.name && isZeroArgFunctionLike(stmt)) {
-      map.set(stmt.name.text, stmt);
+function collectLocalZeroArgFunctions(scopeNode: AstNode): Map<string, AstNode> {
+  const map = new Map<string, AstNode>();
+  const body = asNode(scopeNode.body);
+  if (!body || body.type !== "BlockStatement") return map;
+  for (const stmt of asNodeArray(body.body)) {
+    if (stmt.type === "FunctionDeclaration") {
+      const id = asNode(stmt.id);
+      if (isIdentifier(id) && isZeroArgFunctionLike(stmt)) {
+        map.set(id.name, stmt);
+      }
       continue;
     }
-    if (!ts.isVariableStatement(stmt)) continue;
-    for (const decl of stmt.declarationList.declarations) {
-      if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
-      const init = unwrapParens(decl.initializer);
+    if (stmt.type !== "VariableDeclaration") continue;
+    for (const decl of asNodeArray(stmt.declarations)) {
+      const id = asNode(decl.id);
+      const rawInit = asNode(decl.init);
+      if (!isIdentifier(id) || !rawInit) continue;
+      const init = unwrapParens(rawInit);
       if (isZeroArgFunctionLike(init)) {
-        map.set(decl.name.text, init);
+        map.set(id.name, init);
       }
     }
   }
@@ -108,54 +272,50 @@ function collectLocalZeroArgFunctions(
 }
 
 function hasExpensiveDerivation(
-  fnBody: ts.Node,
+  fnBody: AstNode,
   localFns: Set<string>,
   calledLocal: Set<string>,
 ): boolean {
   let found = false;
-  const walk = (node: ts.Node): void => {
+  const walk = (node: AstNode): void => {
     if (found) return;
-    if (
-      ts.isPropertyAssignment(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === "renderCell"
-    ) {
+    if (node.type === "Property" && getPropertyKeyName(node) === "renderCell" && !node.computed) {
       return;
     }
-    if (ts.isCallExpression(node)) {
-      const callee = unwrapParens(node.expression);
-      if (
-        ts.isPropertyAccessExpression(callee) &&
-        RENDER_CELL_ARRAY_METHODS.has(callee.name.text)
-      ) {
-        found = true;
-        return;
-      }
-      if (ts.isIdentifier(callee)) {
-        if (RENDER_CELL_EXPENSIVE_HELPERS.has(callee.text)) {
+    if (node.type === "CallExpression") {
+      const rawCallee = asNode(node.callee);
+      if (rawCallee) {
+        const callee = unwrapParens(rawCallee);
+        const memberName = getMemberPropertyName(callee);
+        if (memberName !== null && RENDER_CELL_ARRAY_METHODS.has(memberName)) {
           found = true;
           return;
         }
-        if (localFns.has(callee.text)) {
-          calledLocal.add(callee.text);
+        if (isIdentifier(callee)) {
+          if (RENDER_CELL_EXPENSIVE_HELPERS.has(callee.name)) {
+            found = true;
+            return;
+          }
+          if (localFns.has(callee.name)) {
+            calledLocal.add(callee.name);
+          }
         }
       }
     }
-    ts.forEachChild(node, walk);
+    forEachChild(node, walk);
   };
   walk(fnBody);
   return found;
 }
 
-function computeUncachedDerivedFunctions(
-  localFns: Map<string, ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration>,
-): Set<string> {
+function computeUncachedDerivedFunctions(localFns: Map<string, AstNode>): Set<string> {
   const names = new Set(localFns.keys());
   const expensive = new Set<string>();
   const deps = new Map<string, Set<string>>();
   for (const [name, fn] of localFns) {
     const calledLocal = new Set<string>();
-    if (fn.body && hasExpensiveDerivation(fn.body, names, calledLocal)) {
+    const body = asNode(fn.body);
+    if (body && hasExpensiveDerivation(body, names, calledLocal)) {
       expensive.add(name);
     }
     deps.set(name, calledLocal);
@@ -179,12 +339,13 @@ function computeUncachedDerivedFunctions(
 
 function collectRenderCellUncachedViolations(
   relPath: string,
-  sourceFile: ts.SourceFile,
+  program: AstNode,
+  lineStarts: number[],
 ): NshUiGuardViolation[] {
   const violations: NshUiGuardViolation[] = [];
   const reported = new Set<string>();
-  const report = (node: ts.Node, detail: string): void => {
-    const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+  const report = (node: AstNode, detail: string): void => {
+    const { line, character } = getLineAndColumn(lineStarts, node.start);
     const key = `${line}:${character}:${detail}`;
     if (reported.has(key)) return;
     reported.add(key);
@@ -198,123 +359,117 @@ function collectRenderCellUncachedViolations(
   };
 
   const checkRenderCellBody = (
-    renderFn: ts.Node,
+    renderFn: AstNode,
     uncachedDerived: Set<string>,
     isComponentScope: boolean,
   ): void => {
-    const walk = (node: ts.Node): void => {
+    const walk = (node: AstNode): void => {
       if (isEventHandlerJsxAttr(node)) {
         return;
       }
-      if (ts.isCallExpression(node)) {
-        const callee = unwrapParens(node.expression);
-        if (isComponentScope && ts.isIdentifier(callee) && uncachedDerived.has(callee.text)) {
-          report(
-            node,
-            `renderCell 内调用未缓存派生函数 ${callee.text}()，请改为 computed(() => ...)（或预建 Map），避免逐单元格重复过滤/排序/切片`,
-          );
-          return;
-        }
-        if (
-          ts.isPropertyAccessExpression(callee) &&
-          RENDER_CELL_DIRECT_METHODS.has(callee.name.text)
-        ) {
-          report(
-            node,
-            `renderCell 内直接调用 .${callee.name.text}()，请将派生结果提取为 computed(() => ...) 或预建 Map`,
-          );
-          return;
-        }
-        if (ts.isIdentifier(callee) && RENDER_CELL_EXPENSIVE_HELPERS.has(callee.text)) {
-          report(
-            node,
-            `renderCell 内直接调用 ${callee.text}()，请将过滤/排序结果提取为 computed(() => ...)`,
-          );
-          return;
+      if (node.type === "CallExpression") {
+        const rawCallee = asNode(node.callee);
+        if (rawCallee) {
+          const callee = unwrapParens(rawCallee);
+          if (isComponentScope && isIdentifier(callee) && uncachedDerived.has(callee.name)) {
+            report(
+              node,
+              `renderCell 内调用未缓存派生函数 ${callee.name}()，请改为 computed(() => ...)（或预建 Map），避免逐单元格重复过滤/排序/切片`,
+            );
+            return;
+          }
+          const memberName = getMemberPropertyName(callee);
+          if (memberName !== null && RENDER_CELL_DIRECT_METHODS.has(memberName)) {
+            report(
+              node,
+              `renderCell 内直接调用 .${memberName}()，请将派生结果提取为 computed(() => ...) 或预建 Map`,
+            );
+            return;
+          }
+          if (isIdentifier(callee) && RENDER_CELL_EXPENSIVE_HELPERS.has(callee.name)) {
+            report(
+              node,
+              `renderCell 内直接调用 ${callee.name}()，请将过滤/排序结果提取为 computed(() => ...)`,
+            );
+            return;
+          }
         }
       }
-      ts.forEachChild(node, walk);
+      forEachChild(node, walk);
     };
     walk(renderFn);
   };
 
-  const checkScope = (scopeNode: ts.FunctionLikeDeclaration): void => {
+  const checkScope = (scopeNode: AstNode): void => {
     const localFns = collectLocalZeroArgFunctions(scopeNode);
     const uncachedDerived = computeUncachedDerivedFunctions(localFns);
-    const visit = (node: ts.Node): void => {
-      if (node !== scopeNode && ts.isFunctionDeclaration(node)) {
+    const visit = (node: AstNode): void => {
+      if (node !== scopeNode && node.type === "FunctionDeclaration") {
         return;
       }
-      if (
-        ts.isPropertyAssignment(node) &&
-        ts.isIdentifier(node.name) &&
-        node.name.text === "renderCell"
-      ) {
-        const init = unwrapParens(node.initializer);
-        if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
-          checkRenderCellBody(init.body, uncachedDerived, true);
-          return;
+      if (node.type === "Property" && !node.computed && getPropertyKeyName(node) === "renderCell") {
+        const rawValue = asNode(node.value);
+        if (rawValue) {
+          const init = unwrapParens(rawValue);
+          if (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") {
+            const initBody = asNode(init.body);
+            if (initBody) {
+              checkRenderCellBody(initBody, uncachedDerived, true);
+              return;
+            }
+          }
         }
       }
-      if (
-        ts.isMethodDeclaration(node) &&
-        ts.isIdentifier(node.name) &&
-        node.name.text === "renderCell" &&
-        node.body
-      ) {
-        checkRenderCellBody(node.body, uncachedDerived, true);
-        return;
-      }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
-    if (scopeNode.body) {
-      visit(scopeNode.body);
+    const scopeBody = asNode(scopeNode.body);
+    if (scopeBody) {
+      visit(scopeBody);
     }
   };
 
-  const walkScopes = (node: ts.Node): void => {
-    if (
-      ts.isFunctionDeclaration(node) ||
-      ts.isFunctionExpression(node) ||
-      ts.isArrowFunction(node)
-    ) {
-      if (node.body && ts.isBlock(node.body)) {
+  const walkScopes = (node: AstNode): void => {
+    if (isFunctionLike(node)) {
+      const body = asNode(node.body);
+      if (body && body.type === "BlockStatement") {
         checkScope(node);
       }
     }
-    ts.forEachChild(node, walkScopes);
+    forEachChild(node, walkScopes);
   };
-  walkScopes(sourceFile);
+  walkScopes(program);
   return violations;
 }
 
-function collectStringConsts(sourceFile: ts.SourceFile): Map<string, string> {
+function collectStringConsts(program: AstNode): Map<string, string> {
   const map = new Map<string, string>();
-  const walk = (node: ts.Node): void => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer &&
-      ts.isStringLiteralLike(unwrapParens(node.initializer))
-    ) {
-      map.set(node.name.text, (unwrapParens(node.initializer) as ts.StringLiteralLike).text);
+  const walk = (node: AstNode): void => {
+    if (node.type === "VariableDeclarator") {
+      const id = asNode(node.id);
+      const rawInit = asNode(node.init);
+      if (isIdentifier(id) && rawInit) {
+        const strVal = getStringLiteralLikeValue(unwrapParens(rawInit));
+        if (strVal !== null) {
+          map.set(id.name, strVal);
+        }
+      }
     }
-    ts.forEachChild(node, walk);
+    forEachChild(node, walk);
   };
-  walk(sourceFile);
+  walk(program);
   return map;
 }
 
-function resolveClassTextForCheck(
-  attr: ts.JsxAttribute,
-  stringConsts: Map<string, string>,
-): string[] {
-  if (!attr.initializer) return [];
-  if (ts.isStringLiteral(attr.initializer)) return [attr.initializer.text];
-  if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
-    const expr = unwrapParens(attr.initializer.expression);
-    if (ts.isIdentifier(expr)) {
-      const resolved = stringConsts.get(expr.text);
+function resolveClassTextForCheck(attr: AstNode, stringConsts: Map<string, string>): string[] {
+  const value = asNode(attr.value);
+  if (!value) return [];
+  if (isStringLiteral(value)) return [value.value];
+  if (isJsxExpressionContainer(value)) {
+    const rawExpr = getJsxExpression(value);
+    if (!rawExpr) return [];
+    const expr = unwrapParens(rawExpr);
+    if (isIdentifier(expr)) {
+      const resolved = stringConsts.get(expr.name);
       return resolved !== undefined ? [resolved] : [];
     }
     return collectTokenBranches(expr).map((tokens) => tokens.join(" "));
@@ -322,25 +477,17 @@ function resolveClassTextForCheck(
   return [];
 }
 
-function hasPlaceholderColorStyle(attrs: ts.JsxAttributes): boolean {
-  for (const prop of attrs.properties) {
-    if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue;
-    if (prop.name.text !== "style") continue;
-    if (
-      !prop.initializer ||
-      !ts.isJsxExpression(prop.initializer) ||
-      !prop.initializer.expression
-    ) {
-      continue;
-    }
-    const expr = unwrapParens(prop.initializer.expression);
-    if (!ts.isObjectLiteralExpression(expr)) continue;
-    for (const p of expr.properties) {
-      if (
-        ts.isPropertyAssignment(p) &&
-        ((ts.isIdentifier(p.name) && p.name.text === "placeholderColor") ||
-          (ts.isStringLiteral(p.name) && p.name.text === "placeholderColor"))
-      ) {
+function hasPlaceholderColorStyle(attrs: AstNode[]): boolean {
+  for (const prop of attrs) {
+    if (!isJsxAttribute(prop) || getJsxAttrName(prop) !== "style") continue;
+    const value = asNode(prop.value);
+    if (!value || !isJsxExpressionContainer(value)) continue;
+    const rawExpr = getJsxExpression(value);
+    if (!rawExpr) continue;
+    const expr = unwrapParens(rawExpr);
+    if (expr.type !== "ObjectExpression") continue;
+    for (const p of asNodeArray(expr.properties)) {
+      if (p.type === "Property" && getPropertyKeyName(p) === "placeholderColor") {
         return true;
       }
     }
@@ -363,21 +510,30 @@ function tokenizeClassString(value: string): string[] {
     .filter(Boolean);
 }
 
-function collectTokenBranches(expr: ts.Expression): string[][] {
-  if (ts.isParenthesizedExpression(expr)) {
-    return collectTokenBranches(expr.expression);
+function collectTokenBranches(expr: AstNode): string[][] {
+  if (expr.type === "ParenthesizedExpression") {
+    const inner = asNode(expr.expression);
+    return inner ? collectTokenBranches(inner) : [[]];
   }
-  if (ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
-    return collectTokenBranches(expr.expression);
+  if (expr.type === "TSAsExpression" || expr.type === "TSSatisfiesExpression") {
+    const inner = asNode(expr.expression);
+    return inner ? collectTokenBranches(inner) : [[]];
   }
-  if (ts.isStringLiteralLike(expr)) {
-    return [tokenizeClassString(expr.text)];
+  const strVal = getStringLiteralLikeValue(expr);
+  if (strVal !== null) {
+    return [tokenizeClassString(strVal)];
   }
-  if (ts.isTemplateExpression(expr)) {
-    let branches: string[][] = [tokenizeClassString(expr.head.text)];
-    for (const span of expr.templateSpans) {
-      const spanBranches = collectTokenBranches(span.expression);
-      const literalTokens = tokenizeClassString(span.literal.text);
+  if (expr.type === "TemplateLiteral") {
+    const quasis = asNodeArray(expr.quasis);
+    const expressions = asNodeArray(expr.expressions);
+    let branches: string[][] = [
+      tokenizeClassString(quasis[0] ? templateElementText(quasis[0]) : ""),
+    ];
+    for (let i = 0; i < expressions.length; i += 1) {
+      const spanBranches = collectTokenBranches(expressions[i]);
+      const literalTokens = tokenizeClassString(
+        quasis[i + 1] ? templateElementText(quasis[i + 1]) : "",
+      );
       const next: string[][] = [];
       for (const base of branches) {
         for (const extra of spanBranches) {
@@ -391,137 +547,157 @@ function collectTokenBranches(expr: ts.Expression): string[][] {
     }
     return branches;
   }
-  if (ts.isConditionalExpression(expr)) {
-    return [...collectTokenBranches(expr.whenTrue), ...collectTokenBranches(expr.whenFalse)];
+  if (expr.type === "ConditionalExpression") {
+    const consequent = asNode(expr.consequent);
+    const alternate = asNode(expr.alternate);
+    return [
+      ...(consequent ? collectTokenBranches(consequent) : [[]]),
+      ...(alternate ? collectTokenBranches(alternate) : [[]]),
+    ];
   }
-  if (ts.isBinaryExpression(expr)) {
-    if (expr.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-      const left = collectTokenBranches(expr.left);
-      const right = collectTokenBranches(expr.right);
-      const out: string[][] = [];
-      for (const l of left) {
-        for (const r of right) {
-          out.push([...l, ...r]);
-        }
+  if (expr.type === "BinaryExpression" && expr.operator === "+") {
+    const leftNode = asNode(expr.left);
+    const rightNode = asNode(expr.right);
+    const left = leftNode ? collectTokenBranches(leftNode) : [[]];
+    const right = rightNode ? collectTokenBranches(rightNode) : [[]];
+    const out: string[][] = [];
+    for (const l of left) {
+      for (const r of right) {
+        out.push([...l, ...r]);
       }
-      return out.slice(0, 16);
     }
-    if (expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
-      return [[], ...collectTokenBranches(expr.right)];
+    return out.slice(0, 16);
+  }
+  if (expr.type === "LogicalExpression") {
+    const leftNode = asNode(expr.left);
+    const rightNode = asNode(expr.right);
+    if (expr.operator === "&&") {
+      return [[], ...(rightNode ? collectTokenBranches(rightNode) : [[]])];
     }
-    if (
-      expr.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
-      expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
-    ) {
-      return [...collectTokenBranches(expr.left), ...collectTokenBranches(expr.right)];
+    if (expr.operator === "||" || expr.operator === "??") {
+      return [
+        ...(leftNode ? collectTokenBranches(leftNode) : [[]]),
+        ...(rightNode ? collectTokenBranches(rightNode) : [[]]),
+      ];
     }
   }
   return [[]];
 }
 
-function extractClassBranches(attr: ts.JsxAttribute): {
+function extractClassBranches(attr: AstNode): {
   dynamic: boolean;
   branches: string[][];
 } {
-  if (!attr.initializer) return { dynamic: false, branches: [[]] };
-  if (ts.isStringLiteral(attr.initializer)) {
-    return { dynamic: false, branches: [tokenizeClassString(attr.initializer.text)] };
+  const value = asNode(attr.value);
+  if (!value) return { dynamic: false, branches: [[]] };
+  if (isStringLiteral(value)) {
+    return { dynamic: false, branches: [tokenizeClassString(value.value)] };
   }
-  if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
-    const expr = attr.initializer.expression;
-    const isDynamic =
-      !ts.isStringLiteralLike(expr) &&
-      !ts.isTemplateExpression(expr) &&
-      !ts.isConditionalExpression(expr) &&
-      !ts.isParenthesizedExpression(expr);
-    return {
-      dynamic: isDynamic,
-      branches: collectTokenBranches(expr),
-    };
+  if (isJsxExpressionContainer(value)) {
+    const expr = getJsxExpression(value);
+    if (expr) {
+      const isDynamic =
+        getStringLiteralLikeValue(expr) === null &&
+        expr.type !== "TemplateLiteral" &&
+        expr.type !== "ConditionalExpression" &&
+        expr.type !== "ParenthesizedExpression";
+      return {
+        dynamic: isDynamic,
+        branches: collectTokenBranches(expr),
+      };
+    }
   }
   return { dynamic: false, branches: [[]] };
 }
 
-function collectButtonImports(sourceFile: ts.SourceFile): Set<string> {
+function collectButtonImports(program: AstNode): Set<string> {
   const names = new Set<string>();
-  for (const stmt of sourceFile.statements) {
-    if (!ts.isImportDeclaration(stmt)) continue;
-    if (!ts.isStringLiteral(stmt.moduleSpecifier)) continue;
-    if (stmt.moduleSpecifier.text !== "nsh/base") continue;
-    const named = stmt.importClause?.namedBindings;
-    if (!named || !ts.isNamedImports(named)) continue;
-    for (const el of named.elements) {
-      const imported = el.propertyName?.text ?? el.name.text;
-      if (imported === "Button") {
-        names.add(el.name.text);
+  for (const stmt of asNodeArray(program.body)) {
+    if (stmt.type !== "ImportDeclaration") continue;
+    const source = asNode(stmt.source);
+    if (!isStringLiteral(source) || source.value !== "nsh/base") continue;
+    for (const spec of asNodeArray(stmt.specifiers)) {
+      if (spec.type !== "ImportSpecifier") continue;
+      const imported = getImportedName(spec);
+      const local = asNode(spec.local);
+      if (imported === "Button" && isIdentifier(local)) {
+        names.add(local.name);
       }
     }
   }
   return names;
 }
 
-function isCurrentRouteNameAccess(node: ts.Node): boolean {
-  if (!ts.isPropertyAccessExpression(node) || node.name.text !== "name") return false;
-  const expr = node.expression;
+function isCurrentRouteNameAccess(node: AstNode): boolean {
+  if (getMemberPropertyName(node) !== "name") return false;
+  const expr = asNode(node.object);
+  if (!expr || expr.type !== "CallExpression") return false;
+  const callee = asNode(expr.callee);
   return (
-    ts.isCallExpression(expr) &&
-    ts.isIdentifier(expr.expression) &&
-    expr.expression.text === "currentRoute" &&
-    expr.arguments.length === 0
+    isIdentifier(callee) &&
+    callee.name === "currentRoute" &&
+    asNodeArray(expr.arguments).length === 0
   );
 }
 
-function isInsideReactiveJsxContext(node: ts.Node): boolean {
-  let cur: ts.Node | undefined = node.parent;
+function isInsideReactiveJsxContext(node: AstNode, parentMap: WeakMap<AstNode, AstNode>): boolean {
+  let cur: AstNode | undefined = parentMap.get(node);
   while (cur) {
-    if (ts.isJsxAttribute(cur) && ts.isIdentifier(cur.name)) {
-      return !/^on[A-Z]/.test(cur.name.text);
+    if (isJsxAttribute(cur)) {
+      const name = getJsxAttrName(cur);
+      if (name !== null) {
+        return !/^on[A-Z]/.test(name);
+      }
     }
-    if (
-      ts.isJsxExpression(cur) &&
-      cur.parent &&
-      (ts.isJsxElement(cur.parent) || ts.isJsxFragment(cur.parent))
-    ) {
-      return true;
+    if (isJsxExpressionContainer(cur)) {
+      const p = parentMap.get(cur);
+      if (p && (p.type === "JSXElement" || p.type === "JSXFragment")) {
+        return true;
+      }
     }
-    if (ts.isSourceFile(cur)) return false;
-    cur = cur.parent;
+    if (cur.type === "Program") return false;
+    cur = parentMap.get(cur);
   }
   return false;
 }
 
-function isModalCardClassCall(node: ts.Node): boolean {
-  return (
-    ts.isCallExpression(node) &&
-    ts.isIdentifier(node.expression) &&
-    node.expression.text === "modalCardClass"
-  );
+function isModalCardClassCall(node: AstNode): boolean {
+  if (node.type !== "CallExpression") return false;
+  const callee = asNode(node.callee);
+  return isIdentifier(callee) && callee.name === "modalCardClass";
 }
 
-function collectClassStringsOutsideModalSeam(node: ts.Node, out: string[]): void {
+function collectClassStringsOutsideModalSeam(node: AstNode, out: string[]): void {
   if (isModalCardClassCall(node)) return;
-  if (ts.isStringLiteralLike(node)) {
-    out.push(node.text);
+  const strVal = getStringLiteralLikeValue(node);
+  if (strVal !== null) {
+    out.push(strVal);
     return;
   }
-  if (ts.isTemplateExpression(node)) {
-    out.push(node.head.text);
-    for (const span of node.templateSpans) {
-      collectClassStringsOutsideModalSeam(span.expression, out);
-      out.push(span.literal.text);
+  if (node.type === "TemplateLiteral") {
+    const quasis = asNodeArray(node.quasis);
+    const expressions = asNodeArray(node.expressions);
+    if (quasis[0]) out.push(templateElementText(quasis[0]));
+    for (let i = 0; i < expressions.length; i += 1) {
+      collectClassStringsOutsideModalSeam(expressions[i], out);
+      if (quasis[i + 1]) out.push(templateElementText(quasis[i + 1]));
     }
     return;
   }
-  ts.forEachChild(node, (child) => collectClassStringsOutsideModalSeam(child, out));
+  forEachChild(node, (child) => collectClassStringsOutsideModalSeam(child, out));
 }
 
-function findRawFixedWidthPx(attr: ts.JsxAttribute): string | null {
-  if (!attr.initializer) return null;
+function findRawFixedWidthPx(attr: AstNode): string | null {
+  const value = asNode(attr.value);
+  if (!value) return null;
   const strings: string[] = [];
-  if (ts.isStringLiteral(attr.initializer)) {
-    strings.push(attr.initializer.text);
-  } else if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
-    collectClassStringsOutsideModalSeam(attr.initializer.expression, strings);
+  if (isStringLiteral(value)) {
+    strings.push(value.value);
+  } else if (isJsxExpressionContainer(value)) {
+    const expr = getJsxExpression(value);
+    if (expr) {
+      collectClassStringsOutsideModalSeam(expr, strings);
+    }
   }
   for (const s of strings) {
     for (const token of tokenizeClassString(s)) {
@@ -531,31 +707,30 @@ function findRawFixedWidthPx(attr: ts.JsxAttribute): string | null {
   return null;
 }
 
-function getClassAttribute(attrs: ts.JsxAttributes): ts.JsxAttribute | undefined {
-  return attrs.properties.find(
-    (prop): prop is ts.JsxAttribute =>
-      ts.isJsxAttribute(prop) &&
-      ts.isIdentifier(prop.name) &&
-      (prop.name.text === "class" || prop.name.text === "className"),
-  );
+function getClassAttribute(attrs: AstNode[]): AstNode | undefined {
+  return attrs.find((prop) => {
+    if (!isJsxAttribute(prop)) return false;
+    const name = getJsxAttrName(prop);
+    return name === "class" || name === "className";
+  });
 }
 
 function collectComponentAliases(
-  sourceFile: ts.SourceFile,
+  program: AstNode,
   componentName: string,
   matchesModule: (modulePath: string) => boolean,
 ): Set<string> {
   const names = new Set<string>([componentName]);
-  for (const stmt of sourceFile.statements) {
-    if (!ts.isImportDeclaration(stmt)) continue;
-    if (!ts.isStringLiteral(stmt.moduleSpecifier)) continue;
-    if (!matchesModule(stmt.moduleSpecifier.text)) continue;
-    const named = stmt.importClause?.namedBindings;
-    if (!named || !ts.isNamedImports(named)) continue;
-    for (const el of named.elements) {
-      const imported = el.propertyName?.text ?? el.name.text;
-      if (imported === componentName) {
-        names.add(el.name.text);
+  for (const stmt of asNodeArray(program.body)) {
+    if (stmt.type !== "ImportDeclaration") continue;
+    const source = asNode(stmt.source);
+    if (!isStringLiteral(source) || !matchesModule(source.value)) continue;
+    for (const spec of asNodeArray(stmt.specifiers)) {
+      if (spec.type !== "ImportSpecifier") continue;
+      const imported = getImportedName(spec);
+      const local = asNode(spec.local);
+      if (imported === componentName && isIdentifier(local)) {
+        names.add(local.name);
       }
     }
   }
@@ -566,138 +741,144 @@ function isClassLikeAttrName(name: string): boolean {
   return name === "class" || name === "className" || name.endsWith("Class");
 }
 
-function unwrapParens(expr: ts.Expression): ts.Expression {
+function unwrapParens(expr: AstNode): AstNode {
   let cur = expr;
-  while (ts.isParenthesizedExpression(cur)) cur = cur.expression;
+  while (cur.type === "ParenthesizedExpression") {
+    const inner = asNode(cur.expression);
+    if (!inner) break;
+    cur = inner;
+  }
   return cur;
 }
 
-function isZeroArgCall(expr: ts.Expression, names: ReadonlySet<string>): boolean {
+function isZeroArgCall(expr: AstNode, names: ReadonlySet<string>): boolean {
   const unwrapped = unwrapParens(expr);
+  if (unwrapped.type !== "CallExpression") return false;
+  const callee = asNode(unwrapped.callee);
   return (
-    ts.isCallExpression(unwrapped) &&
-    ts.isIdentifier(unwrapped.expression) &&
-    unwrapped.arguments.length === 0 &&
-    names.has(unwrapped.expression.text)
+    isIdentifier(callee) && asNodeArray(unwrapped.arguments).length === 0 && names.has(callee.name)
   );
 }
 
-function exprGuaranteesPhone(expr: ts.Expression, wideHelpers: ReadonlySet<string>): boolean {
+function exprGuaranteesPhone(expr: AstNode, wideHelpers: ReadonlySet<string>): boolean {
   const unwrapped = unwrapParens(expr);
-  if (
-    ts.isPrefixUnaryExpression(unwrapped) &&
-    unwrapped.operator === ts.SyntaxKind.ExclamationToken
-  ) {
-    return exprGuaranteesNonPhone(unwrapped.operand, wideHelpers);
+  if (unwrapped.type === "UnaryExpression" && unwrapped.operator === "!") {
+    const arg = asNode(unwrapped.argument);
+    return arg ? exprGuaranteesNonPhone(arg, wideHelpers) : false;
   }
-  if (ts.isBinaryExpression(unwrapped)) {
-    if (unwrapped.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
-      return (
-        exprGuaranteesPhone(unwrapped.left, wideHelpers) ||
-        exprGuaranteesPhone(unwrapped.right, wideHelpers)
+  if (unwrapped.type === "LogicalExpression") {
+    const left = asNode(unwrapped.left);
+    const right = asNode(unwrapped.right);
+    if (unwrapped.operator === "||") {
+      return Boolean(
+        (left && exprGuaranteesPhone(left, wideHelpers)) ||
+        (right && exprGuaranteesPhone(right, wideHelpers)),
       );
     }
-    if (unwrapped.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
-      return (
-        exprGuaranteesPhone(unwrapped.left, wideHelpers) &&
-        exprGuaranteesPhone(unwrapped.right, wideHelpers)
+    if (unwrapped.operator === "&&") {
+      return Boolean(
+        left &&
+        right &&
+        exprGuaranteesPhone(left, wideHelpers) &&
+        exprGuaranteesPhone(right, wideHelpers),
       );
     }
   }
   return isZeroArgCall(unwrapped, NARROW_TIER_HELPERS);
 }
 
-function exprGuaranteesNonPhone(expr: ts.Expression, wideHelpers: ReadonlySet<string>): boolean {
+function exprGuaranteesNonPhone(expr: AstNode, wideHelpers: ReadonlySet<string>): boolean {
   const unwrapped = unwrapParens(expr);
-  if (
-    ts.isPrefixUnaryExpression(unwrapped) &&
-    unwrapped.operator === ts.SyntaxKind.ExclamationToken
-  ) {
-    return exprGuaranteesPhone(unwrapped.operand, wideHelpers);
+  if (unwrapped.type === "UnaryExpression" && unwrapped.operator === "!") {
+    const arg = asNode(unwrapped.argument);
+    return arg ? exprGuaranteesPhone(arg, wideHelpers) : false;
   }
-  if (ts.isBinaryExpression(unwrapped)) {
-    if (unwrapped.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
-      return (
-        exprGuaranteesNonPhone(unwrapped.left, wideHelpers) ||
-        exprGuaranteesNonPhone(unwrapped.right, wideHelpers)
+  if (unwrapped.type === "LogicalExpression") {
+    const left = asNode(unwrapped.left);
+    const right = asNode(unwrapped.right);
+    if (unwrapped.operator === "&&") {
+      return Boolean(
+        (left && exprGuaranteesNonPhone(left, wideHelpers)) ||
+        (right && exprGuaranteesNonPhone(right, wideHelpers)),
       );
     }
-    if (unwrapped.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
-      return (
-        exprGuaranteesNonPhone(unwrapped.left, wideHelpers) &&
-        exprGuaranteesNonPhone(unwrapped.right, wideHelpers)
+    if (unwrapped.operator === "||") {
+      return Boolean(
+        left &&
+        right &&
+        exprGuaranteesNonPhone(left, wideHelpers) &&
+        exprGuaranteesNonPhone(right, wideHelpers),
       );
     }
   }
   return isZeroArgCall(unwrapped, wideHelpers);
 }
 
-function getIfWhenExpression(opening: ts.JsxOpeningLikeElement): ts.Expression | null {
-  if (!ts.isIdentifier(opening.tagName) || opening.tagName.text !== "If") return null;
-  const whenAttr = opening.attributes.properties.find(
-    (prop): prop is ts.JsxAttribute =>
-      ts.isJsxAttribute(prop) && ts.isIdentifier(prop.name) && prop.name.text === "when",
+function getIfWhenExpression(opening: AstNode): AstNode | null {
+  if (getJsxOpeningTagName(opening) !== "If") return null;
+  const whenAttr = getJsxAttributes(opening).find(
+    (prop) => isJsxAttribute(prop) && getJsxAttrName(prop) === "when",
   );
-  if (!whenAttr?.initializer || !ts.isJsxExpression(whenAttr.initializer)) return null;
-  return whenAttr.initializer.expression ?? null;
+  if (!whenAttr) return null;
+  const value = asNode(whenAttr.value);
+  if (!value || !isJsxExpressionContainer(value)) return null;
+  return getJsxExpression(value);
 }
 
 function isGuardedFromPhone(
-  node: ts.Node,
+  node: AstNode,
+  parentMap: WeakMap<AstNode, AstNode>,
   wideHelpers: ReadonlySet<string> = WIDE_TIER_HELPERS,
 ): boolean {
-  let cur: ts.Node = node;
-  let parent: ts.Node | undefined = cur.parent;
+  let cur: AstNode = node;
+  let parent: AstNode | undefined = parentMap.get(cur);
   while (parent) {
-    if (ts.isConditionalExpression(parent)) {
-      if (parent.whenTrue === cur && exprGuaranteesNonPhone(parent.condition, wideHelpers)) {
-        return true;
+    if (parent.type === "ConditionalExpression") {
+      const test = asNode(parent.test);
+      if (test) {
+        if (parent.consequent === cur && exprGuaranteesNonPhone(test, wideHelpers)) {
+          return true;
+        }
+        if (parent.alternate === cur && exprGuaranteesPhone(test, wideHelpers)) {
+          return true;
+        }
       }
-      if (parent.whenFalse === cur && exprGuaranteesPhone(parent.condition, wideHelpers)) {
+    }
+    if (parent.type === "LogicalExpression" && parent.operator === "&&" && parent.right === cur) {
+      const left = asNode(parent.left);
+      if (left && exprGuaranteesNonPhone(left, wideHelpers)) {
         return true;
       }
     }
-    if (
-      ts.isBinaryExpression(parent) &&
-      parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
-      parent.right === cur &&
-      exprGuaranteesNonPhone(parent.left, wideHelpers)
-    ) {
-      return true;
-    }
-    if (ts.isIfStatement(parent)) {
-      if (parent.thenStatement === cur && exprGuaranteesNonPhone(parent.expression, wideHelpers)) {
-        return true;
-      }
-      if (parent.elseStatement === cur && exprGuaranteesPhone(parent.expression, wideHelpers)) {
-        return true;
+    if (parent.type === "IfStatement") {
+      const test = asNode(parent.test);
+      if (test) {
+        if (parent.consequent === cur && exprGuaranteesNonPhone(test, wideHelpers)) {
+          return true;
+        }
+        if (parent.alternate === cur && exprGuaranteesPhone(test, wideHelpers)) {
+          return true;
+        }
       }
     }
-    if (ts.isJsxElement(parent)) {
-      const whenExpr = getIfWhenExpression(parent.openingElement);
-      if (
-        whenExpr &&
-        cur !== parent.openingElement &&
-        exprGuaranteesNonPhone(whenExpr, wideHelpers)
-      ) {
-        return true;
+    if (parent.type === "JSXElement") {
+      const opening = asNode(parent.openingElement);
+      if (opening && cur !== opening) {
+        const whenExpr = getIfWhenExpression(opening);
+        if (whenExpr && exprGuaranteesNonPhone(whenExpr, wideHelpers)) {
+          return true;
+        }
       }
     }
-    if (
-      ts.isJsxAttribute(parent) &&
-      ts.isIdentifier(parent.name) &&
-      parent.name.text === "else" &&
-      parent.parent &&
-      ts.isJsxAttributes(parent.parent) &&
-      parent.parent.parent &&
-      (ts.isJsxOpeningElement(parent.parent.parent) ||
-        ts.isJsxSelfClosingElement(parent.parent.parent))
-    ) {
-      const whenExpr = getIfWhenExpression(parent.parent.parent);
-      if (whenExpr && exprGuaranteesPhone(whenExpr, wideHelpers)) return true;
+    if (isJsxAttribute(parent) && getJsxAttrName(parent) === "else") {
+      const opening = parentMap.get(parent);
+      if (opening && opening.type === "JSXOpeningElement") {
+        const whenExpr = getIfWhenExpression(opening);
+        if (whenExpr && exprGuaranteesPhone(whenExpr, wideHelpers)) return true;
+      }
     }
     cur = parent;
-    parent = parent.parent;
+    parent = parentMap.get(cur);
   }
   return false;
 }
@@ -715,12 +896,15 @@ function findOverwideMinWidthToken(value: string): { token: string; width: numbe
   return null;
 }
 
-function isTransparentDialogWrapper(opening: ts.JsxOpeningLikeElement): boolean {
-  if (ts.isIdentifier(opening.tagName)) {
-    return TRANSPARENT_DIALOG_WRAPPERS.has(opening.tagName.text);
+function isTransparentDialogWrapper(opening: AstNode): boolean {
+  const name = asNode(opening.name);
+  if (!name) return false;
+  if (isJsxIdentifier(name)) {
+    return TRANSPARENT_DIALOG_WRAPPERS.has(name.name);
   }
-  if (ts.isPropertyAccessExpression(opening.tagName)) {
-    return opening.tagName.name.text === "Fragment";
+  if (name.type === "JSXMemberExpression") {
+    const prop = asNode(name.property);
+    return isJsxIdentifier(prop) && prop.name === "Fragment";
   }
   return false;
 }
@@ -734,120 +918,119 @@ function isComponentsModule(modulePath: string): boolean {
   );
 }
 
-function isGuardedByTouchHelper(attr: ts.JsxAttribute): boolean {
-  if (!attr.initializer) return false;
+function isGuardedByTouchHelper(attr: AstNode): boolean {
+  const value = asNode(attr.value);
+  if (!value) return false;
   let found = false;
-  const walk = (node: ts.Node): void => {
+  const walk = (node: AstNode): void => {
     if (found) return;
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      (node.expression.text === "touchControlHeight" || node.expression.text === "isTouchUi")
-    ) {
-      found = true;
-      return;
+    if (node.type === "CallExpression") {
+      const callee = asNode(node.callee);
+      if (
+        isIdentifier(callee) &&
+        (callee.name === "touchControlHeight" || callee.name === "isTouchUi")
+      ) {
+        found = true;
+        return;
+      }
     }
-    ts.forEachChild(node, walk);
+    forEachChild(node, walk);
   };
-  walk(attr.initializer);
+  walk(value);
   return found;
 }
 
-function exprGuaranteesTouch(expr: ts.Expression): boolean {
+function exprGuaranteesTouch(expr: AstNode): boolean {
   const unwrapped = unwrapParens(expr);
-  if (
-    ts.isPrefixUnaryExpression(unwrapped) &&
-    unwrapped.operator === ts.SyntaxKind.ExclamationToken
-  ) {
-    return exprGuaranteesNonPhone(unwrapped.operand, DESKTOP_WIDE_TIER_HELPERS);
+  if (unwrapped.type === "UnaryExpression" && unwrapped.operator === "!") {
+    const arg = asNode(unwrapped.argument);
+    return arg ? exprGuaranteesNonPhone(arg, DESKTOP_WIDE_TIER_HELPERS) : false;
   }
-  if (ts.isBinaryExpression(unwrapped)) {
-    if (unwrapped.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
-      return exprGuaranteesTouch(unwrapped.left) || exprGuaranteesTouch(unwrapped.right);
+  if (unwrapped.type === "LogicalExpression") {
+    const left = asNode(unwrapped.left);
+    const right = asNode(unwrapped.right);
+    if (unwrapped.operator === "||") {
+      return Boolean((left && exprGuaranteesTouch(left)) || (right && exprGuaranteesTouch(right)));
     }
-    if (unwrapped.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
-      return exprGuaranteesTouch(unwrapped.left) && exprGuaranteesTouch(unwrapped.right);
+    if (unwrapped.operator === "&&") {
+      return Boolean(left && right && exprGuaranteesTouch(left) && exprGuaranteesTouch(right));
     }
   }
   return isZeroArgCall(unwrapped, TOUCH_UI_HELPERS);
 }
 
-function isInsideTouchTrueBranch(node: ts.Node): boolean {
-  let cur: ts.Node = node;
-  let parent: ts.Node | undefined = cur.parent;
+function isInsideTouchTrueBranch(node: AstNode, parentMap: WeakMap<AstNode, AstNode>): boolean {
+  let cur: AstNode = node;
+  let parent: AstNode | undefined = parentMap.get(cur);
   while (parent) {
-    if (ts.isConditionalExpression(parent)) {
-      if (parent.whenTrue === cur && exprGuaranteesTouch(parent.condition)) return true;
-      if (
-        parent.whenFalse === cur &&
-        exprGuaranteesNonPhone(parent.condition, DESKTOP_WIDE_TIER_HELPERS)
-      ) {
+    if (parent.type === "ConditionalExpression") {
+      const test = asNode(parent.test);
+      if (test) {
+        if (parent.consequent === cur && exprGuaranteesTouch(test)) return true;
+        if (parent.alternate === cur && exprGuaranteesNonPhone(test, DESKTOP_WIDE_TIER_HELPERS)) {
+          return true;
+        }
+      }
+    }
+    if (parent.type === "LogicalExpression" && parent.operator === "&&" && parent.right === cur) {
+      const left = asNode(parent.left);
+      if (left && exprGuaranteesTouch(left)) {
         return true;
       }
     }
-    if (
-      ts.isBinaryExpression(parent) &&
-      parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
-      parent.right === cur &&
-      exprGuaranteesTouch(parent.left)
-    ) {
-      return true;
-    }
-    if (ts.isIfStatement(parent)) {
-      if (parent.thenStatement === cur && exprGuaranteesTouch(parent.expression)) return true;
-      if (
-        parent.elseStatement === cur &&
-        exprGuaranteesNonPhone(parent.expression, DESKTOP_WIDE_TIER_HELPERS)
-      ) {
-        return true;
+    if (parent.type === "IfStatement") {
+      const test = asNode(parent.test);
+      if (test) {
+        if (parent.consequent === cur && exprGuaranteesTouch(test)) return true;
+        if (parent.alternate === cur && exprGuaranteesNonPhone(test, DESKTOP_WIDE_TIER_HELPERS)) {
+          return true;
+        }
       }
     }
-    if (ts.isJsxElement(parent)) {
-      const whenExpr = getIfWhenExpression(parent.openingElement);
-      if (whenExpr && cur !== parent.openingElement && exprGuaranteesTouch(whenExpr)) {
-        return true;
+    if (parent.type === "JSXElement") {
+      const opening = asNode(parent.openingElement);
+      if (opening && cur !== opening) {
+        const whenExpr = getIfWhenExpression(opening);
+        if (whenExpr && exprGuaranteesTouch(whenExpr)) {
+          return true;
+        }
       }
     }
-    if (
-      ts.isJsxAttribute(parent) &&
-      ts.isIdentifier(parent.name) &&
-      parent.name.text === "else" &&
-      parent.parent &&
-      ts.isJsxAttributes(parent.parent) &&
-      parent.parent.parent &&
-      (ts.isJsxOpeningElement(parent.parent.parent) ||
-        ts.isJsxSelfClosingElement(parent.parent.parent))
-    ) {
-      const whenExpr = getIfWhenExpression(parent.parent.parent);
-      if (whenExpr && exprGuaranteesNonPhone(whenExpr, DESKTOP_WIDE_TIER_HELPERS)) return true;
+    if (isJsxAttribute(parent) && getJsxAttrName(parent) === "else") {
+      const opening = parentMap.get(parent);
+      if (opening && opening.type === "JSXOpeningElement") {
+        const whenExpr = getIfWhenExpression(opening);
+        if (whenExpr && exprGuaranteesNonPhone(whenExpr, DESKTOP_WIDE_TIER_HELPERS)) return true;
+      }
     }
     cur = parent;
-    parent = cur.parent;
+    parent = parentMap.get(cur);
   }
   return false;
 }
 
 function isInsideDialogContainer(
-  node: ts.Node,
+  node: AstNode,
+  parentMap: WeakMap<AstNode, AstNode>,
   appDialogNames: ReadonlySet<string>,
   modalCardNames: ReadonlySet<string>,
 ): boolean {
-  let parent: ts.Node | undefined = node.parent;
+  let parent: AstNode | undefined = parentMap.get(node);
   while (parent) {
-    if (ts.isJsxElement(parent) && ts.isIdentifier(parent.openingElement.tagName)) {
-      const tag = parent.openingElement.tagName.text;
-      if (appDialogNames.has(tag) || modalCardNames.has(tag)) return true;
+    if (parent.type === "JSXElement") {
+      const opening = asNode(parent.openingElement);
+      if (opening) {
+        const tag = getJsxOpeningTagName(opening);
+        if (appDialogNames.has(tag) || modalCardNames.has(tag)) return true;
+      }
     }
-    parent = parent.parent;
+    parent = parentMap.get(parent);
   }
   return false;
 }
 
-function elementHasPrimaryFill(
-  opening: ts.JsxOpeningLikeElement,
-  stringConsts: Map<string, string>,
-): boolean {
-  const classAttr = getClassAttribute(opening.attributes);
+function elementHasPrimaryFill(opening: AstNode, stringConsts: Map<string, string>): boolean {
+  const classAttr = getClassAttribute(getJsxAttributes(opening));
   if (!classAttr) return false;
   return resolveClassTextForCheck(classAttr, stringConsts).some((txt) =>
     tokenizeClassString(txt).some((t) => PRIMARY_ACTION_BG_TOKENS.has(t)),
@@ -855,86 +1038,85 @@ function elementHasPrimaryFill(
 }
 
 function subtreeHasPrimaryButton(
-  node: ts.Node,
+  node: AstNode,
   buttonNames: ReadonlySet<string>,
   stringConsts: Map<string, string>,
 ): boolean {
   let found = false;
-  const walk = (cur: ts.Node): void => {
+  const walk = (cur: AstNode): void => {
     if (found) return;
-    if (ts.isJsxElement(cur)) {
-      const tag = ts.isIdentifier(cur.openingElement.tagName)
-        ? cur.openingElement.tagName.text
-        : "";
-      if (buttonNames.has(tag) && elementHasPrimaryFill(cur.openingElement, stringConsts)) {
+    if (cur.type === "JSXElement") {
+      const opening = asNode(cur.openingElement);
+      if (!opening) return;
+      const tag = getJsxOpeningTagName(opening);
+      if (buttonNames.has(tag) && elementHasPrimaryFill(opening, stringConsts)) {
         found = true;
         return;
       }
-      if (isTransparentDialogWrapper(cur.openingElement)) {
-        for (const prop of cur.openingElement.attributes.properties) {
-          if (
-            ts.isJsxAttribute(prop) &&
-            ts.isIdentifier(prop.name) &&
-            (prop.name.text === "else" || prop.name.text === "fallback") &&
-            prop.initializer
-          ) {
-            walk(prop.initializer);
+      if (isTransparentDialogWrapper(opening)) {
+        for (const prop of getJsxAttributes(opening)) {
+          if (!isJsxAttribute(prop)) continue;
+          const propName = getJsxAttrName(prop);
+          const propValue = asNode(prop.value);
+          if ((propName === "else" || propName === "fallback") && propValue) {
+            walk(propValue);
           }
         }
-        for (const child of cur.children) walk(child);
+        for (const child of asNodeArray(cur.children)) walk(child);
       }
       return;
     }
-    if (ts.isJsxSelfClosingElement(cur)) {
-      const tag = ts.isIdentifier(cur.tagName) ? cur.tagName.text : "";
-      if (buttonNames.has(tag) && elementHasPrimaryFill(cur, stringConsts)) {
-        found = true;
-      }
+    if (cur.type === "JSXFragment") {
+      for (const child of asNodeArray(cur.children)) walk(child);
       return;
     }
-    if (ts.isJsxFragment(cur)) {
-      for (const child of cur.children) walk(child);
+    if (isJsxExpressionContainer(cur)) {
+      const expr = getJsxExpression(cur);
+      if (expr) walk(expr);
       return;
     }
-    if (ts.isJsxExpression(cur) && cur.expression) {
-      walk(cur.expression);
-      return;
-    }
-    if (ts.isConditionalExpression(cur)) {
-      walk(cur.whenTrue);
-      walk(cur.whenFalse);
+    if (cur.type === "ConditionalExpression") {
+      const consequent = asNode(cur.consequent);
+      const alternate = asNode(cur.alternate);
+      if (consequent) walk(consequent);
+      if (alternate) walk(alternate);
     }
   };
   walk(node);
   return found;
 }
 
-function unwrapJsxButtonRoot(btnNode: ts.Node): ts.Node {
-  return btnNode.parent &&
-    ts.isJsxElement(btnNode.parent) &&
-    btnNode.parent.openingElement === btnNode
-    ? btnNode.parent
+function unwrapJsxButtonRoot(btnNode: AstNode, parentMap: WeakMap<AstNode, AstNode>): AstNode {
+  const parent = parentMap.get(btnNode);
+  return parent && parent.type === "JSXElement" && parent.openingElement === btnNode
+    ? parent
     : btnNode;
 }
 
-function isInsideSegmentedContainer(btnNode: ts.Node, stringConsts: Map<string, string>): boolean {
-  let parent: ts.Node | undefined = unwrapJsxButtonRoot(btnNode).parent;
+function isInsideSegmentedContainer(
+  btnNode: AstNode,
+  parentMap: WeakMap<AstNode, AstNode>,
+  stringConsts: Map<string, string>,
+): boolean {
+  let parent: AstNode | undefined = parentMap.get(unwrapJsxButtonRoot(btnNode, parentMap));
   while (parent) {
     if (
-      ts.isJsxExpression(parent) ||
-      ts.isCallExpression(parent) ||
-      ts.isPropertyAccessExpression(parent) ||
-      ts.isArrowFunction(parent) ||
-      ts.isBlock(parent) ||
-      ts.isReturnStatement(parent) ||
-      ts.isParenthesizedExpression(parent)
+      parent.type === "JSXExpressionContainer" ||
+      parent.type === "CallExpression" ||
+      parent.type === "MemberExpression" ||
+      parent.type === "ArrowFunctionExpression" ||
+      parent.type === "BlockStatement" ||
+      parent.type === "ReturnStatement" ||
+      parent.type === "ParenthesizedExpression"
     ) {
-      parent = parent.parent;
+      parent = parentMap.get(parent);
       continue;
     }
-    if (ts.isJsxElement(parent) && ts.isIdentifier(parent.openingElement.tagName)) {
-      if (parent.openingElement.tagName.text !== "View") return false;
-      const classAttr = getClassAttribute(parent.openingElement.attributes);
+    if (parent.type === "JSXElement") {
+      const opening = asNode(parent.openingElement);
+      if (!opening) return false;
+      if (getJsxOpeningTagName(opening) !== "View") return false;
+      const classAttr = getClassAttribute(getJsxAttributes(opening));
       if (!classAttr) return false;
       const branches = resolveClassTextForCheck(classAttr, stringConsts).map(tokenizeClassString);
       return branches.some(
@@ -948,30 +1130,35 @@ function isInsideSegmentedContainer(btnNode: ts.Node, stringConsts: Map<string, 
 }
 
 function isInModalFooterRow(
-  btnNode: ts.Node,
+  btnNode: AstNode,
+  parentMap: WeakMap<AstNode, AstNode>,
   buttonNames: ReadonlySet<string>,
   stringConsts: Map<string, string>,
 ): boolean {
-  let parent: ts.Node | undefined = unwrapJsxButtonRoot(btnNode).parent;
+  let parent: AstNode | undefined = parentMap.get(unwrapJsxButtonRoot(btnNode, parentMap));
   while (parent) {
-    if (ts.isJsxElement(parent) && isTransparentDialogWrapper(parent.openingElement)) {
-      parent = parent.parent;
-      continue;
+    if (parent.type === "JSXElement") {
+      const opening = asNode(parent.openingElement);
+      if (opening && isTransparentDialogWrapper(opening)) {
+        parent = parentMap.get(parent);
+        continue;
+      }
     }
     if (
-      ts.isJsxFragment(parent) ||
-      ts.isJsxAttribute(parent) ||
-      ts.isJsxAttributes(parent) ||
-      ts.isJsxExpression(parent) ||
-      ts.isConditionalExpression(parent) ||
-      ts.isParenthesizedExpression(parent)
+      parent.type === "JSXFragment" ||
+      parent.type === "JSXAttribute" ||
+      parent.type === "JSXOpeningElement" ||
+      parent.type === "JSXExpressionContainer" ||
+      parent.type === "ConditionalExpression" ||
+      parent.type === "ParenthesizedExpression"
     ) {
-      parent = parent.parent;
+      parent = parentMap.get(parent);
       continue;
     }
-    if (ts.isJsxElement(parent) && ts.isIdentifier(parent.openingElement.tagName)) {
-      if (parent.openingElement.tagName.text !== "View") return false;
-      const classAttr = getClassAttribute(parent.openingElement.attributes);
+    if (parent.type === "JSXElement") {
+      const opening = asNode(parent.openingElement);
+      if (!opening || getJsxOpeningTagName(opening) !== "View") return false;
+      const classAttr = getClassAttribute(getJsxAttributes(opening));
       if (!classAttr) return false;
       const branches = resolveClassTextForCheck(classAttr, stringConsts).map(tokenizeClassString);
       const isFooterLayout = branches.some(
@@ -989,46 +1176,42 @@ function isInModalFooterRow(
   return false;
 }
 
-function isNotPlatformDesktopCheck(node: ts.Node): boolean {
-  if (!ts.isPrefixUnaryExpression(node) || node.operator !== ts.SyntaxKind.ExclamationToken) {
-    return false;
-  }
-  const operand = unwrapParens(node.operand);
-  return (
-    ts.isPropertyAccessExpression(operand) &&
-    ts.isIdentifier(operand.expression) &&
-    operand.expression.text === "platform" &&
-    operand.name.text === "desktop"
-  );
+function isNotPlatformDesktopCheck(node: AstNode): boolean {
+  if (node.type !== "UnaryExpression" || node.operator !== "!") return false;
+  const rawArg = asNode(node.argument);
+  if (!rawArg) return false;
+  const operand = unwrapParens(rawArg);
+  if (getMemberPropertyName(operand) !== "desktop") return false;
+  const obj = asNode(operand.object);
+  return isIdentifier(obj) && obj.name === "platform";
 }
 
-function isInsideKeymapEffect(node: ts.Node): boolean {
-  let parent: ts.Node | undefined = node.parent;
+function isInsideKeymapEffect(node: AstNode, parentMap: WeakMap<AstNode, AstNode>): boolean {
+  let parent: AstNode | undefined = parentMap.get(node);
   while (parent) {
-    if (
-      ts.isCallExpression(parent) &&
-      ts.isIdentifier(parent.expression) &&
-      parent.expression.text === "effect"
-    ) {
-      let hasKeymapBind = false;
-      const walk = (cur: ts.Node): void => {
-        if (hasKeymapBind) return;
-        if (
-          ts.isCallExpression(cur) &&
-          ts.isPropertyAccessExpression(cur.expression) &&
-          ts.isIdentifier(cur.expression.expression) &&
-          cur.expression.expression.text === "keymap" &&
-          cur.expression.name.text === "bind"
-        ) {
-          hasKeymapBind = true;
-          return;
-        }
-        ts.forEachChild(cur, walk);
-      };
-      walk(parent);
-      if (hasKeymapBind) return true;
+    if (parent.type === "CallExpression") {
+      const callee = asNode(parent.callee);
+      if (isIdentifier(callee) && callee.name === "effect") {
+        let hasKeymapBind = false;
+        const walk = (cur: AstNode): void => {
+          if (hasKeymapBind) return;
+          if (cur.type === "CallExpression") {
+            const innerCallee = asNode(cur.callee);
+            if (innerCallee && getMemberPropertyName(innerCallee) === "bind") {
+              const obj = asNode(innerCallee.object);
+              if (isIdentifier(obj) && obj.name === "keymap") {
+                hasKeymapBind = true;
+                return;
+              }
+            }
+          }
+          forEachChild(cur, walk);
+        };
+        walk(parent);
+        if (hasKeymapBind) return true;
+      }
     }
-    parent = parent.parent;
+    parent = parentMap.get(parent);
   }
   return false;
 }
@@ -1038,38 +1221,37 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
   const isMobileWidthExempt = DESKTOP_ONLY_WIDTH_EXEMPT_FILES.has(normalizedPath);
   const isTouchExempt = DESKTOP_ONLY_TOUCH_EXEMPT_FILES.has(normalizedPath);
   const violations: NshUiGuardViolation[] = [];
-  const sourceFile = ts.createSourceFile(
-    relPath,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-    relPath.endsWith(".jsx") ? ts.ScriptKind.JSX : ts.ScriptKind.TSX,
-  );
-  const buttonNames = collectButtonImports(sourceFile);
-  const inputNames = collectComponentAliases(sourceFile, "Input", (m) => m === "nsh");
-  const dataTableNames = collectComponentAliases(sourceFile, "DataTable", (m) => m === "nsh/base");
+  const { program: rawProgram } = parseSync(relPath, content, {
+    sourceType: "module",
+    lang: relPath.endsWith(".jsx") ? "jsx" : "tsx",
+    preserveParens: true,
+  });
+  const program = rawProgram as unknown as AstNode;
+  const lineStarts = computeLineStarts(content);
+  const parentMap = buildParentMap(program);
+  const buttonNames = collectButtonImports(program);
+  const inputNames = collectComponentAliases(program, "Input", (m) => m === "nsh");
+  const dataTableNames = collectComponentAliases(program, "DataTable", (m) => m === "nsh/base");
   const scrollableDataTableNames = collectComponentAliases(
-    sourceFile,
+    program,
     "ScrollableDataTable",
     (m) => m === "components" || m.endsWith("/components") || m.endsWith("/ScrollableDataTable"),
   );
-  const appDialogNames = collectComponentAliases(sourceFile, "AppDialog", isComponentsModule);
-  const modalCardNames = collectComponentAliases(sourceFile, "ModalCard", isComponentsModule);
-  const stringConsts = collectStringConsts(sourceFile);
+  const appDialogNames = collectComponentAliases(program, "AppDialog", isComponentsModule);
+  const modalCardNames = collectComponentAliases(program, "ModalCard", isComponentsModule);
+  const stringConsts = collectStringConsts(program);
   const isTestApp = normalizedPath.endsWith("TestApp.tsx");
   const isViewFile = normalizedPath.startsWith("app/views/");
   const isShellFile = normalizedPath.startsWith("app/shell/");
 
-  const visit = (node: ts.Node): void => {
+  const visit = (node: AstNode): void => {
     if (
       !isTestApp &&
       (isViewFile || isShellFile) &&
       isNotPlatformDesktopCheck(node) &&
-      !isInsideKeymapEffect(node)
+      !isInsideKeymapEffect(node, parentMap)
     ) {
-      const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-        node.getStart(sourceFile),
-      );
+      const { line, character } = getLineAndColumn(lineStarts, node.start);
       violations.push({
         file: relPath,
         line: line + 1,
@@ -1079,10 +1261,8 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
           "视图与壳层禁止直接写 !platform.desktop 做触控/布局判断，请改用 app/state/responsive.ts 的 isTouchUi()（物理桌面快捷键 effect 除外）",
       });
     }
-    if (isCurrentRouteNameAccess(node) && isInsideReactiveJsxContext(node)) {
-      const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-        node.getStart(sourceFile),
-      );
+    if (isCurrentRouteNameAccess(node) && isInsideReactiveJsxContext(node, parentMap)) {
+      const { line, character } = getLineAndColumn(lineStarts, node.start);
       violations.push({
         file: relPath,
         line: line + 1,
@@ -1092,21 +1272,18 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
           "JSX 响应式上下文中禁止直接读取 currentRoute().name（会订阅整对象引用导致仅改 query 时重算/重挂载），请改用 currentRouteName()",
       });
     }
-    if (!isMobileWidthExempt && ts.isJsxElement(node)) {
-      const parentTag = ts.isIdentifier(node.openingElement.tagName)
-        ? node.openingElement.tagName.text
-        : "";
+    if (!isMobileWidthExempt && node.type === "JSXElement") {
+      const parentOpening = asNode(node.openingElement);
+      const parentTag = parentOpening ? getJsxOpeningTagName(parentOpening) : "";
       if (appDialogNames.has(parentTag)) {
-        const checkDialogOpening = (childOpening: ts.JsxOpeningLikeElement): void => {
-          const childTag = ts.isIdentifier(childOpening.tagName) ? childOpening.tagName.text : "";
+        const checkDialogOpening = (childOpening: AstNode): void => {
+          const childTag = getJsxOpeningTagName(childOpening);
           if (modalCardNames.has(childTag)) return;
-          const classAttr = getClassAttribute(childOpening.attributes);
+          const classAttr = getClassAttribute(getJsxAttributes(childOpening));
           if (!classAttr) return;
           const fixedWidthToken = findRawFixedWidthPx(classAttr);
           if (fixedWidthToken) {
-            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-              childOpening.getStart(sourceFile),
-            );
+            const { line, character } = getLineAndColumn(lineStarts, childOpening.start);
             violations.push({
               file: relPath,
               line: line + 1,
@@ -1117,65 +1294,59 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
           }
         };
 
-        const checkDialogWrapperAttrs = (opening: ts.JsxOpeningLikeElement): void => {
-          for (const prop of opening.attributes.properties) {
-            if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue;
-            if (prop.name.text !== "else" && prop.name.text !== "fallback") continue;
-            if (
-              prop.initializer &&
-              ts.isJsxExpression(prop.initializer) &&
-              prop.initializer.expression
-            ) {
-              checkDialogNode(prop.initializer.expression);
+        const checkDialogWrapperAttrs = (opening: AstNode): void => {
+          for (const prop of getJsxAttributes(opening)) {
+            if (!isJsxAttribute(prop)) continue;
+            const propName = getJsxAttrName(prop);
+            if (propName !== "else" && propName !== "fallback") continue;
+            const value = asNode(prop.value);
+            if (value && isJsxExpressionContainer(value)) {
+              const expr = getJsxExpression(value);
+              if (expr) checkDialogNode(expr);
             }
           }
         };
 
-        const checkDialogNode = (target: ts.Node): void => {
-          const cur = ts.isExpression(target) ? unwrapParens(target) : target;
-          if (ts.isJsxFragment(cur)) {
-            for (const nested of cur.children) checkDialogNode(nested);
+        const checkDialogNode = (target: AstNode): void => {
+          const cur = unwrapParens(target);
+          if (cur.type === "JSXFragment") {
+            for (const nested of asNodeArray(cur.children)) checkDialogNode(nested);
             return;
           }
-          if (ts.isJsxElement(cur)) {
-            if (isTransparentDialogWrapper(cur.openingElement)) {
-              checkDialogWrapperAttrs(cur.openingElement);
-              for (const nested of cur.children) checkDialogNode(nested);
+          if (cur.type === "JSXElement") {
+            const opening = asNode(cur.openingElement);
+            if (!opening) return;
+            if (isTransparentDialogWrapper(opening)) {
+              checkDialogWrapperAttrs(opening);
+              for (const nested of asNodeArray(cur.children)) checkDialogNode(nested);
               return;
             }
-            checkDialogOpening(cur.openingElement);
-            return;
-          }
-          if (ts.isJsxSelfClosingElement(cur)) {
-            if (isTransparentDialogWrapper(cur)) {
-              checkDialogWrapperAttrs(cur);
-              return;
-            }
-            checkDialogOpening(cur);
+            checkDialogOpening(opening);
           }
         };
 
-        for (const child of node.children) {
+        for (const child of asNodeArray(node.children)) {
           checkDialogNode(child);
         }
       }
     }
     if (
       !isMobileWidthExempt &&
-      ts.isJsxAttribute(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === "showShortcutHints"
+      isJsxAttribute(node) &&
+      getJsxAttrName(node) === "showShortcutHints"
     ) {
-      const isBareBoolean = !node.initializer;
-      const isLiteralTrue =
-        node.initializer !== undefined &&
-        ts.isJsxExpression(node.initializer) &&
-        node.initializer.expression !== undefined &&
-        unwrapParens(node.initializer.expression).kind === ts.SyntaxKind.TrueKeyword;
+      const value = asNode(node.value);
+      const isBareBoolean = value === null;
+      let isLiteralTrue = false;
+      if (value && isJsxExpressionContainer(value)) {
+        const expr = getJsxExpression(value);
+        if (expr) {
+          const unwrapped = unwrapParens(expr);
+          isLiteralTrue = unwrapped.type === "Literal" && unwrapped.value === true;
+        }
+      }
       if (isBareBoolean || isLiteralTrue) {
-        const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-          node.getStart(sourceFile),
-        );
+        const { line, character } = getLineAndColumn(lineStarts, node.start);
         violations.push({
           file: relPath,
           line: line + 1,
@@ -1186,68 +1357,63 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
         });
       }
     }
-    if (
-      !isMobileWidthExempt &&
-      ts.isJsxAttribute(node) &&
-      ts.isIdentifier(node.name) &&
-      isClassLikeAttrName(node.name.text) &&
-      node.initializer
-    ) {
-      const checkMinWidthNode = (target: ts.Node): void => {
-        if (
-          ts.isStringLiteralLike(target) ||
-          ts.isTemplateHead(target) ||
-          ts.isTemplateMiddle(target) ||
-          ts.isTemplateTail(target)
-        ) {
-          const match = findOverwideMinWidthToken(target.text);
-          if (match) {
-            const guardedFromPhone = isGuardedFromPhone(target, WIDE_TIER_HELPERS);
-            const guardedBeyondTablet =
-              match.width <= TABLET_PORTRAIT_CONTENT_MAX_WIDTH_PX ||
-              isGuardedFromPhone(target, DESKTOP_WIDE_TIER_HELPERS);
-            if (!guardedFromPhone) {
-              const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-                target.getStart(sourceFile),
-              );
-              violations.push({
-                file: relPath,
-                line: line + 1,
-                column: character + 1,
-                rule: "unguarded-min-width",
-                detail: `${match.token} 超过手机内容可用宽度 ${MOBILE_CONTENT_MAX_WIDTH_PX}px，且未受响应条件保护（如 !isPhoneTier() / isTabletPortraitTier() / !isMobileTier()）`,
-              });
-            } else if (!guardedBeyondTablet) {
-              const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-                target.getStart(sourceFile),
-              );
-              violations.push({
-                file: relPath,
-                line: line + 1,
-                column: character + 1,
-                rule: "unguarded-min-width",
-                detail: `${match.token} 超过平板竖屏可用宽度 ${TABLET_PORTRAIT_CONTENT_MAX_WIDTH_PX}px，仅受 isTabletPortraitTier() 保护时仍会在 600px 视口溢出`,
-              });
+    if (!isMobileWidthExempt && isJsxAttribute(node)) {
+      const attrName = getJsxAttrName(node);
+      const attrValue = asNode(node.value);
+      if (attrName !== null && isClassLikeAttrName(attrName) && attrValue) {
+        const checkMinWidthNode = (target: AstNode): void => {
+          const strVal = getStringLiteralLikeValue(target);
+          const text =
+            strVal !== null
+              ? strVal
+              : target.type === "TemplateElement"
+                ? templateElementText(target)
+                : null;
+          if (text !== null) {
+            const match = findOverwideMinWidthToken(text);
+            if (match) {
+              const guardedFromPhone = isGuardedFromPhone(target, parentMap, WIDE_TIER_HELPERS);
+              const guardedBeyondTablet =
+                match.width <= TABLET_PORTRAIT_CONTENT_MAX_WIDTH_PX ||
+                isGuardedFromPhone(target, parentMap, DESKTOP_WIDE_TIER_HELPERS);
+              if (!guardedFromPhone) {
+                const { line, character } = getLineAndColumn(lineStarts, target.start);
+                violations.push({
+                  file: relPath,
+                  line: line + 1,
+                  column: character + 1,
+                  rule: "unguarded-min-width",
+                  detail: `${match.token} 超过手机内容可用宽度 ${MOBILE_CONTENT_MAX_WIDTH_PX}px，且未受响应条件保护（如 !isPhoneTier() / isTabletPortraitTier() / !isMobileTier()）`,
+                });
+              } else if (!guardedBeyondTablet) {
+                const { line, character } = getLineAndColumn(lineStarts, target.start);
+                violations.push({
+                  file: relPath,
+                  line: line + 1,
+                  column: character + 1,
+                  rule: "unguarded-min-width",
+                  detail: `${match.token} 超过平板竖屏可用宽度 ${TABLET_PORTRAIT_CONTENT_MAX_WIDTH_PX}px，仅受 isTabletPortraitTier() 保护时仍会在 600px 视口溢出`,
+                });
+              }
             }
+            return;
           }
-          return;
-        }
-        ts.forEachChild(target, checkMinWidthNode);
-      };
-      checkMinWidthNode(node.initializer);
+          forEachChild(target, checkMinWidthNode);
+        };
+        checkMinWidthNode(attrValue);
+      }
     }
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const tag = ts.isIdentifier(node.tagName) ? node.tagName.text : "";
+    if (node.type === "JSXOpeningElement") {
+      const tag = getJsxOpeningTagName(node);
+      const attrs = getJsxAttributes(node);
       if (!isTestApp && inputNames.has(tag)) {
-        const classAttr = getClassAttribute(node.attributes);
+        const classAttr = getClassAttribute(attrs);
         const classTexts = classAttr ? resolveClassTextForCheck(classAttr, stringConsts) : [];
         const hasPlaceholderClass = classTexts.some((txt) =>
           tokenizeClassString(txt).some((t) => PLACEHOLDER_TEXT_TOKEN.test(t)),
         );
-        if (!hasPlaceholderClass && !hasPlaceholderColorStyle(node.attributes)) {
-          const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-            node.getStart(sourceFile),
-          );
+        if (!hasPlaceholderClass && !hasPlaceholderColorStyle(attrs)) {
+          const { line, character } = getLineAndColumn(lineStarts, node.start);
           violations.push({
             file: relPath,
             line: line + 1,
@@ -1258,9 +1424,10 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
         }
       }
       if (!isTestApp) {
-        for (const prop of node.attributes.properties) {
-          if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue;
-          if (prop.name.text !== "inputClass" && prop.name.text !== "searchInputClass") continue;
+        for (const prop of attrs) {
+          if (!isJsxAttribute(prop)) continue;
+          const propName = getJsxAttrName(prop);
+          if (propName !== "inputClass" && propName !== "searchInputClass") continue;
           const texts = resolveClassTextForCheck(prop, stringConsts);
           if (
             texts.length > 0 &&
@@ -1268,21 +1435,19 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
               tokenizeClassString(txt).some((t) => PLACEHOLDER_TEXT_TOKEN.test(t)),
             )
           ) {
-            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-              prop.getStart(sourceFile),
-            );
+            const { line, character } = getLineAndColumn(lineStarts, prop.start);
             violations.push({
               file: relPath,
               line: line + 1,
               column: character + 1,
               rule: "input-placeholder-color",
-              detail: `${prop.name.text} 缺少显式 placeholder:text-*（深色主题下会回退为暗黑灰默认色）`,
+              detail: `${propName} 缺少显式 placeholder:text-*（深色主题下会回退为暗黑灰默认色）`,
             });
           }
         }
       }
       if (!isTestApp && isViewFile && (buttonNames.has(tag) || inputNames.has(tag))) {
-        const classAttr = getClassAttribute(node.attributes);
+        const classAttr = getClassAttribute(attrs);
         if (classAttr) {
           const branches = resolveClassTextForCheck(classAttr, stringConsts).map(
             tokenizeClassString,
@@ -1290,9 +1455,7 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
           if (
             branches.some((tokens) => tokens.includes("h-8") && tokens.includes("rounded-[8px]"))
           ) {
-            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-              node.getStart(sourceFile),
-            );
+            const { line, character } = getLineAndColumn(lineStarts, node.start);
             violations.push({
               file: relPath,
               line: line + 1,
@@ -1304,7 +1467,7 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
         }
       }
       if (!isTestApp && tag === "View") {
-        const classAttr = getClassAttribute(node.attributes);
+        const classAttr = getClassAttribute(attrs);
         if (classAttr) {
           const branches = resolveClassTextForCheck(classAttr, stringConsts).map(
             tokenizeClassString,
@@ -1319,9 +1482,7 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
               !tokens.includes("content-center"),
           );
           if (badWrap) {
-            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-              node.getStart(sourceFile),
-            );
+            const { line, character } = getLineAndColumn(lineStarts, node.start);
             violations.push({
               file: relPath,
               line: line + 1,
@@ -1334,22 +1495,18 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
         }
       }
       if (!isTestApp && (dataTableNames.has(tag) || scrollableDataTableNames.has(tag))) {
-        for (const prop of node.attributes.properties) {
-          if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue;
-          if (
-            !prop.initializer ||
-            !ts.isJsxExpression(prop.initializer) ||
-            !prop.initializer.expression
-          ) {
-            continue;
-          }
-          const expr = unwrapParens(prop.initializer.expression);
-          if (!ts.isNumericLiteral(expr)) continue;
-          const val = Number(expr.text);
-          if (prop.name.text === "headerHeight" && val !== REQUIRED_HEADER_HEIGHT) {
-            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-              prop.getStart(sourceFile),
-            );
+        for (const prop of attrs) {
+          if (!isJsxAttribute(prop)) continue;
+          const propName = getJsxAttrName(prop);
+          const value = asNode(prop.value);
+          if (!value || !isJsxExpressionContainer(value)) continue;
+          const rawExpr = getJsxExpression(value);
+          if (!rawExpr) continue;
+          const expr = unwrapParens(rawExpr);
+          if (!isNumericLiteral(expr)) continue;
+          const val = expr.value;
+          if (propName === "headerHeight" && val !== REQUIRED_HEADER_HEIGHT) {
+            const { line, character } = getLineAndColumn(lineStarts, prop.start);
             violations.push({
               file: relPath,
               line: line + 1,
@@ -1358,10 +1515,8 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
               detail: `<${tag}> headerHeight 须统一为 ${REQUIRED_HEADER_HEIGHT}（当前 ${val}）`,
             });
           }
-          if (prop.name.text === "rowHeight" && DISALLOWED_ROW_HEIGHTS.has(val)) {
-            const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-              prop.getStart(sourceFile),
-            );
+          if (propName === "rowHeight" && DISALLOWED_ROW_HEIGHTS.has(val)) {
+            const { line, character } = getLineAndColumn(lineStarts, prop.start);
             violations.push({
               file: relPath,
               line: line + 1,
@@ -1373,7 +1528,7 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
         }
       }
       if (buttonNames.has(tag)) {
-        const classAttr = getClassAttribute(node.attributes);
+        const classAttr = getClassAttribute(attrs);
         if (classAttr) {
           const { dynamic, branches } = extractClassBranches(classAttr);
           if (!dynamic) {
@@ -1391,9 +1546,7 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
               const missing: string[] = [];
               if (missingCross) missing.push("items-center");
               if (missingMain) missing.push("justify-center");
-              const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-                node.getStart(sourceFile),
-              );
+              const { line, character } = getLineAndColumn(lineStarts, node.start);
               violations.push({
                 file: relPath,
                 line: line + 1,
@@ -1409,20 +1562,27 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
             );
             const sub48Token = resolvedBranches.flat().find((t) => SUB_48_HEIGHT_TOKEN.test(t));
             if (sub48Token) {
-              const inDesktopOnlyBranch = isGuardedFromPhone(node, DESKTOP_WIDE_TIER_HELPERS);
-              const inDialog = isInsideDialogContainer(node, appDialogNames, modalCardNames);
+              const inDesktopOnlyBranch = isGuardedFromPhone(
+                node,
+                parentMap,
+                DESKTOP_WIDE_TIER_HELPERS,
+              );
+              const inDialog = isInsideDialogContainer(
+                node,
+                parentMap,
+                appDialogNames,
+                modalCardNames,
+              );
               if (inDialog && !inDesktopOnlyBranch) {
-                const isSegmented = isInsideSegmentedContainer(node, stringConsts);
+                const isSegmented = isInsideSegmentedContainer(node, parentMap, stringConsts);
                 const isPrimary =
                   !isSegmented &&
                   resolvedBranches.some((tokens) =>
                     tokens.some((t) => PRIMARY_ACTION_BG_TOKENS.has(t)),
                   );
-                const inFooter = isInModalFooterRow(node, buttonNames, stringConsts);
+                const inFooter = isInModalFooterRow(node, parentMap, buttonNames, stringConsts);
                 if (isPrimary || inFooter) {
-                  const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-                    node.getStart(sourceFile),
-                  );
+                  const { line, character } = getLineAndColumn(lineStarts, node.start);
                   violations.push({
                     file: relPath,
                     line: line + 1,
@@ -1433,10 +1593,8 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
                 }
               }
               const isFullWidth = resolvedBranches.some((tokens) => tokens.includes("w-full"));
-              if (isFullWidth && isInsideTouchTrueBranch(node)) {
-                const { line, character } = sourceFile.getLineAndCharacterOfPosition(
-                  node.getStart(sourceFile),
-                );
+              if (isFullWidth && isInsideTouchTrueBranch(node, parentMap)) {
+                const { line, character } = getLineAndColumn(lineStarts, node.start);
                 violations.push({
                   file: relPath,
                   line: line + 1,
@@ -1450,12 +1608,12 @@ export function scanNshUiSource(relPath: string, content: string): NshUiGuardVio
         }
       }
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
 
-  visit(sourceFile);
+  visit(program);
   if (!isTestApp) {
-    violations.push(...collectRenderCellUncachedViolations(relPath, sourceFile));
+    violations.push(...collectRenderCellUncachedViolations(relPath, program, lineStarts));
   }
   return violations;
 }

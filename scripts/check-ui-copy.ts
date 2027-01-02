@@ -3,8 +3,117 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import ts from "typescript";
+import { parseSync, visitorKeys } from "oxc-parser";
 import { walkTextFiles } from "./gate-primitives.ts";
+
+interface AstNode {
+  type: string;
+  start: number;
+  end: number;
+  [key: string]: unknown;
+}
+
+function isAstNode(value: unknown): value is AstNode {
+  return value !== null && typeof value === "object" && typeof (value as AstNode).type === "string";
+}
+
+function computeLineStarts(content: string): number[] {
+  const starts = [0];
+  for (let i = 0; i < content.length; i += 1) {
+    if (content.charCodeAt(i) === 10) starts.push(i + 1);
+  }
+  return starts;
+}
+
+function getLineAndColumn(
+  lineStarts: number[],
+  offset: number,
+): { line: number; character: number } {
+  let lo = 0;
+  let hi = lineStarts.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lineStarts[mid] <= offset) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  const line = Math.max(0, hi);
+  return { line, character: offset - lineStarts[line] };
+}
+
+function langFor(relPath: string): "ts" | "tsx" | "js" | "jsx" {
+  if (relPath.endsWith(".tsx")) return "tsx";
+  if (relPath.endsWith(".jsx")) return "jsx";
+  if (relPath.endsWith(".js")) return "js";
+  return "ts";
+}
+
+function isModuleSpecifierLiteral(node: AstNode, parent: AstNode | null): boolean {
+  if (!parent) return false;
+  if (
+    (parent.type === "ImportDeclaration" ||
+      parent.type === "ExportNamedDeclaration" ||
+      parent.type === "ExportAllDeclaration") &&
+    parent.source === node
+  ) {
+    return true;
+  }
+  if (parent.type === "TSExternalModuleReference" && parent.expression === node) return true;
+  if (parent.type === "TSImportType" && parent.source === node) return true;
+  return false;
+}
+
+export function scanUiSource(relPath: string, content: string): UiCopyViolation[] {
+  const { program } = parseSync(relPath, content, {
+    sourceType: "module",
+    lang: langFor(relPath),
+  });
+  const lineStarts = computeLineStarts(content);
+  const violations: UiCopyViolation[] = [];
+
+  const checkNode = (offset: number, text: string): void => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const { line, character } = getLineAndColumn(lineStarts, offset);
+    violations.push(...checkText(relPath, `${line + 1}:${character + 1}`, trimmed, false));
+  };
+
+  const visit = (node: AstNode, parent: AstNode | null): void => {
+    if (node.type === "JSXText" && typeof node.value === "string") {
+      const leadingWs = node.value.length - node.value.trimStart().length;
+      checkNode(node.start + leadingWs, node.value);
+      return;
+    }
+    if (node.type === "Literal" && typeof node.value === "string") {
+      if (!isModuleSpecifierLiteral(node, parent)) {
+        checkNode(node.start, node.value);
+      }
+      return;
+    }
+    if (node.type === "TemplateElement") {
+      const value = node.value as { cooked?: string | null; raw?: string } | undefined;
+      checkNode(node.start, value?.cooked ?? value?.raw ?? "");
+      return;
+    }
+    const keys = visitorKeys[node.type];
+    if (!keys) return;
+    for (const key of keys) {
+      const child = node[key];
+      if (Array.isArray(child)) {
+        for (const item of child) {
+          if (isAstNode(item)) visit(item, node);
+        }
+      } else if (isAstNode(child)) {
+        visit(child, node);
+      }
+    }
+  };
+
+  visit(program as unknown as AstNode, null);
+  return violations;
+}
 
 const DEFAULT_REPO_ROOT = join(fileURLToPath(import.meta.url), "..", "..");
 const LOCALE_EXTENSIONS = new Set([".json"]);
@@ -115,62 +224,6 @@ export function scanLocaleJson(relPath: string, content: string): UiCopyViolatio
   for (const [keyPath, text] of strings) {
     violations.push(...checkText(relPath, keyPath, text.replace(PLACEHOLDER_RE, ""), isZhLocale));
   }
-  return violations;
-}
-
-function isModuleSpecifierLiteral(node: ts.Node): boolean {
-  const parent = node.parent;
-  if (!parent) return false;
-  if (ts.isImportDeclaration(parent) && parent.moduleSpecifier === node) return true;
-  if (ts.isExportDeclaration(parent) && parent.moduleSpecifier === node) return true;
-  if (ts.isExternalModuleReference(parent) && parent.expression === node) return true;
-  if (ts.isImportTypeNode(parent)) return true;
-  return false;
-}
-
-function scriptKindFor(relPath: string): ts.ScriptKind {
-  if (relPath.endsWith(".tsx")) return ts.ScriptKind.TSX;
-  if (relPath.endsWith(".jsx")) return ts.ScriptKind.JSX;
-  if (relPath.endsWith(".js")) return ts.ScriptKind.JS;
-  return ts.ScriptKind.TS;
-}
-
-export function scanUiSource(relPath: string, content: string): UiCopyViolation[] {
-  const sourceFile = ts.createSourceFile(
-    relPath,
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-    scriptKindFor(relPath),
-  );
-  const violations: UiCopyViolation[] = [];
-
-  const checkNode = (node: ts.Node, text: string): void => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
-    violations.push(...checkText(relPath, `${line + 1}:${character + 1}`, trimmed, false));
-  };
-
-  const visit = (node: ts.Node): void => {
-    if (ts.isJsxText(node)) {
-      checkNode(node, node.text);
-      return;
-    }
-    if (ts.isStringLiteralLike(node)) {
-      if (!isModuleSpecifierLiteral(node)) {
-        checkNode(node, node.text);
-      }
-      return;
-    }
-    if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
-      checkNode(node, node.text);
-      return;
-    }
-    ts.forEachChild(node, visit);
-  };
-
-  visit(sourceFile);
   return violations;
 }
 
