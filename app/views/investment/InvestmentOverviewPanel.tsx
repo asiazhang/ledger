@@ -11,7 +11,7 @@ import {
   currencyByCode,
   subscribeLedgerChanged,
 } from "../../state/referenceStore";
-import { sharePercentClamped } from "./investmentHelpers";
+import { investmentsActiveTab, sharePercentClamped } from "./investmentHelpers";
 import { InvestmentGuideButton } from "./InvestmentGuideModal";
 import {
   currentInvestmentsCacheEpoch,
@@ -55,6 +55,7 @@ export function InvestmentOverviewPanel() {
     {
       scopes: INVESTMENT_LEDGER_SCOPES,
       includePricesChanged: true,
+      when: () => investmentsActiveTab() === "overview",
     },
   );
   cleanup(() => {

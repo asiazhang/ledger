@@ -30,6 +30,7 @@ import {
 import { isMobileTier, isPhoneTier } from "../../state/responsive";
 import {
   PNL_PAGE_SIZE,
+  investmentsActiveTab,
   pnlAccountPage,
   pnlYearPage,
   selectableInvestmentAccounts,
@@ -130,6 +131,7 @@ export function RealizedPnlPanel() {
     {
       scopes: INVESTMENT_LEDGER_SCOPES,
       includePricesChanged: true,
+      when: () => investmentsActiveTab() === "pnl",
     },
   );
   cleanup(() => {

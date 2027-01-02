@@ -1,4 +1,4 @@
-import { computed, signal } from "nsh";
+import { computed, effect, signal } from "nsh";
 import {
   LedgerAccounts,
   LedgerCategories,
@@ -328,6 +328,7 @@ export interface LedgerChangeSubscriptionOptions {
   debounceMs?: number;
   includePricesChanged?: boolean;
   includeScheduledCatchUp?: boolean;
+  when?: () => boolean;
 }
 
 export interface LedgerChangeSubscription {
@@ -351,6 +352,8 @@ export function subscribeLedgerChanged(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let seenSeq = 0;
   let active = true;
+  let dirtyWhileHidden = false;
+  const isVisible = () => (options.when ? options.when() : true);
 
   const cancel = () => {
     if (timer !== undefined) {
@@ -360,6 +363,7 @@ export function subscribeLedgerChanged(
   };
 
   const markRefreshed = () => {
+    dirtyWhileHidden = false;
     cancel();
     applyLatestEventSeq((latest) => {
       if (latest > seenSeq) seenSeq = latest;
@@ -389,8 +393,22 @@ export function subscribeLedgerChanged(
     if (!isLedgerChanged && !isPricesChanged && !isScheduledCatchUp) return;
     if (isLedgerChanged && !matchesLedgerChangedScope(ev.payload, options.scopes)) return;
     if (typeof ev.seq === "number" && ev.seq > 0 && ev.seq <= seenSeq) return;
+    if (!isVisible()) {
+      dirtyWhileHidden = true;
+      return;
+    }
     schedule();
   });
+
+  if (options.when) {
+    effect(() => {
+      if (!active) return;
+      if (options.when!() && dirtyWhileHidden) {
+        dirtyWhileHidden = false;
+        schedule();
+      }
+    });
+  }
 
   const unsubscribe = () => {
     active = false;

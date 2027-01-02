@@ -695,22 +695,30 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
     return last?.from === undefined && last?.to === undefined;
   });
 
-  await app.press("id:ledger-detail-itx-convert");
+  await app.press("id:ledger-row-more-itx-convert");
+  await app.waitFor("id:ledger-context-menu");
+  await app.press("id:ledger-menu-detail");
   await app.waitFor("id:convert-detail-body");
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:investment-detail-dialog"));
 
-  await app.press("id:ledger-detail-itx-split");
+  await app.press("id:ledger-row-more-itx-split");
+  await app.waitFor("id:ledger-context-menu");
+  await app.press("id:ledger-menu-detail");
   await app.waitFor("id:split-detail-body");
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:investment-detail-dialog"));
 
-  await app.press("id:ledger-detail-itx-div");
+  await app.press("id:ledger-row-more-itx-div");
+  await app.waitFor("id:ledger-context-menu");
+  await app.press("id:ledger-menu-detail");
   await app.waitFor("id:dividend-detail-body");
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:investment-detail-dialog"));
 
-  await app.press("id:ledger-detail-itx-buy");
+  await app.press("id:ledger-row-more-itx-buy");
+  await app.waitFor("id:ledger-context-menu");
+  await app.press("id:ledger-menu-detail");
   await app.waitFor("id:trade-detail-body");
   expect(app.texts("id:trade-detail-body")[0]).toContain("10");
   await app.keyboard.press("escape");
@@ -742,7 +750,9 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
   expect(mock.createdTrades.length).toBe(2);
   expect(mock.createdTrades[1]?.kind).toBe("sell");
 
-  await app.press("id:ledger-edit-itx-buy");
+  await app.press("id:ledger-row-more-itx-buy");
+  await app.waitFor("id:ledger-context-menu");
+  await app.press("id:ledger-menu-edit");
   await app.waitFor("id:investment-trade-dialog");
   await app.clear("id:trade-note");
   await app.type("id:trade-note", "已编辑买入");
@@ -750,7 +760,9 @@ test("InvestmentsView covers overview, trend backfill, PnL/XIRR, holdings, ledge
   await app.waitUntil(() => !app.shows("id:investment-trade-dialog"));
   expect(mock.ledgerRows.find((r) => r.id === "itx-buy")?.note).toBe("已编辑买入");
 
-  await app.press("id:ledger-delete-itx-div");
+  await app.press("id:ledger-row-more-itx-div");
+  await app.waitFor("id:ledger-context-menu");
+  await app.press("id:ledger-menu-delete");
   await app.waitFor("id:ledger-delete-dialog");
   await app.press("id:ledger-delete-confirm");
   await app.waitUntil(() => !mock.ledgerRows.some((r) => r.id === "itx-div"));
@@ -967,8 +979,8 @@ test("InvestmentLedgerTab uses mobile list at 360x780 and horizontal table at 60
   });
   await app.drag("id:investment-ledger-table-scroll", { x: -450, y: 0 });
   await app.waitUntil(() => {
-    const op = app.layout("id:investment-ledger-table >> text:操作");
-    return Boolean(op && !op.clipped && op.x + op.width <= 600.5);
+    const more = app.layout("id:ledger-row-more-itx-buy");
+    return Boolean(more && !more.clipped && more.x + more.width <= 600.5);
   });
 });
 
@@ -1198,12 +1210,24 @@ test("InvestmentsView renders cached overview and holdings immediately when swit
   await app.press("id:investments-tab-overview");
   await app.waitFor("id:overview-investable-assets-value");
   await app.waitFor("id:trend-chart-summary");
-  expect(overviewCalls).toBeGreaterThanOrEqual(1);
-  expect(trendCalls).toBeGreaterThanOrEqual(1);
+  expect(overviewCalls).toBe(0);
+  expect(trendCalls).toBe(0);
 
   await app.press("id:investments-tab-holdings");
   await app.waitFor("id:holdings-data-table");
+  expect(holdingsCalls).toBe(0);
+
+  await app.press("id:nav-item-dashboard");
+  await app.waitFor("id:dashboard-view");
+  await app.press("id:nav-item-investments");
+  await app.waitFor("id:holdings-data-table");
   expect(holdingsCalls).toBeGreaterThanOrEqual(1);
+
+  await app.press("id:investments-tab-overview");
+  await app.waitFor("id:overview-investable-assets-value");
+  await app.waitFor("id:trend-chart-summary");
+  expect(overviewCalls).toBeGreaterThanOrEqual(1);
+  expect(trendCalls).toBeGreaterThanOrEqual(1);
 
   for (const r of resolvers) r();
 });
@@ -2016,4 +2040,130 @@ test("HoldingsOverview shows summary bar, unit cost, P&L rate, stale badge, manu
   await app.press("id:holding-row-h2");
   await app.waitFor("id:holding-detail-h2");
   expect(app.shows("id:quote-holding-inv1-i3")).toBe(true);
+});
+
+test("InvestmentLedgerTab stays mounted across tab switches and refreshes lazily when marked dirty", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const origList = (mock.modules as Record<string, Record<string, unknown>>)["ledger-native"][
+    "LedgerInvestment.listInvestmentTransactions"
+  ] as (
+    filter?: Record<string, unknown>,
+  ) => Promise<{ items: InvestmentTransactionRow[]; total: number }>;
+
+  let callCount = 0;
+
+  const modules = {
+    ...mock.modules,
+    "ledger-native": {
+      ...(mock.modules as Record<string, Record<string, unknown>>)["ledger-native"],
+      "LedgerInvestment.listInvestmentTransactions": async (filter?: Record<string, unknown>) => {
+        callCount += 1;
+        return origList(filter);
+      },
+    },
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.press("id:investments-tab-ledger");
+  await app.waitFor("id:investment-ledger-table");
+  await app.waitUntil(() => app.shows("id:ledger-row-more-itx-buy"));
+  expect(callCount).toBe(1);
+
+  await app.press("id:investments-tab-overview");
+  await app.waitFor("id:investment-overview");
+  expect(app.shows("id:investment-ledger-table")).toBe(false);
+
+  await app.press("id:investments-tab-ledger");
+  await app.waitFor("id:investment-ledger-table");
+  expect(app.shows("id:ledger-row-more-itx-buy")).toBe(true);
+  expect(callCount).toBe(1);
+
+  await app.press("id:ledger-row-more-itx-buy");
+  await app.waitFor("id:ledger-context-menu");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:ledger-context-menu"));
+});
+
+test("InvestmentLedgerTab invalidates other cached filter snapshots after delete", async () => {
+  resetAllState();
+  const mock = createInvestmentMock();
+  const baseNative = (mock.modules as Record<string, Record<string, unknown>>)["ledger-native"];
+  const origList = baseNative["LedgerInvestment.listInvestmentTransactions"] as (
+    filter?: Record<string, unknown>,
+  ) => Promise<{ items: InvestmentTransactionRow[]; total: number }>;
+
+  let blockAllFilter = false;
+  let releaseAllFilter: (() => void) | null = null;
+
+  const modules = {
+    ...mock.modules,
+    "ledger-native": {
+      ...baseNative,
+      "LedgerInvestment.listInvestmentTransactions": async (filter?: Record<string, unknown>) => {
+        const isAllFilter = !Array.isArray(filter?.kinds) || filter.kinds.length === 0;
+        if (blockAllFilter && isAllFilter) {
+          await new Promise<void>((resolve) => {
+            releaseAllFilter = resolve;
+          });
+        }
+        return origList(filter);
+      },
+    },
+  };
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules,
+  });
+
+  await app.waitFor("id:desktop-shell");
+  await app.press("id:nav-item-investments");
+  await app.press("id:investments-tab-ledger");
+  await app.waitFor("id:ledger-row-more-itx-buy");
+
+  await app.keyboard.press("b");
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return Array.isArray(last?.kinds) && last.kinds.length === 1 && last.kinds[0] === "buy";
+  });
+  await app.waitFor("id:ledger-row-more-itx-buy");
+
+  await app.press("id:ledger-row-more-itx-buy");
+  await app.waitFor("id:ledger-context-menu");
+  await app.press("id:ledger-menu-delete");
+  await app.waitFor("id:ledger-delete-dialog");
+  await app.press("id:ledger-delete-confirm");
+  await app.waitUntil(() => !app.shows("id:ledger-delete-dialog"));
+  await app.waitUntil(() => !mock.ledgerRows.some((r) => r.id === "itx-buy"));
+  await app.waitUntil(() => !app.shows("id:ledger-row-more-itx-buy"));
+
+  blockAllFilter = true;
+  await app.press("id:ledger-clear-filters");
+  await app.waitUntil(() => Boolean(releaseAllFilter));
+  expect(app.shows("id:ledger-row-more-itx-buy")).toBe(false);
+
+  releaseAllFilter!();
+  await app.waitUntil(() => {
+    const last = mock.ledgerFilters[mock.ledgerFilters.length - 1];
+    return last?.kinds === undefined;
+  });
+  await app.waitFor("id:ledger-row-more-itx-div");
+  expect(app.shows("id:ledger-row-more-itx-buy")).toBe(false);
 });

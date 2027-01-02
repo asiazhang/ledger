@@ -1,5 +1,6 @@
-import { Text, View, windowSize } from "nsh";
-import { Button, Checkbox, type DataTableColumn } from "nsh/base";
+import { Text, View } from "nsh";
+import { Checkbox, type DataTableColumn } from "nsh/base";
+import { RowMoreMenu } from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
 import { formatAmount } from "../../money";
 import type { Transaction, TransactionSearchSummary } from "../../types";
@@ -164,7 +165,9 @@ export interface TransactionColumnsOptions {
   onToggleSelectRow: (id: string) => void;
   onApplyAccountDrill: (accountId: string) => void;
   onApplyMerchantDrill: (merchantId: string) => void;
-  onOpenRowMenu: (tx: Transaction, x: number, y: number) => void;
+  rowActions: TransactionRowActions;
+  openMoreRowId: () => string | null;
+  onMoreMenuOpenChange: (txId: string, open: boolean) => void;
 }
 
 export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTableColumn[] {
@@ -378,23 +381,37 @@ export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTa
         if (!tx) return <View />;
         return (
           <View class="flex-1 items-center justify-center">
-            <Button
-              testID={`tx-row-more-${cell.row}`}
-              accessibilityLabel={t("transactions.menu.detail")}
-              class="w-7 h-7 rounded-[6px] items-center justify-center hover:bg-accent"
-              onPress={() => {
-                const current = opts.rows()[cell.row];
-                if (!current) return;
-                const size = windowSize();
-                opts.onOpenRowMenu(
-                  current,
-                  size.width - 212,
-                  Math.min(size.height - 260, 140 + cell.row * 34),
-                );
+            <RowMoreMenu
+              open={() => opts.openMoreRowId() === tx.id}
+              onOpenChange={(open) => {
+                opts.onMoreMenuOpenChange(tx.id, open);
               }}
-            >
-              <Text class="text-[14px] leading-[1] text-muted-foreground">⋯</Text>
-            </Button>
+              triggerTestID={`tx-row-more-${cell.row}`}
+              accessibilityLabel={t("transactions.menu.detail")}
+              popupTestID="tx-context-menu"
+              popupClass="w-44 rounded-[10px] border border-border bg-popover shadow-2xl p-1"
+              items={() => {
+                const current = opts.rows()[cell.row];
+                if (!current) return [];
+                const menuItems = buildTransactionRowMenuItems(current, opts.rowActions);
+                return [
+                  ...menuItems.primary.map((item) => ({
+                    testID: item.testID,
+                    label: t(item.labelKey),
+                    hint: item.hintKey ? t(item.hintKey) : undefined,
+                    disabled: item.disabled,
+                    onSelect: item.onSelect,
+                  })),
+                  {
+                    testID: menuItems.danger.testID,
+                    label: t(menuItems.danger.labelKey),
+                    danger: true,
+                    separatorBefore: true,
+                    onSelect: menuItems.danger.onSelect,
+                  },
+                ];
+              }}
+            />
           </View>
         );
       },

@@ -21,6 +21,7 @@ import { currencyByCode, subscribeLedgerChanged } from "../../state/referenceSto
 import { isPhoneTier } from "../../state/responsive";
 import {
   TREND_RANGE_PRESETS,
+  investmentsActiveTab,
   toTrendChartPoints,
   toTrendRange,
   trendEmptyHint,
@@ -88,6 +89,7 @@ export function PortfolioTrendPanel() {
     {
       scopes: ["holdings", "instruments", "transactions", "prices", "currencies", "settings"],
       includePricesChanged: true,
+      when: () => investmentsActiveTab() === "overview",
     },
   );
   cleanup(() => {

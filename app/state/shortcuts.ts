@@ -132,6 +132,85 @@ export function tabShortcutBindings(
   return bindings;
 }
 
+interface ScopedShortcutEntry {
+  isActive: () => boolean;
+  run: () => void;
+}
+
+const scopedEscapeEntries: ScopedShortcutEntry[] = [];
+let scopedEscapeUnbind: (() => void) | null = null;
+
+function registerScopedEscape(entry: ScopedShortcutEntry): () => void {
+  scopedEscapeEntries.push(entry);
+  if (!scopedEscapeUnbind) {
+    scopedEscapeUnbind = keymap.bind(
+      "escape",
+      () => {
+        if (hasOpenOverlay()) {
+          closeTopOverlay();
+          return;
+        }
+        for (let i = scopedEscapeEntries.length - 1; i >= 0; i -= 1) {
+          const item = scopedEscapeEntries[i]!;
+          if (item.isActive()) {
+            item.run();
+            return;
+          }
+        }
+      },
+      { overFocused: true, when: "always" },
+    );
+  }
+  return () => {
+    const idx = scopedEscapeEntries.indexOf(entry);
+    if (idx >= 0) scopedEscapeEntries.splice(idx, 1);
+    if (scopedEscapeEntries.length === 0 && scopedEscapeUnbind) {
+      scopedEscapeUnbind();
+      scopedEscapeUnbind = null;
+    }
+  };
+}
+
+const scopedKeyRegistries = new Map<
+  string,
+  { entries: ScopedShortcutEntry[]; unbind: () => void }
+>();
+
+function registerScopedKey(keystroke: string, entry: ScopedShortcutEntry): () => void {
+  let bucket = scopedKeyRegistries.get(keystroke);
+  if (!bucket) {
+    const entries: ScopedShortcutEntry[] = [];
+    const unbind = keymap.bind(
+      {
+        [keystroke]: () => {
+          if (hasOpenOverlay()) return;
+          for (let i = entries.length - 1; i >= 0; i -= 1) {
+            const item = entries[i]!;
+            if (item.isActive()) {
+              item.run();
+              return;
+            }
+          }
+        },
+      },
+      { when: "notEditing" },
+    );
+    bucket = { entries, unbind };
+    scopedKeyRegistries.set(keystroke, bucket);
+  }
+  bucket.entries.push(entry);
+  return () => {
+    const current = scopedKeyRegistries.get(keystroke);
+    if (!current) return;
+    const idx = current.entries.indexOf(entry);
+    if (idx >= 0) current.entries.splice(idx, 1);
+    if (current.entries.length === 0) {
+      current.unbind();
+      scopedKeyRegistries.delete(keystroke);
+    }
+  };
+}
+
 export function bindViewShortcuts(
   bindings: ViewShortcutBindings,
   options: ViewShortcutOptions = {},
@@ -146,20 +225,7 @@ export function bindViewShortcuts(
   };
 
   if (escapeHandler) {
-    unbinds.push(
-      keymap.bind(
-        "escape",
-        () => {
-          if (hasOpenOverlay()) {
-            closeTopOverlay();
-            return;
-          }
-          if (!isActive()) return;
-          escapeHandler();
-        },
-        { overFocused: true, when: "always" },
-      ),
-    );
+    unbinds.push(registerScopedEscape({ isActive, run: escapeHandler }));
   }
 
   if (!platform.desktop) {
@@ -168,17 +234,8 @@ export function bindViewShortcuts(
     };
   }
 
-  const guarded: Record<string, () => void> = {};
   for (const [keystroke, handler] of Object.entries(desktopBindings)) {
-    guarded[keystroke] = () => {
-      if (hasOpenOverlay()) return;
-      if (!isActive()) return;
-      handler();
-    };
-  }
-
-  if (Object.keys(guarded).length > 0) {
-    unbinds.push(keymap.bind(guarded, { when: "notEditing" }));
+    unbinds.push(registerScopedKey(keystroke, { isActive, run: handler }));
   }
 
   return () => {

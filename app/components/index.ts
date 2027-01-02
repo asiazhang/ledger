@@ -3,6 +3,8 @@ export { AppIcon } from "./AppIcon";
 export { AppDialog, type AppDialogProps } from "./AppDialog";
 export { UpdateNotesMarkdown, type UpdateNotesMarkdownProps } from "./UpdateNotesMarkdown";
 export { ModalCard, type ModalCardProps } from "./ModalCard";
+export { KeepAlivePanel, type KeepAlivePanelProps } from "./KeepAlivePanel";
+export { RowMoreMenu, type RowMoreMenuItem, type RowMoreMenuProps } from "./RowMoreMenu";
 export {
   DEFAULT_DATA_TABLE_BORDER_ALLOWANCE,
   DEFAULT_DATA_TABLE_COLUMN_WIDTH,

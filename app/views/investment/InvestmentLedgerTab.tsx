@@ -1,5 +1,5 @@
-import { cleanup, effect, Scroll, signal, Text, View } from "nsh";
-import { Button, type DataTableColumn, type DataTableSort } from "nsh/base";
+import { cleanup, computed, effect, Scroll, signal, Text, View, windowSize } from "nsh";
+import { Button, type DataTableColumn, type DataTableRef, type DataTableSort } from "nsh/base";
 import { LedgerInvestment, LedgerTransactions } from "../../api";
 import { t } from "nsh/i18n";
 import { formatAmountFixed, formatPrice, formatQuantity } from "../../money";
@@ -15,9 +15,11 @@ import type {
 import {
   AppDialog,
   ModalCard,
+  RowMoreMenu,
   ScrollableDataTable,
   SingleSelect,
   UnifiedPeriodPicker,
+  type RowMoreMenuItem,
 } from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
 import {
@@ -28,6 +30,7 @@ import {
   type PeriodUnit,
 } from "../../state/coreDomain";
 import { reportAppError } from "../../state/desktop";
+import { createOverlayToken } from "../../overlayRegistry";
 import {
   accountById,
   accounts,
@@ -60,9 +63,41 @@ import {
 } from "./investmentHelpers";
 import { InvestmentDetailModal } from "./InvestmentDetailModal";
 import { InvestmentGuideButton } from "./InvestmentGuideModal";
+import {
+  LEDGER_SNAPSHOT_SCOPES,
+  clearLedgerSnapshots,
+  currentInvestmentsCacheEpoch,
+  currentLedgerCacheVersion,
+  readInvestmentsCache,
+  writeInvestmentsCache,
+} from "./investmentSnapshot";
 import { InvestmentTradeModal } from "./InvestmentTradeModal";
 
 const LEDGER_KINDS: TransactionKind[] = ["buy", "sell", "convert", "split", "dividend"];
+const LEDGER_CACHE_MAX_ENTRIES = 20;
+
+interface LedgerQuery {
+  filter: InvestmentTransactionListFilter;
+  key: string;
+}
+
+function writeLedgerSnapshot(
+  epoch: number,
+  ledgerVersion: number,
+  key: string,
+  res: InvestmentTransactionListResult,
+): void {
+  if (ledgerVersion !== currentLedgerCacheVersion()) return;
+  writeInvestmentsCache(epoch, (cache) => {
+    cache.ledgerByFilter.delete(key);
+    cache.ledgerByFilter.set(key, res);
+    while (cache.ledgerByFilter.size > LEDGER_CACHE_MAX_ENTRIES) {
+      const oldest = cache.ledgerByFilter.keys().next().value;
+      if (oldest === undefined) break;
+      cache.ledgerByFilter.delete(oldest);
+    }
+  });
+}
 
 const LEDGER_KIND_SHORTCUTS: Record<string, string> = {
   buy: "b",
@@ -73,11 +108,53 @@ const LEDGER_KIND_SHORTCUTS: Record<string, string> = {
 };
 
 export function InvestmentLedgerTab() {
-  const rows = signal<InvestmentTransactionRow[]>([]);
-  const total = signal(0);
+  const tableSort = signal<DataTableSort | null>({ key: "date", direction: "descending" });
+
+  const buildLedgerQuery = (): LedgerQuery => {
+    const filter: InvestmentTransactionListFilter = {
+      page: ledgerPage(),
+      page_size: ledgerPageSize(),
+    };
+    if (ledgerKinds().length > 0) filter.kinds = [...ledgerKinds()];
+    if (ledgerAccountId()) filter.account_id = ledgerAccountId();
+    if (ledgerInstrumentId()) filter.instrument_id = ledgerInstrumentId();
+    const { from, to } = periodToDateRange(ledgerFilterUnit(), ledgerFilterPeriod());
+    if (from) filter.from = from;
+    if (to) filter.to = to;
+    const sort = tableSort();
+    if (
+      sort &&
+      (sort.key === "date" ||
+        sort.key === "kind" ||
+        sort.key === "quantity" ||
+        sort.key === "amount" ||
+        sort.key === "price" ||
+        sort.key === "fee")
+    ) {
+      filter.sort_by = sort.key as InvestmentTransactionSortBy;
+      filter.sort_dir = sort.direction === "ascending" ? "asc" : "desc";
+    }
+    const key = [
+      filter.page,
+      filter.page_size,
+      filter.kinds?.join(",") ?? "",
+      filter.account_id ?? "",
+      filter.instrument_id ?? "",
+      filter.from ?? "",
+      filter.to ?? "",
+      filter.sort_by ?? "",
+      filter.sort_dir ?? "",
+    ].join("|");
+    return { filter, key };
+  };
+
+  const initialQuery = buildLedgerQuery();
+  const initialSnapshot = readInvestmentsCache()?.ledgerByFilter.get(initialQuery.key) ?? null;
+
+  const rows = signal<InvestmentTransactionRow[]>(initialSnapshot?.items ?? []);
+  const total = signal(initialSnapshot?.total ?? 0);
   const loading = signal(false);
   const error = signal<string | null>(null);
-  const tableSort = signal<DataTableSort | null>({ key: "date", direction: "descending" });
 
   const createKind = signal<"buy" | "sell" | null>(null);
   const editingTrade = signal<{ row: InvestmentTransactionRow; trade: TransactionTrade } | null>(
@@ -87,47 +164,63 @@ export function InvestmentLedgerTab() {
   const expandedRowId = signal<string | null>(null);
   const deleteTarget = signal<InvestmentTransactionRow | null>(null);
   const deleting = signal(false);
+  const openMoreRowId = signal<string | null>(null);
+  const menuState = signal<{
+    open: boolean;
+    row: InvestmentTransactionRow | null;
+    x: number;
+    y: number;
+  }>({ open: false, row: null, x: 0, y: 0 });
 
+  let tableRef: DataTableRef | null = null;
   let mounted = true;
   let loadSeq = 0;
+  let lastEffectKey = initialQuery.key;
+  let queryDirtyWhileHidden = false;
 
-  const load = async (seq = ++loadSeq) => {
+  const closeMenu = () => {
+    if (openMoreRowId() !== null) openMoreRowId.set(null);
+    if (!menuState().open) return;
+    menuState.set({ open: false, row: null, x: 0, y: 0 });
+    tableRef?.clearMenuTarget();
+  };
+
+  const openRowMenu = (row: InvestmentTransactionRow, rawX: number, rawY: number) => {
+    const size = windowSize();
+    const menuWidth = 148;
+    const menuHeight = row.kind === "buy" || row.kind === "sell" ? 132 : 96;
+    const x = Math.max(8, Math.min(Math.max(8, size.width - menuWidth - 8), rawX));
+    const y = Math.max(8, Math.min(Math.max(8, size.height - menuHeight - 8), rawY));
+    menuState.set({ open: true, row, x, y });
+  };
+
+  const menuOverlay = createOverlayToken("menu:ledger-row", () => {
+    if (!menuState().open) return false;
+    closeMenu();
+    return true;
+  });
+
+  effect(() => {
+    menuOverlay.set(menuState().open);
+  });
+
+  const load = async (target: LedgerQuery = buildLedgerQuery(), seq = ++loadSeq) => {
+    const epoch = currentInvestmentsCacheEpoch();
+    const ledgerVersion = currentLedgerCacheVersion();
     loading.set(true);
     try {
-      const filter: InvestmentTransactionListFilter = {
-        page: ledgerPage(),
-        page_size: ledgerPageSize(),
-      };
-      if (ledgerKinds().length > 0) filter.kinds = [...ledgerKinds()];
-      if (ledgerAccountId()) filter.account_id = ledgerAccountId();
-      if (ledgerInstrumentId()) filter.instrument_id = ledgerInstrumentId();
-      const { from, to } = periodToDateRange(ledgerFilterUnit(), ledgerFilterPeriod());
-      if (from) filter.from = from;
-      if (to) filter.to = to;
-      const sort = tableSort();
-      if (
-        sort &&
-        (sort.key === "date" ||
-          sort.key === "kind" ||
-          sort.key === "quantity" ||
-          sort.key === "amount" ||
-          sort.key === "price" ||
-          sort.key === "fee")
-      ) {
-        filter.sort_by = sort.key as InvestmentTransactionSortBy;
-        filter.sort_dir = sort.direction === "ascending" ? "asc" : "desc";
-      }
       const res = (await LedgerInvestment.listInvestmentTransactions(
-        filter,
+        target.filter,
       )) as InvestmentTransactionListResult;
       if (!mounted || seq !== loadSeq) return;
-      if (res.items.length === 0 && res.total > 0 && ledgerPage() > 1) {
-        ledgerPage.set(ledgerPage() - 1);
+      if (res.items.length === 0 && res.total > 0 && (target.filter.page ?? 1) > 1) {
+        ledgerPage.set((target.filter.page ?? 1) - 1);
         return;
       }
       rows.set(res.items);
       total.set(res.total);
       error.set(null);
+      writeLedgerSnapshot(epoch, ledgerVersion, target.key, res);
     } catch (err) {
       if (!mounted || seq !== loadSeq) return;
       error.set(reportAppError(err));
@@ -136,28 +229,65 @@ export function InvestmentLedgerTab() {
     }
   };
 
+  void load(initialQuery);
+
   effect(() => {
-    ledgerPage();
-    ledgerPageSize();
-    ledgerKinds();
-    ledgerAccountId();
-    ledgerInstrumentId();
-    ledgerFilterUnit();
-    ledgerFilterPeriod();
-    tableSort();
+    const active = investmentsActiveTab() === "ledger";
+    if (!active) {
+      queueMicrotask(() => {
+        if (mounted) closeMenu();
+      });
+      return;
+    }
+    if (queryDirtyWhileHidden) {
+      queryDirtyWhileHidden = false;
+      const query = buildLedgerQuery();
+      lastEffectKey = query.key;
+      const cached = readInvestmentsCache()?.ledgerByFilter.get(query.key);
+      const seq = ++loadSeq;
+      queueMicrotask(() => {
+        if (!mounted || seq !== loadSeq) return;
+        if (cached) {
+          rows.set(cached.items);
+          total.set(cached.total);
+        }
+        void load(query, seq);
+      });
+    }
+  });
+
+  effect(() => {
+    const query = buildLedgerQuery();
+    if (investmentsActiveTab() !== "ledger") {
+      if (query.key !== lastEffectKey) queryDirtyWhileHidden = true;
+      return;
+    }
+    if (query.key === lastEffectKey) return;
+    lastEffectKey = query.key;
+    const cached = readInvestmentsCache()?.ledgerByFilter.get(query.key);
     const seq = ++loadSeq;
     queueMicrotask(() => {
-      if (mounted && seq === loadSeq) void load(seq);
+      if (!mounted || seq !== loadSeq) return;
+      if (cached) {
+        rows.set(cached.items);
+        total.set(cached.total);
+      }
+      void load(query, seq);
     });
   });
 
   const ledgerSub = subscribeLedgerChanged(
     () => {
+      clearLedgerSnapshots();
       void load();
     },
-    { scopes: ["transactions", "instruments", "accounts", "holdings", "currencies"] },
+    {
+      scopes: LEDGER_SNAPSHOT_SCOPES,
+      when: () => investmentsActiveTab() === "ledger",
+    },
   );
   const reloadAfterWrite = () => {
+    clearLedgerSnapshots();
     ledgerSub.markRefreshed();
     return load();
   };
@@ -204,6 +334,7 @@ export function InvestmentLedgerTab() {
 
   cleanup(() => {
     mounted = false;
+    closeMenu();
     ledgerSub.unsubscribe();
     unbindShortcuts();
   });
@@ -271,6 +402,40 @@ export function InvestmentLedgerTab() {
     return formatAmountFixed(r.convert ? r.convert.out_amount_cents : r.amount_cents, cur);
   };
 
+  const buildRowMenuItems = (row: InvestmentTransactionRow): RowMoreMenuItem[] => {
+    const items: RowMoreMenuItem[] = [
+      {
+        testID: "ledger-menu-detail",
+        label: t("transactions.menu.detail"),
+        onSelect: () => {
+          closeMenu();
+          detailRow.set(row);
+        },
+      },
+    ];
+    if (row.kind === "buy" || row.kind === "sell") {
+      items.push({
+        testID: "ledger-menu-edit",
+        label: t("common.edit"),
+        onSelect: () => {
+          closeMenu();
+          void openEdit(row);
+        },
+      });
+    }
+    items.push({
+      testID: "ledger-menu-delete",
+      label: t("common.delete"),
+      danger: true,
+      separatorBefore: true,
+      onSelect: () => {
+        closeMenu();
+        deleteTarget.set(row);
+      },
+    });
+    return items;
+  };
+
   const pageCount = () => Math.max(1, Math.ceil(total() / ledgerPageSize()));
 
   const columns: DataTableColumn[] = [
@@ -306,11 +471,6 @@ export function InvestmentLedgerTab() {
       width: 120,
       align: "end",
       sortable: true,
-      renderCell: (cell) => (
-        <View class="flex-1 flex-row items-center justify-end">
-          <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
-        </View>
-      ),
     },
     {
       key: "amount",
@@ -327,7 +487,7 @@ export function InvestmentLedgerTab() {
               class="text-[12px] font-medium tabular-nums"
               style={{ color: kindSemanticColor(row.kind, activeTheme()) }}
             >
-              {amtCell(row)}
+              {cell.text}
             </Text>
           </View>
         );
@@ -339,11 +499,6 @@ export function InvestmentLedgerTab() {
       width: 100,
       align: "end",
       sortable: true,
-      renderCell: (cell) => (
-        <View class="flex-1 flex-row items-center justify-end">
-          <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
-        </View>
-      ),
     },
     {
       key: "fee",
@@ -351,67 +506,58 @@ export function InvestmentLedgerTab() {
       width: 85,
       align: "end",
       sortable: true,
-      renderCell: (cell) => (
-        <View class="flex-1 flex-row items-center justify-end">
-          <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
-        </View>
-      ),
     },
     { key: "account", title: t("investments.ledger.columns.account"), width: 105 },
     {
       key: "actions",
-      title: "操作",
-      width: 140,
+      title: "",
+      width: 48,
+      align: "center",
+      fixed: "right",
       renderCell: (cell) => {
         const row = rows()[cell.row];
         if (!row) return <View />;
-        const editable = row.kind === "buy" || row.kind === "sell";
         return (
-          <View class="flex-1 flex-row items-center gap-1">
-            <Button
-              testID={`ledger-detail-${row.id}`}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
-              onPress={() => detailRow.set(row)}
-            >
-              <Text class="text-[11px] text-primary">详情</Text>
-            </Button>
-            <If when={editable}>
-              <Button
-                testID={`ledger-edit-${row.id}`}
-                class="h-6 px-1.5 rounded-[5px] hover:bg-accent items-center justify-center"
-                onPress={() => {
-                  void openEdit(row);
-                }}
-              >
-                <Text class="text-[11px] text-foreground">编辑</Text>
-              </Button>
-            </If>
-            <Button
-              testID={`ledger-delete-${row.id}`}
-              class="h-6 px-1.5 rounded-[5px] hover:bg-destructive/12 items-center justify-center"
-              onPress={() => deleteTarget.set(row)}
-            >
-              <Text class="text-[11px] text-destructive">删除</Text>
-            </Button>
+          <View class="flex-1 items-center justify-center">
+            <RowMoreMenu
+              open={() => openMoreRowId() === row.id}
+              onOpenChange={(next) => {
+                if (next) {
+                  if (menuState().open) closeMenu();
+                  openMoreRowId.set(row.id);
+                } else if (openMoreRowId() === row.id) {
+                  openMoreRowId.set(null);
+                }
+              }}
+              triggerTestID={`ledger-row-more-${row.id}`}
+              accessibilityLabel={t("transactions.menu.detail")}
+              popupTestID="ledger-context-menu"
+              popupClass="rounded-[10px] border border-border bg-popover shadow-2xl p-1 w-36"
+              items={() => {
+                const current = rows()[cell.row] ?? row;
+                return buildRowMenuItems(current);
+              }}
+            />
           </View>
         );
       },
     },
   ];
 
-  const tableData = () =>
+  const tableData = computed(() =>
     rows().map((r) => ({
       id: r.id,
       date: r.date,
       kind: "",
       instrument: instCell(r),
       quantity: qtyCell(r),
-      amount: "",
+      amount: amtCell(r),
       price: r.trade ? formatPrice(r.trade.price_cents, currencyByCode(r.currency_code)) : "-",
       fee: r.trade ? formatAmountFixed(r.trade.fee_cents, currencyByCode(r.currency_code)) : "-",
       account: accountById(r.account_id)?.name ?? "-",
       actions: "",
-    }));
+    })),
+  );
 
   const renderUnitButtons = (btnHeightClass: string, containerHeightClass = "min-h-8") => (
     <View
@@ -935,6 +1081,9 @@ export function InvestmentLedgerTab() {
           when={isPhoneTier()}
           else={
             <ScrollableDataTable
+              ref={(r) => {
+                tableRef = r;
+              }}
               testID="investment-ledger-table"
               columns={columns}
               data={tableData()}
@@ -942,6 +1091,21 @@ export function InvestmentLedgerTab() {
               onSortChange={(e) => {
                 tableSort.set(e.sort);
                 ledgerPage.set(1);
+              }}
+              onRowActivate={(e) => {
+                const row = rows()[e.row];
+                if (row) detailRow.set(row);
+              }}
+              onDoublePress={(e) => {
+                if (e.target.row === null || e.target.row === undefined) return;
+                const row = rows()[e.target.row];
+                if (row) detailRow.set(row);
+              }}
+              onContextMenu={(e) => {
+                if (e.row === null || e.row === undefined) return;
+                const row = rows()[e.row];
+                if (!row) return;
+                openRowMenu(row, e.x, e.y);
               }}
               rowHeight={36}
               headerHeight={32}
@@ -954,7 +1118,7 @@ export function InvestmentLedgerTab() {
                 row: "border-b border-border/40",
                 rowOdd: "bg-muted/25",
                 rowHover: "bg-accent/50",
-                cell: "text-[12px] text-foreground px-2.5",
+                cell: "text-[12px] text-foreground px-2.5 tabular-nums",
               }}
               empty={renderEmpty()}
             />
@@ -1066,76 +1230,125 @@ export function InvestmentLedgerTab() {
         </If>
       </View>
 
-      <InvestmentTradeModal
-        open={() => createKind() !== null || editingTrade() !== null}
-        kind={() => (editingTrade()?.row.kind === "sell" ? "sell" : (createKind() ?? "buy"))}
-        editing={editingTrade}
-        onOpenChange={(next) => {
-          if (!next) {
-            createKind.set(null);
-            editingTrade.set(null);
-          }
-        }}
-        onSaved={() => {
-          ledgerSub.markRefreshed();
-          if (!editingTrade() && ledgerPage() !== 1) ledgerPage.set(1);
-          else void load();
-        }}
-      />
+      {() => {
+        const st = menuState();
+        if (!st.open || !st.row) return null;
+        const items = buildRowMenuItems(st.row);
+        return (
+          <>
+            <View
+              testID="ledger-context-menu-backdrop"
+              style={{ position: "fixed", left: 0, top: 0, right: 0, bottom: 0, zIndex: 40 }}
+              onPress={closeMenu}
+            />
+            <View
+              testID="ledger-context-menu"
+              style={{ position: "fixed", left: st.x, top: st.y, zIndex: 50 }}
+              class="w-36 rounded-[10px] border border-border bg-popover shadow-2xl p-1 gap-0.5"
+            >
+              {items.map((item) => (
+                <>
+                  <If when={Boolean(item.separatorBefore)}>
+                    <View class="h-[1px] bg-border/70 my-0.5" />
+                  </If>
+                  <View
+                    role="menuitem"
+                    testID={item.testID}
+                    class={`rounded-[6px] px-3 justify-center py-2 ${
+                      item.danger ? "hover:bg-destructive/12" : "hover:bg-accent"
+                    }`}
+                    onPress={item.onSelect}
+                  >
+                    <Text
+                      class={`text-[12px] ${item.danger ? "text-destructive" : "text-foreground"}`}
+                    >
+                      {item.label}
+                    </Text>
+                  </View>
+                </>
+              ))}
+            </View>
+          </>
+        );
+      }}
 
-      <InvestmentDetailModal
-        open={() => detailRow() !== null}
-        row={detailRow}
-        onClose={() => detailRow.set(null)}
-      />
+      <If when={createKind() !== null || editingTrade() !== null}>
+        <InvestmentTradeModal
+          open={() => true}
+          kind={() => (editingTrade()?.row.kind === "sell" ? "sell" : (createKind() ?? "buy"))}
+          editing={editingTrade}
+          onOpenChange={(next) => {
+            if (!next) {
+              createKind.set(null);
+              editingTrade.set(null);
+            }
+          }}
+          onSaved={() => {
+            clearLedgerSnapshots();
+            ledgerSub.markRefreshed();
+            if (!editingTrade() && ledgerPage() !== 1) ledgerPage.set(1);
+            else void load();
+          }}
+        />
+      </If>
 
-      <AppDialog
-        name="investment-ledger-delete"
-        testID="ledger-delete-dialog"
-        open={() => deleteTarget() !== null}
-        onOpenChange={(next) => {
-          if (!next && !deleting()) deleteTarget.set(null);
-        }}
-      >
-        <ModalCard testID="ledger-delete-dialog-card" width={400} contentClass="p-5 gap-3">
-          <Text class="text-[15px] font-semibold text-card-foreground">
-            {t("transactions.deleteDialog.title")}
-          </Text>
-          <If when={deleteTarget() !== null}>
-            <Text class="text-[12px] text-muted-foreground leading-[18px]">
-              {t("investments.ledger.deleteContent", {
-                date: deleteTarget()!.date,
-                kind: t(`transactions.kind.${deleteTarget()!.kind}`),
-                instrument: instCell(deleteTarget()!),
-                amount: amtCell(deleteTarget()!),
-              })}
+      <If when={detailRow() !== null}>
+        <InvestmentDetailModal
+          open={() => true}
+          row={detailRow}
+          onClose={() => detailRow.set(null)}
+        />
+      </If>
+
+      <If when={deleteTarget() !== null}>
+        <AppDialog
+          name="investment-ledger-delete"
+          testID="ledger-delete-dialog"
+          open={() => true}
+          onOpenChange={(next) => {
+            if (!next && !deleting()) deleteTarget.set(null);
+          }}
+        >
+          <ModalCard testID="ledger-delete-dialog-card" width={400} contentClass="p-5 gap-3">
+            <Text class="text-[15px] font-semibold text-card-foreground">
+              {t("transactions.deleteDialog.title")}
             </Text>
-          </If>
-          <View class="flex-row items-center justify-end gap-2 pt-1">
-            <Button
-              disabled={deleting()}
-              class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
-              onPress={() => deleteTarget.set(null)}
-            >
-              <Text class="text-[12px] text-secondary-foreground">
-                {t("transactions.deleteDialog.cancel")}
+            <If when={deleteTarget() !== null}>
+              <Text class="text-[12px] text-muted-foreground leading-[18px]">
+                {t("investments.ledger.deleteContent", {
+                  date: deleteTarget()!.date,
+                  kind: t(`transactions.kind.${deleteTarget()!.kind}`),
+                  instrument: instCell(deleteTarget()!),
+                  amount: amtCell(deleteTarget()!),
+                })}
               </Text>
-            </Button>
-            <Button
-              testID="ledger-delete-confirm"
-              disabled={deleting()}
-              class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-destructive items-center justify-center`}
-              onPress={() => {
-                void confirmDelete();
-              }}
-            >
-              <Text class="text-[12px] font-medium text-destructive-foreground">
-                {t("transactions.deleteDialog.confirm")}
-              </Text>
-            </Button>
-          </View>
-        </ModalCard>
-      </AppDialog>
+            </If>
+            <View class="flex-row items-center justify-end gap-2 pt-1">
+              <Button
+                disabled={deleting()}
+                class={`${touchControlHeight("h-8")} px-3 rounded-[6px] border border-border bg-secondary items-center justify-center`}
+                onPress={() => deleteTarget.set(null)}
+              >
+                <Text class="text-[12px] text-secondary-foreground">
+                  {t("transactions.deleteDialog.cancel")}
+                </Text>
+              </Button>
+              <Button
+                testID="ledger-delete-confirm"
+                disabled={deleting()}
+                class={`${touchControlHeight("h-8")} px-4 rounded-[6px] bg-destructive items-center justify-center`}
+                onPress={() => {
+                  void confirmDelete();
+                }}
+              >
+                <Text class="text-[12px] font-medium text-destructive-foreground">
+                  {t("transactions.deleteDialog.confirm")}
+                </Text>
+              </Button>
+            </View>
+          </ModalCard>
+        </AppDialog>
+      </If>
     </View>
   );
 }

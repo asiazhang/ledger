@@ -1,7 +1,9 @@
 import { activeBookId, onBookReset } from "../../state/bookStore";
 import { onGateLeaveReady } from "../../state/encryptionGate";
+import { subscribeLedgerChanged } from "../../state/referenceStore";
 import type {
   InvestmentOverview,
+  InvestmentTransactionListResult,
   MoneyWeightedReturnSummary,
   PortfolioValueTrend,
   PriceStaleness,
@@ -21,6 +23,7 @@ export interface InvestmentsCache {
   overview: InvestmentOverview | null;
   trends: Map<string, PortfolioValueTrend>;
   holdings: HoldingsSnapshot | null;
+  ledgerByFilter: Map<string, InvestmentTransactionListResult>;
   pnlByFilter: Map<string, RealizedPnlSummary>;
   pnlMwr: MoneyWeightedReturnSummary | null;
 }
@@ -32,6 +35,7 @@ function createEmptyCache(bookId: string | null): InvestmentsCache {
     overview: null,
     trends: new Map(),
     holdings: null,
+    ledgerByFilter: new Map(),
     pnlByFilter: new Map(),
     pnlMwr: null,
   };
@@ -39,18 +43,41 @@ function createEmptyCache(bookId: string | null): InvestmentsCache {
 
 let cached: InvestmentsCache | null = null;
 let cacheEpoch = 0;
+let ledgerCacheVersion = 0;
+
+export const LEDGER_SNAPSHOT_SCOPES = [
+  "transactions",
+  "instruments",
+  "accounts",
+  "holdings",
+  "currencies",
+] as const;
 
 export function currentInvestmentsCacheEpoch(): number {
   return cacheEpoch;
 }
 
+export function currentLedgerCacheVersion(): number {
+  return ledgerCacheVersion;
+}
+
+export function clearLedgerSnapshots(): void {
+  ledgerCacheVersion += 1;
+  cached?.ledgerByFilter.clear();
+}
+
 export function resetInvestmentsCache(): void {
   cached = null;
   cacheEpoch += 1;
+  ledgerCacheVersion += 1;
 }
 
 onBookReset(resetInvestmentsCache);
 onGateLeaveReady(resetInvestmentsCache);
+subscribeLedgerChanged(clearLedgerSnapshots, {
+  scopes: LEDGER_SNAPSHOT_SCOPES,
+  debounceMs: 0,
+});
 
 function ensureCache(createIfMissing: boolean): InvestmentsCache | null {
   const currentBookId = activeBookId();

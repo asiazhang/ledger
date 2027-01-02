@@ -1,5 +1,6 @@
 import { cleanup, Scroll, signal, Text, View } from "nsh";
 import { Button, Tab, Tabs } from "nsh/base";
+import { KeepAlivePanel } from "../../components";
 import { LedgerInvestment, LedgerSync } from "../../api";
 import { t, type TranslationKey } from "nsh/i18n";
 import type { PriceStaleness } from "../../types";
@@ -235,31 +236,35 @@ export function InvestmentsView(props: { embedded?: boolean } = {}) {
         </If>
       </View>
 
-      <If
-        when={
-          investmentsActiveTab() === "ledger" ||
-          (investmentsActiveTab() === "holdings" && !isPhoneTier())
-        }
-        else={
+      <KeepAlivePanel active={() => investmentsActiveTab() === "overview"}>
+        <Scroll class="flex-1 min-h-0">
+          <View class="gap-3 pb-6">
+            <InvestmentOverviewPanel />
+          </View>
+        </Scroll>
+      </KeepAlivePanel>
+
+      <KeepAlivePanel active={() => investmentsActiveTab() === "pnl"}>
+        <Scroll class="flex-1 min-h-0">
+          <View class="gap-3 pb-6">
+            <RealizedPnlPanel />
+          </View>
+        </Scroll>
+      </KeepAlivePanel>
+
+      <KeepAlivePanel active={() => investmentsActiveTab() === "holdings"}>
+        <If when={isPhoneTier()} else={<HoldingsOverview />}>
           <Scroll class="flex-1 min-h-0">
             <View class="gap-3 pb-6">
-              <If when={investmentsActiveTab() === "overview"}>
-                <InvestmentOverviewPanel />
-              </If>
-              <If when={investmentsActiveTab() === "pnl"}>
-                <RealizedPnlPanel />
-              </If>
-              <If when={investmentsActiveTab() === "holdings"}>
-                <HoldingsOverview />
-              </If>
+              <HoldingsOverview />
             </View>
           </Scroll>
-        }
-      >
-        <If when={investmentsActiveTab() === "ledger"} else={<HoldingsOverview />}>
-          <InvestmentLedgerTab />
         </If>
-      </If>
+      </KeepAlivePanel>
+
+      <KeepAlivePanel active={() => investmentsActiveTab() === "ledger"}>
+        <InvestmentLedgerTab />
+      </KeepAlivePanel>
     </View>
   );
 }

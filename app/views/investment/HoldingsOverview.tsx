@@ -149,6 +149,7 @@ export function HoldingsOverview() {
     {
       scopes: INVESTMENT_LEDGER_SCOPES,
       includePricesChanged: true,
+      when: () => investmentsActiveTab() === "holdings",
     },
   );
   const reloadAfterWrite = () => {

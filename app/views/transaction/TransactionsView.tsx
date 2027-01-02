@@ -98,6 +98,7 @@ export function TransactionsView() {
   const mobileFiltersOpen = signal(false);
   const fabMenuOpen = signal(false);
   const mobileMenuRowId = signal<string | null>(null);
+  const openMoreRowId = signal<string | null>(null);
 
   const menuState = signal<TransactionsMenuState>({
     open: false,
@@ -114,6 +115,7 @@ export function TransactionsView() {
 
   const closeMenu = () => {
     if (mobileMenuRowId() !== null) mobileMenuRowId.set(null);
+    if (openMoreRowId() !== null) openMoreRowId.set(null);
     if (!menuState().open) return;
     menuState.set({ open: false, row: null, x: 0, y: 0 });
     tableRef?.clearMenuTarget();
@@ -126,7 +128,18 @@ export function TransactionsView() {
     const x = Math.max(8, Math.min(Math.max(8, size.width - menuWidth - 8), rawX));
     const y = Math.max(8, Math.min(Math.max(8, size.height - menuHeight - 8), rawY));
     mobileMenuRowId.set(null);
+    openMoreRowId.set(null);
     menuState.set({ open: true, row: tx, x, y });
+  };
+
+  const handleMoreMenuOpenChange = (txId: string, open: boolean) => {
+    if (open) {
+      menuState.set({ open: false, row: null, x: 0, y: 0 });
+      tableRef?.clearMenuTarget();
+      openMoreRowId.set(txId);
+    } else if (openMoreRowId() === txId) {
+      openMoreRowId.set(null);
+    }
   };
 
   const handleMobileMenuOpenChange = (rowId: string, open: boolean) => {
@@ -488,7 +501,9 @@ export function TransactionsView() {
       onToggleSelectRow: toggleSelectRow,
       onApplyAccountDrill: applyAccountDrill,
       onApplyMerchantDrill: applyMerchantDrill,
-      onOpenRowMenu: openRowMenu,
+      rowActions,
+      openMoreRowId,
+      onMoreMenuOpenChange: handleMoreMenuOpenChange,
     }),
   );
 

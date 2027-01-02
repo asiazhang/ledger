@@ -1386,7 +1386,7 @@ test("TransactionsView adds an expense transaction to items via row menu and pre
   await app.press(`id:tx-row-more-${incomeIdx}`);
   await app.waitFor("id:tx-context-menu");
   expect(app.shows("id:tx-menu-add-item")).toBe(false);
-  await app.press("id:tx-context-menu-backdrop");
+  await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:tx-context-menu"));
 
   await app.press(`id:tx-row-more-${expenseIdx}`);
@@ -1411,7 +1411,7 @@ test("TransactionsView adds an expense transaction to items via row menu and pre
   await app.press(`id:tx-row-more-${expenseIdx}`);
   await app.waitFor("id:tx-context-menu");
   expect(app.texts("id:tx-menu-add-item")[0]).toBe("已加入物品");
-  await app.press("id:tx-menu-add-item");
+  expect(app.enabled("id:tx-menu-add-item")).toBe(false);
   expect(app.shows("id:add-item-modal")).toBe(false);
 });
 
