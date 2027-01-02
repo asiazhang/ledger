@@ -267,7 +267,7 @@ export function SearchView(props: { debounceMs?: number }) {
         return (
           <View class="flex-1 flex-row items-center justify-end">
             <Text
-              class={`text-[12px] font-medium tabular-nums whitespace-nowrap ${
+              class={`text-[12px] leading-[18px] font-medium tabular-nums whitespace-nowrap ${
                 meta?.textClass ?? "text-foreground"
               }`}
             >

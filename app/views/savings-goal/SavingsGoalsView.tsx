@@ -12,6 +12,7 @@ import {
   ScrollableDataTable,
   compareNullableNumber,
   compareNullableText,
+  scaledDataTableHeight,
   sortRows,
 } from "../../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
@@ -314,7 +315,7 @@ export function SavingsGoalsView() {
         sortable: true,
         renderCell: (cell) => (
           <View class="flex-1 flex-row items-center justify-end">
-            <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
+            <Text class="text-[12px] leading-[18px] tabular-nums text-foreground">{cell.text}</Text>
           </View>
         ),
       },
@@ -337,7 +338,7 @@ export function SavingsGoalsView() {
         sortable: true,
         renderCell: (cell) => (
           <View class="flex-1 flex-row items-center justify-end">
-            <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
+            <Text class="text-[12px] leading-[18px] tabular-nums text-foreground">{cell.text}</Text>
           </View>
         ),
       },
@@ -448,7 +449,7 @@ export function SavingsGoalsView() {
       sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center justify-end">
-          <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
+          <Text class="text-[12px] leading-[18px] tabular-nums text-foreground">{cell.text}</Text>
         </View>
       ),
     },
@@ -1114,7 +1115,13 @@ export function SavingsGoalsView() {
                         stripe
                         class="w-full"
                         style={{
-                          height: Math.max(160, Math.min(520, activeGoals().length * 56 + 38)),
+                          height: scaledDataTableHeight({
+                            rowCount: activeGoals().length,
+                            rowHeight: 56,
+                            headerHeight: 32,
+                            minHeight: 160,
+                            maxHeight: 520,
+                          }),
                         }}
                         classes={{
                           header: "bg-muted/60 border-b border-border/80",
@@ -1237,10 +1244,14 @@ export function SavingsGoalsView() {
                               headerHeight={32}
                               class="w-full"
                               style={{
-                                height: Math.max(
-                                  120,
-                                  Math.min(360, archivedGoals().length * 48 + 34),
-                                ),
+                                height: scaledDataTableHeight({
+                                  rowCount: archivedGoals().length,
+                                  rowHeight: 48,
+                                  headerHeight: 32,
+                                  borderAllowance: 2,
+                                  minHeight: 120,
+                                  maxHeight: 360,
+                                }),
                               }}
                               classes={{
                                 header: "bg-muted/60 border-b border-border/80",

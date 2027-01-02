@@ -4,9 +4,17 @@ export { AppDialog, type AppDialogProps } from "./AppDialog";
 export { UpdateNotesMarkdown, type UpdateNotesMarkdownProps } from "./UpdateNotesMarkdown";
 export { ModalCard, type ModalCardProps } from "./ModalCard";
 export {
+  DEFAULT_DATA_TABLE_BORDER_ALLOWANCE,
   DEFAULT_DATA_TABLE_COLUMN_WIDTH,
+  DEFAULT_DATA_TABLE_FONT_SIZE,
+  DEFAULT_DATA_TABLE_HEADER_HEIGHT,
+  DEFAULT_DATA_TABLE_ROW_HEIGHT,
   ScrollableDataTable,
+  dataTableFontScale,
+  scaleDataTableMetric,
+  scaledDataTableHeight,
   sumDataTableColumnWidths,
+  type ScaledDataTableHeightOptions,
   type ScrollableDataTableProps,
 } from "./ScrollableDataTable";
 export {

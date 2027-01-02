@@ -244,7 +244,7 @@ export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTa
         return (
           <View class="flex-1 flex-row items-center justify-end">
             <Text
-              class={`text-[12px] font-medium tabular-nums whitespace-nowrap ${
+              class={`text-[12px] leading-[18px] font-medium tabular-nums whitespace-nowrap ${
                 meta?.textClass ?? "text-foreground"
               }`}
             >
@@ -282,7 +282,7 @@ export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTa
               when={fromId !== null}
               else={
                 <Text
-                  class="text-[12px] text-foreground truncate min-w-0"
+                  class="text-[12px] leading-[18px] text-foreground truncate min-w-0"
                   style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
                 >
                   {fromDisplay}
@@ -341,7 +341,7 @@ export function buildTransactionColumns(opts: TransactionColumnsOptions): DataTa
               when={mid !== null}
               else={
                 <Text
-                  class="text-[12px] text-muted-foreground truncate min-w-0"
+                  class="text-[12px] leading-[18px] text-muted-foreground truncate min-w-0"
                   style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
                 >
                   {name}

@@ -410,7 +410,7 @@ export function PoliciesView() {
               : "bg-success";
         return (
           <View class="flex-1 justify-center gap-0.5 py-0.5 min-w-0">
-            <Text class="text-[12px] text-foreground tabular-nums whitespace-nowrap">
+            <Text class="text-[12px] leading-[18px] text-foreground tabular-nums whitespace-nowrap">
               {cell.text}
             </Text>
             <If
@@ -485,7 +485,7 @@ export function PoliciesView() {
             class="flex-1 justify-center items-end gap-0.5 py-0.5"
           >
             <Text
-              class={`text-[13px] font-semibold tabular-nums whitespace-nowrap ${
+              class={`text-[13px] leading-[18px] font-semibold tabular-nums whitespace-nowrap ${
                 hasCoverage ? "text-foreground" : "text-muted-foreground"
               }`}
             >
@@ -518,7 +518,7 @@ export function PoliciesView() {
             onPress={() => viewing.set(raw)}
           >
             <Text
-              class={`text-[12px] font-medium tabular-nums whitespace-nowrap ${
+              class={`text-[12px] leading-[18px] font-medium tabular-nums whitespace-nowrap ${
                 hasPaid ? "text-foreground" : "text-muted-foreground"
               }`}
             >
@@ -553,7 +553,7 @@ export function PoliciesView() {
             onPress={() => viewing.set(raw)}
           >
             <Text
-              class={`text-[12px] font-medium tabular-nums whitespace-nowrap ${
+              class={`text-[12px] leading-[18px] font-medium tabular-nums whitespace-nowrap ${
                 hasInflow ? "text-success" : "text-muted-foreground"
               }`}
             >

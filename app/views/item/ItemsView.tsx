@@ -295,7 +295,9 @@ export function ItemsView() {
             testID={`item-name-${cell.row}`}
             class="flex-1 justify-center items-start gap-0.5 py-0.5 min-w-0"
           >
-            <Text class="text-[12px] font-medium text-foreground truncate w-full">{cell.text}</Text>
+            <Text class="text-[12px] leading-[18px] font-medium text-foreground truncate w-full">
+              {cell.text}
+            </Text>
             <If when={catLabel.length > 0}>
               <View
                 testID={`item-category-${cell.row}`}
@@ -359,7 +361,7 @@ export function ItemsView() {
             testID={`item-total-cost-${cell.row}`}
             class="flex-1 justify-center items-end gap-0.5 py-0.5"
           >
-            <Text class="text-[12px] font-medium text-foreground tabular-nums whitespace-nowrap">
+            <Text class="text-[12px] leading-[18px] font-medium text-foreground tabular-nums whitespace-nowrap">
               {cell.text}
             </Text>
             <If when={hasResidual}>
@@ -397,7 +399,7 @@ export function ItemsView() {
             class="flex-1 justify-center items-end gap-0.5 py-0.5"
           >
             <View class="flex-row items-baseline justify-end gap-0.5">
-              <Text class="text-[12px] font-medium text-foreground tabular-nums whitespace-nowrap">
+              <Text class="text-[12px] leading-[18px] font-medium text-foreground tabular-nums whitespace-nowrap">
                 {cell.text}
               </Text>
               <Text class="text-[10px] text-muted-foreground whitespace-nowrap">

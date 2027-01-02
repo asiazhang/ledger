@@ -41,7 +41,7 @@ export function OverflowTooltipButton(props: OverflowTooltipButtonProps) {
           </Tooltip>
         ) : undefined
       }
-      class="h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0 overflow-hidden"
+      class="min-h-6 px-1 rounded-[4px] flex-row items-center justify-start hover:bg-accent shrink min-w-0 overflow-hidden"
       onLayout={(e) => {
         const next = e.bounds.size.width;
         if (next !== buttonWidth()) buttonWidth.set(next);
@@ -49,7 +49,7 @@ export function OverflowTooltipButton(props: OverflowTooltipButtonProps) {
       onPress={props.onPress}
     >
       <Text
-        class={`text-[12px] truncate min-w-0 ${
+        class={`text-[12px] leading-[18px] truncate min-w-0 ${
           props.active() ? "text-primary font-medium" : "text-foreground hover:text-primary"
         }`}
         style={{ numberOfLines: 1, textOverflow: "ellipsis" }}

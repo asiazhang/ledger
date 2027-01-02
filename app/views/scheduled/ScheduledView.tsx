@@ -497,7 +497,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     const interestCents = raw.total_interest_cents ?? 0;
     return (
       <View class="flex-1 h-full items-end justify-center gap-0.5 pr-3 min-w-0">
-        <Text class="text-[12px] font-medium tabular-nums text-foreground whitespace-nowrap">
+        <Text class="text-[12px] leading-[18px] font-medium tabular-nums text-foreground whitespace-nowrap">
           {formatAmount(raw.total_amount_cents, cur)}
         </Text>
         <Text class="text-[10px] tabular-nums text-muted-foreground whitespace-nowrap">
@@ -525,7 +525,9 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
     const rel = computeDueRelative(nextDate);
     return (
       <View class="flex-1 h-full justify-center gap-0.5 pl-2 min-w-0">
-        <Text class="text-[12px] tabular-nums text-foreground whitespace-nowrap">{nextDate}</Text>
+        <Text class="text-[12px] leading-[18px] tabular-nums text-foreground whitespace-nowrap">
+          {nextDate}
+        </Text>
         <If when={rel !== null}>
           <Text
             class={`text-[10px] whitespace-nowrap ${
@@ -878,7 +880,9 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           sortable: true,
           renderCell: (cell) => (
             <View class="flex-1 h-full flex-row items-center justify-between gap-2 min-w-0">
-              <Text class="text-[12px] text-foreground truncate min-w-0 flex-1">{cell.text}</Text>
+              <Text class="text-[12px] leading-[18px] text-foreground truncate min-w-0 flex-1">
+                {cell.text}
+              </Text>
               <Text class="text-[12px] text-muted-foreground shrink-0">→</Text>
             </View>
           ),
@@ -890,7 +894,9 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
           sortable: true,
           renderCell: (cell) => (
             <View class="flex-1 h-full flex-row items-center min-w-0">
-              <Text class="text-[12px] text-foreground truncate min-w-0">{cell.text}</Text>
+              <Text class="text-[12px] leading-[18px] text-foreground truncate min-w-0">
+                {cell.text}
+              </Text>
             </View>
           ),
         },
@@ -1055,7 +1061,7 @@ export function ScheduledView(props: { kind: ScheduledKind }) {
         sortable: true,
         renderCell: (cell) => (
           <View class="flex-1 h-full flex-row items-center justify-end pr-3">
-            <Text class="text-[12px] font-medium tabular-nums text-foreground whitespace-nowrap">
+            <Text class="text-[12px] leading-[18px] font-medium tabular-nums text-foreground whitespace-nowrap">
               {cell.text}
             </Text>
           </View>

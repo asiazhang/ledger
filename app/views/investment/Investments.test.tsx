@@ -1591,6 +1591,15 @@ test("HoldingsOverview has no text overflow at enlarged fontScale on desktop and
     if (cfg.width >= 600) {
       await app.waitFor("id:holdings-data-table");
       await app.waitFor("id:holding-link-i1");
+      if (cfg.locale === "zh-Hans" && cfg.width === 1600) {
+        const tree = app.layoutTree();
+        const firstLink = findLayoutNode(tree, "holding-link-i1");
+        const secondLink = findLayoutNode(tree, "holding-link-i3");
+        expect(firstLink).toBeTruthy();
+        expect(secondLink).toBeTruthy();
+        const expectedRowStep = Math.round(42 * Math.max(1, cfg.fontScale));
+        expect(Math.round(Math.abs(secondLink.frame.y - firstLink.frame.y))).toBe(expectedRowStep);
+      }
     } else {
       await app.waitFor("id:holdings-mobile-list");
     }

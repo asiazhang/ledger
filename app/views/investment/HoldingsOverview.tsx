@@ -317,16 +317,13 @@ export function HoldingsOverview() {
     mwrMap().get(`${accountId}|${instrumentId}`);
 
   const scale = () => Math.max(1, fontScale());
-  const colW = (textWidth: number, pad = 16) => Math.round(pad + textWidth * scale());
-  const tableRowHeight = () => Math.round(14 + 28 * scale());
-  const tableHeaderHeight = () => Math.round(10 + 22 * scale());
   const cellTextClass = "text-[12px] leading-[16px]";
 
   const columns = (): DataTableColumn[] => [
     {
       key: "symbol",
       title: t("investments.holdings.columns.symbol"),
-      width: colW(66, 20),
+      width: 86,
       sortable: true,
       renderCell: (cell) => {
         const row = pagedRows()[cell.row];
@@ -355,7 +352,7 @@ export function HoldingsOverview() {
     {
       key: "name",
       title: t("investments.holdings.columns.name"),
-      width: colW(140),
+      width: 156,
       grow: 1,
       sortable: true,
       renderCell: (cell) => (
@@ -369,7 +366,7 @@ export function HoldingsOverview() {
     {
       key: "account",
       title: t("investments.holdings.columns.account"),
-      width: colW(72),
+      width: 88,
       sortable: true,
       renderCell: (cell) => (
         <View class="flex-1 flex-row items-center min-w-0">
@@ -382,7 +379,7 @@ export function HoldingsOverview() {
     {
       key: "quantity",
       title: t("investments.holdings.columns.quantity"),
-      width: colW(62),
+      width: 78,
       align: "end",
       sortable: true,
       renderCell: (cell) => (
@@ -396,7 +393,7 @@ export function HoldingsOverview() {
     {
       key: "cost",
       title: t("investments.holdings.columns.cost"),
-      width: colW(84),
+      width: 100,
       align: "end",
       sortable: true,
       renderCell: (cell) => {
@@ -421,7 +418,7 @@ export function HoldingsOverview() {
     {
       key: "price",
       title: t("investments.holdings.columns.price"),
-      width: colW(92),
+      width: 108,
       align: "end",
       sortable: true,
       renderCell: (cell) => {
@@ -510,7 +507,7 @@ export function HoldingsOverview() {
     {
       key: "navDate",
       title: t("investments.holdings.columns.navDate"),
-      width: colW(76),
+      width: 92,
       align: "end",
       sortable: true,
       renderCell: (cell) => (
@@ -524,7 +521,7 @@ export function HoldingsOverview() {
     {
       key: "marketValue",
       title: t("investments.holdings.columns.marketValue"),
-      width: colW(84),
+      width: 100,
       align: "end",
       sortable: true,
       renderCell: (cell) => (
@@ -538,7 +535,7 @@ export function HoldingsOverview() {
     {
       key: "unrealizedPnl",
       title: t("investments.holdings.columns.unrealizedPnl"),
-      width: colW(88),
+      width: 104,
       align: "end",
       sortable: true,
       renderCell: (cell) => {
@@ -575,7 +572,7 @@ export function HoldingsOverview() {
     {
       key: "mwr",
       title: t("investments.holdings.columns.mwrShort"),
-      width: colW(66, 24),
+      width: 90,
       align: "end",
       sortable: true,
       renderCell: (cell) => {
@@ -1307,8 +1304,8 @@ export function HoldingsOverview() {
                   data={tableData()}
                   sort={tableSort()}
                   onSortChange={handleSortChange}
-                  rowHeight={tableRowHeight()}
-                  headerHeight={tableHeaderHeight()}
+                  rowHeight={42}
+                  headerHeight={32}
                   fontSize={12}
                   stripe
                   loading={loading() && rows().length === 0}

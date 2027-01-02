@@ -370,7 +370,8 @@ test("core views have no vertical text overflow in controls at fontScale 1.5", a
 
   await app.press("id:nav-item-transactions");
   await app.waitFor("id:tx-create-btn");
-  await app.waitFor("text:午餐");
+  await app.waitFor("id:tx-data-table");
+  await app.waitFor("text:餐饮");
   const txOverflows = collectVerticalOverflows(findNode(app.layoutTree(), "desktop-shell"));
   if (txOverflows.length > 0) console.log("TX_OVERFLOWS:", txOverflows);
 

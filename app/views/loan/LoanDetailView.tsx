@@ -9,6 +9,7 @@ import {
   SingleSelect,
   compareNullableNumber,
   compareNullableText,
+  scaledDataTableHeight,
   sortRows,
 } from "../../components";
 import { t, type TranslationKey } from "nsh/i18n";
@@ -349,7 +350,7 @@ export function LoanDetailView() {
             </If>
             <View class="justify-center min-w-0">
               <Text
-                class={`text-[12px] tabular-nums whitespace-nowrap ${
+                class={`text-[12px] leading-[18px] tabular-nums whitespace-nowrap ${
                   isEarliest ? "font-semibold text-foreground" : "text-foreground"
                 }`}
               >
@@ -395,7 +396,7 @@ export function LoanDetailView() {
         if (!occ) return <View />;
         return (
           <View class="flex-1 items-end justify-center">
-            <Text class="text-[12px] text-info tabular-nums whitespace-nowrap">
+            <Text class="text-[12px] leading-[18px] text-info tabular-nums whitespace-nowrap">
               {fmt(occ.planned_principal_cents)}
             </Text>
           </View>
@@ -413,7 +414,7 @@ export function LoanDetailView() {
         if (!occ) return <View />;
         return (
           <View class="flex-1 items-end justify-center">
-            <Text class="text-[12px] text-warning tabular-nums whitespace-nowrap">
+            <Text class="text-[12px] leading-[18px] text-warning tabular-nums whitespace-nowrap">
               {fmt(occ.planned_interest_cents)}
             </Text>
           </View>
@@ -435,7 +436,7 @@ export function LoanDetailView() {
         return (
           <View class="flex-1 items-end justify-center">
             <Text
-              class={`text-[12px] tabular-nums whitespace-nowrap ${
+              class={`text-[12px] leading-[18px] tabular-nums whitespace-nowrap ${
                 occ.actual_payment_cents === null
                   ? "text-muted-foreground"
                   : diff
@@ -461,7 +462,7 @@ export function LoanDetailView() {
         return (
           <View class="flex-1 items-end justify-center">
             <Text
-              class={`text-[12px] tabular-nums whitespace-nowrap ${
+              class={`text-[12px] leading-[18px] tabular-nums whitespace-nowrap ${
                 occ.actual_interest_cents === null ? "text-muted-foreground" : "text-warning"
               }`}
             >
@@ -633,7 +634,13 @@ export function LoanDetailView() {
   const tableHeaderHeight = 32;
   const tableHeight = () => {
     const rows = Math.max(1, Math.min(pageOccurrences().length, 14));
-    return Math.max(240, rows * tableRowHeight() + tableHeaderHeight + 8);
+    return scaledDataTableHeight({
+      rowCount: rows,
+      rowHeight: tableRowHeight(),
+      headerHeight: tableHeaderHeight,
+      borderAllowance: 8,
+      minHeight: 240,
+    });
   };
 
   return (

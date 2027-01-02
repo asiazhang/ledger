@@ -1,8 +1,7 @@
 import { cleanup, computed, effect, signal, Text, View, windowSize } from "nsh";
-import { Button, DataTable, type DataTableRef, type DataTableSort } from "nsh/base";
+import { Button, type DataTableRef, type DataTableSort } from "nsh/base";
 import { LedgerTransactions } from "../../api";
-import { ActionIcon } from "../../components";
-import { DEFAULT_DATA_TABLE_SORT_CLASSES } from "../../components/ScrollableDataTable";
+import { ActionIcon, ScrollableDataTable } from "../../components";
 import { stepPeriodValue } from "../../components/UnifiedPeriodPicker";
 import { formatAmount } from "../../money";
 import { t } from "nsh/i18n";
@@ -630,7 +629,7 @@ export function TransactionsView() {
           else={
             <Each of={[batchMode() ? "b" : "n"]} key={(sig) => sig}>
               {() => (
-                <DataTable
+                <ScrollableDataTable
                   ref={(r) => {
                     tableRef = r;
                   }}
@@ -649,7 +648,6 @@ export function TransactionsView() {
                   accessibilityLabel="交易列表"
                   class="flex-1 min-h-0 h-full w-full"
                   classes={{
-                    ...DEFAULT_DATA_TABLE_SORT_CLASSES,
                     header: "bg-muted/60 border-b border-border/80",
                     headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
                     row: "border-b border-border/40",

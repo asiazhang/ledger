@@ -100,9 +100,7 @@ export function InstrumentBrowser(
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let lastCommittedSearch = instrumentsSearch().trim();
 
-  const scale = () => fontScale();
-  const tableRowHeight = () => Math.round(14 + 26 * scale());
-  const tableHeaderHeight = () => Math.round(10 + 22 * scale());
+  const scale = () => Math.max(1, fontScale());
 
   const clearSearchTimer = () => {
     if (searchTimer !== undefined) {
@@ -385,7 +383,9 @@ export function InstrumentBrowser(
         if (!row) {
           return (
             <View class="flex-1 flex-row items-center justify-end">
-              <Text class="text-[12px] tabular-nums text-foreground">{cell.text}</Text>
+              <Text class="text-[12px] leading-[18px] tabular-nums text-foreground">
+                {cell.text}
+              </Text>
             </View>
           );
         }
@@ -401,7 +401,7 @@ export function InstrumentBrowser(
                 </View>
               </If>
               <Text
-                class={`text-[12px] tabular-nums ${
+                class={`text-[12px] leading-[18px] tabular-nums ${
                   row.price_stale ? "text-warning" : "text-foreground"
                 }`}
               >
@@ -429,7 +429,7 @@ export function InstrumentBrowser(
         if (!row || !row.invested) {
           return (
             <View class="flex-1 justify-center">
-              <Text class="text-[12px] text-muted-foreground">-</Text>
+              <Text class="text-[12px] leading-[18px] text-muted-foreground">-</Text>
             </View>
           );
         }
@@ -1050,8 +1050,8 @@ export function InstrumentBrowser(
                 instrumentsPage.set(1);
                 void load();
               }}
-              rowHeight={tableRowHeight()}
-              headerHeight={tableHeaderHeight()}
+              rowHeight={40}
+              headerHeight={32}
               fontSize={12}
               stripe
               loading={loading()}

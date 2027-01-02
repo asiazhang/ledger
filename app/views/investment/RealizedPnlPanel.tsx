@@ -16,6 +16,7 @@ import {
   SingleSelect,
   compareNullableNumber,
   compareNullableText,
+  scaledDataTableHeight,
   sortRows,
 } from "../../components";
 import { DashboardCard, InfoTip, SlotAlert, SlotSkeleton } from "../dashboard/DashboardParts";
@@ -223,7 +224,7 @@ export function RealizedPnlPanel() {
     return (
       <View class="flex-1 items-end justify-center gap-0.5 py-1">
         <Text
-          class="text-[12px] font-semibold tabular-nums whitespace-nowrap"
+          class="text-[12px] leading-[18px] font-semibold tabular-nums whitespace-nowrap"
           style={{ color: pnlSemanticColor(row.realized_gain_cents, theme) }}
         >
           {formatAmount(row.realized_gain_cents, cur)}
@@ -507,7 +508,14 @@ export function RealizedPnlPanel() {
                     rowHeight={46}
                     headerHeight={32}
                     class="w-full"
-                    style={{ height: Math.max(120, pagedYearRows().length * 46 + 38) }}
+                    style={{
+                      height: scaledDataTableHeight({
+                        rowCount: pagedYearRows().length,
+                        rowHeight: 46,
+                        headerHeight: 32,
+                        minHeight: 120,
+                      }),
+                    }}
                     classes={{
                       header: "bg-muted/60 border-b border-border/80",
                       headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
@@ -582,7 +590,14 @@ export function RealizedPnlPanel() {
                     rowHeight={46}
                     headerHeight={32}
                     class="w-full"
-                    style={{ height: Math.max(120, pagedAccountRows().length * 46 + 38) }}
+                    style={{
+                      height: scaledDataTableHeight({
+                        rowCount: pagedAccountRows().length,
+                        rowHeight: 46,
+                        headerHeight: 32,
+                        minHeight: 120,
+                      }),
+                    }}
                     classes={{
                       header: "bg-muted/60 border-b border-border/80",
                       headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
@@ -688,7 +703,14 @@ export function RealizedPnlPanel() {
                       rowHeight={36}
                       headerHeight={32}
                       class="w-full"
-                      style={{ height: Math.max(120, mwrRows().length * 36 + 38) }}
+                      style={{
+                        height: scaledDataTableHeight({
+                          rowCount: mwrRows().length,
+                          rowHeight: 36,
+                          headerHeight: 32,
+                          minHeight: 120,
+                        }),
+                      }}
                       classes={{
                         header: "bg-muted/60 border-b border-border/80",
                         headerCell: "text-[11px] font-medium text-muted-foreground px-2.5",
