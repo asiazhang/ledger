@@ -3482,3 +3482,226 @@ test("PhysicalAssetsView renders layered rows, unified toolbar, keyboard shortcu
   await app.keyboard.press("escape");
   await app.waitUntil(() => !app.shows("id:physical-asset-form-modal-card"));
 });
+
+test("LoansView sorts anomaly first, opens detail on card press, confirms rollbacks, handles shortcuts, and renders prepay preview values", async () => {
+  resetAllState();
+  const mock = createExtendedMock();
+  const native = mock["ledger-native"] as Record<string, unknown>;
+  let cancelCalled = 0;
+  let revokeRateCalled = 0;
+  const baseLoanA = {
+    id: "loan-a",
+    name: "公积金贷款",
+    debt_account_id: "a1",
+    default_payment_account_id: "a1",
+    interest_category_id: "c1",
+    repayment_method: "equal_payment",
+    initial_principal_cents: 100_000_000,
+    annual_rate_bps: 310,
+    total_periods: 120,
+    repayment_day: 15,
+    first_repayment_date: "2025-01-15",
+    status: "active",
+    created_at: "2025-01-01T00:00:00Z",
+    updated_at: "2025-01-01T00:00:00Z",
+    version: 1,
+    device_id: "d1",
+    is_deleted: false,
+  };
+  const baseLoanB = {
+    ...baseLoanA,
+    id: "loan-b",
+    name: "车贷",
+    initial_principal_cents: 20_000_000,
+    annual_rate_bps: 420,
+  };
+  native["LedgerLoan.listLoans"] = async () => [
+    {
+      loan: baseLoanA,
+      current_annual_rate_bps: 310,
+      remaining_principal_cents: 90_000_000,
+      next_due_date: "2026-06-15",
+      next_planned_payment_cents: 970_000,
+      paid_principal_cents: 10_000_000,
+      paid_interest_cents: 2_500_000,
+      paid_periods: 12,
+      pending_periods: 108,
+      has_anomaly: false,
+    },
+    {
+      loan: baseLoanB,
+      current_annual_rate_bps: 420,
+      remaining_principal_cents: 15_000_000,
+      next_due_date: "2027-01-15",
+      next_planned_payment_cents: 450_000,
+      paid_principal_cents: 5_000_000,
+      paid_interest_cents: 800_000,
+      paid_periods: 1,
+      pending_periods: 1,
+      has_anomaly: true,
+    },
+  ];
+  native["LedgerLoan.getLoan"] = async (id: string) => ({
+    loan: id === "loan-b" ? baseLoanB : baseLoanA,
+    current_annual_rate_bps: id === "loan-b" ? 420 : 310,
+    remaining_principal_cents: id === "loan-b" ? 15_000_000 : 90_000_000,
+    occurrences: [
+      {
+        id: "occ-1",
+        loan_id: id,
+        period_number: 1,
+        due_date: "2026-01-15",
+        planned_payment_cents: 450_000,
+        planned_principal_cents: 400_000,
+        planned_interest_cents: 50_000,
+        actual_payment_cents: 450_000,
+        actual_interest_cents: 50_000,
+        status: "paid",
+        payment_tx_id: "tx-1",
+        interest_tx_id: "tx-2",
+        idempotency_key: "k1",
+        created_at: "2025-01-01T00:00:00Z",
+        updated_at: "2025-01-01T00:00:00Z",
+        version: 1,
+        device_id: "d1",
+        is_deleted: false,
+      },
+      {
+        id: "occ-2",
+        loan_id: id,
+        period_number: 2,
+        due_date: "2027-01-15",
+        planned_payment_cents: 450_000,
+        planned_principal_cents: 401_000,
+        planned_interest_cents: 49_000,
+        actual_payment_cents: null,
+        actual_interest_cents: null,
+        status: "pending",
+        payment_tx_id: null,
+        interest_tx_id: null,
+        idempotency_key: "k2",
+        created_at: "2025-01-01T00:00:00Z",
+        updated_at: "2025-01-01T00:00:00Z",
+        version: 1,
+        device_id: "d1",
+        is_deleted: false,
+      },
+    ],
+    rate_changes: [
+      {
+        id: "rc-1",
+        loan_id: id,
+        effective_date: "2026-01-01",
+        annual_rate_bps: 380,
+        note: "LPR下调",
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+        version: 1,
+        device_id: "d1",
+        is_deleted: false,
+      },
+    ],
+    prepayments: [],
+    reconciliation: {
+      loan_id: id,
+      anomalous_occurrences: [],
+      anomalous_prepayments: [],
+      debt_balance_cents: -14_000_000,
+      pending_principal_cents: 15_000_000,
+      balance_deviation_cents: 1_000_000,
+      balance_deviates: true,
+    },
+  });
+  native["LedgerLoan.cancelPaidOccurrence"] = async () => {
+    cancelCalled += 1;
+    return {};
+  };
+  native["LedgerLoan.revokeRateChange"] = async () => {
+    revokeRateCalled += 1;
+    return {};
+  };
+  native["LedgerLoan.previewPrepayment"] = async () => ({
+    new_payment_cents: 320_000,
+    new_end_date: "2029-06-15",
+    remaining_periods: 30,
+    required_periods: 30,
+    shorten_term_valid: true,
+    total_interest_after_cents: 500_000,
+    interest_saved_vs_now_cents: 180_000,
+    new_balance_cents: 10_000_000,
+    current_total_interest_cents: 680_000,
+  });
+
+  const app = await open("../App.tsx", {
+    locale: "zh-Hans",
+    clock: {},
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    storage: { last_route_name: JSON.stringify("loans") },
+    modules: mock,
+  });
+
+  await app.waitFor("id:loans-view");
+  await app.waitFor("id:loan-card-loan-b");
+  const cardAY = app.layout("id:loan-card-loan-a")?.y ?? 0;
+  const cardBY = app.layout("id:loan-card-loan-b")?.y ?? 0;
+  expect(cardBY).toBeLessThan(cardAY);
+  expect(app.texts("id:loan-card-loan-a").join(" ")).toContain("已还 12 / 120 期");
+
+  await app.press("id:loan-open-loan-b");
+  await app.waitFor("id:loan-detail-view");
+  await app.waitFor("id:loan-overview-card");
+  expect(app.shows("id:loan-balance-deviation-alert")).toBe(true);
+  expect(app.shows("id:loan-open-debt-account-btn")).toBe(true);
+  expect(app.texts("id:loan-overview-card").join(" ")).toContain("建档本金");
+  expect(app.texts("id:loan-detail-view").join(" ")).toContain("LPR下调");
+  expect(app.texts("id:loan-detail-view").join(" ")).toContain("撤销本期");
+
+  await app.keyboard.press("p");
+  await app.waitFor("id:loan-pay-modal-card");
+  expect(app.texts("id:loan-pay-modal-card").join(" ")).toContain("第 2 期");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:loan-pay-modal"));
+
+  await app.keyboard.press("r");
+  await app.waitFor("id:loan-rate-modal-card");
+  expect(app.texts("id:loan-rate-modal-card").join(" ")).toContain("4.20%");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:loan-rate-modal"));
+
+  await app.press("id:loan-prepay-open");
+  await app.waitFor("id:loan-prepay-modal-card");
+  await app.type("id:loan-prepay-principal-input", "5000");
+  await app.press("id:loan-prepay-preview-btn");
+  await app.waitFor("id:loan-prepay-preview");
+  const previewText = app.texts("id:loan-prepay-preview").join(" ");
+  expect(previewText).toContain("1800");
+  expect(previewText).toContain("3200");
+  expect(previewText).toContain("30 期");
+  expect(previewText).toContain("2029-06-15");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:loan-prepay-modal"));
+
+  await app.press("id:loan-settle-open");
+  await app.waitFor("id:loan-settle-total");
+  expect(app.texts("id:loan-settle-total").join(" ")).toContain("15,0000");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:loan-prepay-modal"));
+
+  await app.press("text:撤销本期");
+  await app.waitFor("id:loan-action-confirm-modal");
+  expect(cancelCalled).toBe(0);
+  await app.press("id:loan-action-confirm-btn");
+  await app.waitUntil(() => cancelCalled === 1);
+
+  await app.press("text:撤销");
+  await app.waitFor("id:loan-action-confirm-modal");
+  expect(revokeRateCalled).toBe(0);
+  await app.press("id:loan-action-confirm-btn");
+  await app.waitUntil(() => revokeRateCalled === 1);
+
+  await app.keyboard.press("[");
+  await app.waitFor("id:loans-view");
+});

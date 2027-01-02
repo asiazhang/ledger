@@ -1,4 +1,6 @@
+import { effect, keymap, platform } from "nsh";
 import { t } from "nsh/i18n";
+import { openOverlayNames } from "../../overlayRegistry";
 import { accountById, currencyByCode } from "../../state/referenceStore";
 import type { Currency, Loan, ReconcileAnomalyCode } from "../../types";
 
@@ -49,4 +51,34 @@ export function revokeResidualLabel(codes: readonly ReconcileAnomalyCode[] | und
   const missing = missingLegCodes(codes).map((c) => t(`loans.anomaly.${c}`));
   if (missing.length === 0) return t("loans.actions.revokeResidual");
   return t("loans.reconciliation.revokeResidualFor", { reason: missing.join(" / ") });
+}
+
+export function modalSubmitShortcutHint(): string {
+  try {
+    return keymap.label("mod+enter");
+  } catch {
+    return "Ctrl+Enter";
+  }
+}
+
+export function bindLoanModalSubmit(
+  dialogName: string,
+  open: () => boolean,
+  onSubmit: () => void,
+): void {
+  effect(() => {
+    if (!platform.desktop || !open()) return;
+    const unbind = keymap.bind(
+      "mod+enter",
+      () => {
+        const stack = openOverlayNames();
+        if (stack[stack.length - 1] !== `dialog:${dialogName}`) return;
+        onSubmit();
+      },
+      { overFocused: true, when: "always" },
+    );
+    return () => {
+      unbind();
+    };
+  });
 }
