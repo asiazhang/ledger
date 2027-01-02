@@ -144,17 +144,19 @@ export function SlotSkeleton(props: { rows?: number; height?: number; testID?: s
 
 export function StageBadge(props: {
   label: string;
-  tone: "success" | "info" | "error" | "neutral";
+  tone: "success" | "info" | "warning" | "error" | "neutral";
   testID?: string;
 }) {
   const badgeBoxClass = () => {
     if (props.tone === "error") return "bg-destructive/15 border-destructive/30";
+    if (props.tone === "warning") return "bg-warning/15 border-warning/30";
     if (props.tone === "success") return "bg-success/15 border-success/30";
     if (props.tone === "info") return "bg-info/15 border-info/30";
     return "bg-secondary border-border";
   };
   const badgeTextClass = () => {
     if (props.tone === "error") return "text-destructive";
+    if (props.tone === "warning") return "text-warning";
     if (props.tone === "success") return "text-success";
     if (props.tone === "info") return "text-info";
     return "text-muted-foreground";

@@ -62,9 +62,22 @@
     "savingsSummary": {
       "title": "攒钱目标",
       "viewGoals": "查看目标 ›",
-      "activeCount": "%{count} 个进行中目标",
+      "activeBadge": "%{count} 进行中",
+      "achievedBadge": "%{count} 已达成",
+      "attentionBadge": "%{count} 需关注",
+      "overallProgress": "总进度",
       "saved": "已存",
       "target": "目标合计",
+      "remaining": "还差 %{amount}",
+      "listTitle": "目标进度",
+      "moreGoals": "还有 %{count} 个目标 ›",
+      "statusAchieved": "已达成",
+      "statusOverdue": "已过截止日",
+      "statusBehind": "节奏偏慢",
+      "statusOnTrack": "稳步推进",
+      "deadline": "截止 %{date}",
+      "etaMonth": "预计 %{month}",
+      "shortPerMonth": "差 %{amount}/月",
       "empty": "暂无进行中攒钱目标"
     },
     "drill": {

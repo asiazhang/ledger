@@ -139,25 +139,112 @@ export function computeFreedomProgress(
   return Math.max(0, Math.min(100, data.ratio));
 }
 
-export interface SavingsGoalAggregate {
-  activeCount: number;
+export type SavingsGoalRowTone = "achieved" | "overdue" | "behind" | "onTrack";
+
+export interface SavingsGoalSummaryItem {
+  id: string;
+  name: string;
   savedCents: number;
   targetCents: number;
-  nativeCurrency: string;
+  remainingCents: number;
+  currencyCode: string;
   percent: number;
+  achieved: boolean;
+  deadline: string | null;
+  etaMonth: string | null;
+  paceDeltaCents: number | null;
+  tone: SavingsGoalRowTone;
+  unpricedHoldingsCount: number;
 }
 
-export function computeSavingsGoalAggregate(rows: SavingsGoalProgress[]): SavingsGoalAggregate {
+export interface SavingsGoalAggregate {
+  activeCount: number;
+  achievedCount: number;
+  attentionCount: number;
+  savedCents: number;
+  targetCents: number;
+  remainingCents: number;
+  nativeCurrency: string;
+  percent: number;
+  goals: SavingsGoalSummaryItem[];
+}
+
+const SAVINGS_TONE_RANK: Record<SavingsGoalRowTone, number> = {
+  overdue: 0,
+  behind: 1,
+  onTrack: 2,
+  achieved: 3,
+};
+
+export function computeSavingsGoalAggregate(
+  rows: SavingsGoalProgress[],
+  today: string = todayStr(),
+): SavingsGoalAggregate {
   const active = rows.filter((row) => row.goal.status === "active");
   const savedCents = active.reduce((sum, row) => sum + row.saved_cents, 0);
   const targetCents = active.reduce((sum, row) => sum + row.goal.target_amount_cents, 0);
+  const remainingCents = active.reduce((sum, row) => sum + Math.max(0, row.remaining_cents), 0);
   const percent = targetCents > 0 ? Math.round((savedCents / targetCents) * 1000) / 10 : 0;
+
+  const goals: SavingsGoalSummaryItem[] = active.map((row) => {
+    const target = row.goal.target_amount_cents;
+    const itemPercent = target > 0 ? Math.round((row.saved_cents / target) * 1000) / 10 : 0;
+    const deadline = row.goal.deadline ?? null;
+    const overdue = !row.achieved && deadline !== null && deadline < today;
+    const behind =
+      !row.achieved && !overdue && row.pace_delta_cents !== null && row.pace_delta_cents < 0;
+    const tone: SavingsGoalRowTone = row.achieved
+      ? "achieved"
+      : overdue
+        ? "overdue"
+        : behind
+          ? "behind"
+          : "onTrack";
+    return {
+      id: row.goal.id,
+      name: row.goal.name,
+      savedCents: row.saved_cents,
+      targetCents: target,
+      remainingCents: Math.max(0, row.remaining_cents),
+      currencyCode: row.currency_code,
+      percent: itemPercent,
+      achieved: row.achieved,
+      deadline,
+      etaMonth: row.eta_month ?? null,
+      paceDeltaCents: row.pace_delta_cents ?? null,
+      tone,
+      unpricedHoldingsCount: row.unpriced_holdings_count ?? 0,
+    };
+  });
+
+  goals.sort((a, b) => {
+    const rankDiff = SAVINGS_TONE_RANK[a.tone] - SAVINGS_TONE_RANK[b.tone];
+    if (rankDiff !== 0) return rankDiff;
+    if (a.deadline !== null && b.deadline !== null) {
+      const d = a.deadline.localeCompare(b.deadline);
+      if (d !== 0) return d;
+    } else if (a.deadline !== null) {
+      return -1;
+    } else if (b.deadline !== null) {
+      return 1;
+    }
+    if (b.percent !== a.percent) return b.percent - a.percent;
+    return a.name.localeCompare(b.name);
+  });
+
+  const achievedCount = goals.filter((g) => g.achieved).length;
+  const attentionCount = goals.filter((g) => g.tone === "overdue" || g.tone === "behind").length;
+
   return {
     activeCount: active.length,
+    achievedCount,
+    attentionCount,
     savedCents,
     targetCents,
+    remainingCents,
     nativeCurrency: active[0]?.currency_code ?? rows[0]?.currency_code ?? "",
     percent,
+    goals,
   };
 }
 

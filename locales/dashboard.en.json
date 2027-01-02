@@ -62,9 +62,22 @@
     "savingsSummary": {
       "title": "Savings Goals",
       "viewGoals": "View goals ›",
-      "activeCount": "%{count} goals in progress",
+      "activeBadge": "%{count} active",
+      "achievedBadge": "%{count} achieved",
+      "attentionBadge": "%{count} needs attention",
+      "overallProgress": "Progress",
       "saved": "Saved",
       "target": "Total target",
+      "remaining": "%{amount} left",
+      "listTitle": "Goal progress",
+      "moreGoals": "%{count} more goals ›",
+      "statusAchieved": "Achieved",
+      "statusOverdue": "Past deadline",
+      "statusBehind": "Behind pace",
+      "statusOnTrack": "On track",
+      "deadline": "Due %{date}",
+      "etaMonth": "Est. %{month}",
+      "shortPerMonth": "%{amount}/mo short",
       "empty": "No savings goals in progress"
     },
     "drill": {

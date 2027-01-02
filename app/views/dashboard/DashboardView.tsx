@@ -1001,9 +1001,58 @@ export function DashboardView() {
                   testID="dashboard-savings-goals-card"
                   class="flex-1 min-w-[260px]"
                   title={
-                    <Text class="text-[14px] font-semibold text-card-foreground">
-                      {t("dashboard.savingsSummary.title")}
-                    </Text>
+                    <View class="flex-row flex-wrap items-center gap-1.5 min-w-0">
+                      <Text class="text-[14px] font-semibold text-card-foreground">
+                        {t("dashboard.savingsSummary.title")}
+                      </Text>
+                      <If
+                        when={
+                          controller.savings.error() === null &&
+                          savingsData() !== null &&
+                          savingsData()!.activeCount > 0
+                        }
+                      >
+                        <StageBadge
+                          testID="dashboard-savings-active-badge"
+                          tone="neutral"
+                          label={t("dashboard.savingsSummary.activeBadge", {
+                            count: savingsData()!.activeCount,
+                          })}
+                        />
+                      </If>
+                      <If
+                        when={
+                          !masked() &&
+                          controller.savings.error() === null &&
+                          savingsData() !== null &&
+                          savingsData()!.achievedCount > 0
+                        }
+                      >
+                        <StageBadge
+                          testID="dashboard-savings-achieved-badge"
+                          tone="success"
+                          label={t("dashboard.savingsSummary.achievedBadge", {
+                            count: savingsData()!.achievedCount,
+                          })}
+                        />
+                      </If>
+                      <If
+                        when={
+                          !masked() &&
+                          controller.savings.error() === null &&
+                          savingsData() !== null &&
+                          savingsData()!.attentionCount > 0
+                        }
+                      >
+                        <StageBadge
+                          testID="dashboard-savings-attention-badge"
+                          tone="warning"
+                          label={t("dashboard.savingsSummary.attentionBadge", {
+                            count: savingsData()!.attentionCount,
+                          })}
+                        />
+                      </If>
+                    </View>
                   }
                   extra={
                     <DrillLink
@@ -1048,33 +1097,209 @@ export function DashboardView() {
                       </If>
                     }
                   >
-                    <View class="gap-2">
-                      <Text class="text-[12px] text-muted-foreground">
-                        {t("dashboard.savingsSummary.activeCount", {
-                          count: savingsData()!.activeCount,
-                        })}
-                      </Text>
-                      <Text
-                        testID="dashboard-savings-percent"
-                        class={`text-[20px] font-semibold tabular-nums ${
-                          !masked() ? "text-primary" : "text-card-foreground"
-                        }`}
-                      >
-                        {formatPercentValue(savingsData()!.percent)}
-                      </Text>
-                      <ProgressBar
-                        testID="dashboard-savings-progress"
-                        percentage={savingsData()!.percent}
-                      />
-                      <Text class="text-[12px] tabular-nums text-muted-foreground">
-                        {`${t("dashboard.savingsSummary.saved")} ${formatAmount(
-                          savingsData()!.savedCents,
-                          savingsCurrency(),
-                        )} · ${t("dashboard.savingsSummary.target")} ${formatAmount(
-                          savingsData()!.targetCents,
-                          savingsCurrency(),
-                        )}`}
-                      </Text>
+                    <View class="gap-3">
+                      <View class="gap-2">
+                        <View class="flex-row flex-wrap gap-x-8 gap-y-2">
+                          <View class="gap-0.5">
+                            <Text class="text-[12px] text-muted-foreground">
+                              {t("dashboard.savingsSummary.saved")}
+                            </Text>
+                            <Text
+                              testID="dashboard-savings-saved"
+                              class="text-[20px] font-semibold tabular-nums text-card-foreground"
+                            >
+                              {formatAmount(savingsData()!.savedCents, savingsCurrency())}
+                            </Text>
+                          </View>
+                          <View class="gap-0.5">
+                            <Text class="text-[12px] text-muted-foreground">
+                              {t("dashboard.savingsSummary.overallProgress")}
+                            </Text>
+                            <Text
+                              testID="dashboard-savings-percent"
+                              class={`text-[20px] font-semibold tabular-nums ${
+                                !masked() ? "text-primary" : "text-card-foreground"
+                              }`}
+                            >
+                              {formatPercentValue(savingsData()!.percent)}
+                            </Text>
+                          </View>
+                        </View>
+                        <View class="flex-row items-center">
+                          <ProgressBar
+                            testID="dashboard-savings-progress"
+                            percentage={savingsData()!.percent}
+                          />
+                        </View>
+                        <Text class="text-[12px] tabular-nums text-muted-foreground">
+                          {savingsData()!.remainingCents > 0
+                            ? `${t("dashboard.savingsSummary.target")} ${formatAmount(
+                                savingsData()!.targetCents,
+                                savingsCurrency(),
+                              )} · ${t("dashboard.savingsSummary.remaining", {
+                                amount: formatAmount(
+                                  savingsData()!.remainingCents,
+                                  savingsCurrency(),
+                                ),
+                              })}`
+                            : `${t("dashboard.savingsSummary.target")} ${formatAmount(
+                                savingsData()!.targetCents,
+                                savingsCurrency(),
+                              )}`}
+                        </Text>
+                      </View>
+
+                      <View class="border-t border-border/60 pt-2.5 gap-1.5">
+                        <Text class="text-[12px] font-medium text-muted-foreground">
+                          {t("dashboard.savingsSummary.listTitle")}
+                        </Text>
+                        <View class="gap-1">
+                          <Each of={savingsData()!.goals.slice(0, 3)} key={(goal) => goal.id}>
+                            {(goal) => {
+                              const item = goal();
+                              const itemCurrency = () => currencyByCode(item.currencyCode);
+                              const clamped = masked()
+                                ? 0
+                                : Math.max(0, Math.min(100, item.percent));
+                              const barClass = masked()
+                                ? "bg-border"
+                                : item.tone === "achieved"
+                                  ? "bg-success"
+                                  : item.tone === "overdue" || item.tone === "behind"
+                                    ? "bg-warning"
+                                    : "bg-primary";
+                              const statusTextClass = masked()
+                                ? "text-muted-foreground"
+                                : item.tone === "achieved"
+                                  ? "text-success font-medium"
+                                  : item.tone === "overdue" || item.tone === "behind"
+                                    ? "text-warning font-medium"
+                                    : "text-muted-foreground";
+                              const statusLabel =
+                                item.tone === "achieved"
+                                  ? t("dashboard.savingsSummary.statusAchieved")
+                                  : item.tone === "overdue"
+                                    ? t("dashboard.savingsSummary.statusOverdue")
+                                    : item.tone === "behind"
+                                      ? t("dashboard.savingsSummary.statusBehind")
+                                      : t("dashboard.savingsSummary.statusOnTrack");
+                              const metaText = () => {
+                                if (
+                                  !masked() &&
+                                  item.tone === "behind" &&
+                                  item.paceDeltaCents !== null
+                                ) {
+                                  return t("dashboard.savingsSummary.shortPerMonth", {
+                                    amount: formatAmount(
+                                      Math.abs(item.paceDeltaCents),
+                                      itemCurrency(),
+                                    ),
+                                  });
+                                }
+                                if (item.deadline) {
+                                  return t("dashboard.savingsSummary.deadline", {
+                                    date: item.deadline,
+                                  });
+                                }
+                                if (!masked() && !item.achieved && item.etaMonth) {
+                                  return t("dashboard.savingsSummary.etaMonth", {
+                                    month: item.etaMonth,
+                                  });
+                                }
+                                return "";
+                              };
+
+                              return (
+                                <Button
+                                  testID={`dashboard-savings-goal-${item.id}`}
+                                  class={`w-full min-h-[48px] flex-row items-center gap-2.5 px-2.5 py-2 rounded-[8px] border border-transparent hover:bg-accent ${
+                                    !masked() && item.tone === "achieved"
+                                      ? "bg-success/5"
+                                      : !masked() &&
+                                          (item.tone === "overdue" || item.tone === "behind")
+                                        ? "bg-warning/5"
+                                        : "bg-secondary/35"
+                                  }`}
+                                  onPress={() => {
+                                    navigate("savingsGoals");
+                                  }}
+                                >
+                                  <View class={`w-[3px] self-stretch rounded-full ${barClass}`} />
+                                  <View class="flex-1 min-w-0 gap-1">
+                                    <Text class="w-full text-left text-[13px] font-medium text-card-foreground truncate">
+                                      {item.name}
+                                    </Text>
+                                    <View class="h-1.5 w-full rounded-full bg-secondary overflow-hidden">
+                                      <View
+                                        class={`h-full rounded-full ${barClass}`}
+                                        style={{ width: `${clamped}%` }}
+                                      />
+                                    </View>
+                                    <View class="flex-row items-center gap-1 min-w-0">
+                                      <Text
+                                        class={`text-[11px] tabular-nums shrink-0 ${
+                                          masked() ? "text-muted-foreground" : statusTextClass
+                                        }`}
+                                      >
+                                        {masked()
+                                          ? t("dashboard.savingsSummary.statusOnTrack")
+                                          : statusLabel}
+                                      </Text>
+                                      <If when={metaText().length > 0}>
+                                        <Text class="flex-1 min-w-0 text-left text-[11px] tabular-nums text-muted-foreground truncate">
+                                          {`· ${metaText()}`}
+                                        </Text>
+                                      </If>
+                                    </View>
+                                  </View>
+                                  <View class="shrink-0 flex-row items-center gap-1.5">
+                                    <View class="items-end gap-0.5">
+                                      <Text
+                                        class={`text-[14px] font-semibold tabular-nums text-right ${
+                                          !masked() && item.tone === "achieved"
+                                            ? "text-success"
+                                            : "text-card-foreground"
+                                        }`}
+                                      >
+                                        {formatPercentValue(item.percent)}
+                                      </Text>
+                                      <Text class="text-[11px] tabular-nums text-muted-foreground text-right">
+                                        {item.achieved
+                                          ? formatAmount(item.savedCents, itemCurrency())
+                                          : t("dashboard.savingsSummary.remaining", {
+                                              amount: formatAmount(
+                                                item.remainingCents,
+                                                itemCurrency(),
+                                              ),
+                                            })}
+                                      </Text>
+                                    </View>
+                                    <Text class="text-[14px] text-muted-foreground pb-[1px]">
+                                      ›
+                                    </Text>
+                                  </View>
+                                </Button>
+                              );
+                            }}
+                          </Each>
+                        </View>
+
+                        <If when={savingsData()!.goals.length > 3}>
+                          <Button
+                            testID="dashboard-savings-goals-more"
+                            class="self-start px-2 py-1 rounded-[6px] hover:bg-accent"
+                            onPress={() => {
+                              navigate("savingsGoals");
+                            }}
+                          >
+                            <Text class="text-[12px] font-medium text-primary">
+                              {t("dashboard.savingsSummary.moreGoals", {
+                                count: savingsData()!.goals.length - 3,
+                              })}
+                            </Text>
+                          </Button>
+                        </If>
+                      </View>
                     </View>
                   </If>
                 </DashboardCard>

@@ -1383,3 +1383,134 @@ test("dashboard coalesces ledger:changed bursts, skips unrelated scopes, and sto
   expect(emptyProbeAccountCalls).toBeGreaterThan(accountProbeAfterMount);
   expect(emptyProbeRangeCalls).toBeGreaterThan(rangeProbeAfterMount);
 });
+
+test("dashboard savings goals card aligns with scheduled card structure, priority sort, and privacy mask", async () => {
+  resetAllState();
+  const sampleRows = [
+    {
+      goal: {
+        id: "g-achieved",
+        name: "换电脑",
+        target_amount_cents: 1000000,
+        deadline: "2027-06-01",
+        status: "active",
+      },
+      saved_cents: 1000000,
+      remaining_cents: 0,
+      achieved: true,
+      currency_code: "CNY",
+      pace_monthly_cents: null,
+      pace_source: null,
+      eta_months: null,
+      eta_month: null,
+      required_monthly_cents: null,
+      pace_delta_cents: null,
+      unpriced_holdings_count: 0,
+      excluded_account_ids: [],
+    },
+    {
+      goal: {
+        id: "g-ontrack",
+        name: "旅行基金",
+        target_amount_cents: 2000000,
+        deadline: null,
+        status: "active",
+      },
+      saved_cents: 1000000,
+      remaining_cents: 1000000,
+      achieved: false,
+      currency_code: "CNY",
+      pace_monthly_cents: 200000,
+      pace_source: "manual",
+      eta_months: 5,
+      eta_month: "2027-06",
+      required_monthly_cents: null,
+      pace_delta_cents: null,
+      unpriced_holdings_count: 0,
+      excluded_account_ids: [],
+    },
+    {
+      goal: {
+        id: "g-behind",
+        name: "购车首付",
+        target_amount_cents: 10000000,
+        deadline: "2028-01-01",
+        status: "active",
+      },
+      saved_cents: 3000000,
+      remaining_cents: 7000000,
+      achieved: false,
+      currency_code: "CNY",
+      pace_monthly_cents: 300000,
+      pace_source: "plan",
+      eta_months: 24,
+      eta_month: "2029-01",
+      required_monthly_cents: 500000,
+      pace_delta_cents: -200000,
+      unpriced_holdings_count: 0,
+      excluded_account_ids: [],
+    },
+    {
+      goal: {
+        id: "g-overdue",
+        name: "应急金",
+        target_amount_cents: 5000000,
+        deadline: "2026-01-01",
+        status: "active",
+      },
+      saved_cents: 2000000,
+      remaining_cents: 3000000,
+      achieved: false,
+      currency_code: "CNY",
+      pace_monthly_cents: null,
+      pace_source: null,
+      eta_months: null,
+      eta_month: null,
+      required_monthly_cents: null,
+      pace_delta_cents: null,
+      unpriced_holdings_count: 0,
+      excluded_account_ids: [],
+    },
+  ];
+
+  const agg = computeSavingsGoalAggregate(sampleRows as any, "2027-01-02");
+  expect(agg.activeCount).toBe(4);
+  expect(agg.achievedCount).toBe(1);
+  expect(agg.attentionCount).toBe(2);
+  expect(agg.remainingCents).toBe(11000000);
+  expect(agg.goals.map((g) => g.id)).toEqual(["g-overdue", "g-behind", "g-ontrack", "g-achieved"]);
+
+  const app = await open("../../App.tsx", {
+    locale: "zh-Hans",
+    platform: "linux",
+    width: 1280,
+    height: 820,
+    colorScheme: "light",
+    modules: createDashboardModules({
+      "LedgerSavingsGoal.savingsGoalProgress": async () => sampleRows,
+    }),
+  });
+
+  await app.waitFor("id:dashboard-savings-active-badge");
+  expect(app.texts("id:dashboard-savings-active-badge")).toEqual(["4 进行中"]);
+  expect(app.texts("id:dashboard-savings-achieved-badge")).toEqual(["1 已达成"]);
+  expect(app.texts("id:dashboard-savings-attention-badge")).toEqual(["2 需关注"]);
+  expect(app.shows("id:dashboard-savings-goal-g-overdue")).toBe(true);
+  expect(app.shows("id:dashboard-savings-goal-g-behind")).toBe(true);
+  expect(app.shows("id:dashboard-savings-goal-g-ontrack")).toBe(true);
+  expect(app.shows("id:dashboard-savings-goal-g-achieved")).toBe(false);
+  expect(app.texts("id:dashboard-savings-goals-more")).toEqual(["还有 1 个目标 ›"]);
+
+  const behindText = app.texts("id:dashboard-savings-goal-g-behind").join(" ");
+  expect(behindText).toContain("节奏偏慢");
+  expect(behindText).toContain("差 ¥2000/月");
+
+  await app.press("id:privacy-toggle-btn");
+  await app.waitUntil(() => !app.shows("id:dashboard-savings-achieved-badge"));
+  expect(app.shows("id:dashboard-savings-attention-badge")).toBe(false);
+  expect(app.texts("id:dashboard-savings-saved")).toEqual([AMOUNT_PRIVACY_MASK]);
+  expect(app.texts("id:dashboard-savings-percent")).toEqual([AMOUNT_PRIVACY_MASK]);
+  const maskedBehindText = app.texts("id:dashboard-savings-goal-g-behind").join(" ");
+  expect(maskedBehindText).not.toContain("节奏偏慢");
+  expect(maskedBehindText).not.toContain("/月");
+});
