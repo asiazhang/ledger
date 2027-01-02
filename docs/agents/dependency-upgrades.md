@@ -34,7 +34,8 @@
 
 ### 现役 hold 台账
 
-（原 `typescript ^6.0.3` / `@vue/content-mapper` hold 项 #2523 随 Vue 3 与 `vue-tsc` 全量退役不再适用；`tsconfig.scripts.json` 后续如评估 TypeScript 7 升级可另立独立 issue。）
+- **`rusqlite`（当前 `0.43.0`，最新 `0.44.0`）**：被直接依赖 `rusqlite_migration 2.9.0`（crates.io `max_stable_version = "2.9.0"`）硬性钉在 `^0.43.0`；强升会引发 `libsqlite3-sys` 链接冲突与 `Connection` 类型不匹配。解除条件：`rusqlite_migration` 发布支持 `rusqlite ^0.44` 的稳定版后同步升级全部后端 crate。
+- **`typescript`（当前 `6.0.3`，最新 `7.1.2`）**：`scripts/check-ui-copy.ts` 与 `scripts/check-nsh-ui-guards.ts` 直接 `import ts from "typescript"` 并使用旧版单体编译器 API（`ts.createSourceFile`、`ts.forEachChild`、`ts.isJsxText`、`ts.isStringLiteralLike`、`ts.ScriptKind`、`ts.ScriptTarget`、`ts.SyntaxKind`），TS 7.0/7.1 已移除旧单体命名空间。解除条件：单独立项将两份守门脚本迁移出旧 `ts` API 后再评估升至 `^7`。
 
 ## 工具链与 CI 固定值
 

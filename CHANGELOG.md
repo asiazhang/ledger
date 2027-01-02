@@ -2,6 +2,12 @@
 
 本文件记录开源记账（OpenLedger）各版本对使用者可见的变更，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)规则。
 
+## [Unreleased]
+
+### Changed
+
+- **依赖升级**：刷新 `pnpm`（`oxlint 1.98.0 → 1.100.0`）与 `Cargo` 锁文件（36 个兼容包更新，含 `anyhow`、`aws-sdk-s3`、`aws-sigv4`、`flate2`、`reqwest`、`serde_json`、`syn`、`thiserror`、`tokio`、`uuid`、`zbus` 等）；单独升级 `oxfmt 0.83.0 → 0.85.0` 与 `quick-xml 0.42 → 0.43`。`rusqlite`（受 `rusqlite_migration 2.9.0` 钉死）与 `typescript`（守门脚本依赖旧版编译器 API）暂留现役版本，依据见 `docs/agents/dependency-upgrades.md`。
+
 ## [0.22.0] - 2027-01-01
 
 ### BREAKING
