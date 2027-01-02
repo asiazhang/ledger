@@ -386,7 +386,7 @@ fn instrument_row_projection(known_invested: bool) -> String {
     };
     format!(
         "i.id,i.symbol,i.instrument_type,i.name,i.currency_code,i.market,i.created_at,i.updated_at,i.version,i.device_id,i.source,p.price_cents, \
-         {invested_expr}, i.constant_unit_price"
+         {invested_expr}, i.constant_unit_price, p.priced_at, p.nav_date"
     )
 }
 

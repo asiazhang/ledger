@@ -7,7 +7,15 @@ export type MarketType = "sh" | "sz" | "hk" | "nasdaq" | "nyse" | "amex" | "unkn
 
 export const MARKET_TYPES: MarketType[] = ["sh", "sz", "hk", "nasdaq", "nyse", "amex", "unknown"];
 
-export const MARKET_FILTER_TYPES: MarketType[] = ["sh", "sz", "hk", "unknown"];
+export const MARKET_FILTER_TYPES: MarketType[] = [
+  "sh",
+  "sz",
+  "hk",
+  "nasdaq",
+  "nyse",
+  "amex",
+  "unknown",
+];
 
 export type AddInstrumentChannel = "sh" | "sz" | "hk" | "us" | "fund" | "custom";
 
@@ -25,6 +33,8 @@ export interface Instrument extends Syncable {
   created_at: string;
   source: InstrumentSource;
   price_cents: number | null;
+  price_date?: string | null;
+  price_stale?: boolean;
   invested: boolean;
   price_channel: InstrumentPriceChannel;
 }

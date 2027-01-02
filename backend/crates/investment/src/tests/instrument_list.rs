@@ -629,3 +629,102 @@ fn list_instruments_supports_sort_by_symbol_name_price_and_market() {
         vec!["BBB", "CCC", "AAA"]
     );
 }
+
+#[test]
+fn list_instruments_projects_price_date_and_staleness() {
+    let conn = super::common::open();
+    seed_account(&conn, "inv-stale", "证券", "investment", "CNY", 0);
+
+    let seed_price = |instrument_id: &str, priced_at: &str, nav_date: Option<&str>| {
+        crate::prices::upsert_market_price(
+            &conn,
+            &crate::prices::MarketPriceWrite {
+                instrument_id,
+                price_cents: 100000,
+                currency_code: "CNY",
+                priced_at,
+                nav_date,
+                source: Some("test"),
+            },
+        )
+        .unwrap();
+    };
+
+    insert_instrument_with_market(&conn, "inst-q", "600001", "行情股", "CNY", "sh", "stock");
+    seed_price("inst-q", "2020-01-01T17:00:00Z", None);
+
+    insert_instrument_with_market(
+        &conn,
+        "inst-f",
+        "110001",
+        "净值基",
+        "CNY",
+        "unknown",
+        "fund",
+    );
+    seed_price("inst-f", "2026-06-02T00:00:00Z", Some("2026-06-01"));
+
+    insert_instrument_with_market(
+        &conn,
+        "inst-miss",
+        "000002",
+        "缺价持仓",
+        "CNY",
+        "sz",
+        "stock",
+    );
+    create_transaction_internal(
+        &conn,
+        make_buy_input("inv-stale", "inst-miss", 10.0, 10000, 0),
+    )
+    .unwrap();
+
+    insert_instrument_with_market(
+        &conn,
+        "inst-const",
+        "000198",
+        "货基",
+        "CNY",
+        "unknown",
+        "fund",
+    );
+    conn.execute(
+        "UPDATE instruments SET constant_unit_price = 10000 WHERE id = 'inst-const'",
+        [],
+    )
+    .unwrap();
+    seed_price("inst-const", "2020-01-01T00:00:00Z", None);
+
+    insert_instrument_with_market(
+        &conn,
+        "inst-manual",
+        "MYBOND",
+        "手动债",
+        "CNY",
+        "unknown",
+        "bond",
+    );
+    seed_price("inst-manual", "2020-01-01T00:00:00Z", None);
+
+    let items = super::crud::list_instruments(&conn, &InstrumentListFilter::default())
+        .unwrap()
+        .items;
+    let by_id = |id: &str| items.iter().find(|i| i.id == id).unwrap();
+
+    assert_eq!(by_id("inst-q").price_date.as_deref(), Some("2020-01-02"));
+    assert!(!by_id("inst-q").price_stale);
+
+    assert_eq!(by_id("inst-f").price_date.as_deref(), Some("2026-06-01"));
+
+    assert_eq!(by_id("inst-miss").price_date, None);
+    assert!(by_id("inst-miss").price_stale);
+
+    assert_eq!(by_id("inst-const").price_date, None);
+    assert!(!by_id("inst-const").price_stale);
+
+    assert_eq!(
+        by_id("inst-manual").price_date.as_deref(),
+        Some("2020-01-01")
+    );
+    assert!(!by_id("inst-manual").price_stale);
+}

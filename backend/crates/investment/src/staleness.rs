@@ -59,6 +59,60 @@ struct PriceWatermarkRow {
     invested: bool,
 }
 
+pub(super) fn price_watermark_date(
+    channel: PriceChannel,
+    priced_at: Option<&str>,
+    nav_date: Option<&str>,
+) -> Option<NaiveDate> {
+    match channel {
+        PriceChannel::Quote => priced_at.and_then(quote_watermark_date),
+        PriceChannel::FundNav => nav_date.and_then(iso_date),
+        PriceChannel::Constant | PriceChannel::Manual | PriceChannel::None => None,
+    }
+}
+
+pub(super) fn display_price_date(
+    channel: PriceChannel,
+    priced_at: Option<&str>,
+    nav_date: Option<&str>,
+) -> Option<String> {
+    let date = match channel {
+        PriceChannel::Quote | PriceChannel::Manual => priced_at.and_then(quote_watermark_date),
+        PriceChannel::FundNav => nav_date.and_then(iso_date),
+        PriceChannel::Constant | PriceChannel::None => None,
+    };
+    date.map(|d| d.format("%Y-%m-%d").to_string())
+}
+
+pub(super) fn is_price_stale(
+    channel: PriceChannel,
+    priced_at: Option<&str>,
+    nav_date: Option<&str>,
+    invested: bool,
+    today: NaiveDate,
+    threshold_days: i64,
+) -> bool {
+    if matches!(
+        channel,
+        PriceChannel::Constant | PriceChannel::Manual | PriceChannel::None
+    ) {
+        return false;
+    }
+    match price_watermark_date(channel, priced_at, nav_date) {
+        Some(date) => {
+            let days = today.signed_duration_since(date).num_days();
+            if days <= threshold_days {
+                false
+            } else if invested {
+                true
+            } else {
+                days <= PRICE_STALE_CLEARED_EXIT_DAYS
+            }
+        }
+        None => invested,
+    }
+}
+
 impl PriceWatermarkRow {
     fn is_stale(&self, today: NaiveDate, threshold_days: i64) -> bool {
         let channel = derive_price_channel(
@@ -67,24 +121,14 @@ impl PriceWatermarkRow {
             &self.symbol,
             self.constant_unit_price,
         );
-        let watermark = match channel {
-            PriceChannel::Quote => self.priced_at.as_deref().and_then(quote_watermark_date),
-            PriceChannel::FundNav => self.nav_date.as_deref().and_then(iso_date),
-            PriceChannel::Constant | PriceChannel::Manual | PriceChannel::None => return false,
-        };
-        match watermark {
-            Some(date) => {
-                let days = today.signed_duration_since(date).num_days();
-                if days <= threshold_days {
-                    false
-                } else if self.invested {
-                    true
-                } else {
-                    days <= PRICE_STALE_CLEARED_EXIT_DAYS
-                }
-            }
-            None => self.invested,
-        }
+        is_price_stale(
+            channel,
+            self.priced_at.as_deref(),
+            self.nav_date.as_deref(),
+            self.invested,
+            today,
+            threshold_days,
+        )
     }
 }
 

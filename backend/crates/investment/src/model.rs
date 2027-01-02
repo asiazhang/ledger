@@ -94,6 +94,12 @@ pub struct Instrument {
     pub source: String,
     #[doc = "最新市场价格（万分之一元，0.0001 元，ADR-0038 价格刻度），同步来源；无行情时为空。"]
     pub price_cents: Option<i64>,
+    #[doc = "最新现价对应日期（YYYY-MM-DD）：行情与手动报价取北京日历日，场外基金取净值日期；恒定价格与无来源为空。"]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_date: Option<String>,
+    #[doc = "现价是否已超过过期阈值或持仓缺现价（与 instrument_price_staleness 同口径）。"]
+    #[serde(default)]
+    pub price_stale: bool,
     #[doc = "是否持有该标的（有当前持仓批次 remaining_quantity > 0，派生自 security_lots）。"]
     pub invested: bool,
     #[doc = "价格写入通道（派生事实，不落库，issue #1060）：后端按类型 × 市场 × 代码单点派生（见 [`super::channel`]），前端据此开放录价入口与展示价格来源，不再自行按类型与市场推断。"]
@@ -617,9 +623,25 @@ impl FromRow for Instrument {
         let kind: InstrumentType = row.get(2)?;
         let market: Market = row.get(5)?;
         let symbol: String = row.get(1)?;
+        let invested: bool = row.get(12)?;
         let constant_unit_price: Option<i64> = row.get(13)?;
+        let priced_at: Option<String> = row.get(14)?;
+        let nav_date: Option<String> = row.get(15)?;
         let price_channel =
             super::channel::derive_price_channel(kind, market, &symbol, constant_unit_price);
+        let price_date = super::staleness::display_price_date(
+            price_channel,
+            priced_at.as_deref(),
+            nav_date.as_deref(),
+        );
+        let price_stale = super::staleness::is_price_stale(
+            price_channel,
+            priced_at.as_deref(),
+            nav_date.as_deref(),
+            invested,
+            super::staleness::beijing_today(),
+            super::staleness::PRICE_STALE_AFTER_DAYS,
+        );
         Ok(Instrument {
             id: row.get(0)?,
             symbol,
@@ -633,7 +655,9 @@ impl FromRow for Instrument {
             device_id: row.get(9)?,
             source: row.get(10)?,
             price_cents: row.get(11)?,
-            invested: row.get(12)?,
+            price_date,
+            price_stale,
+            invested,
             price_channel,
         })
     }
