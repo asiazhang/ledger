@@ -1,9 +1,14 @@
-import { computed, locale, Scroll, Text, View } from "nsh";
+import { computed, fontScale, locale, Scroll, Text, View } from "nsh";
 import { Button, Tab, Tabs } from "nsh/base";
 import { isAvailable as isDesktopAvailable, Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { amountPrivacyEnabled } from "../money";
-import { sidebarCollapsed, toggleAmountPrivacy, toggleSidebarCollapsed } from "../state/appStore";
+import {
+  localeSetting,
+  sidebarCollapsed,
+  toggleAmountPrivacy,
+  toggleSidebarCollapsed,
+} from "../state/appStore";
 import { updateBadgeVisible } from "../state/appUpdate";
 import { closedFeatures, isFeatureClosed } from "../state/featureToggles";
 import { isDesktopOnlyRoute, showShortcutHints } from "../state/responsive";
@@ -148,7 +153,7 @@ function NavRow(props: {
             />
           </View>
           <Text
-            class={`text-[13px] truncate ${
+            class={`min-w-0 shrink text-[13px] truncate ${
               isActive() ? "font-semibold text-foreground" : "text-secondary-foreground"
             }`}
           >
@@ -162,7 +167,7 @@ function NavRow(props: {
           </If>
         </View>
         <If when={showShortcutHints() && key() !== null}>
-          <Text class="text-[11px] text-muted-foreground/70 shrink-0">
+          <Text class="text-[11px] text-muted-foreground/70 shrink-0 whitespace-nowrap">
             {shortcutHintForKey(key() ?? "")}
           </Text>
         </If>
@@ -173,8 +178,17 @@ function NavRow(props: {
 
 export function Sidebar() {
   const collapsed = () => sidebarCollapsed();
-  const widthClass = () =>
-    collapsed() ? "w-[56px]" : locale().startsWith("en") ? "w-[224px]" : "w-[196px]";
+  const isEnLocale = () => {
+    const pref = localeSetting();
+    return (pref === "system" ? locale() : pref).startsWith("en");
+  };
+  const sidebarWidth = () => {
+    if (collapsed()) return 56;
+    const scale = Math.max(1, fontScale());
+    const scaledWidth = (textWidth: number, chromeWidth: number) =>
+      Math.round(chromeWidth + textWidth * scale);
+    return isEnLocale() ? scaledWidth(151, 73) : scaledWidth(77, 119);
+  };
   const shortcutMap = computed(() => {
     const list = deriveViewShortcuts(sidebarGroupOrders(), closedFeatures());
     const map = new Map<string, string | null>();
@@ -185,7 +199,8 @@ export function Sidebar() {
   return (
     <View
       testID="desktop-sidebar"
-      class={`${widthClass()} shrink-0 h-full bg-card border-r border-border flex-col`}
+      class="shrink-0 h-full bg-card border-r border-border flex-col"
+      style={{ width: sidebarWidth() }}
     >
       <If
         when={!collapsed()}
@@ -223,7 +238,7 @@ export function Sidebar() {
         <View class="px-3 pt-3 pb-2 flex-row items-center justify-between gap-1.5 border-b border-border/60">
           <View class="flex-row items-center gap-2 min-w-0 flex-1">
             <AppIcon size={20} />
-            <Text class="text-[15px] font-semibold text-card-foreground truncate">
+            <Text class="flex-1 min-w-0 text-[15px] font-semibold text-card-foreground truncate">
               {t("common.app.name")}
             </Text>
           </View>
@@ -284,13 +299,13 @@ export function Sidebar() {
                 <View class={collapsed() ? "gap-0.5 pt-2 border-t border-border/60" : "gap-1"}>
                   <If when={!collapsed()}>
                     <View class="px-2 flex-row items-center justify-between gap-1">
-                      <Text class="text-[11px] font-medium text-muted-foreground">
+                      <Text class="flex-1 min-w-0 text-[11px] font-medium text-muted-foreground truncate">
                         {t(`common.sidebarGroup.${group().id}`)}
                       </Text>
                       <If when={visibleContainment().length > 0}>
                         <Button
                           testID={`group-more-${group().id}`}
-                          class={`px-1.5 py-0.5 rounded-[5px] flex-row items-center gap-0.5 ${
+                          class={`shrink-0 px-1.5 py-0.5 rounded-[5px] flex-row items-center gap-0.5 ${
                             currentRouteName() === moreRoute() ? "bg-primary/15" : "hover:bg-accent"
                           }`}
                           onPress={() => {
@@ -298,7 +313,7 @@ export function Sidebar() {
                           }}
                         >
                           <Text
-                            class={`text-[11px] ${
+                            class={`text-[11px] whitespace-nowrap ${
                               currentRouteName() === moreRoute()
                                 ? "text-primary font-medium"
                                 : "text-muted-foreground"
@@ -369,16 +384,16 @@ export function Sidebar() {
               openShortcutsHelp();
             }}
           >
-            <View class="flex-row items-center gap-2 min-w-0">
+            <View class={`flex-row items-center gap-2 min-w-0 ${collapsed() ? "" : "flex-1"}`}>
               <ActionIcon name="help" tone="muted" size={14} />
               <If when={!collapsed()}>
-                <Text class="text-[12px] text-muted-foreground truncate">
+                <Text class="flex-1 min-w-0 text-[12px] text-muted-foreground truncate">
                   {t("common.shortcuts.openButton")}
                 </Text>
               </If>
             </View>
             <If when={!collapsed()}>
-              <Text class="text-[11px] text-muted-foreground/70 shrink-0">
+              <Text class="text-[11px] text-muted-foreground/70 shrink-0 whitespace-nowrap">
                 {shortcutLabel(SHORTCUTS_HELP_SHORTCUT, "Ctrl+/")}
               </Text>
             </If>

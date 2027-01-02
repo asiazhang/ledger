@@ -207,7 +207,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
             <Button
               testID="book-entry"
               accessibilityLabel={t("books.entry.open")}
-              class={`w-full ${touchControlHeight("h-8")} px-2.5 rounded-[8px] flex-row items-center justify-between gap-2 hover:bg-accent`}
+              class={`w-full ${touchControlHeight("min-h-8 py-1")} px-2.5 rounded-[8px] flex-row items-center justify-between gap-2 hover:bg-accent`}
             >
               <View class="flex-row items-center gap-2 min-w-0 flex-1">
                 <View class="w-4 h-4 rounded-[4px] bg-primary/15 items-center justify-center shrink-0">
@@ -215,7 +215,7 @@ export function BookSidebarEntry(props: { collapsed: () => boolean }) {
                 </View>
                 <Text
                   testID="book-entry-name"
-                  class="text-[13px] font-medium text-foreground truncate"
+                  class="flex-1 min-w-0 text-[13px] font-medium text-foreground truncate"
                 >
                   {activeBook()?.name ?? t("books.entry.label")}
                 </Text>

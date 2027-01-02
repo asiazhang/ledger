@@ -728,3 +728,193 @@ test("closing scheduled hides subscriptions, installments, and transfers from si
   await app.press("id:feature-toggle-merchants");
   await app.waitUntil(() => !app.shows("id:group-more-bookkeeping"));
 });
+
+function findLayoutNode(node: any, testID: string): any {
+  if (!node) return null;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const hit = findLayoutNode(item, testID);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  if (node.testID === testID) return node;
+  for (const child of node.children ?? []) {
+    const hit = findLayoutNode(child, testID);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function rectsOverlap(a: any, b: any, tolerance = 0.5): boolean {
+  if (!a || !b) return false;
+  return (
+    a.x < b.x + b.width - tolerance &&
+    a.x + a.width > b.x + tolerance &&
+    a.y < b.y + b.height - tolerance &&
+    a.y + a.height > b.y + tolerance
+  );
+}
+
+function collectTexts(node: any, out: any[] = []): any[] {
+  if (!node) return out;
+  if (node.type === "text") out.push(node);
+  for (const child of node.children ?? []) collectTexts(child, out);
+  return out;
+}
+
+function collectSidebarLayoutIssues(sidebar: any, label: string): string[] {
+  const issues: string[] = [];
+  if (!sidebar?.frame) return [`${label}: missing desktop-sidebar`];
+  const sr = sidebar.frame.x + sidebar.frame.width;
+
+  const walk = (node: any) => {
+    if (!node?.frame) return;
+    const pr = node.frame.x + node.frame.width;
+    const pb = node.frame.y + node.frame.height;
+    for (const child of node.children ?? []) {
+      if (!child?.frame) continue;
+      if (child.type === "text") {
+        if (
+          child.frame.width > node.frame.width + 1 ||
+          child.frame.x + child.frame.width > pr + 1.5
+        ) {
+          issues.push(
+            `${label} H:${node.testID ?? node.type}(x=${node.frame.x.toFixed(1)},w=${node.frame.width.toFixed(1)})<text(x=${child.frame.x.toFixed(1)},w=${child.frame.width.toFixed(1)})`,
+          );
+        }
+        if (
+          node.frame.height > 0 &&
+          (child.frame.height > node.frame.height + 1 ||
+            child.frame.y + child.frame.height > pb + 1.5)
+        ) {
+          issues.push(
+            `${label} V:${node.testID ?? node.type}(h=${node.frame.height.toFixed(1)})<text(h=${child.frame.height.toFixed(1)})`,
+          );
+        }
+        if (child.frame.x + child.frame.width > sr + 1.5) {
+          issues.push(
+            `${label} SB:text(r=${(child.frame.x + child.frame.width).toFixed(1)})>sidebar(r=${sr.toFixed(1)})`,
+          );
+        }
+      }
+      walk(child);
+    }
+  };
+  walk(sidebar);
+
+  const privacyBtn = findLayoutNode(sidebar, "privacy-toggle-btn");
+  const collapseBtn = findLayoutNode(sidebar, "sidebar-collapse-btn");
+  if (!privacyBtn?.frame) issues.push(`${label}: missing privacy-toggle-btn`);
+  if (!collapseBtn?.frame) issues.push(`${label}: missing sidebar-collapse-btn`);
+  const headerTexts = collectTexts(sidebar.children?.[0]);
+  if (headerTexts.length === 0) {
+    issues.push(`${label}: missing header title text node`);
+  }
+  for (const title of headerTexts) {
+    if (privacyBtn?.frame && rectsOverlap(title.frame, privacyBtn.frame)) {
+      issues.push(
+        `${label} OVERLAP:title(r=${(title.frame.x + title.frame.width).toFixed(1)})&privacy(x=${privacyBtn.frame.x.toFixed(1)})`,
+      );
+    }
+    if (collapseBtn?.frame && rectsOverlap(title.frame, collapseBtn.frame)) {
+      issues.push(`${label} OVERLAP:title&collapse`);
+    }
+  }
+
+  const checkTextOverlaps = (texts: any[], tag: string) => {
+    for (let i = 0; i < texts.length; i++) {
+      for (let j = i + 1; j < texts.length; j++) {
+        if (rectsOverlap(texts[i].frame, texts[j].frame)) {
+          issues.push(`${label} OVERLAP:${tag}`);
+        }
+      }
+    }
+  };
+
+  const rowIds = [
+    "nav-item-dashboard",
+    "nav-item-transactions",
+    "nav-item-accounts",
+    "nav-item-budget",
+    "nav-item-investments",
+    "nav-item-physicalAssets",
+    "nav-item-policies",
+    "nav-item-pension",
+    "nav-item-reports",
+    "nav-item-savingsGoals",
+    "nav-item-search",
+    "nav-item-ai",
+    "nav-item-settings",
+    "shortcuts-help-btn",
+    "book-entry",
+  ];
+  for (const id of rowIds) {
+    const row = findLayoutNode(sidebar, id);
+    if (!row) continue;
+    checkTextOverlaps(collectTexts(row), id);
+  }
+
+  const findParentOf = (node: any, targetID: string): any => {
+    for (const child of node?.children ?? []) {
+      if (child?.testID === targetID) return node;
+      const hit = findParentOf(child, targetID);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const groupIds = ["bookkeeping", "assets", "insights"];
+  for (const gid of groupIds) {
+    const headerRow = findParentOf(sidebar, `group-more-${gid}`);
+    if (!headerRow) continue;
+    checkTextOverlaps(collectTexts(headerRow), `group-header-${gid}`);
+  }
+
+  return issues;
+}
+
+test("sidebar header, nav rows, and shortcut hints have no overlap or overflow at enlarged fontScale", async () => {
+  const cases = [
+    { osLocale: "zh-Hans", setting: "zh-Hans", fontScale: 1.0, expectedWidth: 196 },
+    { osLocale: "zh-Hans", setting: "zh-Hans", fontScale: 1.3, expectedWidth: 219 },
+    { osLocale: "zh-Hans", setting: "zh-Hans", fontScale: 1.5, expectedWidth: 235 },
+    { osLocale: "en", setting: "en", fontScale: 1.0, expectedWidth: 224 },
+    { osLocale: "en", setting: "en", fontScale: 1.3, expectedWidth: 269 },
+    { osLocale: "en", setting: "en", fontScale: 1.5, expectedWidth: 300 },
+    { osLocale: "zh-Hans", setting: "en", fontScale: 1.5, expectedWidth: 300 },
+  ] as const;
+
+  const allIssues: string[] = [];
+  for (const cfg of cases) {
+    resetAllState();
+    const app = await open("../App.tsx", {
+      locale: cfg.osLocale,
+      clock: {},
+      platform: "linux",
+      width: 1600,
+      height: 1000,
+      colorScheme: "light",
+      fontScale: cfg.fontScale,
+      storage: {
+        locale_setting: JSON.stringify(cfg.setting),
+      },
+      modules: createMockModules({
+        books: [{ id: "b1", name: "Long Household & Investment Ledger Book", dir: "/tmp/b1" }],
+      }),
+    });
+    await app.waitFor("id:desktop-sidebar");
+    await app.waitFor("id:nav-item-dashboard");
+    await app.waitFor("id:book-entry-name");
+    const sidebar = findLayoutNode(app.layoutTree(), "desktop-sidebar");
+    expect(sidebar?.frame?.width).toBe(cfg.expectedWidth);
+    const label = `${cfg.osLocale}/${cfg.setting}@${cfg.fontScale}`;
+    allIssues.push(...collectSidebarLayoutIssues(sidebar, label));
+    if (cfg.osLocale === "zh-Hans" && cfg.setting === "zh-Hans" && cfg.fontScale === 1.5) {
+      await app.press("id:sidebar-collapse-btn");
+      await app.waitFor("id:sidebar-expand-btn");
+      const collapsedSidebar = findLayoutNode(app.layoutTree(), "desktop-sidebar");
+      expect(collapsedSidebar?.frame?.width).toBe(56);
+    }
+  }
+  expect(allIssues).toEqual([]);
+});
