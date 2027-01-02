@@ -1300,6 +1300,47 @@ fn spending_rhythm_rejects_invalid_date_with_code() {
 }
 
 #[test]
+fn spending_rhythm_breaks_cutoff_ties_by_id_asc_after_deferred_join() {
+    let conn = setup();
+    ledger_test_support::seed_account(&conn, "acc", "现金", "cash", "CNY", 0);
+    let now = now_iso();
+    let dev = device_id(&conn).unwrap();
+    for (id, date, amount) in [
+        ("tx-top", "2026-08-05", 9000),
+        ("tx-tie-c", "2026-08-03", 5000),
+        ("tx-tie-a", "2026-08-03", 6000),
+        ("tx-tie-b", "2026-08-03", 5000),
+        ("tx-tie-d", "2026-08-03", 5000),
+        ("tx-low", "2026-08-04", 1000),
+    ] {
+        conn.execute(
+            "INSERT INTO transactions \
+             (id,kind,amount_cents,currency_code,amount_native_cents,account_id,date,created_at,updated_at,version,device_id,is_deleted) \
+             VALUES (?1,'expense',?2,'CNY',?2,'acc',?3,?4,?4,1,?5,0)",
+            rusqlite::params![id, amount, date, now, dev],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "INSERT INTO transactions \
+         (id,kind,amount_cents,currency_code,amount_native_cents,account_id,refund_of_transaction_id,date,created_at,updated_at,version,device_id,is_deleted) \
+         VALUES ('ref-a','refund',1000,'CNY',1000,'acc','tx-tie-a','2026-08-04',?1,?1,1,?2,0)",
+        rusqlite::params![now, dev],
+    )
+    .unwrap();
+
+    let report = crate::spending_rhythm_report(&conn, "2026-08-01", "2026-08-31", Some(3)).unwrap();
+    let ids: Vec<&str> = report
+        .top_expenses
+        .iter()
+        .map(|r| r.transaction_id.as_str())
+        .collect();
+    assert_eq!(ids, vec!["tx-top", "tx-tie-a", "tx-tie-b"]);
+    assert_eq!(report.top_expenses[1].refund_cents, 1000);
+    assert_eq!(report.top_expenses[1].net_amount_cents, 5000);
+}
+
+#[test]
 fn account_flow_summary_attributes_split_funding_and_derived_refund_and_conserves_totals() {
     let conn = setup();
     ledger_test_support::seed_account(&conn, "acc-a", "银行卡", "bank", "CNY", 0);

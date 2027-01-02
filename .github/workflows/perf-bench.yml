@@ -120,7 +120,7 @@ jobs:
           ./target/release/ledger-perf generate
           echo "GENERATE_SECONDS=$(($(date +%s) - START))" >> "$GITHUB_ENV"
 
-      - name: 运行查询基准（bench，16 项 × min/avg/p95 + 门禁 p95 ≤ 200ms）
+      - name: 运行查询基准（bench，22 项 × min/avg/p95 + 门禁 p95 ≤ 200ms）
         id: bench
         working-directory: backend
         shell: bash
