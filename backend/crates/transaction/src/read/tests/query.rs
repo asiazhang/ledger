@@ -1069,9 +1069,7 @@ fn list_transactions_supports_sort_by_date_kind_and_amount() {
     .id;
     let mut refund_input = make_input("acc-sort", TransactionKind::Refund, 2000, "2026-01-20");
     refund_input.refund_of_transaction_id = Some(tx_mid.clone());
-    let tx_new = create_transaction_internal(&conn, refund_input)
-        .unwrap()
-        .id;
+    let tx_new = create_transaction_internal(&conn, refund_input).unwrap().id;
 
     let ids_of = |sort_by, sort_dir| -> Vec<String> {
         list_transactions_internal(
